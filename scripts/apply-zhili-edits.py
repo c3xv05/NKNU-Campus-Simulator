@@ -74,36 +74,47 @@ def main():
         fail('不是致理的調整檔')
     raw = PATH.read_text(encoding='utf8')
     ov = json.loads(raw)
-    index = {e['id']: i for i, e in enumerate(ov['edits'])}
+    index = {}
+    for i, e in enumerate(ov['edits']):
+        index.setdefault(e['id'], []).append(i)
     stats = {'add': 0, 'update': 0, 'delete': 0}
     for op in data.get('ops', []):
         kind = op.get('op')
         if kind == 'delete':
-            i = index.get(op.get('id'))
-            if i is None:
+            ids = index.get(op.get('id'))
+            if not ids:
                 fail(f"找不到要刪除的 {op.get('id')}")
-            if ov['edits'][i]['kind'] not in SEG | RECT:
+            if len(ids) > 1:
+                fail(f"id {op['id']} 在 overrides.json 中重複，無法判斷要刪哪一筆，請改用手動處理")
+            if ov['edits'][ids[0]]['kind'] not in SEG | RECT:
                 fail(f"{op['id']} 不是可由此工具刪除的類型")
-            ov['edits'][i] = None
+            ov['edits'][ids[0]] = None
             del index[op['id']]
         elif kind in ('add', 'update'):
             e = clean(op.get('edit'))
-            i = index.get(e['id'])
+            ids = index.get(e['id'])
             if kind == 'add':
-                if i is not None:
+                if ids:
                     fail(f"{e['id']} 已存在")
                 ov['edits'].append(e)
-                index[e['id']] = len(ov['edits']) - 1
+                index[e['id']] = [len(ov['edits']) - 1]
             else:
-                if i is None:
+                if not ids:
                     fail(f"找不到要修改的 {e['id']}")
-                old = ov['edits'][i]
+                if len(ids) > 1:
+                    # 既有資料有重複 id：內容與其中一筆相同就視為沒有變更，否則無法判斷
+                    same = any(all(ov['edits'][i].get(k) == v for k, v in e.items()) for i in ids)
+                    if same:
+                        print(f"略過 {e['id']}：id 重複，且內容與既有其中一筆相同（無實質變更）")
+                        continue
+                    fail(f"id {e['id']} 在 overrides.json 中重複，無法判斷要改哪一筆")
+                old = ov['edits'][ids[0]]
                 if old['kind'] != e['kind'] or old['floor'] != e['floor']:
                     fail(f"{e['id']} 不可變更類型或樓層")
                 # 保留 note／source／w／top／closed 等未在編輯頁改動的欄位
                 merged = dict(old)
                 merged.update({k: v for k, v in e.items() if k in ('a', 'b', 'rect')})
-                ov['edits'][i] = merged
+                ov['edits'][ids[0]] = merged
         else:
             fail(f'未知操作 {kind}')
         stats[kind] += 1
