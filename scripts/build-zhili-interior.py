@@ -71,6 +71,10 @@ OUTLINE_1F = unary_union([OUTLINE_1F.difference(box(64.4, 54.8, 66.0, 58.85)), B
                           box(16.26, 55.18, 21.4, 55.3), box(16.26, 54.89, 16.7, 55.59)])   # user 2026-11-24: drawn wall + column south of 己梯.buffer(.01, join_style=2).buffer(-.01, join_style=2)
 OUTLINE_1F = OUTLINE_1F.difference(STAIR_KEEP.difference(box(21.35, 46.0, 22.5, 56.0)).difference(box(16.0, 55.15, 21.5, 55.33))).buffer(0)   # the 1F toilet wall stays on its drawn line x21.35 beside 己梯
 B1_OUTLINE = B1_PLAN.intersection(unary_union([OUTLINE_1F, *covered, B1_SW]).buffer(.3).buffer(-.3)).intersection(box(-50, -50, 200, 66.6)).buffer(0)
+# User 2026-11-29 (zhili-editor): the west face beside 己梯 stands on the hand-drawn wall line x26.25 (drawn wall
+# x26.2–26.4), not 0.5 m inside it; the strip joins the 1F floor (it was lower-plaza paving at the same level).
+# Added after B1_OUTLINE so the basement is unchanged.
+OUTLINE_1F = unary_union([OUTLINE_1F, box(26.17, 55.2, 26.75, 66.78), box(26.17, 66.55, 28.03, 66.78)]).buffer(.01, join_style=2).buffer(-.01, join_style=2)
 if B1_OUTLINE.geom_type != 'Polygon': B1_OUTLINE = max(B1_OUTLINE.geoms, key=lambda g: g.area)
 B1_OUTLINE = B1_OUTLINE.difference(STAIR_KEEP)
 if B1_OUTLINE.geom_type != 'Polygon': B1_OUTLINE = max(B1_OUTLINE.geoms, key=lambda g: g.area)
@@ -143,7 +147,7 @@ OPEN_EDGES = {'2': [[16.2, 46.85, 16.9, 55.05]]}
 HOLE_2F = [19.0, 48.7, 21.45, 55.4]     # 2F slab open over the flight  # B05 演講廳 double door to the south 門廳
 # Entrances on the 1F outline (drawing metres): north lobby, corridor south end, east main lobby, two west-lobby doors.
 MANUAL_EXITS = {'B': [[[1.9, 66.6], [6.95, 66.6]]],   # 車道入口 (ramp mouth)
-                '1': [[[64.4, 26.6], [64.4, 29.4]], [[26.7, 55.4], [26.7, 57.5]], [[38.4, 66.6], [42.4, 66.6]],
+                '1': [[[64.4, 26.6], [64.4, 29.4]], [[26.17, 55.4], [26.17, 57.5]], [[38.4, 66.6], [42.4, 66.6]],
                       [[6.7, 46.3], [8.45, 46.3]]],   # west lobby → 學生休憩廣場 (the other doors are inside 全家超商B區 now)
                 # 2F: balcony doors onto the plaza walkway, corridor west end onto the plaza.
                 '2': [[[33.4, 26.6], [33.4, 29.8]], [[16.5, 55.4], [16.5, 57.5]]]}
@@ -616,23 +620,39 @@ for k in ALL_FLOORS:
     # User edits from the 致理牆門編輯器 page (buildings/zhili/overrides.json) win over the automatic reading.
     ov_sills, ov_fixtures, door_leaves = [], [], []; ov_fine = np.zeros((H * FS, W * FS), np.uint8); ov_wall = np.zeros((H, W), np.uint8)   # ov_wall: user wall strips survive the small-blob filter
     _ovs = OVERRIDES.get(LABEL[k], [])
+    O_user = O.copy()   # hand-drawn walls may also stand on the same-level plaza just outside the 2F outline (podium-roof terrace)
+    if k == '2':
+        O_user |= poly_mask(unary_union([Polygon(q).buffer(0) for sp in plans['2']['spaces'] if sp['type'] == 'plaza' for q in sp['polys']] + [OUTLINE_1F.difference(TOWER)]).buffer(0))
     # User 2026-11-29: doors win over walls (processed last), and hand-drawn walls reach the wall they point at.
     for ed in [e for e in _ovs if e['kind'] != 'door'] + ['__extend__'] + [e for e in _ovs if e['kind'] == 'door']:
         if ed == '__extend__':
             for ew in _ovs:
-                if ew['kind'] != 'wall' or ew.get('top'): continue
+                if ew['kind'] != 'wall' or ew.get('top') or ew.get('w') or ew.get('source'): continue   # only plain editor walls; reviewed walls keep their exact ends
                 pa, pb = np.array(ew['a'], float), np.array(ew['b'], float); ln = np.hypot(*(pb - pa))
                 if ln < 1e-6: continue
                 uu, w_ = (pb - pa) / ln, float(ew.get('w', .08))
                 for end, dv in ((pa, -uu), (pb, uu)):
                     for s_ in np.arange(w_ + .05, 1.0001, .025):
                         q = to_px(end + dv * s_)
-                        if not (0 <= q[0] < W and 0 <= q[1] < H) or not O[q[1], q[0]]: break
+                        if not (0 <= q[0] < W and 0 <= q[1] < H) or not O[q[1], q[0]] or doors[q[1], q[0]]: break   # never run into a door opening
                         if walls[q[1], q[0]]:
                             if s_ > w_ + .06:
                                 g_ = LineString([end, end + dv * s_]).buffer(w_, cap_style=2)
                                 m_ = poly_mask(g_) & O; walls |= m_; ov_wall |= m_; fine_poly(g_, ov_fine)
                             break
+                    else:
+                        # nothing straight ahead: close a short sideways slit (< 0.35 m) to the nearest wall (e.g. the bay band)
+                        own = poly_mask(LineString([pa, pb]).buffer(w_ + .03, cap_style=2))
+                        c0 = to_px(end); r_ = int(.35 / CELL) + 1; best = None
+                        for yy in range(max(0, c0[1] - r_), min(H, c0[1] + r_ + 1)):
+                            for xx in range(max(0, c0[0] - r_), min(W, c0[0] + r_ + 1)):
+                                if walls[yy, xx] and not own[yy, xx] and not doors[yy, xx]:
+                                    d_ = math.hypot(xx - c0[0], yy - c0[1])
+                                    if d_ * CELL <= .35 and (best is None or d_ < best[0]): best = (d_, xx, yy)
+                        if best and best[0] * CELL > w_:
+                            tgt = np.array([ox + best[1] * CELL, oy + best[2] * CELL])
+                            g_ = LineString([end, tgt]).buffer(w_, cap_style=2)
+                            m_ = poly_mask(g_) & O; walls |= m_; ov_wall |= m_; fine_poly(g_, ov_fine)
             continue
         if ed['kind'] in ('noexit', 'nodoor', 'window'): continue
         if ed['kind'] == 'clear':   # rect: drop generated walls inside (exterior band / solid cores stay)
@@ -647,12 +667,12 @@ for k in ALL_FLOORS:
             ov_sills.append({'rect': [round(min(xs_), 3), round(min(ys_), 3), round(max(xs_), 3), round(max(ys_), 3)], 'top': float(ed['top']), 'low': True})
             walls &= 1 - poly_mask(L_); continue
         if ed['kind'] == 'wall':
-            strip = poly_mask(LineString([a_, b_]).buffer(float(ed.get('w', .08)), cap_style=2)) & O; walls |= strip; doors &= 1 - strip; ov_wall |= strip; fine_poly(LineString([a_, b_]).buffer(float(ed.get('w', .08)), cap_style=2), ov_fine)
+            strip = poly_mask(LineString([a_, b_]).buffer(float(ed.get('w', .08)), cap_style=2)) & O_user; walls |= strip; doors &= 1 - strip; ov_wall |= strip; fine_poly(LineString([a_, b_]).buffer(float(ed.get('w', .08)), cap_style=2), ov_fine)
         else:
             u_ = (b_ - a_) / max(np.hypot(*(b_ - a_)), 1e-6)
             cut = poly_mask(LineString([a_ - u_ * .05, b_ + u_ * .05]).buffer(.3, cap_style=2))
             # A long stroke along a wall (user: 以平面圖為準) clears the generated blobs but keeps the exterior wall band.
-            keep_band = band if np.hypot(*(b_ - a_)) >= 2.5 else 0
+            keep_band = band if np.hypot(*(b_ - a_)) >= 2.5 and not ed.get('band') else 0   # 'band': true = the user really opens the outer wall
             walls &= 1 - (cut & (1 - solid) & (1 - keep_band))
             if ed['kind'] == 'door' and ed.get('closed'):   # closed leaf standing in the opening (wooden, blocks)
                 nn_ = np.array([-u_[1], u_[0]])   # leaf fills the whole opening (the door mask clears 0.2 m beyond each end of the drawn line), thicker than any wall (user: could see through)
@@ -671,6 +691,22 @@ for k in ALL_FLOORS:
                 label = (str(room['num']) if room.get('num') is not None else room['name']) if room else '門'
                 door_list.append({'name': label, 'kind': room['type'] if room else 'unknown', 'to': 'manual', 'manual': True,
                                   'line': [world(list(a_)), world(list(b_))], 'drawing': [ed['a'], ed['b']]})
+    # A hand-drawn wall closes any drawn swing / exit it is laid over (user 2026-11-29: 1F west face beside 己梯).
+    if ov_wall.any():
+        _ovd = cv2.dilate(ov_wall, np.ones((3, 3), np.uint8))
+        def _under_user_wall(pa, pb):   # most of the opening line lies inside a hand-drawn wall strip
+            pa, pb = np.array(pa, float), np.array(pb, float); hit = 0
+            for s_ in np.linspace(.1, .9, 9):
+                q_ = to_px(pa + (pb - pa) * s_); hit += 0 <= q_[0] < W and 0 <= q_[1] < H and bool(_ovd[q_[1], q_[0]])
+            return hit >= 7
+        def _exit_on_user_wall(e):
+            tot = hit = 0
+            for r in e['rect']:
+                m_ = rect_mask(r); tot += int(m_.sum()); hit += int((m_ & _ovd).sum())
+            return tot > 0 and hit >= .5 * tot
+        exits = [e for e in exits if e.get('manual') or not (_under_user_wall(drawing(e['line'][0]), drawing(e['line'][1])) or _exit_on_user_wall(e))]
+        _uw = [LineString([e_['a'], e_['b']]) for e_ in _ovs if e_['kind'] == 'wall' and not e_.get('top')]
+        door_list[:] = [d for d in door_list if d.get('manual') or not (_under_user_wall(*d['drawing']) or any(LineString(d['drawing']).intersects(g_) for g_ in _uw))]   # a hand-drawn wall crossing a drawn door replaces it
     _man = [d for d in door_list if d.get('manual')]; _keep = [d for d in door_list if not d.get('manual')]
     _man.sort(key=lambda d: (round(d['drawing'][0][0] if abs(d['drawing'][0][0] - d['drawing'][1][0]) < .05 else d['drawing'][0][1], 1), min(d['drawing'][0][1], d['drawing'][1][1]) if abs(d['drawing'][0][0] - d['drawing'][1][0]) < .05 else min(d['drawing'][0][0], d['drawing'][1][0])))
     merged_doors = []
@@ -736,7 +772,7 @@ for k in ALL_FLOORS:
     for w in wins:
         a, b = w['a'], w['b']; r = [min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])]
         r = [r[0] - (.4 if abs(w['normal'][0]) > .5 else 0), r[1] - (.4 if abs(w['normal'][1]) > .5 else 0), r[2] + (.4 if abs(w['normal'][0]) > .5 else 0), r[3] + (.4 if abs(w['normal'][1]) > .5 else 0)]
-        cut = rect_mask(r) & band & walls_final
+        cut = rect_mask(r) & band & walls_final & (1 - ov_wall)   # a hand-drawn wall stays solid (user 2026-11-29)
         if cut.sum() < 5: continue
         walls_final &= 1 - cut; rr = rects(cut); sills += [dict(rect=q, top=w['sill']) for q in rr]; heads += [dict(rect=q, bottom=w['head']) for q in rr]
         glass.append({'a': a, 'b': b, 'normal': w['normal'], 'sill': w['sill'], 'head': w['head']})
@@ -863,6 +899,10 @@ for k in ALL_FLOORS:
         for pnt in (a2 - u2 * .12, b2 + u2 * .12, a2 - u2 * .2, b2 + u2 * .2):
             ts = [t for t in np.arange(-.4, .401, FINE / 2) if (lambda q: 0 <= q[1] < wf.shape[0] and 0 <= q[0] < wf.shape[1] and wf[q[1], q[0]])([int((pnt[0] + n2[0] * t - fox) / FINE), int((pnt[1] + n2[1] * t - foy) / FINE)])]
             if ts: lo.append(min(ts)); hi.append(max(ts))
+        if not lo and not dr.get('manual'):   # nothing to frame: drop it only where the user re-drew the walls around it
+            mid_ = (a2 + b2) / 2
+            if any(e_['kind'] in ('wall', 'open', 'door') and LineString([e_['a'], e_['b']]).distance(Point(*mid_)) < .6 for e_ in OVERRIDES.get(LABEL[k], [])):
+                dr['_nowall'] = True; continue
         t0, t1 = (float(np.median(lo)), float(np.median(hi))) if lo else (-.1, .1)
         if t1 - t0 < .08: t0, t1 = -.1, .1
         dr['frame'] = [round(t1 - t0, 3), round((t0 + t1) / 2, 3)] if t1 - t0 <= .45 else [.25, 0.0]   # thicker readings (door beside a solid core) fall back to a 0.25 m frame   # user 2026-11-24: every door gets a frame (jambs + head) as thick as the wall at its jambs; centre offset along the normal
@@ -871,7 +911,7 @@ for k in ALL_FLOORS:
     for q_ in sills:   # floor containment (AGENTS.md): only walls of the outer shell may reach into the slab; interior sills stand on their own floor
         if not q_.get('low') and Pk.exterior.distance(box(*q_['rect'])) > .5: q_['low'] = True
     floors_out.append({'garagePoly': garage_poly, 'stallLines': [[round(v, 3) for v in r] for r in stall_lines], 'garageLights': garage_lights, 'openAreas': [OPEN_2F] if k == '2' else ([DRIVE_OPEN_B1] if k == 'B' else []), 'key': k, 'label': LABEL[k], 'level': LEVEL[k], 'outline': ring_coords(Pk), 'walls': (lambda W_: W_ + fill_door_gaps(W_, [tuple(drawing(q) for q in dd_['line']) for dd_ in door_list if np.hypot(*(np.array(drawing(dd_['line'][0])) - np.array(drawing(dd_['line'][1])))) > .3], [q['rect'] for q in sills] + [r_ for e_ in exits for r_ in e_['rect']], GAP_REPORT, LABEL[k]))(fine_rects(wf)), 'diagWalls': diag_walls, 'blockOnly': block_only, 'lintels': fine_rects(lint) + [r_ + [STAGE_H] for r_ in fine_rects(lint_up)],
-                       'sills': sills, 'heads': heads, 'windows': glass, 'furniture': furniture, 'furnitureBlocks': fblocks, 'doors': door_list, 'doorLeaves': door_leaves, 'exits': exits, 'stairs': stairs, 'voidMask': void,
+                       'sills': sills, 'heads': heads, 'windows': glass, 'furniture': furniture, 'furnitureBlocks': fblocks, 'doors': [d for d in door_list if not d.get('_nowall')], 'doorLeaves': door_leaves, 'exits': exits, 'stairs': stairs, 'voidMask': void,
                        'spaces': [{'name': s['name'], 'num': s.get('num'), 'type': s['type'], 'anchor': world(s['anchor']) if s.get('anchor') else None} for s in spaces]})
 
 for i, fl in enumerate(floors_out):
