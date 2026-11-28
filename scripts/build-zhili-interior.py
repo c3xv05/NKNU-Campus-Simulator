@@ -968,7 +968,21 @@ for k in ALL_FLOORS:
     lint &= 1 - wf; lint_up &= 1 - wf
     for q_ in sills:   # floor containment (AGENTS.md): only walls of the outer shell may reach into the slab; interior sills stand on their own floor
         if not q_.get('low') and Pk.exterior.distance(box(*q_['rect'])) > .5: q_['low'] = True
-    floors_out.append({'garagePoly': garage_poly, 'stallLines': [[round(v, 3) for v in r] for r in stall_lines], 'garageLights': garage_lights, 'openAreas': [OPEN_2F] if k == '2' else ([DRIVE_OPEN_B1] if k == 'B' else ([[29.4, 15.55, 31.8, 24.55]] if k == '1' else [])), 'key': k, 'label': LABEL[k], 'level': LEVEL[k], 'outline': ring_coords(Pk), 'walls': (lambda W_: W_ + fill_door_gaps(W_, [tuple(drawing(q) for q in dd_['line']) for dd_ in door_list if np.hypot(*(np.array(drawing(dd_['line'][0])) - np.array(drawing(dd_['line'][1])))) > .3], [q['rect'] for q in sills] + [r_ for e_ in exits for r_ in e_['rect']], GAP_REPORT, LABEL[k]))(fine_rects(wf)), 'diagWalls': diag_walls, 'blockOnly': block_only, 'lintels': fine_rects(lint) + [r_ + [raise_h] for r_ in fine_rects(lint_up)],
+    walls_out = (lambda W_: W_ + fill_door_gaps(W_, [tuple(drawing(q) for q in dd_['line']) for dd_ in door_list if np.hypot(*(np.array(drawing(dd_['line'][0])) - np.array(drawing(dd_['line'][1])))) > .3], [q['rect'] for q in sills] + [r_ for e_ in exits for r_ in e_['rect']], GAP_REPORT, LABEL[k]))(fine_rects(wf))
+    # Prevent fixture/furniture boxes from shallowly clipping into full-height walls (z-fighting / 穿模).
+    for it in furniture:
+        rx0, ry0, rx1, ry1 = it['r']
+        for wx0, wy0, wx1, wy1 in walls_out:
+            ox_ = min(rx1, wx1) - max(rx0, wx0); oy_ = min(ry1, wy1) - max(ry0, wy0)
+            if ox_ <= 0.005 or oy_ <= 0.005: continue
+            if ox_ < oy_ and ox_ < 0.2:
+                if rx0 < wx0 < rx1 and wx1 >= rx1: rx1 = round(wx0 - 0.005, 3)
+                elif wx0 <= rx0 < wx1 and wx1 < rx1: rx0 = round(wx1 + 0.005, 3)
+            elif oy_ <= ox_ and oy_ < 0.2:
+                if ry0 < wy0 < ry1 and wy1 >= ry1: ry1 = round(wy0 - 0.005, 3)
+                elif wy0 <= ry0 < wy1 and wy1 < ry1: ry0 = round(wy1 + 0.005, 3)
+        if rx1 - rx0 > 0.04 and ry1 - ry0 > 0.04: it['r'] = [rx0, ry0, rx1, ry1]
+    floors_out.append({'garagePoly': garage_poly, 'stallLines': [[round(v, 3) for v in r] for r in stall_lines], 'garageLights': garage_lights, 'openAreas': [OPEN_2F] if k == '2' else ([DRIVE_OPEN_B1] if k == 'B' else ([[29.4, 15.55, 31.8, 24.55]] if k == '1' else [])), 'key': k, 'label': LABEL[k], 'level': LEVEL[k], 'outline': ring_coords(Pk), 'walls': walls_out, 'diagWalls': diag_walls, 'blockOnly': block_only, 'lintels': fine_rects(lint) + [r_ + [raise_h] for r_ in fine_rects(lint_up)],
                        'sills': sills, 'heads': heads, 'windows': glass, 'furniture': furniture, 'furnitureBlocks': fblocks, 'doors': [d for d in door_list if not d.get('_nowall')], 'doorLeaves': door_leaves, 'exits': exits, 'stairs': stairs, 'voidMask': void,
                        'spaces': [{'name': s['name'], 'num': s.get('num'), 'type': s['type'], 'anchor': world(s['anchor']) if s['anchor'] else None} for s in spaces]})
 
@@ -987,6 +1001,7 @@ for i, fl in enumerate(floors_out):
             if len(pts) > 2: slab = slab.difference(Polygon(pts).buffer(0))
     if fl['key'] == '2': slab = slab.difference(box(*HOLE_2F))
     ceil = slab.buffer(0)
+    if fl['key'] == '1': ceil = unary_union([ceil, box(*GENG_HOLE)])
     if fl['key'] == '2':
         slab = unary_union([slab, TERRACE_2F_SLABS])
         fl['sills'] = list(fl.get('sills', [])) + TERRACE_2F_PARAPETS
@@ -994,9 +1009,10 @@ for i, fl in enumerate(floors_out):
     fl['slab'] = [[ring_coords(p), *[[[round(x, 3), round(y, 3)] for x, y in h.coords][:-1] for h in p.interiors]] for p in parts if p.area > .5]
     fl['slabTriangles'] = [[world(q) for q in list(t.exterior.coords)[:-1]] for p in parts for t in constrained_delaunay_triangles(p).geoms if t.area > 1e-6]
     # Suspended T-bar ceiling (user 2026-11-19): over the floor, open over stair halls (this floor's flights and the
-    # ones arriving from below), the 己梯 opening and the double-height lecture hall.
+    # ones arriving from below that continue upward), the 己梯 opening and the double-height lecture hall.
     for st in stairs_by_floor[fl['key']] + (stairs_by_floor[ORDER[i - 1]] if i > 0 else []):
         if st.get('noCeilHole'): continue
+        if st.get('id') == '庚梯' and fl['key'] == '1': continue
         ceil = ceil.difference(box(*st['rect']).buffer(.05, join_style=2))
         for r_ in st.get('extraHoles', []): ceil = ceil.difference(box(*r_).buffer(.05, join_style=2))
         if st.get('tiers') and st.get('id') == '理學院階梯教室': ceil = ceil.difference(box(*HALL_OPEN_1F))
