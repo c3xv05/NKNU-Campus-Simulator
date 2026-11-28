@@ -675,3 +675,4 @@ S06（293423729）里程 182.5（寰宇T橫段後）～285 m（S21 路口）之�
 ## 2026-11-28：霽遠樓平面圖編輯工具（初版）
 - 新增 `floorplan-editor.html/.js`、`scripts/apply-plan-edits.py`、底圖 `buildings/foresight/source/plan-page2-180dpi.png`，說明見 `docs/floorplan-editor.md`。使用者要自己手動調整格局（非程式背景），匯出調整檔交給 Claude 套用。尚未在瀏覽器實測（本機伺服器被權限拒絕），已實測：JS 語法、套用腳本（無變更零 diff、移動一角點最小 diff、壞檔報錯）、套用後 build-jiyuan-interior 與 `node tests/jiyuan-interior.mjs` 通過。
 - 使用者覺得霽遠樓走廊比實際窄：依原圖標註尺度量測，模型走廊約與圖面相符（模型尺度還大約 3.7%），感覺窄主要來自玩家半徑 0.3 m＋牆厚碰撞，可走寬度約 1.2～1.3 m。未更動任何尺寸，待使用者提供實地寬度或決定是否縮小室內玩家半徑。
+- 同日（續）：使用者要主要調整致理並限開發者使用。新增 `zhili-editor.html/.js`（編輯 overrides.json 的補牆／開門／打通／清除範圍）、`scripts/apply-zhili-edits.py`、`scripts/render-zhili-editor-backdrops.py`、`buildings/zhili/editor/`（九層底圖，約 1.6MB）、`developer-gate.js`（兩個編輯頁皆需開發者登入；僅介面便利）。已實測：底圖與已建牆疊圖對齊、套用腳本（新增／修改／刪除／錯誤檔、空操作往返零差異）、套用後 `build-zhili-interior.py` 與 `node tests/zhili-interior.mjs` 通過；編輯頁瀏覽器操作仍未實測。

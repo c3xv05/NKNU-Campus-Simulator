@@ -1,4 +1,4 @@
-# 霽遠樓平面圖編輯工具（floorplan-editor）
+# 平面圖編輯工具（霽遠樓 floorplan-editor／致理 zhili-editor）
 
 非程式人員用的 2D 編輯頁：在使用者提供的原始平面圖上，拖曳寢室／浴室／走廊／公共空間的角點與門位置，匯出「調整檔」，再由 `scripts/apply-plan-edits.py` 套用到 `buildings/foresight/plan.json`。**只編輯平面資料；3D 與碰撞仍由既有腳本重建**，沒有另一套資料來源。
 
@@ -23,3 +23,18 @@ node tests/jiyuan-interior.mjs
 
 ## 尺度核對（2026-11-28）
 原圖上緣標註 1353／810／1353／400 公分，量得約 4.43 公分／單位（0.0443 m）；模型 `placement.scale`＝0.045936（含 1.1 倍），比標註尺度大約 3.7%。主通道中線量測約 2.0 m（標註尺度約 1.9 m）。可走寬度另扣玩家半徑 0.3 m 與牆厚 0.0825 m 各兩側，約 1.2～1.3 m。
+
+## 致理大樓牆門編輯（zhili-editor.html，2026-11-28）
+- 致理的牆不是由 `plan.json` 的房間多邊形決定，而是由 PDF 線稿自動辨識，再被 `buildings/zhili/overrides.json` 的人工編輯覆蓋（補牆 wall、開門 door、打通 open、清除範圍 clear、無門 nodoor、無出口 noexit、設備 fixture、窗 window）。所以致理的編輯頁編輯的是這些 overrides，不是房間多邊形。
+- 底圖是各層 PDF 轉到「圖面公尺」座標的點陣圖（`buildings/zhili/editor/<樓層>.png`，24 px/m，與 `meta.json` 的 bounds 對齊），由 `python scripts/render-zhili-editor-backdrops.py` 產生；頁面另疊遊戲目前已建的牆（`interior.json`，紅色）供核對。目前只開放 B1／1F／2F（3F 以上是實心塔樓）。
+- 匯出格式 `{format:'nknu-zhili-edits', ops:[{op:'add'|'update',edit}, {op:'delete',id}]}`；套用：
+```sh
+python scripts/apply-zhili-edits.py 調整檔.json --dry-run
+python scripts/apply-zhili-edits.py 調整檔.json         # 寫回 overrides.json（indent=1，無編輯時往返零差異）
+python scripts/build-zhili-interior.py                  # 約 15 秒，需要 shapely／opencv／pymupdf
+node tests/zhili-interior.mjs
+```
+- 編輯頁只處理 wall／door／open／clear／nodoor／noexit；fixture、window 只顯示。更新時會保留 note／source／w／top／closed 等未改動欄位。
+
+## 開發者限定
+兩個編輯頁都經 `developer-gate.js`：沿用遊戲的開發者登入（`developer-auth.js`，同一個 sessionStorage），沒登入就顯示密碼畫面。這是介面便利，不是安全機制——密碼與所有資料在公開的靜態網站上本來就看得到。真正的把關在於調整檔必須由維護者（Claude／使用者）套用並合併進專案，頁面本身沒有任何寫入遠端的能力，也沒有放任何憑證。兩頁沒有從遊戲介面連結，只靠網址進入。

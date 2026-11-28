@@ -182,7 +182,7 @@ $('importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{co
 addEventListener('resize',resize);
 
 // ---- 啟動 ----
-(async()=>{
+import('./developer-gate.js').then(({requireDeveloper})=>requireDeveloper(async()=>{
   try{
     const [pr,im]=await Promise.all([fetch(PLAN_URL).then(r=>{if(!r.ok)throw new Error(PLAN_URL+' '+r.status);return r.json();}),new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('底圖載入失敗'));i.src=IMAGE_URL;})]);
     plan=pr;img=im;buildItems();baselineWarn=new Set(computeWarnings().map(w=>w.k));
@@ -190,4 +190,4 @@ addEventListener('resize',resize);
     undoStack=[];resize();fit();setTool('sel');draw();
     window.__editor={items,exportData,get view(){return view;},toScreen,draw,getItems:()=>items};
   }catch(e){$('hint').textContent='載入失敗：'+e.message+'（請從網站打開，直接雙擊檔案開啟無法讀取資料）';}
-})();
+}));
