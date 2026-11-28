@@ -15,6 +15,8 @@ const editable=e=>isSeg(e)||e.kind==='clear'||e.kind==='nodoor'||e.kind==='noexi
 const sig=e=>JSON.stringify(e);
 const newId=()=>'ed-'+Math.random().toString(36).slice(2,12)+Date.now().toString(36).slice(-4);
 
+function buildOrigin(list){const m=new Map();for(const e of list){if(!m.has(e.id))m.set(e.id,[]);m.get(e.id).push(sig(e));}return m;}
+const isOrig=e=>origin.has(e.id)&&origin.get(e.id).includes(sig(e));
 function snapshot(){return JSON.stringify(edits);}
 function pushUndo(){undoStack.push(snapshot());if(undoStack.length>200)undoStack.shift();redoStack=[];}
 function save(){try{localStorage.setItem(STORE_KEY,JSON.stringify(exportData()));}catch(e){}}
@@ -54,7 +56,7 @@ function draw(){
   if(img){const[sx,sy]=toScreen(x0,y0);ctx.globalAlpha=$('opacity').value/100;ctx.drawImage(img,sx,sy,(x1-x0)*view.s,(y1-y0)*view.s);ctx.globalAlpha=1;}
   if($('showBuilt').checked){const f=interior.floors.find(f=>f.label===floor);if(f){ctx.fillStyle='#e0303055';for(const r of f.walls){const[ax,ay]=toScreen(r[0],r[1]),[bx,by]=toScreen(r[2],r[3]);ctx.fillRect(ax,ay,bx-ax,by-ay);}}}
   for(const e of floorEdits()){
-    const changed=!origin.has(e.id)||sig(e)!==origin.get(e.id),s=sel&&sel.id===e.id;
+    const changed=!isOrig(e),s=sel===e;
     if(isSeg(e)){
       if(!$('showEdits').checked)continue;const c=SEG[e.kind].color;
       const[ax,ay]=toScreen(...e.a),[bx,by]=toScreen(...e.b);ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);
@@ -76,14 +78,14 @@ function label(e){return (SEG[e.kind]||RECT[e.kind]||{label:e.kind}).label;}
 function panel(){
   if(sel&&floorEdits().includes(sel)){
     const len=isSeg(sel)?Math.hypot(sel.b[0]-sel.a[0],sel.b[1]-sel.a[1]):null;
-    $('sel').className='box';$('sel').innerHTML=`<b>${label(sel)}</b>（${floor}）${!origin.has(sel.id)?' <span class="ok">新增</span>':sig(sel)!==origin.get(sel.id)?' <span class="warn">已修改</span>':''}<br>`+(isSeg(sel)?`從 (${sel.a.join(', ')}) 到 (${sel.b.join(', ')})<br>長 ${len.toFixed(2)} m${sel.kind==='door'?'（門寬）':''}`:`範圍 ${sel.rect.join(', ')}<br>${(sel.rect[2]-sel.rect[0]).toFixed(2)} × ${(sel.rect[3]-sel.rect[1]).toFixed(2)} m`)+(sel.note?`<br><span class="dim">${sel.note}</span>`:'');
+    $('sel').className='box';$('sel').innerHTML=`<b>${label(sel)}</b>（${floor}）${!origin.has(sel.id)?' <span class="ok">新增</span>':!isOrig(sel)?' <span class="warn">已修改</span>':''}<br>`+(isSeg(sel)?`從 (${sel.a.join(', ')}) 到 (${sel.b.join(', ')})<br>長 ${len.toFixed(2)} m${sel.kind==='door'?'（門寬）':''}`:`範圍 ${sel.rect.join(', ')}<br>${(sel.rect[2]-sel.rect[0]).toFixed(2)} × ${(sel.rect[3]-sel.rect[1]).toFixed(2)} m`)+(sel.note?`<br><span class="dim">${sel.note}</span>`:'');
   }else{$('sel').className='box dim';$('sel').textContent='點一下線條或範圍';}
   const c=changes();$('changes').className='box '+(c.n?'':'dim');
   $('changes').innerHTML=c.n?`新增 ${c.add.length}、修改 ${c.upd.length}、刪除 ${c.del.length}<br>`+[...c.add.map(e=>'＋'+e.floor+label(e)),...c.upd.map(e=>'～'+e.floor+label(e)),...c.del.map(id=>'－'+id)].join('、'):'尚未修改';
 }
 function changes(){
   const cur=new Map(edits.map(e=>[e.id,e])),add=[],upd=[],del=[];
-  for(const e of edits){if(!origin.has(e.id))add.push(e);else if(sig(e)!==origin.get(e.id))upd.push(e);}
+  for(const e of edits){if(!origin.has(e.id))add.push(e);else if(!isOrig(e))upd.push(e);}
   for(const id of origin.keys())if(!cur.has(id))del.push(id);
   return{add,upd,del,n:add.length+upd.length+del.length};
 }
@@ -154,7 +156,7 @@ $('del').onclick=del;
 $('undo').onclick=()=>{if(!undoStack.length)return;redoStack.push(snapshot());edits=JSON.parse(undoStack.pop());sel=null;save();draw();};
 $('redo').onclick=()=>{if(!redoStack.length)return;undoStack.push(snapshot());edits=JSON.parse(redoStack.pop());sel=null;save();draw();};
 $('reset').onclick=()=>{if(!confirm(`要放棄 ${floor} 的所有修改，還原成目前專案資料嗎？`))return;pushUndo();
-  edits=edits.filter(e=>e.floor!==floor);for(const s of origin.values()){const o=JSON.parse(s);if(o.floor===floor)edits.push(o);}sel=null;save();draw();};
+  edits=edits.filter(e=>e.floor!==floor);for(const arr of origin.values())for(const s of arr){const o=JSON.parse(s);if(o.floor===floor)edits.push(o);}sel=null;save();draw();};
 for(const id of ['opacity','showBuilt','showEdits','showRects'])$(id).oninput=draw;
 $('download').onclick=()=>{const d=exportData();if(!d.ops.length)return status('尚未修改任何項目');const t=new Date(),pad=n=>String(n).padStart(2,'0'),name=`zhili-edits-${t.getFullYear()}${pad(t.getMonth()+1)}${pad(t.getDate())}-${pad(t.getHours())}${pad(t.getMinutes())}.json`;
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,1)],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);status(`已下載 ${name}（${d.ops.length} 項），請上傳給 Claude`);};
@@ -170,7 +172,7 @@ import('./developer-gate.js').then(({requireDeveloper})=>requireDeveloper(async(
     const get=u=>fetch(u).then(r=>{if(!r.ok)throw new Error(u+' '+r.status);return r.json();});
     [meta,overrides,interior]=await Promise.all([get('buildings/zhili/editor/meta.json'),get('buildings/zhili/overrides.json'),get('buildings/zhili/interior.json')]);
     await Promise.all(FLOORS.map(f=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{imgs[f]=i;ok();};i.onerror=()=>no(new Error(f+' 底圖載入失敗'));i.src=`buildings/zhili/editor/${f}.png`;})));
-    edits=clone(overrides.edits);origin=new Map(edits.map(e=>[e.id,sig(e)]));
+    edits=clone(overrides.edits);origin=buildOrigin(edits);
     try{const s=localStorage.getItem(STORE_KEY);if(s){const n=importOps(JSON.parse(s));if(n)status(`已還原上次暫存的 ${n} 項修改`);}}catch(e){}
     undoStack=[];buildFloorButtons();resize();fit();setTool('sel');draw();
     window.__zhili={getEdits:()=>edits,exportData,toScreen,get floor(){return floor;},setFloor:f=>{floor=f;draw();}};

@@ -405,32 +405,6 @@
    ]
   },
   {
-   "id": "khnz180o9215nqmbvwym",
-   "floor": "B1",
-   "kind": "wall",
-   "a": [
-    14.45,
-    17.2
-   ],
-   "b": [
-    14.45,
-    17.9
-   ]
-  },
-  {
-   "id": "cqboe7089fjtdeo2nyys",
-   "floor": "B1",
-   "kind": "wall",
-   "a": [
-    10.55,
-    20.05
-   ],
-   "b": [
-    15.85,
-    20.05
-   ]
-  },
-  {
    "id": "re3xb5ntt7hn9i5dv09n",
    "floor": "B1",
    "kind": "open",
@@ -662,266 +636,6 @@
    "b": [
     42,
     8.55
-   ]
-  },
-  {
-   "id": "5hjnjr8fa5sd3ij3qbwh",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    44.25,
-    11.8
-   ],
-   "b": [
-    44.25,
-    19
-   ]
-  },
-  {
-   "id": "0o93i7zujdlxdg0ik6bc",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    42.9,
-    19.05
-   ],
-   "b": [
-    44,
-    19.05
-   ]
-  },
-  {
-   "id": "mys6y968qp0irwvi5lnl",
-   "floor": "1F",
-   "kind": "wall",
-   "a": [
-    34.05,
-    33.65
-   ],
-   "b": [
-    34.95,
-    33.65
-   ]
-  },
-  {
-   "id": "vsm4ijl01kpv8212pmgt",
-   "floor": "1F",
-   "kind": "wall",
-   "a": [
-    35.1,
-    33.7
-   ],
-   "b": [
-    35.1,
-    37.35
-   ]
-  },
-  {
-   "id": "66in2fonfuoymamytfma",
-   "floor": "1F",
-   "kind": "wall",
-   "a": [
-    33.65,
-    37.4
-   ],
-   "b": [
-    34.95,
-    37.4
-   ]
-  },
-  {
-   "id": "dip89rmanhbzd33qim6a",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    44.2,
-    64.55
-   ],
-   "b": [
-    44.2,
-    66.55
-   ]
-  },
-  {
-   "id": "v6icyk2l2ze7r07wjmjj",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    42.55,
-    66.55
-   ],
-   "b": [
-    44.1,
-    66.55
-   ]
-  },
-  {
-   "id": "gcupnysxdg2v102bo24s",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    36.5,
-    64.6
-   ],
-   "b": [
-    36.5,
-    66.55
-   ]
-  },
-  {
-   "id": "fsmnmslredm6l80dm6ih",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    36.6,
-    66.55
-   ],
-   "b": [
-    43.35,
-    66.55
-   ]
-  },
-  {
-   "id": "lb4yvqxc298tk910rj6e",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    36.5,
-    64.45
-   ],
-   "b": [
-    38.7,
-    64.45
-   ]
-  },
-  {
-   "id": "m9hj6gzkbag22vw0mrwa",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    38.75,
-    64.65
-   ],
-   "b": [
-    38.75,
-    65.15
-   ]
-  },
-  {
-   "id": "luw73mqnw4teyb0tvegc",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    36.75,
-    65.1
-   ],
-   "b": [
-    38.7,
-    65.1
-   ]
-  },
-  {
-   "id": "n09kyk1604nrx6umcir6",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    36.65,
-    64.8
-   ],
-   "b": [
-    38.55,
-    64.8
-   ]
-  },
-  {
-   "id": "ej1fzxgfjefpz2ehs29q",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    36.65,
-    66.1
-   ],
-   "b": [
-    37.7,
-    66.1
-   ]
-  },
-  {
-   "id": "pjqc2fueolm171ejb5qy",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    36.7,
-    66.3
-   ],
-   "b": [
-    37.75,
-    66.3
-   ]
-  },
-  {
-   "id": "9x38pfqzkstkq8e2zs38",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    42.05,
-    64.55
-   ],
-   "b": [
-    43.95,
-    64.55
-   ]
-  },
-  {
-   "id": "v3q8bo3sgxt9kvgfjqxp",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    43.9,
-    64.7
-   ],
-   "b": [
-    43.9,
-    66.5
-   ]
-  },
-  {
-   "id": "r3mx0qugjlgtb43tkrr4",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    42.45,
-    64.8
-   ],
-   "b": [
-    43.65,
-    64.8
-   ]
-  },
-  {
-   "id": "r5ra25j1w2rt7n6t47ne",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    42.6,
-    65.1
-   ],
-   "b": [
-    43.75,
-    65.1
-   ]
-  },
-  {
-   "id": "w992wki7zwbj936dx9n4",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    43.55,
-    65.35
-   ],
-   "b": [
-    43.55,
-    66.45
    ]
   },
   {
@@ -1471,305 +1185,6 @@
    ]
   },
   {
-   "id": "w1oflivbt13sfypml5w7",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    61.25,
-    20.5
-   ],
-   "b": [
-    61.25,
-    25.25
-   ]
-  },
-  {
-   "id": "erfvtvsqlnczg23hhc4i",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    59.65,
-    22.8
-   ],
-   "b": [
-    59.65,
-    26.5
-   ]
-  },
-  {
-   "id": "vslkkstql9ke1fy3uwdb",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    59.95,
-    22.75
-   ],
-   "b": [
-    59.95,
-    26.35
-   ]
-  },
-  {
-   "id": "kpuma4n9dr8qypt56j1d",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    60.15,
-    23
-   ],
-   "b": [
-    60.15,
-    26.25
-   ]
-  },
-  {
-   "id": "ejsa9dqt3lyc28s1mjp0",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    59.45,
-    22.7
-   ],
-   "b": [
-    59.45,
-    26.8
-   ]
-  },
-  {
-   "id": "ybhksf1b46tzygo8x5h7",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    61.25,
-    25.1
-   ],
-   "b": [
-    61.25,
-    26.15
-   ]
-  },
-  {
-   "id": "h4wj54v7jviyy11npfxf",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    61.55,
-    25.65
-   ],
-   "b": [
-    63.8,
-    25.65
-   ]
-  },
-  {
-   "id": "rwxpes6y54v4t8g5fh2h",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    61.25,
-    25.85
-   ],
-   "b": [
-    64.35,
-    25.85
-   ]
-  },
-  {
-   "id": "klhxcx0x0es9xrkvfa43",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    64.35,
-    25.9
-   ],
-   "b": [
-    64.35,
-    28.5
-   ]
-  },
-  {
-   "id": "5rcp8ckpuvbpq63aieoz",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    64.45,
-    28.5
-   ],
-   "b": [
-    64.45,
-    29.95
-   ]
-  },
-  {
-   "id": "h01u40nyq8p9b3aacqs6",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    59.4,
-    30.2
-   ],
-   "b": [
-    64.6,
-    30.2
-   ]
-  },
-  {
-   "id": "lovwyovj2olzpl0sc849",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    59.4,
-    29.9
-   ],
-   "b": [
-    64.6,
-    29.9
-   ]
-  },
-  {
-   "id": "bm7gble6l0pqdr6g2l23",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    59.35,
-    29.15
-   ],
-   "b": [
-    59.35,
-    30.15
-   ]
-  },
-  {
-   "id": "n7vswhoa6pnibmaa8og4",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    59.4,
-    29.2
-   ],
-   "b": [
-    62.25,
-    29.2
-   ]
-  },
-  {
-   "id": "w93eyftxo20odhaz1dzx",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    62.25,
-    29.1
-   ],
-   "b": [
-    62.25,
-    30.1
-   ]
-  },
-  {
-   "id": "90b048sebxghxcegt0pj",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    61.35,
-    29.25
-   ],
-   "b": [
-    61.35,
-    30.15
-   ]
-  },
-  {
-   "id": "63k87e8kwcq2rjn8yp11",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    61.8,
-    29.3
-   ],
-   "b": [
-    61.8,
-    30
-   ]
-  },
-  {
-   "id": "y0lsawn50x5i4y2bilmy",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    61.55,
-    29.3
-   ],
-   "b": [
-    61.55,
-    29.9
-   ]
-  },
-  {
-   "id": "4alio5fz3wak4raqzeb1",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    61.95,
-    29.35
-   ],
-   "b": [
-    61.95,
-    30.1
-   ]
-  },
-  {
-   "id": "hlsjczj25zpv4hticete",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    59.65,
-    29.45
-   ],
-   "b": [
-    60.3,
-    29.45
-   ]
-  },
-  {
-   "id": "5aa2ps034ssoamuz42ke",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    59.6,
-    29.6
-   ],
-   "b": [
-    60.35,
-    29.6
-   ]
-  },
-  {
-   "id": "cym42dkeoiazi1gleko1",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    59.4,
-    20.75
-   ],
-   "b": [
-    61.2,
-    20.75
-   ]
-  },
-  {
-   "id": "el90qd5kda2g8hs3gghs",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    59.35,
-    20.45
-   ],
-   "b": [
-    61.5,
-    20.45
-   ]
-  },
-  {
    "id": "il3hblu6mxawb8qn83tx",
    "floor": "1F",
    "kind": "door",
@@ -1822,306 +1237,6 @@
    ]
   },
   {
-   "id": "2ax11racjkw0mm4jyxa4",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    36.35,
-    4.85
-   ],
-   "b": [
-    41.65,
-    4.85
-   ]
-  },
-  {
-   "id": "nh3uz18a2oylhhmanf5h",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    36,
-    4.65
-   ],
-   "b": [
-    41.9,
-    4.65
-   ],
-   "note": "1"
-  },
-  {
-   "id": "ghow3wp7w7kzhyk0fu98",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    41.9,
-    4.65
-   ],
-   "b": [
-    41.9,
-    6.65
-   ]
-  },
-  {
-   "id": "w6hy6kg4b1i931piv0a3",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    41.75,
-    6.7
-   ],
-   "b": [
-    41.05,
-    6.7
-   ]
-  },
-  {
-   "id": "mmdsbzui3nl699v1m937",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    41.75,
-    6.85
-   ],
-   "b": [
-    41,
-    6.85
-   ]
-  },
-  {
-   "id": "zza1rgnv4zsrckgk78v7",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    41.15,
-    8.4
-   ],
-   "b": [
-    42.05,
-    8.4
-   ]
-  },
-  {
-   "id": "ynucvnlmjega3s2i6go9",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    41.55,
-    8.55
-   ],
-   "b": [
-    42,
-    8.55
-   ]
-  },
-  {
-   "id": "om0fpavegj7ctp3a429m",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    35.75,
-    8.75
-   ],
-   "b": [
-    35.75,
-    10.6
-   ]
-  },
-  {
-   "id": "sgbflamhoa8508gjaqnv",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    35.7,
-    10.6
-   ],
-   "b": [
-    41.75,
-    10.6
-   ]
-  },
-  {
-   "id": "tvuicbi8v8s86ac37pee",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    41.85,
-    8.5
-   ],
-   "b": [
-    41.85,
-    10.55
-   ]
-  },
-  {
-   "id": "qt86r0vgmv83v0x5kvkz",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    41.7,
-    10.3
-   ],
-   "b": [
-    36.15,
-    10.3
-   ]
-  },
-  {
-   "id": "czg8dzi1d91jtas7h3sf",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    35.95,
-    9.95
-   ],
-   "b": [
-    39.55,
-    9.95
-   ]
-  },
-  {
-   "id": "oclbw0hzw7e1gw4msn27",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    35.9,
-    10.25
-   ],
-   "b": [
-    39.25,
-    10.25
-   ]
-  },
-  {
-   "id": "4744meaxozgb3qzyiisx",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    36.25,
-    4.7
-   ],
-   "b": [
-    35.7,
-    4.7
-   ]
-  },
-  {
-   "id": "xr206kb2oz7i5e77xmsp",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    35.65,
-    4.55
-   ],
-   "b": [
-    35.65,
-    9.3
-   ]
-  },
-  {
-   "id": "ffen66zm3102sosdkgsr",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    36.05,
-    5.15
-   ],
-   "b": [
-    36.05,
-    8.35
-   ]
-  },
-  {
-   "id": "iye2gnpw3c2cq4nu70t1",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    35.8,
-    5.05
-   ],
-   "b": [
-    35.8,
-    8.1
-   ]
-  },
-  {
-   "id": "cbaw6u96uy5kzsn5g3sf",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    35.95,
-    4.85
-   ],
-   "b": [
-    41.4,
-    4.85
-   ]
-  },
-  {
-   "id": "16db338yuk3qkgfej7hs",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    36.05,
-    5
-   ],
-   "b": [
-    40.35,
-    5
-   ]
-  },
-  {
-   "id": "g5psdcwaj4wka3h721rf",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    37.05,
-    5.25
-   ],
-   "b": [
-    41.6,
-    5.25
-   ]
-  },
-  {
-   "id": "ruie486h83218oyqao0u",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    40.3,
-    4.95
-   ],
-   "b": [
-    41.7,
-    4.95
-   ]
-  },
-  {
-   "id": "rb6k34ex7iphbar2gcu1",
-   "floor": "2F",
-   "kind": "door",
-   "a": [
-    40.95,
-    6.8
-   ],
-   "b": [
-    42.05,
-    6.8
-   ]
-  },
-  {
-   "id": "wy5cgy40r5nzgux63twb",
-   "floor": "2F",
-   "kind": "door",
-   "a": [
-    41.05,
-    8.35
-   ],
-   "b": [
-    42.3,
-    8.35
-   ]
-  },
-  {
    "id": "6ybm0mnizfpf24untnmv",
    "floor": "2F",
    "kind": "open",
@@ -2148,19 +1263,6 @@
    ]
   },
   {
-   "id": "da2cr8rr8x1pi2k5iz7t",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    31.8,
-    64.9
-   ],
-   "b": [
-    48.6,
-    64.9
-   ]
-  },
-  {
    "id": "xmk3v1pof0dl40uxlt82",
    "floor": "2F",
    "kind": "open",
@@ -2184,110 +1286,6 @@
    "b": [
     48.65,
     66.45
-   ]
-  },
-  {
-   "id": "yfntvj5f0he2b77dgr4n",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    31.75,
-    64.45
-   ],
-   "b": [
-    48.5,
-    64.45
-   ]
-  },
-  {
-   "id": "uaa3662sppybz8s9rryy",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    31.9,
-    64.5
-   ],
-   "b": [
-    31.9,
-    65.15
-   ]
-  },
-  {
-   "id": "zr9ztzu3s9kkxj127y4t",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    31.7,
-    64.35
-   ],
-   "b": [
-    31.7,
-    65.25
-   ]
-  },
-  {
-   "id": "4zjhy1qv86f62g3yarxk",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    32.15,
-    64.5
-   ],
-   "b": [
-    35.85,
-    64.5
-   ]
-  },
-  {
-   "id": "9yvacob7nvev06kc4063",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    32,
-    64.6
-   ],
-   "b": [
-    48.55,
-    64.6
-   ]
-  },
-  {
-   "id": "qc4a9f8klosu2luvir1s",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    32,
-    65.15
-   ],
-   "b": [
-    48.45,
-    65.15
-   ]
-  },
-  {
-   "id": "aq0qsc945zlmpl6402d5",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    36.4,
-    66.55
-   ],
-   "b": [
-    44.55,
-    66.55
-   ]
-  },
-  {
-   "id": "pen3r7qcugimdkuj1k3v",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    31.9,
-    66.5
-   ],
-   "b": [
-    48.7,
-    66.5
    ]
   },
   {
@@ -2408,214 +1406,6 @@
    ]
   },
   {
-   "id": "mn76u1c1wdco0lgsyuea",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    59.45,
-    26.35
-   ],
-   "b": [
-    61.2,
-    26.35
-   ]
-  },
-  {
-   "id": "dabukov0m5jkseh6xt1u",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    59.55,
-    26.1
-   ],
-   "b": [
-    61.25,
-    26.1
-   ]
-  },
-  {
-   "id": "91cwmeqgn4r9a08plsei",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    61.2,
-    26.15
-   ],
-   "b": [
-    61.2,
-    30.3
-   ]
-  },
-  {
-   "id": "v6phrx7v5h7ja638obnw",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    59.25,
-    30.3
-   ],
-   "b": [
-    61.5,
-    30.3
-   ]
-  },
-  {
-   "id": "2ua43yobak1eccpufuxw",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    59.4,
-    26.25
-   ],
-   "b": [
-    59.4,
-    30.15
-   ]
-  },
-  {
-   "id": "1btbs7yxg9t9bwl7nbd0",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    59.5,
-    20.45
-   ],
-   "b": [
-    61.25,
-    20.45
-   ]
-  },
-  {
-   "id": "b7zb6fswathidtp2ylbs",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    61.2,
-    20.5
-   ],
-   "b": [
-    61.2,
-    25.85
-   ]
-  },
-  {
-   "id": "95g520eswylhck1as7wn",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    59.55,
-    25.8
-   ],
-   "b": [
-    61.2,
-    25.8
-   ]
-  },
-  {
-   "id": "szsr967axi708ii1j1lb",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    59.7,
-    26.55
-   ],
-   "b": [
-    61.2,
-    26.55
-   ]
-  },
-  {
-   "id": "qjvbx49qjxcko05ybs0d",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    59.55,
-    26.85
-   ],
-   "b": [
-    61,
-    26.85
-   ]
-  },
-  {
-   "id": "23e9fijyr305r0a7q9m4",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    59.9,
-    26.8
-   ],
-   "b": [
-    59.9,
-    30.35
-   ]
-  },
-  {
-   "id": "h2eh7jd2q81voccjoidt",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    59.45,
-    26.7
-   ],
-   "b": [
-    59.45,
-    29.4
-   ]
-  },
-  {
-   "id": "krkchh4xxie9q3nl3rh0",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    59.65,
-    27
-   ],
-   "b": [
-    59.65,
-    30
-   ]
-  },
-  {
-   "id": "4ogsetfxrvbwssxkdfjg",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    59.55,
-    30
-   ],
-   "b": [
-    61.3,
-    30
-   ]
-  },
-  {
-   "id": "bjelrwu0bdqy4fyzc2kc",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    47.5,
-    25.55
-   ],
-   "b": [
-    47.5,
-    23.9
-   ]
-  },
-  {
-   "id": "rtio0eswv3q9qj8tjadx",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    47.65,
-    23.75
-   ],
-   "b": [
-    47.65,
-    25.7
-   ]
-  },
-  {
    "id": "0bcqy01izjpgkddri431",
    "floor": "2F",
    "kind": "open",
@@ -2629,19 +1419,6 @@
    ]
   },
   {
-   "id": "da7p859rx02jumgwll7b",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    47,
-    24
-   ],
-   "b": [
-    47,
-    25.5
-   ]
-  },
-  {
    "id": "rvecwogormfvye6tsnb2",
    "floor": "2F",
    "kind": "open",
@@ -2652,19 +1429,6 @@
    "b": [
     47.45,
     25.55
-   ]
-  },
-  {
-   "id": "l8rimvvmp88o1a02nydb",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    47.2,
-    23.95
-   ],
-   "b": [
-    47.2,
-    25.45
    ]
   },
   {
@@ -6846,6 +5610,1748 @@
    "w": 0.1,
    "source": "claude-review-2026-11-25 (user coordinate -124.25,35.28,-233.48)",
    "note": "門廳南雙門西側門框到西牆之間補牆"
+  },
+  {
+   "id": "ed-3aeeah4txq2xx9",
+   "floor": "1F",
+   "kind": "wall",
+   "a": [
+    58.6,
+    58.25
+   ],
+   "b": [
+    58.6,
+    57.7
+   ]
+  },
+  {
+   "id": "ed-s96iq0lwtz33ic",
+   "floor": "1F",
+   "kind": "door",
+   "a": [
+    58.6,
+    57.7
+   ],
+   "b": [
+    57.7,
+    57.7
+   ]
+  },
+  {
+   "id": "ed-v6nnwt08zl3ncs",
+   "floor": "1F",
+   "kind": "wall",
+   "a": [
+    65.6,
+    58.35
+   ],
+   "b": [
+    65.6,
+    57.9
+   ]
+  },
+  {
+   "id": "ed-277sdvwh2d3thv",
+   "floor": "1F",
+   "kind": "wall",
+   "a": [
+    65.65,
+    55.15
+   ],
+   "b": [
+    65.65,
+    55.7
+   ]
+  },
+  {
+   "id": "ed-zxx8p9kepd4p0t",
+   "floor": "1F",
+   "kind": "door",
+   "a": [
+    38.85,
+    64.35
+   ],
+   "b": [
+    39.6,
+    64.35
+   ]
+  },
+  {
+   "id": "ed-de4vjh523s4r7h",
+   "floor": "1F",
+   "kind": "door",
+   "a": [
+    39.6,
+    64.35
+   ],
+   "b": [
+    40.4,
+    64.35
+   ]
+  },
+  {
+   "id": "ed-ky71xnkio14tq7",
+   "floor": "1F",
+   "kind": "door",
+   "a": [
+    40.4,
+    64.35
+   ],
+   "b": [
+    41.2,
+    64.35
+   ]
+  },
+  {
+   "id": "ed-jekrivvsyw4xan",
+   "floor": "1F",
+   "kind": "door",
+   "a": [
+    41.25,
+    64.35
+   ],
+   "b": [
+    42.05,
+    64.35
+   ]
+  },
+  {
+   "id": "ed-g2mnlzhhb75xji",
+   "floor": "1F",
+   "kind": "wall",
+   "a": [
+    38.85,
+    64.35
+   ],
+   "b": [
+    36.25,
+    64.35
+   ]
+  },
+  {
+   "id": "ed-rklur6276r6bbm",
+   "floor": "1F",
+   "kind": "wall",
+   "a": [
+    42.05,
+    64.35
+   ],
+   "b": [
+    44.1,
+    64.35
+   ]
+  },
+  {
+   "id": "ed-o7802bul8a6ria",
+   "floor": "1F",
+   "kind": "wall",
+   "a": [
+    36.25,
+    64.35
+   ],
+   "b": [
+    36.25,
+    66.3
+   ]
+  },
+  {
+   "id": "ed-rbhoaql74o7j7s",
+   "floor": "1F",
+   "kind": "wall",
+   "a": [
+    33.1,
+    37.5
+   ],
+   "b": [
+    34.6,
+    37.5
+   ]
+  },
+  {
+   "id": "ed-aj6949hngg7ksr",
+   "floor": "1F",
+   "kind": "wall",
+   "a": [
+    34.6,
+    37.5
+   ],
+   "b": [
+    35.1,
+    37.0
+   ]
+  },
+  {
+   "id": "ed-0x4fm1d1bd7q2c",
+   "floor": "1F",
+   "kind": "wall",
+   "a": [
+    34.0,
+    33.5
+   ],
+   "b": [
+    34.55,
+    33.5
+   ]
+  },
+  {
+   "id": "ed-bx22dgbxb67rmu",
+   "floor": "1F",
+   "kind": "wall",
+   "a": [
+    34.6,
+    33.5
+   ],
+   "b": [
+    35.1,
+    34.05
+   ]
+  },
+  {
+   "id": "ed-r5ditjdzmi7tmk",
+   "floor": "1F",
+   "kind": "wall",
+   "a": [
+    35.1,
+    34.05
+   ],
+   "b": [
+    35.1,
+    37.0
+   ]
+  },
+  {
+   "id": "ed-1drh1neu5x7wz5",
+   "floor": "1F",
+   "kind": "door",
+   "a": [
+    34.0,
+    33.5
+   ],
+   "b": [
+    33.15,
+    33.5
+   ]
+  },
+  {
+   "id": "ed-4esr0xunu5838h",
+   "floor": "1F",
+   "kind": "door",
+   "a": [
+    33.75,
+    30.45
+   ],
+   "b": [
+    34.9,
+    30.45
+   ]
+  },
+  {
+   "id": "ed-m0nnzi7cgu84jo",
+   "floor": "1F",
+   "kind": "door",
+   "a": [
+    34.9,
+    30.45
+   ],
+   "b": [
+    36.05,
+    30.45
+   ]
+  },
+  {
+   "id": "ed-jldflovkit89gb",
+   "floor": "1F",
+   "kind": "open",
+   "a": [
+    33.2,
+    28.75
+   ],
+   "b": [
+    38.35,
+    28.75
+   ]
+  },
+  {
+   "id": "ed-mrpzkyzaw18grx",
+   "floor": "1F",
+   "kind": "door",
+   "a": [
+    49.65,
+    30.35
+   ],
+   "b": [
+    50.8,
+    30.35
+   ]
+  },
+  {
+   "id": "ed-nc60o47do48i1w",
+   "floor": "1F",
+   "kind": "door",
+   "a": [
+    50.85,
+    30.35
+   ],
+   "b": [
+    52.05,
+    30.35
+   ]
+  },
+  {
+   "id": "ed-vfistlryy1aj7g",
+   "floor": "1F",
+   "kind": "open",
+   "a": [
+    42.25,
+    4.35
+   ],
+   "b": [
+    42.95,
+    4.35
+   ]
+  },
+  {
+   "id": "ed-2zifyp58kganex",
+   "floor": "1F",
+   "kind": "door",
+   "a": [
+    42.95,
+    4.35
+   ],
+   "b": [
+    42.25,
+    4.35
+   ]
+  },
+  {
+   "id": "ed-q6rxbjuj42c2yl",
+   "floor": "1F",
+   "kind": "open",
+   "a": [
+    63.9,
+    25.8
+   ],
+   "b": [
+    64.4,
+    25.8
+   ]
+  },
+  {
+   "id": "ed-sqdlzkp5dgc3x5",
+   "floor": "1F",
+   "kind": "open",
+   "a": [
+    64.4,
+    25.8
+   ],
+   "b": [
+    64.4,
+    26.35
+   ]
+  },
+  {
+   "id": "ed-v3fw3iqpjtci6a",
+   "floor": "1F",
+   "kind": "open",
+   "a": [
+    61.25,
+    20.8
+   ],
+   "b": [
+    61.25,
+    25.0
+   ]
+  },
+  {
+   "id": "ed-3pczjjfoq1cw81",
+   "floor": "1F",
+   "kind": "door",
+   "a": [
+    59.15,
+    30.15
+   ],
+   "b": [
+    59.15,
+    29.1
+   ]
+  },
+  {
+   "id": "ed-fg4mv6w22ucxtq",
+   "floor": "1F",
+   "kind": "door",
+   "a": [
+    59.15,
+    29.1
+   ],
+   "b": [
+    59.15,
+    28.3
+   ]
+  },
+  {
+   "id": "ed-d87wk3dvcoczuf",
+   "floor": "1F",
+   "kind": "door",
+   "a": [
+    59.15,
+    28.25
+   ],
+   "b": [
+    59.15,
+    27.45
+   ]
+  },
+  {
+   "id": "ed-8rnjed7kfxd1b8",
+   "floor": "1F",
+   "kind": "door",
+   "a": [
+    59.15,
+    27.45
+   ],
+   "b": [
+    59.15,
+    26.55
+   ]
+  },
+  {
+   "id": "ed-321mhcst1bfjvf",
+   "floor": "1F",
+   "kind": "open",
+   "a": [
+    44.2,
+    20.1
+   ],
+   "b": [
+    44.2,
+    20.65
+   ]
+  },
+  {
+   "id": "ed-b2ju5hhzaifmup",
+   "floor": "1F",
+   "kind": "door",
+   "a": [
+    44.6,
+    19.15
+   ],
+   "b": [
+    44.6,
+    20.25
+   ]
+  },
+  {
+   "id": "ed-mnfkbibxoafq6u",
+   "floor": "1F",
+   "kind": "door",
+   "a": [
+    44.6,
+    10.85
+   ],
+   "b": [
+    44.6,
+    11.85
+   ]
+  },
+  {
+   "id": "ed-6kqi3ojftng2h4",
+   "floor": "1F",
+   "kind": "open",
+   "a": [
+    44.45,
+    19.15
+   ],
+   "b": [
+    44.1,
+    19.15
+   ]
+  },
+  {
+   "id": "ed-wnm9b0d02kiriq",
+   "floor": "1F",
+   "kind": "wall",
+   "a": [
+    5.3,
+    40.75
+   ],
+   "b": [
+    1.3,
+    40.75
+   ]
+  },
+  {
+   "id": "ed-a9zdzf9fb1ix12",
+   "floor": "1F",
+   "kind": "door",
+   "a": [
+    5.3,
+    40.75
+   ],
+   "b": [
+    6.15,
+    40.75
+   ]
+  },
+  {
+   "id": "ed-mkv2ttd06gkk3j",
+   "floor": "1F",
+   "kind": "open",
+   "a": [
+    23.95,
+    41.8
+   ],
+   "b": [
+    23.95,
+    42.05
+   ]
+  },
+  {
+   "id": "ed-v464vvey82klaq",
+   "floor": "1F",
+   "kind": "open",
+   "a": [
+    23.95,
+    41.8
+   ],
+   "b": [
+    24.25,
+    41.8
+   ]
+  },
+  {
+   "id": "ed-c57kl6gb3vksdo",
+   "floor": "1F",
+   "kind": "wall",
+   "a": [
+    23.7,
+    40.25
+   ],
+   "b": [
+    23.7,
+    41.5
+   ]
+  },
+  {
+   "id": "ed-xylj63eno6l4k6",
+   "floor": "1F",
+   "kind": "open",
+   "a": [
+    8.75,
+    46.35
+   ],
+   "b": [
+    15.9,
+    46.35
+   ]
+  },
+  {
+   "id": "ed-hk8axagedmopg3",
+   "floor": "1F",
+   "kind": "open",
+   "a": [
+    55.6,
+    40.45
+   ],
+   "b": [
+    55.6,
+    40.75
+   ]
+  },
+  {
+   "id": "ed-r4cghc19twp1bs",
+   "floor": "1F",
+   "kind": "open",
+   "a": [
+    53.45,
+    53.15
+   ],
+   "b": [
+    53.45,
+    53.65
+   ]
+  },
+  {
+   "id": "ed-2xun7qdgkup2sz",
+   "floor": "1F",
+   "kind": "open",
+   "a": [
+    53.6,
+    53.1
+   ],
+   "b": [
+    53.6,
+    53.5
+   ]
+  },
+  {
+   "id": "ed-xsi6lwqcljqw9a",
+   "floor": "1F",
+   "kind": "open",
+   "a": [
+    26.8,
+    65.3
+   ],
+   "b": [
+    26.8,
+    66.5
+   ]
+  },
+  {
+   "id": "ed-abbt59v7f3qxdy",
+   "floor": "1F",
+   "kind": "open",
+   "a": [
+    26.85,
+    66.55
+   ],
+   "b": [
+    27.4,
+    66.55
+   ]
+  },
+  {
+   "id": "ed-b0eqx1d1vgr2ej",
+   "floor": "1F",
+   "kind": "wall",
+   "a": [
+    27.95,
+    66.7
+   ],
+   "b": [
+    26.25,
+    66.7
+   ]
+  },
+  {
+   "id": "ed-bn2cs3wfxsrdwy",
+   "floor": "1F",
+   "kind": "open",
+   "a": [
+    26.8,
+    58.7
+   ],
+   "b": [
+    26.8,
+    59.0
+   ]
+  },
+  {
+   "id": "ed-3ly4vfizcerfef",
+   "floor": "1F",
+   "kind": "open",
+   "a": [
+    26.75,
+    61.05
+   ],
+   "b": [
+    26.75,
+    63.0
+   ]
+  },
+  {
+   "id": "ed-ujyo3xwmm8rm9j",
+   "floor": "1F",
+   "kind": "open",
+   "a": [
+    26.5,
+    54.95
+   ],
+   "b": [
+    26.5,
+    55.2
+   ]
+  },
+  {
+   "id": "ed-vkgfxzabyuronc",
+   "floor": "1F",
+   "kind": "open",
+   "a": [
+    26.65,
+    54.95
+   ],
+   "b": [
+    26.65,
+    55.2
+   ]
+  },
+  {
+   "id": "ed-q0m4limtmfrsqy",
+   "floor": "1F",
+   "kind": "door",
+   "a": [
+    27.6,
+    55.2
+   ],
+   "b": [
+    26.65,
+    55.2
+   ]
+  },
+  {
+   "id": "ed-91wpa2dmg6rwus",
+   "floor": "1F",
+   "kind": "door",
+   "a": [
+    26.75,
+    57.8
+   ],
+   "b": [
+    27.5,
+    57.8
+   ]
+  },
+  {
+   "id": "ed-mpjcufbhg3s0bh",
+   "floor": "1F",
+   "kind": "wall",
+   "a": [
+    26.25,
+    57.8
+   ],
+   "b": [
+    26.7,
+    57.8
+   ]
+  },
+  {
+   "id": "ed-scf4dbg3fes5dz",
+   "floor": "1F",
+   "kind": "door",
+   "a": [
+    26.25,
+    55.6
+   ],
+   "b": [
+    26.25,
+    56.45
+   ]
+  },
+  {
+   "id": "ed-1gp28554khs7po",
+   "floor": "1F",
+   "kind": "door",
+   "a": [
+    26.25,
+    56.45
+   ],
+   "b": [
+    26.25,
+    57.3
+   ]
+  },
+  {
+   "id": "ed-rbuesas7losnrv",
+   "floor": "1F",
+   "kind": "wall",
+   "a": [
+    26.25,
+    57.25
+   ],
+   "b": [
+    26.25,
+    66.7
+   ]
+  },
+  {
+   "id": "ed-pwkpp3hsr6su98",
+   "floor": "1F",
+   "kind": "wall",
+   "a": [
+    26.25,
+    55.2
+   ],
+   "b": [
+    26.25,
+    55.6
+   ]
+  },
+  {
+   "id": "ed-bv4hd306hdyx5y",
+   "floor": "B1",
+   "kind": "open",
+   "a": [
+    14.45,
+    17.2
+   ],
+   "b": [
+    14.45,
+    17.9
+   ]
+  },
+  {
+   "id": "ed-hiv0bz56b8zb3j",
+   "floor": "1F",
+   "kind": "open",
+   "a": [
+    16.75,
+    17.95
+   ],
+   "b": [
+    21.25,
+    17.95
+   ]
+  },
+  {
+   "id": "ed-3rrv5xdep5zcwe",
+   "floor": "1F",
+   "kind": "open",
+   "a": [
+    16.7,
+    16.05
+   ],
+   "b": [
+    16.7,
+    17.95
+   ]
+  },
+  {
+   "id": "ed-cvzro7139ozvid",
+   "floor": "B1",
+   "kind": "open",
+   "a": [
+    10.55,
+    20.05
+   ],
+   "b": [
+    11.05,
+    20.05
+   ]
+  },
+  {
+   "id": "ed-3asettwnlvzxsf",
+   "floor": "B1",
+   "kind": "open",
+   "a": [
+    11.8,
+    20.0
+   ],
+   "b": [
+    16.05,
+    20.0
+   ]
+  },
+  {
+   "id": "ed-h6afp9wjkq204j",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    61.25,
+    25.7
+   ],
+   "b": [
+    61.25,
+    20.75
+   ]
+  },
+  {
+   "id": "ed-kqsfa5p2jr2yms",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    63.8,
+    30.55
+   ],
+   "b": [
+    59.25,
+    30.55
+   ]
+  },
+  {
+   "id": "ed-hxn4eyzvy3gc9",
+   "floor": "2F",
+   "kind": "door",
+   "a": [
+    59.25,
+    27.7
+   ],
+   "b": [
+    59.25,
+    28.3
+   ]
+  },
+  {
+   "id": "ed-frfhxhdr1t3hpz",
+   "floor": "2F",
+   "kind": "door",
+   "a": [
+    59.25,
+    28.3
+   ],
+   "b": [
+    59.25,
+    28.95
+   ]
+  },
+  {
+   "id": "ed-mh33po5bt43ml5",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    59.25,
+    28.95
+   ],
+   "b": [
+    59.25,
+    30.55
+   ]
+  },
+  {
+   "id": "ed-oq00coo0w13otw",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    59.25,
+    26.1
+   ],
+   "b": [
+    59.25,
+    27.7
+   ]
+  },
+  {
+   "id": "ed-8gnn5wu0f43sz8",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    61.3,
+    26.5
+   ],
+   "b": [
+    61.3,
+    29.65
+   ]
+  },
+  {
+   "id": "ed-x85s3ann3o3vhw",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    61.2,
+    26.9
+   ],
+   "b": [
+    61.2,
+    29.65
+   ]
+  },
+  {
+   "id": "ed-xw0jfqrixo5koj",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    53.35,
+    34.3
+   ],
+   "b": [
+    53.35,
+    35.25
+   ]
+  },
+  {
+   "id": "ed-4g7p8yjoyk5td2",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    53.4,
+    40.75
+   ],
+   "b": [
+    53.4,
+    41.45
+   ]
+  },
+  {
+   "id": "ed-4phi6up5us69ey",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    53.4,
+    45.15
+   ],
+   "b": [
+    53.4,
+    46.6
+   ]
+  },
+  {
+   "id": "ed-axj1kids1l6gis",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    53.55,
+    46.55
+   ],
+   "b": [
+    53.55,
+    46.7
+   ]
+  },
+  {
+   "id": "ed-6vhoqjqtp76idg",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    53.5,
+    47.15
+   ],
+   "b": [
+    53.5,
+    47.35
+   ]
+  },
+  {
+   "id": "ed-k12u9120356va5",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    53.4,
+    54.9
+   ],
+   "b": [
+    53.4,
+    55.35
+   ]
+  },
+  {
+   "id": "ed-yzxwtbzz8c6w1t",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    53.4,
+    55.35
+   ],
+   "b": [
+    52.85,
+    55.35
+   ]
+  },
+  {
+   "id": "ed-l5kf9qug3q7lmr",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    46.3,
+    64.25
+   ],
+   "b": [
+    48.8,
+    64.25
+   ]
+  },
+  {
+   "id": "ed-uzl8sryl3s7ndz",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    46.3,
+    64.25
+   ],
+   "b": [
+    46.3,
+    63.85
+   ]
+  },
+  {
+   "id": "ed-bahhxkwsek7yrm",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    46.4,
+    60.95
+   ],
+   "b": [
+    46.4,
+    61.55
+   ]
+  },
+  {
+   "id": "ed-s56uew7py480hm",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    46.8,
+    60.95
+   ],
+   "b": [
+    46.8,
+    61.55
+   ]
+  },
+  {
+   "id": "ed-3nclvgu52e81g4",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    46.8,
+    61.55
+   ],
+   "b": [
+    46.45,
+    61.55
+   ]
+  },
+  {
+   "id": "ed-abb7qgsnn682n1",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    46.4,
+    60.95
+   ],
+   "b": [
+    46.8,
+    60.95
+   ]
+  },
+  {
+   "id": "ed-djy9tg8f5i84dj",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    48.35,
+    61.0
+   ],
+   "b": [
+    48.85,
+    61.0
+   ]
+  },
+  {
+   "id": "ed-3o5r86fedp85j3",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    48.85,
+    61.0
+   ],
+   "b": [
+    48.85,
+    61.55
+   ]
+  },
+  {
+   "id": "ed-8l517296x186v1",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    48.85,
+    61.55
+   ],
+   "b": [
+    48.35,
+    61.55
+   ]
+  },
+  {
+   "id": "ed-u8jrx46yqs87v4",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    48.35,
+    61.55
+   ],
+   "b": [
+    48.35,
+    61.0
+   ]
+  },
+  {
+   "id": "ed-37klpyx2879089",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    31.75,
+    66.6
+   ],
+   "b": [
+    48.75,
+    66.6
+   ]
+  },
+  {
+   "id": "ed-0txnowt5t19ofp",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    44.1,
+    64.3
+   ],
+   "b": [
+    46.35,
+    64.3
+   ]
+  },
+  {
+   "id": "ed-zdtlxdmfkn9sp2",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    36.85,
+    64.3
+   ],
+   "b": [
+    33.85,
+    64.3
+   ]
+  },
+  {
+   "id": "ed-906lpz1pcj9ty5",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    34.5,
+    64.0
+   ],
+   "b": [
+    34.5,
+    64.25
+   ]
+  },
+  {
+   "id": "ed-06llc2frwi9vxv",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    32.05,
+    64.3
+   ],
+   "b": [
+    31.45,
+    64.3
+   ]
+  },
+  {
+   "id": "ed-hd0ovgrma69wz9",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    31.45,
+    64.3
+   ],
+   "b": [
+    31.45,
+    65.35
+   ]
+  },
+  {
+   "id": "ed-wjun6f6wujaw04",
+   "floor": "2F",
+   "kind": "door",
+   "a": [
+    21.6,
+    55.65
+   ],
+   "b": [
+    21.6,
+    56.5
+   ]
+  },
+  {
+   "id": "ed-xv96ba7jzoaxfy",
+   "floor": "2F",
+   "kind": "door",
+   "a": [
+    21.6,
+    56.55
+   ],
+   "b": [
+    21.6,
+    57.3
+   ]
+  },
+  {
+   "id": "ed-vpx6oqhjtrb6n0",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    21.85,
+    55.7
+   ],
+   "b": [
+    22.5,
+    55.7
+   ]
+  },
+  {
+   "id": "ed-bqvjuy6cdwb8m2",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    21.85,
+    57.3
+   ],
+   "b": [
+    22.5,
+    57.3
+   ]
+  },
+  {
+   "id": "ed-p5vrwym06gbnkh",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    21.5,
+    54.15
+   ],
+   "b": [
+    21.5,
+    55.55
+   ]
+  },
+  {
+   "id": "ed-82l56fnw7bcuzp",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    41.55,
+    30.35
+   ],
+   "b": [
+    33.45,
+    30.35
+   ]
+  },
+  {
+   "id": "ed-skuaam3p7kcwo6",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    33.45,
+    30.35
+   ],
+   "b": [
+    33.45,
+    29.85
+   ]
+  },
+  {
+   "id": "ed-1nvb2vfr3idinw",
+   "floor": "2F",
+   "kind": "door",
+   "a": [
+    42.15,
+    26.9
+   ],
+   "b": [
+    42.15,
+    27.35
+   ]
+  },
+  {
+   "id": "ed-ahxx1q0sxrdlgg",
+   "floor": "2F",
+   "kind": "door",
+   "a": [
+    42.15,
+    27.3
+   ],
+   "b": [
+    42.15,
+    28.15
+   ]
+  },
+  {
+   "id": "ed-nsuvkprlkldmsd",
+   "floor": "2F",
+   "kind": "door",
+   "a": [
+    42.15,
+    28.15
+   ],
+   "b": [
+    42.15,
+    29.0
+   ]
+  },
+  {
+   "id": "ed-dno9vmmr7rdow3",
+   "floor": "2F",
+   "kind": "door",
+   "a": [
+    42.2,
+    29.0
+   ],
+   "b": [
+    42.2,
+    29.75
+   ]
+  },
+  {
+   "id": "ed-vbrs9vvajudzxd",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    42.15,
+    24.2
+   ],
+   "b": [
+    42.15,
+    25.0
+   ]
+  },
+  {
+   "id": "ed-5mftoe0xa3e3ad",
+   "floor": "2F",
+   "kind": "door",
+   "a": [
+    42.2,
+    25.0
+   ],
+   "b": [
+    42.2,
+    25.85
+   ]
+  },
+  {
+   "id": "ed-xgatdoux5cf52t",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    35.45,
+    10.8
+   ],
+   "b": [
+    42.2,
+    10.8
+   ]
+  },
+  {
+   "id": "ed-jqscul9zljf70z",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    41.55,
+    10.75
+   ],
+   "b": [
+    41.55,
+    10.4
+   ]
+  },
+  {
+   "id": "ed-bp1nytsnamf9sb",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    41.55,
+    10.4
+   ],
+   "b": [
+    42.2,
+    10.4
+   ]
+  },
+  {
+   "id": "ed-p6jn9nusy2fb27",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    42.2,
+    10.35
+   ],
+   "b": [
+    42.2,
+    10.8
+   ]
+  },
+  {
+   "id": "ed-5wrt7xoxztfdar",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    42.2,
+    10.35
+   ],
+   "b": [
+    42.2,
+    8.35
+   ]
+  },
+  {
+   "id": "ed-crilr7n3w6fplo",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    36.5,
+    7.75
+   ],
+   "b": [
+    36.5,
+    8.15
+   ]
+  },
+  {
+   "id": "ed-7cht1ulzeefqvm",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    37.3,
+    7.7
+   ],
+   "b": [
+    37.3,
+    8.1
+   ]
+  },
+  {
+   "id": "ed-64njxgycq6frpc",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    38.15,
+    7.75
+   ],
+   "b": [
+    38.15,
+    8.15
+   ]
+  },
+  {
+   "id": "ed-1kp8xgyg5rfsjz",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    38.9,
+    7.7
+   ],
+   "b": [
+    38.9,
+    8.15
+   ]
+  },
+  {
+   "id": "ed-wrfo3lqxz5ftwq",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    39.7,
+    7.8
+   ],
+   "b": [
+    39.7,
+    8.15
+   ]
+  },
+  {
+   "id": "ed-aekildvxfmfw2x",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    40.35,
+    7.75
+   ],
+   "b": [
+    41.0,
+    7.75
+   ]
+  },
+  {
+   "id": "ed-2aa6e72a90fxec",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    41.0,
+    7.75
+   ],
+   "b": [
+    41.0,
+    8.1
+   ]
+  },
+  {
+   "id": "ed-1p2k0ldi6qfyhq",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    40.95,
+    8.1
+   ],
+   "b": [
+    40.4,
+    8.1
+   ]
+  },
+  {
+   "id": "ed-20xllqj22vfzi8",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    40.4,
+    8.1
+   ],
+   "b": [
+    40.4,
+    7.75
+   ]
+  },
+  {
+   "id": "ed-6xq4yw88c5g4v1",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    41.15,
+    6.7
+   ],
+   "b": [
+    41.15,
+    8.4
+   ]
+  },
+  {
+   "id": "ed-3lunvu68bsg801",
+   "floor": "2F",
+   "kind": "door",
+   "a": [
+    41.15,
+    8.4
+   ],
+   "b": [
+    42.2,
+    8.4
+   ]
+  },
+  {
+   "id": "ed-fvvo7rqclsga1s",
+   "floor": "2F",
+   "kind": "door",
+   "a": [
+    41.2,
+    6.7
+   ],
+   "b": [
+    42.2,
+    6.7
+   ]
+  },
+  {
+   "id": "ed-22ucy9zs6lgks4",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    42.2,
+    6.7
+   ],
+   "b": [
+    42.2,
+    4.5
+   ]
+  },
+  {
+   "id": "ed-4ivzzhd7p1gvcp",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    35.45,
+    8.15
+   ],
+   "b": [
+    35.45,
+    10.8
+   ]
+  },
+  {
+   "id": "ed-trwy7ylkqrhncu",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    43.8,
+    15.7
+   ],
+   "b": [
+    43.8,
+    16.15
+   ]
+  },
+  {
+   "id": "ed-cnjfabyk2hho9l",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    43.75,
+    16.15
+   ],
+   "b": [
+    44.4,
+    16.15
+   ]
+  },
+  {
+   "id": "ed-p06a4a30johp37",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    44.4,
+    16.2
+   ],
+   "b": [
+    44.4,
+    15.75
+   ]
+  },
+  {
+   "id": "ed-9w4yfqj9fehpu9",
+   "floor": "2F",
+   "kind": "open",
+   "a": [
+    44.4,
+    15.75
+   ],
+   "b": [
+    43.8,
+    15.7
+   ]
+  },
+  {
+   "id": "ed-zqfpvmydbmiltm",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    46.9,
+    23.35
+   ],
+   "b": [
+    46.9,
+    23.8
+   ]
+  },
+  {
+   "id": "ed-ksig8zrianinf1",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    46.9,
+    23.8
+   ],
+   "b": [
+    47.95,
+    23.8
+   ]
+  },
+  {
+   "id": "ed-gd79yh7hgriwhk",
+   "floor": "2F",
+   "kind": "door",
+   "a": [
+    46.95,
+    20.95
+   ],
+   "b": [
+    46.95,
+    22.15
+   ]
+  },
+  {
+   "id": "ed-il3ava9wt8iych",
+   "floor": "2F",
+   "kind": "door",
+   "a": [
+    46.95,
+    22.15
+   ],
+   "b": [
+    46.95,
+    23.35
+   ]
   }
  ]
 }
