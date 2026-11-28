@@ -599,9 +599,12 @@ for k in ALL_FLOORS:
     for g in toilet_polys: tmask |= poly_mask(g) if k != 'B' and not (k in BUILT_TOILETS and BUILT_TOILETS[k].intersects(g)) else 0   # B1 toilets and BUILT_TOILETS are hand-drawn (overrides.json)
     zone = cv2.dilate(tmask, disk(6))
     n_t, lab_t, st_t, _ = cv2.connectedComponentsWithStats((O & (1 - walls) & (1 - band)).astype(np.uint8), 4)
+    user_door_zone = np.zeros((H, W), np.uint8)   # user 2026-11-29: a door drawn in the editor always leads somewhere, so the room behind it is never sealed
+    for ed in OVERRIDES.get(LABEL[k], []):
+        if ed['kind'] == 'door' and not ed.get('closed'): user_door_zone |= poly_mask(LineString([ed['a'], ed['b']]).buffer(.6, cap_style=2))
     for i in range(1, n_t):
         comp = lab_t == i
-        if st_t[i, 4] * CELL * CELL < 20 and (zone[comp] > 0).mean() > .3: sealed[comp] = 1
+        if st_t[i, 4] * CELL * CELL < 20 and (zone[comp] > 0).mean() > .3 and not (user_door_zone & comp).any(): sealed[comp] = 1
     if sealed.any():
         room_t = cv2.morphologyEx(sealed, cv2.MORPH_CLOSE, disk(9)) & O
         cs_t, _ = cv2.findContours(room_t, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE); room_t = np.zeros_like(room_t)
@@ -612,7 +615,25 @@ for k in ALL_FLOORS:
         exits = [e for e in exits if not any(near_t[to_px(drawing(q))[1], to_px(drawing(q))[0]] for q in [e['inside']]) or e.get('manual')]
     # User edits from the 致理牆門編輯器 page (buildings/zhili/overrides.json) win over the automatic reading.
     ov_sills, ov_fixtures, door_leaves = [], [], []; ov_fine = np.zeros((H * FS, W * FS), np.uint8); ov_wall = np.zeros((H, W), np.uint8)   # ov_wall: user wall strips survive the small-blob filter
-    for ed in OVERRIDES.get(LABEL[k], []):
+    _ovs = OVERRIDES.get(LABEL[k], [])
+    # User 2026-11-29: doors win over walls (processed last), and hand-drawn walls reach the wall they point at.
+    for ed in [e for e in _ovs if e['kind'] != 'door'] + ['__extend__'] + [e for e in _ovs if e['kind'] == 'door']:
+        if ed == '__extend__':
+            for ew in _ovs:
+                if ew['kind'] != 'wall' or ew.get('top'): continue
+                pa, pb = np.array(ew['a'], float), np.array(ew['b'], float); ln = np.hypot(*(pb - pa))
+                if ln < 1e-6: continue
+                uu, w_ = (pb - pa) / ln, float(ew.get('w', .08))
+                for end, dv in ((pa, -uu), (pb, uu)):
+                    for s_ in np.arange(w_ + .05, 1.0001, .025):
+                        q = to_px(end + dv * s_)
+                        if not (0 <= q[0] < W and 0 <= q[1] < H) or not O[q[1], q[0]]: break
+                        if walls[q[1], q[0]]:
+                            if s_ > w_ + .06:
+                                g_ = LineString([end, end + dv * s_]).buffer(w_, cap_style=2)
+                                m_ = poly_mask(g_) & O; walls |= m_; ov_wall |= m_; fine_poly(g_, ov_fine)
+                            break
+            continue
         if ed['kind'] in ('noexit', 'nodoor', 'window'): continue
         if ed['kind'] == 'clear':   # rect: drop generated walls inside (exterior band / solid cores stay)
             walls &= 1 - (rect_mask(ed['rect']) & (1 - solid) & (1 - band)); continue
@@ -638,6 +659,11 @@ for k in ALL_FLOORS:
                 lf = Polygon([a_ - u_ * .22 - nn_ * .16, b_ + u_ * .22 - nn_ * .16, b_ + u_ * .22 + nn_ * .16, a_ - u_ * .22 + nn_ * .16]).bounds
                 door_leaves.append([round(lf[0], 3), round(lf[1], 3), round(lf[2], 3), round(lf[3], 3)])
             if ed['kind'] == 'door':
+                # the leaf's swing area in front of and behind the opening is cleared of generated wall bits (line-work
+                # blobs, sealed-room rims); cores, the exterior band and hand-drawn walls stay
+                n_s = np.array([-u_[1], u_[0]]); dep = min(max(np.hypot(*(b_ - a_)), .6), 1.0)
+                swing = poly_mask(Polygon([a_ + u_ * .02 + n_s * dep, b_ - u_ * .02 + n_s * dep, b_ - u_ * .02 - n_s * dep, a_ + u_ * .02 - n_s * dep]))
+                walls &= 1 - (swing & (1 - solid) & (1 - band) & (1 - ov_wall))
                 doors |= poly_mask(LineString([a_, b_]).buffer(.2, cap_style=2))
                 mid = (a_ + b_) / 2; n_ = np.array([-u_[1], u_[0]])
                 sides = [space_at(mid + n_ * .8), space_at(mid - n_ * .8)]
@@ -645,6 +671,25 @@ for k in ALL_FLOORS:
                 label = (str(room['num']) if room.get('num') is not None else room['name']) if room else '門'
                 door_list.append({'name': label, 'kind': room['type'] if room else 'unknown', 'to': 'manual', 'manual': True,
                                   'line': [world(list(a_)), world(list(b_))], 'drawing': [ed['a'], ed['b']]})
+    _man = [d for d in door_list if d.get('manual')]; _keep = [d for d in door_list if not d.get('manual')]
+    _man.sort(key=lambda d: (round(d['drawing'][0][0] if abs(d['drawing'][0][0] - d['drawing'][1][0]) < .05 else d['drawing'][0][1], 1), min(d['drawing'][0][1], d['drawing'][1][1]) if abs(d['drawing'][0][0] - d['drawing'][1][0]) < .05 else min(d['drawing'][0][0], d['drawing'][1][0])))
+    merged_doors = []
+    for d in _man:
+        a_, b_ = np.array(d['drawing'][0], float), np.array(d['drawing'][1], float)
+        for m in merged_doors:
+            ma, mb = np.array(m['drawing'][0], float), np.array(m['drawing'][1], float); mu = (mb - ma) / max(np.hypot(*(mb - ma)), 1e-6)
+            off = lambda q: abs((q - ma)[0] * mu[1] - (q - ma)[1] * mu[0])
+            if off(a_) > .08 or off(b_) > .08: continue
+            ts = sorted([0, float(np.dot(mb - ma, mu)), float(np.dot(a_ - ma, mu)), float(np.dot(b_ - ma, mu))])
+            s0, s1 = sorted([float(np.dot(a_ - ma, mu)), float(np.dot(b_ - ma, mu))]); e1 = float(np.dot(mb - ma, mu))
+            if s0 > e1 + .12 or s1 < -.12: continue
+            lo, hi = ts[0], ts[-1]; na, nb = ma + mu * lo, ma + mu * hi
+            m['drawing'] = [[round(float(na[0]), 3), round(float(na[1]), 3)], [round(float(nb[0]), 3), round(float(nb[1]), 3)]]
+            m['line'] = [world(m['drawing'][0]), world(m['drawing'][1])]; m['double'] = True
+            break
+        else:
+            merged_doors.append(d)
+    door_list[:] = _keep + merged_doors
     diag_walls, block_only, curb_sills = [], [], []
     if k == 'B':   # 準備室 room walls (exact rects) and the stage curbs; diagonal ones are rotated boxes at runtime (diagWalls) with a collision-only fine raster
         walls &= 1 - (rect_mask([1.5, 21.05, 6.95, 40.6]) & (1 - solid) & (1 - band))
