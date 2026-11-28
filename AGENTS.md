@@ -66,3 +66,7 @@ Bio A (444867696) = 生物科技館 and Bio B (444867695) = 生物教學大樓 n
 Without the user's explicit consent, partitions, interior walls and furniture of one floor must never appear on another floor (no stalls, sills, fixtures or wall boxes poking through a slab into the storey below or above). Low partitions and curbs stand on their own floor surface (`low:true` sills in interior.json); only exterior-shell wall bodies may extend into the slab thickness. Check the neighbouring floors from a first-person view after changing any interior geometry.
 
 Library west hillside (2026-11-26): the hill west of 圖資大樓 is a level area (library-west-terrace) at B1 height with a 5.4 m untouched strip beyond the sidewalk and an 8 m slope; footpaths 445696818/4599205xx were removed (campus.removeFootpaths keeps their route points for landscape.js's seeded sequence). After any B1 height change rerun scripts/build-library-interior.py then scripts/build-library-terrace.py (never scripts/build-campus-plazas.py for this).
+
+## Floor-plan editors (2026-11-28)
+
+Developer-only editor pages floorplan-editor.html (Jiyuan plan.json) and zhili-editor.html (Zhili overrides.json) export adjustment files that scripts/apply-plan-edits.py / scripts/apply-zhili-edits.py merge into the data; read docs/floorplan-editor.md. Never add credentials or remote-write code to these pages; the developer gate is an interface convenience only. Zhili walls come from the PDF line art plus overrides.json, not from plan.json room polygons.
