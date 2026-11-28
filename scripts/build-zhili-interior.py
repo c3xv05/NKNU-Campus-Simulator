@@ -126,6 +126,23 @@ WU_TREADS += [[round(4.95 - (i + 1) * 2.0 / 6, 3), 42.5, round(4.95 - i * 2.0 / 
 WU_TREADS += [[1.5, 41.0, 2.95, 43.95, 2.2]]
 WU_TREADS += [[round(2.95 + i * 2.0 / 7, 3), 41.0, round(2.95 + (i + 1) * 2.0 / 7, 3), 42.45, round(2.4 + .2 * i, 2)] for i in range(7)]
 WU_HOLE = [1.5, 41.0, 4.95, 43.95]
+# 庚梯 (user 2026-11-28, 5A): straight B1->1F stair in the north lobby corridor (B1 x11.1..14.1 up E -> landing -> 1F x16.5..21.1, y15.6..17.9).
+GENG_TREADS = [[round(11.1 + i * 0.3, 3), 15.6, round(11.1 + (i + 1) * 0.3, 3), 17.9, round(0.15 * (i + 1), 3)] for i in range(9)]
+GENG_TREADS += [[13.8, 15.6, 16.5, 17.9, 1.35]]
+GENG_TREADS += [[round(16.5 + i * 4.6 / 15, 3), 15.6, round(16.5 + (i + 1) * 4.6 / 15, 3), 17.9, round(1.35 + 0.15 * (i + 1), 3)] for i in range(15)]
+GENG_HOLE = [16.5, 15.6, 21.1, 17.9]
+GENG_RAILS_1F = [
+    {'rect': [16.45, 17.85, 21.15, 17.98], 'top': 1.05, 'low': True},
+    {'rect': [16.4, 15.55, 16.55, 17.98], 'top': 1.05, 'low': True},
+]
+# 1F 108 視聽教室 (user 2026-11-28, 6A): stage/screen on the EAST (x52.8), 9 tiered seating rows climbing WEST (0.12 m each -> +1.08 m),
+# raised west back aisle + 放映室 (+1.08 m), and north 6-step stair (x36.7..37.9, y28.35..30.0) climbing WEST to the NW door landing.
+H108 = 1.08
+HALL108_TREADS = [[round(45.4 - (i + 1) * 1.1, 3), 30.15, round(45.4 - i * 1.1, 3), 40.0, round(0.12 * (i + 1), 3)] for i in range(8)]
+HALL108_TREADS += [[33.1, 30.15, 36.6, 40.0, H108]]   # raised west aisle + 放映室 platform
+HALL108_TREADS += [[33.2, 28.35, 36.7, 30.15, H108]]  # NW exterior landing outside 108 back double door
+HALL108_TREADS += [[round(37.9 - (i + 1) * 0.2, 3), 28.35, round(37.9 - i * 0.2, 3), 30.0, round(0.18 * (i + 1), 3)] for i in range(6)]
+RAISED_DOOR_ZONE_1F = box(33.0, 28.3, 36.7, 40.1).buffer(.12)
 # 1F: the slanted walls round the stage void (挑空) were raster teeth; now true rotated boxes (user 2026-11-25). (a, b, half thickness)
 FLOOR_DIAGS = {'1': [((6.78, 23.05), (5.0, 24.82), .07), ((5.89, 25.7), (6.54, 26.36), .05), ((5.03, 36.45), (6.55, 37.96), .07)]}
 STAGE_VOID_1F = [1.45, 24.95, 6.5, 36.3]   # nothing stands inside the void between the stage and the 2F level except what the plan draws on its rim
@@ -574,6 +591,9 @@ for k in ALL_FLOORS:
         for h_, m_ in step_m.items(): st_treads += [{'rect': r_, 'height': h_, 'flight': 0} for r_ in fine_rects(m_)]
         stairs.append({'id': '舞台', 'rect': [1.4, 21.0, 7.3, 40.85], 'entrance': 'x0', 'tiers': True, 'mat': 'wood', 'hole': [0, 0, .001, .001], 'treads': st_treads, 'run': .3, 'landing': 0})
         stairs.append({'id': '戊梯', 'rect': [1.4, 40.75, 6.8, 44.0], 'entrance': 'x1', 'tiers': True, 'hole': WU_HOLE, 'treads': [{'rect': r_[:4], 'height': r_[4], 'flight': 0} for r_ in WU_TREADS], 'run': .3, 'landing': 0})
+        stairs.append({'id': '庚梯', 'rect': [11.1, 15.6, 21.1, 17.9], 'entrance': 'x0', 'tiers': True, 'hole': GENG_HOLE, 'treads': [{'rect': r_[:4], 'height': r_[4], 'flight': 0} for r_ in GENG_TREADS], 'run': .3, 'landing': 0})
+    if k == '1':
+        stairs.append({'id': '108 視聽教室', 'rect': [33.1, 28.35, 45.4, 40.0], 'entrance': 'x1', 'tiers': True, 'noCeilHole': True, 'hole': [0, 0, .001, .001], 'treads': [{'rect': r_[:4], 'height': r_[4], 'flight': 0} for r_ in HALL108_TREADS], 'run': 1.1, 'landing': 0})
     stairs_by_floor[k] = stairs
     # Exterior entrances (drawing positions); runtime decides open, stepped or glazed from the ground outside.
     exits = []
@@ -793,8 +813,30 @@ for k in ALL_FLOORS:
     if k == 'B':   # doorways between the 準備室 and the stage beside the west wall stay clear of shelves
         for r_ in ([1.4, 23.2, 2.5, 25.2], [1.4, 35.4, 2.5, 37.4]): keep |= rect_mask(r_)
     keep = cv2.dilate(keep.astype(np.uint8), disk(int(1.3 / CELL)))
-    furniture, fblocks = furnish_floor([sp for sp in spaces if not (k == 'B' and sp['name'].startswith('B04'))] , walls_final, keep, O, H, W, CELL, ox, oy, CELL)   # B04 is solid under the rake
+    furniture, fblocks = furnish_floor([sp for sp in spaces if not (k == 'B' and sp['name'].startswith('B04')) and not (k == '1' and ('108' in sp['name'] or '放映室' in sp['name']))], walls_final, keep, O, H, W, CELL, ox, oy, CELL)   # B04 is solid under the rake; 108 uses custom east-facing tiered seats
     furniture += ov_fixtures; fblocks += [f['r'] for f in ov_fixtures if f['y'][1] > .3]
+    if k == '1':  # 108 視聽教室 (user 2026-11-28, 6A): east-facing tiered seating, screen & lectern on east wall, raised 放映室 on west
+        sills = list(sills) + GENG_RAILS_1F
+        furniture += [
+            {'r': [52.68, 32.0, 52.76, 38.0], 'y': [0.9, 2.1], 'm': 'board', 'room': '108 視聽教室'},
+            {'r': [52.66, 32.5, 52.72, 37.5], 'y': [2.2, 3.1], 'm': 'screen', 'room': '108 視聽教室'},
+            {'r': [50.85, 34.4, 51.45, 35.8], 'y': [0.0, 1.0], 'm': 'wood', 'room': '108 視聽教室'},
+        ]
+        fblocks.append([50.85, 34.4, 51.45, 35.8])
+        # Seat columns facing EAST (+x): backrest on WEST side (x - 0.08..x - 0.02), seat on EAST (x - 0.08..x + 0.34)
+        cols_108 = [(48.0, 0.0, 11), (46.9, 0.0, 11), (45.8, 0.0, 12)] + [(round(44.7 - i * 1.1, 3), round(0.12 * (i + 1), 3), 13) for i in range(8)]
+        for xc, hc, cnt in cols_108:
+            ya, yb = (32.4, 38.0) if cnt <= 11 else (31.9, 38.5)
+            pitch = (yb - ya) / cnt
+            for j in range(cnt):
+                y0s = ya + j * pitch + .035; y1s = ya + (j + 1) * pitch - .035
+                seat = [round(xc - .08, 3), round(y0s, 3), round(xc + .34, 3), round(y1s, 3)]
+                back = [round(xc - .08, 3), round(y0s, 3), round(xc - .02, 3), round(y1s, 3)]
+                furniture += [
+                    {'r': seat, 'y': [hc, round(hc + .45, 3)], 'm': 'fabric', 'room': '108 視聽教室'},
+                    {'r': back, 'y': [round(hc + .45, 3), round(hc + .95, 3)], 'm': 'fabric', 'room': '108 視聽教室'},
+                ]
+                fblocks.append(seat)
     if k == 'B':  # 理學院階梯教室: fixed seats on each rake tier (aisles at both ends and down the middle)
         rk = next(st for st in stairs if st.get('tiers'))
         y0r, y1r = RAKE['rect'][1], RAKE['rect'][3]; ym = (y0r + y1r) / 2
@@ -824,10 +866,12 @@ for k in ALL_FLOORS:
     wf &= 1 - shut | up(walls_final)
     # Lintels: one box per door, as thick as the wall at its jambs (was the 0.4 m door clearance strip).
     lint = np.zeros_like(wf); lint_up = np.zeros_like(wf)
+    raise_h = STAGE_H if k == 'B' else H108
     for dr in door_list:
         a2, b2 = [np.array(drawing(q)) for q in dr['line']]; L2 = np.hypot(*(b2 - a2))
         if L2 < .3: continue
         if k == 'B' and RAISED_DOOR_ZONE.contains(Point(*((a2 + b2) / 2))): dr['raise'] = STAGE_H   # user 2026-11-25: doors on the stage-height floor rise with it (frame head and lintel were 0.8 m too low)
+        if k == '1' and RAISED_DOOR_ZONE_1F.contains(Point(*((a2 + b2) / 2))): dr['raise'] = H108
         u2 = (b2 - a2) / L2; n2 = np.array([-u2[1], u2[0]]); lo, hi = [], []
         for pnt in (a2 - u2 * .12, b2 + u2 * .12, a2 - u2 * .2, b2 + u2 * .2):
             ts = [t for t in np.arange(-.4, .401, FINE / 2) if (lambda q: 0 <= q[1] < wf.shape[0] and 0 <= q[0] < wf.shape[1] and wf[q[1], q[0]])([int((pnt[0] + n2[0] * t - fox) / FINE), int((pnt[1] + n2[1] * t - foy) / FINE)])]
@@ -839,9 +883,9 @@ for k in ALL_FLOORS:
     lint &= 1 - wf; lint_up &= 1 - wf
     for q_ in sills:   # floor containment (AGENTS.md): only walls of the outer shell may reach into the slab; interior sills stand on their own floor
         if not q_.get('low') and Pk.exterior.distance(box(*q_['rect'])) > .5: q_['low'] = True
-    floors_out.append({'garagePoly': garage_poly, 'stallLines': [[round(v, 3) for v in r] for r in stall_lines], 'garageLights': garage_lights, 'openAreas': [OPEN_2F] if k == '2' else ([DRIVE_OPEN_B1] if k == 'B' else []), 'key': k, 'label': LABEL[k], 'level': LEVEL[k], 'outline': ring_coords(Pk), 'walls': (lambda W_: W_ + fill_door_gaps(W_, [tuple(drawing(q) for q in dd_['line']) for dd_ in door_list if np.hypot(*(np.array(drawing(dd_['line'][0])) - np.array(drawing(dd_['line'][1])))) > .3], [q['rect'] for q in sills] + [r_ for e_ in exits for r_ in e_['rect']], GAP_REPORT, LABEL[k]))(fine_rects(wf)), 'diagWalls': diag_walls, 'blockOnly': block_only, 'lintels': fine_rects(lint) + [r_ + [STAGE_H] for r_ in fine_rects(lint_up)],
+    floors_out.append({'garagePoly': garage_poly, 'stallLines': [[round(v, 3) for v in r] for r in stall_lines], 'garageLights': garage_lights, 'openAreas': [OPEN_2F] if k == '2' else ([DRIVE_OPEN_B1] if k == 'B' else ([[29.4, 15.55, 31.8, 24.55]] if k == '1' else [])), 'key': k, 'label': LABEL[k], 'level': LEVEL[k], 'outline': ring_coords(Pk), 'walls': (lambda W_: W_ + fill_door_gaps(W_, [tuple(drawing(q) for q in dd_['line']) for dd_ in door_list if np.hypot(*(np.array(drawing(dd_['line'][0])) - np.array(drawing(dd_['line'][1])))) > .3], [q['rect'] for q in sills] + [r_ for e_ in exits for r_ in e_['rect']], GAP_REPORT, LABEL[k]))(fine_rects(wf)), 'diagWalls': diag_walls, 'blockOnly': block_only, 'lintels': fine_rects(lint) + [r_ + [raise_h] for r_ in fine_rects(lint_up)],
                        'sills': sills, 'heads': heads, 'windows': glass, 'furniture': furniture, 'furnitureBlocks': fblocks, 'doors': door_list, 'doorLeaves': door_leaves, 'exits': exits, 'stairs': stairs, 'voidMask': void,
-                       'spaces': [{'name': s['name'], 'num': s.get('num'), 'type': s['type'], 'anchor': world(s['anchor']) if s.get('anchor') else None} for s in spaces]})
+                       'spaces': [{'name': s['name'], 'num': s.get('num'), 'type': s['type'], 'anchor': world(s['anchor']) if s['anchor'] else None} for s in spaces]})
 
 for i, fl in enumerate(floors_out):
     slab = OUTLINE[fl['key']]
@@ -867,9 +911,10 @@ for i, fl in enumerate(floors_out):
     # Suspended T-bar ceiling (user 2026-11-19): over the floor, open over stair halls (this floor's flights and the
     # ones arriving from below), the 己梯 opening and the double-height lecture hall.
     for st in stairs_by_floor[fl['key']] + (stairs_by_floor[ORDER[i - 1]] if i > 0 else []):
+        if st.get('noCeilHole'): continue
         ceil = ceil.difference(box(*st['rect']).buffer(.05, join_style=2))
         for r_ in st.get('extraHoles', []): ceil = ceil.difference(box(*r_).buffer(.05, join_style=2))
-        if st.get('tiers'): ceil = ceil.difference(box(*HALL_OPEN_1F))
+        if st.get('tiers') and st.get('id') == '理學院階梯教室': ceil = ceil.difference(box(*HALL_OPEN_1F))
     for r in fl['openAreas']: ceil = ceil.difference(box(*r))
     gpoly = fl.pop('garagePoly')
     if gpoly is not None and not gpoly.is_empty:
