@@ -27,11 +27,25 @@ TOWER = Polygon(geom['drawingFootprint']['drawingRing']).buffer(0)
 # User 2026-11-24: the triangular bay east of 乙梯 is glazing from 1F to 8F (every sheet draws it), and the SE toilet
 # block reaches the drawn east wall x64.79 and south wall y64.35 (the ring stopped at x63.8 / y63.9).
 NO_WINDOWS = {'1': [box(21.2, 48.0, 21.7, 55.4), box(16.2, 47.9, 21.5, 48.4)]}   # user 2026-11-24: 己梯 side / top walls have no windows
-BUILT_TOILETS = {'1': unary_union([box(58.6, 58.2, 64.8, 64.4), box(21.4, 46.2, 26.4, 55.3), box(35.5, 4.5, 42.1, 10.9)])}   # 1F SE toilets drawn from the sheet (overrides.json zt1-*), not sealed
+BUILT_TOILETS = {
+    '1': unary_union([box(58.6, 58.2, 64.8, 64.4), box(21.4, 46.2, 26.4, 55.3), box(35.5, 4.5, 42.1, 10.9)]),
+    '2': unary_union([box(58.6, 58.2, 64.8, 64.4), box(35.5, 4.5, 42.1, 10.9)]),
+}   # 1F/2F toilets drawn from the sheet (overrides.json zt1-*/zt2-*), not sealed
 BAY = Polygon([(64.3, 54.85), (65.72, 54.85), (65.72, 55.7), (66.97, 56.8), (65.72, 57.9), (65.72, 58.8), (64.3, 58.8)])
 BAY_GLASS = [([65.86, 55.79], [66.88, 56.8], [.7, -.714]), ([66.88, 56.8], [65.86, 57.81], [.7, .714])]
 TOILET_SE = box(63.7, 58.7, 64.79, 64.35)
 TOWER = unary_union([TOWER.difference(box(64.4, 54.8, 66.0, 58.85)), BAY, TOILET_SE, box(58.6, 63.8, 64.79, 64.35)]).buffer(.01, join_style=2).buffer(-.01, join_style=2)
+# User 2026-11-28 (2B): recess 2F outline to the true exterior walls behind the south (203-205) and east (門廳) terraces;
+# the terrace floors stay outside as open slabs with 1.1 m parapets (no doors onto the terraces).
+TERRACE_2F_S = box(31.55, 64.4, 48.55, 66.8)
+TERRACE_2F_E = box(59.35, 25.85, 64.5, 30.45)
+OUTLINE_2F = TOWER.difference(unary_union([TERRACE_2F_S, TERRACE_2F_E])).buffer(0)
+TERRACE_2F_SLABS = unary_union([box(31.55, 64.35, 48.55, 66.6), box(59.3, 25.85, 64.4, 30.5)])
+TERRACE_2F_PARAPETS = [
+    {'rect': [31.55, 66.4, 48.55, 66.6], 'top': 1.1, 'low': True},
+    {'rect': [64.2, 25.85, 64.4, 30.5], 'top': 1.1, 'low': True},
+    {'rect': [59.35, 25.85, 64.4, 26.05], 'top': 1.1, 'low': True},
+]
 CELL, FLOOR_H, SLAB = .1, geom.get('floorHeight', 3.6), .2
 ALL_FLOORS = ['B', '1', '2', '3', '4', '5', '6', '7', '8']
 ORDER = ['B', '1', '2']  # user 2026-11-18: walkable interior for 2F and below; 3F+ solid
@@ -87,7 +101,7 @@ B1_OUTLINE = unary_union([B1_OUTLINE, B1_SE_FIX.intersection(B1_PLAN.buffer(.3))
 B1_OUTLINE = unary_union([B1_OUTLINE, RAMP.intersection(B1_PLAN.buffer(.2))]).buffer(.05, join_style=2).buffer(-.05, join_style=2)
 if B1_OUTLINE.geom_type != 'Polygon': B1_OUTLINE = max(B1_OUTLINE.geoms, key=lambda g: g.area)
 B1_OUTLINE = B1_OUTLINE.simplify(.05)
-OUTLINE = {'B': B1_OUTLINE, '1': OUTLINE_1F, '2': TOWER, **{k: TOWER for k in ALL_FLOORS[3:]}}
+OUTLINE = {'B': B1_OUTLINE, '1': OUTLINE_1F, '2': OUTLINE_2F, **{k: TOWER for k in ALL_FLOORS[3:]}}
 # 理學院階梯教室 (user): one double-height hall over B1 and 1F; stage at B1 level, seating tiers rise to the 1F lobby.
 # User 2026-11-24 (new B1/1F sheets): 11 tiers, 1.0 m deep, tier lines x11.24…21.24 (back wall of B04 at x21.3); the first tread starts x10.24.
 RAKE = {'rect': [10.24, 20.9, 21.24, 40.1], 'tiers': 11}
@@ -843,12 +857,15 @@ for i, fl in enumerate(floors_out):
             pts = [[ox + x * CELL, oy + y * CELL] for x, y in c.reshape(-1, 2)]
             if len(pts) > 2: slab = slab.difference(Polygon(pts).buffer(0))
     if fl['key'] == '2': slab = slab.difference(box(*HOLE_2F))
+    ceil = slab.buffer(0)
+    if fl['key'] == '2':
+        slab = unary_union([slab, TERRACE_2F_SLABS])
+        fl['sills'] = list(fl.get('sills', [])) + TERRACE_2F_PARAPETS
     slab = slab.buffer(0); parts = [slab] if slab.geom_type == 'Polygon' else list(slab.geoms)
     fl['slab'] = [[ring_coords(p), *[[[round(x, 3), round(y, 3)] for x, y in h.coords][:-1] for h in p.interiors]] for p in parts if p.area > .5]
     fl['slabTriangles'] = [[world(q) for q in list(t.exterior.coords)[:-1]] for p in parts for t in constrained_delaunay_triangles(p).geoms if t.area > 1e-6]
     # Suspended T-bar ceiling (user 2026-11-19): over the floor, open over stair halls (this floor's flights and the
     # ones arriving from below), the 己梯 opening and the double-height lecture hall.
-    ceil = slab
     for st in stairs_by_floor[fl['key']] + (stairs_by_floor[ORDER[i - 1]] if i > 0 else []):
         ceil = ceil.difference(box(*st['rect']).buffer(.05, join_style=2))
         for r_ in st.get('extraHoles', []): ceil = ceil.difference(box(*r_).buffer(.05, join_style=2))
@@ -899,7 +916,7 @@ for k in ('2', '3', '4', '5', '6', '7', '8'):
 roof_hole = unary_union(stair_holes(st_ji))
 solid_ring = TOWER.difference(HALL_O); assert solid_ring.geom_type == 'Polygon' and not list(solid_ring.interiors), solid_ring.geom_type
 hall_roof = HALL_O
-top = OUTLINE[ORDER[-1]].difference(roof_hole).buffer(0)
+top = TOWER.difference(roof_hole).buffer(0)
 out = {'version': 2, 'building': 444867693, 'floorHeight': FLOOR_H, 'slab': SLAB, 'transform': T,
        # Interior finish (user 2026-11-19): square floor tiles, off-white walls, black skirting, light-steel (T-bar)
        # suspended ceiling with recessed lights.

@@ -617,11 +617,11 @@
    "floor": "1F",
    "kind": "door",
    "a": [
-    41.25,
+    41.15,
     6.85
    ],
    "b": [
-    41.9,
+    42.0,
     6.85
    ]
   },
@@ -1289,123 +1289,6 @@
    ]
   },
   {
-   "id": "m02zo2vc2h3a69gs17b3",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    59,
-    58.55
-   ],
-   "b": [
-    59,
-    63.9
-   ]
-  },
-  {
-   "id": "4z0pbi92r6inaa4dg30c",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    58.9,
-    63.75
-   ],
-   "b": [
-    63.75,
-    63.75
-   ]
-  },
-  {
-   "id": "iyaqq3k4u99wrw8clud4",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    63.7,
-    58.75
-   ],
-   "b": [
-    63.7,
-    63.85
-   ]
-  },
-  {
-   "id": "zhdbk1b8hbsx6a2q8ppr",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    60.3,
-    58.4
-   ],
-   "b": [
-    60.3,
-    59.2
-   ]
-  },
-  {
-   "id": "djwn69f4i1m7oo7w0kny",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    61.85,
-    58.6
-   ],
-   "b": [
-    61.85,
-    59.45
-   ]
-  },
-  {
-   "id": "eonuee7b61xu4x6wcfny",
-   "floor": "2F",
-   "kind": "wall",
-   "a": [
-    60.4,
-    59.3
-   ],
-   "b": [
-    61.75,
-    59.3
-   ]
-  },
-  {
-   "id": "a2w9bc0n82rst187sjp3",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    60.45,
-    59.65
-   ],
-   "b": [
-    61.8,
-    59.65
-   ]
-  },
-  {
-   "id": "j84s4ofx5j86yh5d92d9",
-   "floor": "2F",
-   "kind": "wall",
-   "a": [
-    64.65,
-    58.65
-   ],
-   "b": [
-    64.65,
-    64.3
-   ]
-  },
-  {
-   "id": "uyeftog4e2ivm8gvk5f0",
-   "floor": "2F",
-   "kind": "wall",
-   "a": [
-    58.85,
-    64.15
-   ],
-   "b": [
-    65,
-    64.15
-   ]
-  },
-  {
    "id": "0bcqy01izjpgkddri431",
    "floor": "2F",
    "kind": "open",
@@ -1520,19 +1403,6 @@
    "b": [
     58.6,
     57.8
-   ]
-  },
-  {
-   "id": "lp3ol9kwuh5o8759m7qr",
-   "floor": "2F",
-   "kind": "wall",
-   "a": [
-    58.65,
-    57.9
-   ],
-   "b": [
-    58.65,
-    59.1
    ]
   },
   {
@@ -3533,7 +3403,7 @@
    "source": "claude-review-2026-11-24 (floor-1F-current.pdf)"
   },
   {
-   "id": "zt1-040",
+   "id": "zt1-040d",
    "floor": "1F",
    "kind": "door",
    "a": [
@@ -3594,7 +3464,7 @@
    "note": "甲梯→門廳 門（新版B1圖）"
   },
   {
-   "id": "zt1-041",
+   "id": "zt1-041w",
    "floor": "1F",
    "kind": "wall",
    "a": [
@@ -6457,32 +6327,6 @@
    ]
   },
   {
-   "id": "ed-hxn4eyzvy3gc9",
-   "floor": "2F",
-   "kind": "door",
-   "a": [
-    59.25,
-    27.7
-   ],
-   "b": [
-    59.25,
-    28.3
-   ]
-  },
-  {
-   "id": "ed-frfhxhdr1t3hpz",
-   "floor": "2F",
-   "kind": "door",
-   "a": [
-    59.25,
-    28.3
-   ],
-   "b": [
-    59.25,
-    28.95
-   ]
-  },
-  {
    "id": "ed-mh33po5bt43ml5",
    "floor": "2F",
    "kind": "wall",
@@ -6506,32 +6350,6 @@
    "b": [
     59.25,
     27.7
-   ]
-  },
-  {
-   "id": "ed-8gnn5wu0f43sz8",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    61.3,
-    26.5
-   ],
-   "b": [
-    61.3,
-    29.65
-   ]
-  },
-  {
-   "id": "ed-x85s3ann3o3vhw",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    61.2,
-    26.9
-   ],
-   "b": [
-    61.2,
-    29.65
    ]
   },
   {
@@ -6753,19 +6571,6 @@
    "b": [
     48.35,
     61.0
-   ]
-  },
-  {
-   "id": "ed-37klpyx2879089",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    31.75,
-    66.6
-   ],
-   "b": [
-    48.75,
-    66.6
    ]
   },
   {
@@ -7003,253 +6808,6 @@
    ]
   },
   {
-   "id": "ed-xgatdoux5cf52t",
-   "floor": "2F",
-   "kind": "wall",
-   "a": [
-    35.45,
-    10.8
-   ],
-   "b": [
-    42.2,
-    10.8
-   ]
-  },
-  {
-   "id": "ed-jqscul9zljf70z",
-   "floor": "2F",
-   "kind": "wall",
-   "a": [
-    41.55,
-    10.75
-   ],
-   "b": [
-    41.55,
-    10.4
-   ]
-  },
-  {
-   "id": "ed-bp1nytsnamf9sb",
-   "floor": "2F",
-   "kind": "wall",
-   "a": [
-    41.55,
-    10.4
-   ],
-   "b": [
-    42.2,
-    10.4
-   ]
-  },
-  {
-   "id": "ed-p6jn9nusy2fb27",
-   "floor": "2F",
-   "kind": "wall",
-   "a": [
-    42.2,
-    10.35
-   ],
-   "b": [
-    42.2,
-    10.8
-   ]
-  },
-  {
-   "id": "ed-5wrt7xoxztfdar",
-   "floor": "2F",
-   "kind": "wall",
-   "a": [
-    42.2,
-    10.35
-   ],
-   "b": [
-    42.2,
-    8.35
-   ]
-  },
-  {
-   "id": "ed-crilr7n3w6fplo",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    36.5,
-    7.75
-   ],
-   "b": [
-    36.5,
-    8.15
-   ]
-  },
-  {
-   "id": "ed-7cht1ulzeefqvm",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    37.3,
-    7.7
-   ],
-   "b": [
-    37.3,
-    8.1
-   ]
-  },
-  {
-   "id": "ed-64njxgycq6frpc",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    38.15,
-    7.75
-   ],
-   "b": [
-    38.15,
-    8.15
-   ]
-  },
-  {
-   "id": "ed-1kp8xgyg5rfsjz",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    38.9,
-    7.7
-   ],
-   "b": [
-    38.9,
-    8.15
-   ]
-  },
-  {
-   "id": "ed-wrfo3lqxz5ftwq",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    39.7,
-    7.8
-   ],
-   "b": [
-    39.7,
-    8.15
-   ]
-  },
-  {
-   "id": "ed-aekildvxfmfw2x",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    40.35,
-    7.75
-   ],
-   "b": [
-    41.0,
-    7.75
-   ]
-  },
-  {
-   "id": "ed-2aa6e72a90fxec",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    41.0,
-    7.75
-   ],
-   "b": [
-    41.0,
-    8.1
-   ]
-  },
-  {
-   "id": "ed-1p2k0ldi6qfyhq",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    40.95,
-    8.1
-   ],
-   "b": [
-    40.4,
-    8.1
-   ]
-  },
-  {
-   "id": "ed-20xllqj22vfzi8",
-   "floor": "2F",
-   "kind": "open",
-   "a": [
-    40.4,
-    8.1
-   ],
-   "b": [
-    40.4,
-    7.75
-   ]
-  },
-  {
-   "id": "ed-6xq4yw88c5g4v1",
-   "floor": "2F",
-   "kind": "wall",
-   "a": [
-    41.15,
-    6.7
-   ],
-   "b": [
-    41.15,
-    8.4
-   ]
-  },
-  {
-   "id": "ed-3lunvu68bsg801",
-   "floor": "2F",
-   "kind": "door",
-   "a": [
-    41.15,
-    8.4
-   ],
-   "b": [
-    42.2,
-    8.4
-   ]
-  },
-  {
-   "id": "ed-fvvo7rqclsga1s",
-   "floor": "2F",
-   "kind": "door",
-   "a": [
-    41.2,
-    6.7
-   ],
-   "b": [
-    42.2,
-    6.7
-   ]
-  },
-  {
-   "id": "ed-22ucy9zs6lgks4",
-   "floor": "2F",
-   "kind": "wall",
-   "a": [
-    42.2,
-    6.7
-   ],
-   "b": [
-    42.2,
-    4.5
-   ]
-  },
-  {
-   "id": "ed-4ivzzhd7p1gvcp",
-   "floor": "2F",
-   "kind": "wall",
-   "a": [
-    35.45,
-    8.15
-   ],
-   "b": [
-    35.45,
-    10.8
-   ]
-  },
-  {
    "id": "ed-trwy7ylkqrhncu",
    "floor": "2F",
    "kind": "open",
@@ -7352,6 +6910,1542 @@
     46.95,
     23.35
    ]
+  },
+  {
+   "id": "zt2-001",
+   "floor": "2F",
+   "kind": "clear",
+   "rect": [
+    58.65,
+    58.15,
+    64.84,
+    64.25
+   ],
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "note": "2F 東南廁所：依圖面重畫（取代封閉廁所）"
+  },
+  {
+   "id": "zt2-002",
+   "floor": "2F",
+   "kind": "nodoor",
+   "rect": [
+    58.65,
+    58.1,
+    64.85,
+    64.3
+   ],
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2-040",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    58.74,
+    58.28
+   ],
+   "b": [
+    58.74,
+    64.33
+   ],
+   "w": 0.06,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "note": "廁所西牆（與走廊之間）"
+  },
+  {
+   "id": "zt2-003",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    58.65,
+    58.335
+   ],
+   "b": [
+    59.45,
+    58.335
+   ],
+   "w": 0.055,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2-004",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    60.35,
+    58.335
+   ],
+   "b": [
+    61.93,
+    58.335
+   ],
+   "w": 0.055,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2-005",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    62.73,
+    58.335
+   ],
+   "b": [
+    64.84,
+    58.335
+   ],
+   "w": 0.055,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2-006",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    58.68,
+    58.5
+   ],
+   "b": [
+    59.18,
+    58.5
+   ],
+   "w": 0.22,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "note": "柱"
+  },
+  {
+   "id": "zt2-007",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    64.14,
+    58.5
+   ],
+   "b": [
+    64.84,
+    58.5
+   ],
+   "w": 0.22,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "note": "柱"
+  },
+  {
+   "id": "zt2-008",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    61.89,
+    59.29
+   ],
+   "b": [
+    61.89,
+    63.93
+   ],
+   "w": 0.06,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2-009",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    60.25,
+    59.35
+   ],
+   "b": [
+    61.89,
+    59.35
+   ],
+   "w": 0.06,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2-010",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    61.03,
+    59.72
+   ],
+   "b": [
+    61.83,
+    59.72
+   ],
+   "w": 0.31,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "note": "管道間"
+  },
+  {
+   "id": "zt2-011",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    58.8,
+    64.13
+   ],
+   "b": [
+    64.55,
+    64.13
+   ],
+   "w": 0.2,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2-012",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    62.74,
+    62.66
+   ],
+   "b": [
+    64.55,
+    62.66
+   ],
+   "w": 0.065,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2-013",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    64.615,
+    58.72
+   ],
+   "b": [
+    64.615,
+    63.93
+   ],
+   "w": 0.065,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2-014",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    58.8,
+    61.325
+   ],
+   "b": [
+    59.92,
+    61.325
+   ],
+   "w": 0.025,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2-015",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    58.8,
+    62.625
+   ],
+   "b": [
+    59.92,
+    62.625
+   ],
+   "w": 0.025,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2-016",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    59.92,
+    61.3
+   ],
+   "b": [
+    59.92,
+    61.58
+   ],
+   "w": 0.03,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2-017",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    59.92,
+    62.27
+   ],
+   "b": [
+    59.92,
+    62.89
+   ],
+   "w": 0.03,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2-018",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    59.92,
+    63.62
+   ],
+   "b": [
+    59.92,
+    63.93
+   ],
+   "w": 0.03,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2-019",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    61.32,
+    61.215
+   ],
+   "b": [
+    61.83,
+    61.215
+   ],
+   "w": 0.03,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.2
+  },
+  {
+   "id": "zt2-020",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    61.32,
+    61.965
+   ],
+   "b": [
+    61.83,
+    61.965
+   ],
+   "w": 0.03,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.2
+  },
+  {
+   "id": "zt2-021",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    61.32,
+    62.955
+   ],
+   "b": [
+    61.83,
+    62.955
+   ],
+   "w": 0.03,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.2
+  },
+  {
+   "id": "zt2-022",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    61.5,
+    61.42,
+    61.83,
+    61.76
+   ],
+   "h": 0.9,
+   "m": "white",
+   "room": "廁所",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2-023",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    61.5,
+    62.29,
+    61.83,
+    62.63
+   ],
+   "h": 0.9,
+   "m": "white",
+   "room": "廁所",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2-024",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    61.5,
+    63.27,
+    61.83,
+    63.61
+   ],
+   "h": 0.9,
+   "m": "white",
+   "room": "廁所",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2-025",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    58.8,
+    59.69,
+    59.4,
+    60.495
+   ],
+   "h": 0.85,
+   "m": "white",
+   "room": "廁所",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2-026",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    58.8,
+    60.495,
+    59.4,
+    61.3
+   ],
+   "h": 0.85,
+   "m": "white",
+   "room": "廁所",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2-027",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    61.25,
+    60.15,
+    61.73,
+    60.86
+   ],
+   "h": 0.3,
+   "m": "white",
+   "room": "廁所",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2-028",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    59.1,
+    61.73,
+    59.4,
+    62.25
+   ],
+   "h": 0.4,
+   "m": "white",
+   "room": "廁所",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2-029",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    59.1,
+    63.1,
+    59.4,
+    63.6
+   ],
+   "h": 0.4,
+   "m": "white",
+   "room": "廁所",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2-030",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    63.4,
+    60.07
+   ],
+   "b": [
+    64.55,
+    60.07
+   ],
+   "w": 0.03,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2-031",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    63.4,
+    61.325
+   ],
+   "b": [
+    64.55,
+    61.325
+   ],
+   "w": 0.025,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2-032",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    63.435,
+    60.07
+   ],
+   "b": [
+    63.435,
+    60.34
+   ],
+   "w": 0.035,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2-033",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    63.435,
+    61.08
+   ],
+   "b": [
+    63.435,
+    61.42
+   ],
+   "w": 0.035,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2-034",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    63.435,
+    62.16
+   ],
+   "b": [
+    63.435,
+    62.63
+   ],
+   "w": 0.035,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2-035",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    63.96,
+    58.58,
+    64.55,
+    59.23
+   ],
+   "h": 0.85,
+   "m": "white",
+   "room": "廁所",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2-036",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    63.96,
+    59.23,
+    64.55,
+    59.88
+   ],
+   "h": 0.85,
+   "m": "white",
+   "room": "廁所",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2-037",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    63.96,
+    60.53,
+    64.26,
+    61.03
+   ],
+   "h": 0.4,
+   "m": "white",
+   "room": "廁所",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2-038",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    63.96,
+    61.77,
+    64.26,
+    62.28
+   ],
+   "h": 0.4,
+   "m": "white",
+   "room": "廁所",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2-039",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    63.62,
+    62.8,
+    64.13,
+    63.85
+   ],
+   "h": 0.4,
+   "m": "white",
+   "room": "廁所",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2-040d",
+   "floor": "2F",
+   "kind": "door",
+   "a": [
+    59.45,
+    58.335
+   ],
+   "b": [
+    60.35,
+    58.335
+   ],
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "note": "男廁入口"
+  },
+  {
+   "id": "zt2-041",
+   "floor": "2F",
+   "kind": "door",
+   "a": [
+    61.93,
+    58.335
+   ],
+   "b": [
+    62.73,
+    58.335
+   ],
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "note": "女廁入口"
+  },
+  {
+   "id": "zt2-041w",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    60.35,
+    58.845
+   ],
+   "b": [
+    61.89,
+    58.845
+   ],
+   "w": 0.565,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "note": "男女廁入口之間的矩形實心牆"
+  },
+  {
+   "id": "zt2t-048",
+   "floor": "2F",
+   "kind": "clear",
+   "rect": [
+    35.65,
+    4.53,
+    41.05,
+    10.63
+   ],
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "note": "2F 北端廁所：依圖面重畫"
+  },
+  {
+   "id": "zt2t-049",
+   "floor": "2F",
+   "kind": "nodoor",
+   "rect": [
+    35.5,
+    4.3,
+    41.1,
+    6.4
+   ],
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2t-050",
+   "floor": "2F",
+   "kind": "nodoor",
+   "rect": [
+    35.6,
+    6.58,
+    41.0,
+    8.68
+   ],
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2t-051",
+   "floor": "2F",
+   "kind": "nodoor",
+   "rect": [
+    35.6,
+    9.18,
+    39.6,
+    10.38
+   ],
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2t-052",
+   "floor": "2F",
+   "kind": "nodoor",
+   "rect": [
+    40.9,
+    6.38,
+    42.1,
+    7.08
+   ],
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2t-053",
+   "floor": "2F",
+   "kind": "nodoor",
+   "rect": [
+    40.9,
+    8.08,
+    42.1,
+    8.78
+   ],
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2t-054",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    35.6,
+    7.53
+   ],
+   "b": [
+    41.1,
+    7.53
+   ],
+   "w": 0.05,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "note": "男女廁隔牆"
+  },
+  {
+   "id": "zt2t-055",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    35.6,
+    7.13
+   ],
+   "b": [
+    36.75,
+    7.13
+   ],
+   "w": 0.45,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "note": "清潔間（實心）"
+  },
+  {
+   "id": "zt2t-056",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    40.7,
+    5.06
+   ],
+   "b": [
+    41.95,
+    5.06
+   ],
+   "w": 0.57,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "note": "管道間（實心）"
+  },
+  {
+   "id": "zt2t-057",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    36.85,
+    4.48
+   ],
+   "b": [
+    36.85,
+    5.68
+   ],
+   "w": 0.03,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2t-058",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    38.15,
+    4.48
+   ],
+   "b": [
+    38.15,
+    5.68
+   ],
+   "w": 0.03,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2t-059",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    39.4,
+    4.48
+   ],
+   "b": [
+    39.4,
+    5.68
+   ],
+   "w": 0.03,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2t-060",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    40.65,
+    4.48
+   ],
+   "b": [
+    40.65,
+    5.68
+   ],
+   "w": 0.03,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2t-061",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    35.6,
+    5.68
+   ],
+   "b": [
+    35.84,
+    5.68
+   ],
+   "w": 0.025,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2t-062",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    36.54,
+    5.68
+   ],
+   "b": [
+    36.85,
+    5.68
+   ],
+   "w": 0.025,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2t-063",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    36.85,
+    5.68
+   ],
+   "b": [
+    37.15,
+    5.68
+   ],
+   "w": 0.025,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2t-064",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    37.86,
+    5.68
+   ],
+   "b": [
+    38.15,
+    5.68
+   ],
+   "w": 0.025,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2t-065",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    38.15,
+    5.68
+   ],
+   "b": [
+    38.4,
+    5.68
+   ],
+   "w": 0.025,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2t-066",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    39.11,
+    5.68
+   ],
+   "b": [
+    39.4,
+    5.68
+   ],
+   "w": 0.025,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2t-067",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    39.4,
+    5.68
+   ],
+   "b": [
+    39.66,
+    5.68
+   ],
+   "w": 0.025,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2t-068",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    40.35,
+    5.68
+   ],
+   "b": [
+    40.65,
+    5.68
+   ],
+   "w": 0.025,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2t-069",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    35.85,
+    4.58,
+    36.35,
+    5.33
+   ],
+   "h": 0.45,
+   "m": "white",
+   "room": "女廁",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2t-070",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    37.2,
+    4.76,
+    37.75,
+    5.1
+   ],
+   "h": 0.4,
+   "m": "white",
+   "room": "女廁",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2t-071",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    38.49,
+    4.76,
+    39.02,
+    5.1
+   ],
+   "h": 0.4,
+   "m": "white",
+   "room": "女廁",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2t-072",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    39.75,
+    4.76,
+    40.27,
+    5.1
+   ],
+   "h": 0.4,
+   "m": "white",
+   "room": "女廁",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2t-073",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    38.8,
+    6.96,
+    39.55,
+    7.46
+   ],
+   "h": 0.85,
+   "m": "white",
+   "room": "女廁",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2t-074",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    39.75,
+    6.96,
+    40.5,
+    7.46
+   ],
+   "h": 0.85,
+   "m": "white",
+   "room": "女廁",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2t-075",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    35.75,
+    7.58
+   ],
+   "b": [
+    35.75,
+    8.13
+   ],
+   "w": 0.025,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.2
+  },
+  {
+   "id": "zt2t-076",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    36.47,
+    7.58
+   ],
+   "b": [
+    36.47,
+    8.13
+   ],
+   "w": 0.025,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.2
+  },
+  {
+   "id": "zt2t-077",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    37.3,
+    7.58
+   ],
+   "b": [
+    37.3,
+    8.13
+   ],
+   "w": 0.025,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.2
+  },
+  {
+   "id": "zt2t-078",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    38.08,
+    7.58
+   ],
+   "b": [
+    38.08,
+    8.13
+   ],
+   "w": 0.025,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.2
+  },
+  {
+   "id": "zt2t-079",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    38.87,
+    7.58
+   ],
+   "b": [
+    38.87,
+    8.13
+   ],
+   "w": 0.025,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.2
+  },
+  {
+   "id": "zt2t-080",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    39.7,
+    7.58
+   ],
+   "b": [
+    39.7,
+    8.13
+   ],
+   "w": 0.025,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.2
+  },
+  {
+   "id": "zt2t-081",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    35.85,
+    7.58,
+    36.21,
+    8.03
+   ],
+   "h": 0.9,
+   "m": "white",
+   "room": "男廁",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2t-082",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    36.73,
+    7.58,
+    37.09,
+    8.03
+   ],
+   "h": 0.9,
+   "m": "white",
+   "room": "男廁",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2t-083",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    37.5,
+    7.58,
+    37.86,
+    8.03
+   ],
+   "h": 0.9,
+   "m": "white",
+   "room": "男廁",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2t-084",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    38.28,
+    7.58,
+    38.64,
+    8.03
+   ],
+   "h": 0.9,
+   "m": "white",
+   "room": "男廁",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2t-085",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    39.08,
+    7.58,
+    39.44,
+    8.03
+   ],
+   "h": 0.9,
+   "m": "white",
+   "room": "男廁",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2t-086",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    40.27,
+    7.62,
+    40.6,
+    8.08
+   ],
+   "h": 0.5,
+   "m": "white",
+   "room": "男廁",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2t-087",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    36.85,
+    9.48
+   ],
+   "b": [
+    36.85,
+    10.68
+   ],
+   "w": 0.03,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2t-088",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    38.15,
+    9.48
+   ],
+   "b": [
+    38.15,
+    10.68
+   ],
+   "w": 0.03,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2t-089",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    39.4,
+    9.48
+   ],
+   "b": [
+    39.4,
+    10.68
+   ],
+   "w": 0.03,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2t-090",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    35.6,
+    9.48
+   ],
+   "b": [
+    35.83,
+    9.48
+   ],
+   "w": 0.025,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2t-091",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    36.54,
+    9.48
+   ],
+   "b": [
+    36.85,
+    9.48
+   ],
+   "w": 0.025,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2t-092",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    36.85,
+    9.48
+   ],
+   "b": [
+    37.15,
+    9.48
+   ],
+   "w": 0.025,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2t-093",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    37.86,
+    9.48
+   ],
+   "b": [
+    38.15,
+    9.48
+   ],
+   "w": 0.025,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2t-094",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    38.15,
+    9.48
+   ],
+   "b": [
+    38.41,
+    9.48
+   ],
+   "w": 0.025,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2t-095",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    39.12,
+    9.48
+   ],
+   "b": [
+    39.4,
+    9.48
+   ],
+   "w": 0.025,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "top": 1.9
+  },
+  {
+   "id": "zt2t-096",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    35.85,
+    9.88,
+    36.35,
+    10.63
+   ],
+   "h": 0.45,
+   "m": "white",
+   "room": "男廁",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2t-097",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    37.2,
+    10.06,
+    37.76,
+    10.4
+   ],
+   "h": 0.4,
+   "m": "white",
+   "room": "男廁",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2t-098",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    38.49,
+    10.06,
+    39.02,
+    10.4
+   ],
+   "h": 0.4,
+   "m": "white",
+   "room": "男廁",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2t-099",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    39.6,
+    10.13,
+    40.45,
+    10.66
+   ],
+   "h": 0.85,
+   "m": "white",
+   "room": "男廁",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2t-100",
+   "floor": "2F",
+   "kind": "fixture",
+   "rect": [
+    40.55,
+    10.13,
+    41.2,
+    10.66
+   ],
+   "h": 0.85,
+   "m": "white",
+   "room": "男廁",
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2t-e-wall",
+   "floor": "2F",
+   "kind": "wall",
+   "a": [
+    41.15,
+    6.7
+   ],
+   "b": [
+    41.15,
+    8.3
+   ],
+   "w": 0.06,
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "note": "2F 北端廁所前室隔牆"
+  },
+  {
+   "id": "zt2t-d-f",
+   "floor": "2F",
+   "kind": "door",
+   "a": [
+    41.15,
+    6.6
+   ],
+   "b": [
+    42.05,
+    6.6
+   ],
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "note": "2F 北端女廁入口"
+  },
+  {
+   "id": "zt2t-d-m",
+   "floor": "2F",
+   "kind": "door",
+   "a": [
+    41.15,
+    8.35
+   ],
+   "b": [
+    42.05,
+    8.35
+   ],
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)",
+   "note": "2F 北端男廁入口"
+  },
+  {
+   "id": "zt2-noexit-se",
+   "floor": "2F",
+   "kind": "noexit",
+   "rect": [
+    58.6,
+    58.2,
+    64.8,
+    64.4
+   ],
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
+  },
+  {
+   "id": "zt2-noexit-nt",
+   "floor": "2F",
+   "kind": "noexit",
+   "rect": [
+    35.5,
+    4.2,
+    42.1,
+    10.9
+   ],
+   "source": "zhili-review-2026-11-28 (floor-2F.pdf)"
   }
  ]
 }
