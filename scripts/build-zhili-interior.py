@@ -1003,6 +1003,51 @@ for k in ALL_FLOORS:
                     for _d in (door_list[_i], door_list[_j]):
                         _d['drawing'] = [[_xm, _d['drawing'][0][1]], [_xm, _d['drawing'][1][1]]]
                         _d['line'] = [world(_d['drawing'][0]), world(_d['drawing'][1])]
+    # Merge true double doors (two tip-to-tip leaves of the SAME room with gap <= 0.08 m and no perpendicular partition wall at their meeting point)
+    # into one single wide opening so there is no center jamb post and no duplicate room plaque (user 2026-11-29).
+    _merged_idx = set()
+    _merged_doors = []
+    for _i in range(len(door_list)):
+        if _i in _merged_idx: continue
+        d1 = door_list[_i]; da, db = d1['drawing']
+        _ha = abs(da[1] - db[1]) < .05; _va = abs(da[0] - db[0]) < .05
+        found = None
+        if _ha or _va:
+            for _j in range(_i + 1, len(door_list)):
+                if _j in _merged_idx: continue
+                d2 = door_list[_j]
+                if d2.get('name') != d1.get('name'): continue
+                dc, de = d2['drawing']
+                _hc = abs(dc[1] - de[1]) < .05; _vc = abs(dc[0] - de[0]) < .05
+                if _ha and _hc and abs(da[1] - dc[1]) < .08:
+                    _gap = max(min(dc[0], de[0]) - max(da[0], db[0]), min(da[0], db[0]) - max(dc[0], de[0]))
+                    if -0.12 <= _gap <= 0.08:
+                        mx_ = (min(max(da[0], db[0]), max(dc[0], de[0])) + max(min(da[0], db[0]), min(dc[0], de[0]))) / 2
+                        my_ = (da[1] + dc[1]) / 2
+                        # Check if a perpendicular partition wall meets this midpoint (if so, keep as 2 single doors)
+                        px1, py1 = int((mx_ - fox) / FINE), int((my_ - .45 - foy) / FINE)
+                        px2, py2 = int((mx_ - fox) / FINE), int((my_ + .45 - foy) / FINE)
+                        has_part = (0 <= py1 < wf.shape[0] and 0 <= px1 < wf.shape[1] and wf[py1, px1]) or (0 <= py2 < wf.shape[0] and 0 <= px2 < wf.shape[1] and wf[py2, px2])
+                        if not has_part:
+                            x0_, x1_ = min(da[0], db[0], dc[0], de[0]), max(da[0], db[0], dc[0], de[0])
+                            found = (_j, [[x0_, my_], [x1_, my_]]); break
+                elif _va and _vc and abs(da[0] - dc[0]) < .08:
+                    _gap = max(min(dc[1], de[1]) - max(da[1], db[1]), min(da[1], db[1]) - max(dc[1], de[1]))
+                    if -0.12 <= _gap <= 0.08:
+                        mx_ = (da[0] + dc[0]) / 2
+                        my_ = (min(max(da[1], db[1]), max(dc[1], de[1])) + max(min(da[1], db[1]), min(dc[1], de[1]))) / 2
+                        px1, py1 = int((mx_ - .45 - fox) / FINE), int((my_ - foy) / FINE)
+                        px2, py2 = int((mx_ + .45 - fox) / FINE), int((my_ - foy) / FINE)
+                        has_part = (0 <= py1 < wf.shape[0] and 0 <= px1 < wf.shape[1] and wf[py1, px1]) or (0 <= py2 < wf.shape[0] and 0 <= px2 < wf.shape[1] and wf[py2, px2])
+                        if not has_part:
+                            y0_, y1_ = min(da[1], db[1], dc[1], de[1]), max(da[1], db[1], dc[1], de[1])
+                            found = (_j, [[mx_, y0_], [mx_, y1_]]); break
+        if found:
+            _j, _span = found; _merged_idx.add(_j)
+            _merged_doors.append({**d1, 'double': True, 'drawing': _span, 'line': [world(_span[0]), world(_span[1])]})
+        else:
+            _merged_doors.append(d1)
+    door_list = _merged_doors
     # Merge door-gap wall patches into wf first so there are ZERO wall-wall or wall-lintel overlaps (z-fighting).
     _gap_rects = fill_door_gaps(fine_rects(wf), [tuple(drawing(q) for q in dd_['line']) for dd_ in door_list if np.hypot(*(np.array(drawing(dd_['line'][0])) - np.array(drawing(dd_['line'][1])))) > .3], [q['rect'] for q in sills] + [r_ for e_ in exits for r_ in e_['rect']], GAP_REPORT, LABEL[k])
     for _gr in _gap_rects: fine_poly(box(*_gr), wf)
