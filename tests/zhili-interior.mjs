@@ -76,7 +76,7 @@ for(const f of d.floors)for(const door of f.doors)assert(Array.isArray(door.fram
  assert(b1.doorLeaves.some(l=>l[0]<45&&l[2]>43.9&&l[1]<10.9&&l[3]>10.4),'小蓄水池室 door is a closed leaf');
  assert(!b1.walls.some(r=>r[0]>42&&r[2]<44.3&&r[1]>5&&r[3]<10),'小蓄水池室 interior walls cleared');
  // slanted 1F walls round the stage void are rotated boxes now
- assert(f1.diagWalls.length>=3&&f1.diagWalls.every(w=>w.top==null),'1F stage void rim is smooth');
+ assert(f1.diagWalls.filter(w=>w.a[0]<10).length>=3&&f1.diagWalls.filter(w=>w.a[0]<10).every(w=>w.top==null),'1F stage void rim is smooth');
 }
 // 2026-11-25: floor containment — low partitions never reach below their own floor; door frames meet walls.
 {const f1=d.floors.find(f=>f.label==='1F');const st=f1.sills.filter(q=>q.rect[0]>=21.4&&q.rect[2]<=26.4&&q.rect[1]>=46.2&&q.rect[3]<=55.0&&q.top<2.0);assert(st.length>3&&st.every(q=>q.low===true),'己梯旁廁所隔間 stand on the 1F floor, not in B1');}

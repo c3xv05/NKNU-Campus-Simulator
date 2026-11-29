@@ -152,6 +152,7 @@ GENG_RAILS_1F = [
 H108 = 1.08
 HALL108_TREADS = [[round(45.4 - (i + 1) * 1.1, 3), 30.52, round(45.4 - i * 1.1, 3), 39.85, round(0.12 * (i + 1), 3)] for i in range(8)]
 HALL108_TREADS += [[33.35, 30.52, 36.6, 39.85, H108]]   # raised west aisle + 放映室 platform (strictly inside y=30.46 corridor wall)
+HALL108_TREADS += [[33.65, 29.95, 36.25, 30.52, H108]]  # NW doorway threshold bridging exterior landing to 108 interior (user 2026-11-29)
 HALL108_TREADS += [[33.35, 28.60, 36.65, 29.95, H108]]  # NW exterior landing outside 108 back double door
 HALL108_TREADS += [[round(37.85 - (i + 1) * 0.2, 3), 28.60, round(37.85 - i * 0.2, 3), 29.95, round(0.18 * (i + 1), 3)] for i in range(6)]
 RAISED_DOOR_ZONE_1F = box(33.0, 28.3, 36.7, 40.1).buffer(.12)
@@ -555,15 +556,22 @@ for k in ALL_FLOORS:
             if k == '1' and s['name'] == '乙梯': rect = [rect[0], rect[1], min(rect[2], 65.72), rect[3]]   # east end on the bay's side walls
             treads, hole, run, land, divider = stair_layout(rect, STAIR[s['name']]['entrance'])
             extra = []
+            bay_landing = None
             if k == '1' and s['name'] == '乙梯':
-                # User 2026-11-24: the half landing runs on into the glazed bay (drawn landing arc), up to the glass.
+                # User 2026-11-24 / 2026-11-29: smooth triangular half-landing slab running into the glazed bay (no 10 cm jagged teeth).
                 lh = next(t['height'] for t in treads if t['flight'] == -1); inner = BAY.buffer(-.12, join_style=2)
+                bay_poly = inner.intersection(box(rect[2], rect[1], 67.1, rect[3])).buffer(0)
+                if not bay_poly.is_empty:
+                    bay_tris = [[world(q) for q in list(t.exterior.coords)[:-1]] for g_ in ([bay_poly] if bay_poly.geom_type == 'Polygon' else bay_poly.geoms) for t in constrained_delaunay_triangles(g_).geoms if t.area > 1e-6]
+                    bay_landing = {'height': lh, 'triangles': bay_tris}
                 for xb in np.arange(rect[2], 66.9, .1):
                     sl = inner.intersection(box(xb, rect[1], xb + .1, rect[3]))
                     if sl.is_empty or sl.area < .005: continue
                     b_ = sl.bounds; extra.append([round(xb, 3), round(b_[1], 3), round(xb + .1, 3), round(b_[3], 3)])
                 treads += [{'rect': r_, 'height': lh, 'flight': -1, 'bay': True} for r_ in extra]
-            stairs.append({'id': s['name'], 'rect': rect, 'entrance': STAIR[s['name']]['entrance'], 'treads': treads, 'hole': hole, 'divider': divider, 'run': round(run, 3), 'landing': round(land, 3), 'extraHoles': extra})
+            st_obj = {'id': s['name'], 'rect': rect, 'entrance': STAIR[s['name']]['entrance'], 'treads': treads, 'hole': hole, 'divider': divider, 'run': round(run, 3), 'landing': round(land, 3), 'extraHoles': extra}
+            if bay_landing: st_obj['bayLanding'] = bay_landing
+            stairs.append(st_obj)
     halls = {st['id']: st['rect'] for st in prev + stairs if st['id'] in STAIR}
     lines = line_raster(LABEL[k])
     for sid, hr in halls.items():
@@ -1032,6 +1040,69 @@ for k in ALL_FLOORS:
             block_only.append([gx0, 64.30, gx1, 64.50])
         # Center two glass-door leaves (x=38.85..41.85): open walkable portal onto 2F south balcony with side glass door frames.
         door_list.append({'name': '204 陽台門', 'kind': 'balcony', 'drawing': [[38.85, 64.38], [41.85, 64.38]], 'line': [world([38.85, 64.38]), world([41.85, 64.38])], 'frame': [0.20, 0.0], 'manual': True})
+    # Fix 乙梯 triangular bay jagged raster teeth on 1F/2F: clear raster boxes in x>65.62, y=55.5..58.1 and use smooth rotated diagWalls.
+    if k in ('1', '2'):
+        _clr_bay = np.zeros_like(wf); fine_poly(box(65.62, 55.55, 67.2, 58.05), _clr_bay); wf &= 1 - _clr_bay
+        sills = [q_ for q_ in sills if not (q_['rect'][2] > 65.65 and q_['rect'][1] < 58.1 and q_['rect'][3] > 55.5)]
+        heads = [q_ for q_ in heads if not (q_['rect'][2] > 65.65 and q_['rect'][1] < 58.1 and q_['rect'][3] > 55.5)]
+        for a_, b_, _ in BAY_GLASS:
+            diag_walls.append({'a': a_, 'b': b_, 'w': 0.11, 'bottom': 0.0, 'top': 0.12, 'm': 'outer'})
+            diag_walls.append({'a': a_, 'b': b_, 'w': 0.11, 'bottom': FLOOR_H - 0.30, 'top': FLOOR_H - SLAB, 'm': 'outer'})
+    # Clean both elevator banks (user 2026-11-29): 2 elevator shafts + sealed X machine room + water dispenser in low curb facing corridor.
+    if k in ('B', '1', '2'):
+        _clr_el = np.zeros_like(wf)
+        fine_poly(box(42.05, 48.35, 44.50, 54.55), _clr_el)   # south elevator bank + machine shaft + dispenser bay
+        fine_poly(box(46.70, 23.65, 52.80, 26.15), _clr_el)   # north elevator bank + machine shaft + dispenser bay
+        wf &= 1 - _clr_el
+        # South bank: 2 shafts (y48.4..52.2) facing west + sealed X machine shaft (y52.2..53.2) + low curb & west-facing water dispenser (y53.25..54.45)
+        fine_poly(box(42.20, 48.40, 44.45, 53.22), wf)
+        furniture.append({'r': [42.14, 48.80, 42.24, 49.95], 'y': [0.0, 2.15], 'm': 'metal', 'room': '電梯'})
+        furniture.append({'r': [42.14, 50.65, 42.24, 51.80], 'y': [0.0, 2.15], 'm': 'metal', 'room': '電梯'})
+        sills.append({'rect': [42.70, 53.25, 44.30, 54.45], 'top': 0.12, 'low': True})
+        furniture.append({'r': [43.25, 53.52, 44.15, 54.18], 'y': [0.12, 1.48], 'm': 'steel', 'room': '飲水機', 'kind': 'dispenser', 'face': 'x0'})
+        fblocks.append([43.20, 53.48, 44.20, 54.22])
+        # North bank: 2 shafts (x47.8..51.6) facing south + sealed X machine shaft (x51.6..52.7) + low curb & south-facing water dispenser (x46.75..47.8)
+        fine_poly(box(47.80, 23.75, 52.72, 26.05), wf)
+        furniture.append({'r': [48.20, 26.00, 49.35, 26.10], 'y': [0.0, 2.15], 'm': 'metal', 'room': '電梯'})
+        furniture.append({'r': [50.05, 26.00, 51.20, 26.10], 'y': [0.0, 2.15], 'm': 'metal', 'room': '電梯'})
+        sills.append({'rect': [46.75, 23.85, 47.78, 25.60], 'top': 0.12, 'low': True})
+        furniture.append({'r': [46.96, 24.20, 47.62, 25.10], 'y': [0.12, 1.48], 'm': 'steel', 'room': '飲水機', 'kind': 'dispenser', 'face': 'y1'})
+        fblocks.append([46.92, 24.16, 47.66, 25.14])
+    # Close user-requested doors (104, 114, 117, 113-1, 113-2, 演講廳空調機房, 庚梯左側, 208, 214) with solid wood door leaves.
+    CLOSED_DOOR_NAMES = {'104', '114', '117', '113-1', '113-2', '208', '214'}
+    for dr in door_list:
+        a2, b2 = [np.array(drawing(q)) for q in dr['line']]
+        mid2 = (a2 + b2) / 2
+        should_close = (
+            dr.get('name') in CLOSED_DOOR_NAMES
+            or (k == '1' and abs(mid2[0] - 2.45) < .8 and abs(mid2[1] - 20.6) < .5)       # 演講廳空調機房
+            or (k == '1' and abs(mid2[0] - 11.52) < .4 and 17.0 <= mid2[1] <= 19.2)       # 庚梯左側雙開門
+        )
+        if should_close:
+            L2 = np.hypot(*(b2 - a2))
+            if L2 > .25:
+                u2 = (b2 - a2) / L2; n2 = np.array([-u2[1], u2[0]])
+                pts_leaf = [a2 - n2 * .035, b2 - n2 * .035, b2 + n2 * .035, a2 + n2 * .035]
+                xs_l, ys_l = [p[0] for p in pts_leaf], [p[1] for p in pts_leaf]
+                door_leaves.append([round(min(xs_l), 3), round(min(ys_l), 3), round(max(xs_l), 3), round(max(ys_l), 3)])
+    # Compute full display label and corridor-facing normal for every door plaque (user 2026-11-29).
+    corr_mask = np.zeros((H, W), np.uint8)
+    for sp in spaces:
+        if sp['type'] in ('corridor', 'plaza', 'garage'): corr_mask |= sp['mask']
+    sp_by_num = {sp.get('num'): sp['name'] for sp in spaces if sp.get('num')}
+    for dr in door_list:
+        a2, b2 = [np.array(drawing(q)) for q in dr['line']]; L2 = np.hypot(*(b2 - a2))
+        if L2 < .3: continue
+        u2 = (b2 - a2) / L2; n2 = np.array([-u2[1], u2[0]]); mid2 = (a2 + b2) / 2
+        p_pos, p_neg = to_px(mid2 + n2 * .7), to_px(mid2 - n2 * .7)
+        c_pos = (0 <= p_pos[1] < H and 0 <= p_pos[0] < W and corr_mask[p_pos[1], p_pos[0]] > 0)
+        c_neg = (0 <= p_neg[1] < H and 0 <= p_neg[0] < W and corr_mask[p_neg[1], p_neg[0]] > 0)
+        out_n = n2 if (c_pos and not c_neg) else (-n2 if (c_neg and not c_pos) else n2)
+        dr['out'] = [round(float(out_n[0]), 3), round(float(out_n[1]), 3)]
+        nm = dr.get('name', '')
+        full = sp_by_num.get(nm, nm)
+        if len(full) > 12: full = full.split('(')[0].replace('教務處燕巢教務組', '').replace('學生事務', '').strip() or nm
+        dr['label'] = full
     for q_ in sills:   # floor containment (AGENTS.md): only walls of the outer shell may reach into the slab; interior sills stand on their own floor
         if not q_.get('low') and Pk.exterior.distance(box(*q_['rect'])) > .5: q_['low'] = True
     walls_out = fine_rects(wf)
@@ -1113,16 +1184,17 @@ for k in ('2', '3', '4', '5', '6', '7', '8'):
            'furniture': [], 'furnitureBlocks': [], 'openAreas': [], 'spaces': [], 'slab': [], 'slabTriangles': [], 'stairs': [], 'stallLines': [], 'garageLights': []}
     if k != '8': ent['stairs'] = [{**st_ji, 'treads': [dict(t) for t in st_ji['treads']]}]
     if k != '2':
-        wm = hall_band.copy(); sills_, heads_, glass_ = [], [], []
+        wm = hall_band.copy(); sills_, heads_, glass_, diag_ = [], [], [], []
+        # Clear slanted triangular bay zone (x>=65.62) from raster mask so there are ZERO jagged stair-stepped slab/sill teeth.
+        wm &= 1 - poly_mask(box(65.62, 55.4, 67.3, 58.2))
         for a_, b_, n_ in BAY_GLASS:
-            cut = poly_mask(LineString([a_, b_]).buffer(.32, cap_style=2)) & wm
-            if cut.sum() < 5: continue
-            wm &= 1 - cut; rr = rects(cut); sills_ += [dict(rect=q, top=.1) for q in rr]; heads_ += [dict(rect=q, bottom=FLOOR_H - .3) for q in rr]
-            glass_.append({'a': a_, 'b': b_, 'normal': n_, 'sill': .1, 'head': FLOOR_H - .3})
+            diag_.append({'a': a_, 'b': b_, 'w': 0.11, 'bottom': 0.0, 'top': 0.12, 'm': 'outer'})
+            diag_.append({'a': a_, 'b': b_, 'w': 0.11, 'bottom': FLOOR_H - 0.30, 'top': FLOOR_H - SLAB, 'm': 'outer'})
+            glass_.append({'a': a_, 'b': b_, 'normal': n_, 'sill': .12, 'head': FLOOR_H - .3})
         sl = HALL_O
         for h_ in stair_holes(st_ji): sl = sl.difference(h_)   # flight arriving from the floor below
         sl = sl.buffer(0)
-        ent.update({'walls': fine_rects(up(wm)), 'sills': sills_, 'heads': heads_, 'windows': glass_, 'slab': regions(sl), 'slabTriangles': tris(sl)})
+        ent.update({'walls': fine_rects(up(wm)), 'diagWalls': diag_, 'sills': sills_, 'heads': heads_, 'windows': glass_, 'slab': regions(sl), 'slabTriangles': tris(sl)})
     upper_floors.append(ent)
 roof_hole = unary_union(stair_holes(st_ji))
 solid_ring = TOWER.difference(HALL_O); assert solid_ring.geom_type == 'Polygon' and not list(solid_ring.interiors), solid_ring.geom_type

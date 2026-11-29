@@ -80,7 +80,9 @@ export function addZhiliCurbCuts(THREE,group,campus,terrain,network,tileMaterial
   for(const [i,b] of cfg.corner.beams.entries())extrude(b.ring,lower+7.2-b.drop,lower+7.2,conc,'zhili-void-beam-'+i);}
  const rails=cfg.railings,railPosts=[];
  if(rails){const mat=new THREE.MeshStandardMaterial({color:0xcfd0c8,roughness:.9}),geoms=[];const H=rails.height,up=lower+3.6,add=(w,h,d,x,y,z,yaw)=>{const g=new THREE.BoxGeometry(w,h,d);g.rotateY(yaw);g.translate(x,y,z);geoms.push(g);};
-  for(const line of rails.lines)for(let i=0;i<line.length-1;i++){const [a,b]=line[i]&&[line[i],line[i+1]],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz),yaw=Math.atan2(dx,-dz)-Math.PI/2,n=Math.max(1,Math.round(L/1.2));
+  // User 2026-11-29: no railings around the two 2F plaza skylights (closed loops); keep outer deck edge railings only.
+  const deckLines=rails.lines.filter(line=>!(line.length>=4&&Math.hypot(line[0][0]-line[line.length-1][0],line[0][1]-line[line.length-1][1])<.05));
+  for(const line of deckLines)for(let i=0;i<line.length-1;i++){const [a,b]=line[i]&&[line[i],line[i+1]],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz),yaw=Math.atan2(dx,-dz)-Math.PI/2,n=Math.max(1,Math.round(L/1.2));
    add(L,.08,.1,(a[0]+b[0])/2,up+H,(a[1]+b[1])/2,-Math.atan2(dz,dx));add(L,.05,.06,(a[0]+b[0])/2,up+H*.55,(a[1]+b[1])/2,-Math.atan2(dz,dx));
    for(let k=0;k<=n;k++){const x=a[0]+dx*k/n,z=a[1]+dz*k/n;add(.12,H,.12,x,up+H/2,z,0);railPosts.push({x,z});}}
   const pos=[];for(const g of geoms){const ng=g.toNonIndexed(),p=ng.attributes.position;for(let i=0;i<p.count;i++)pos.push(p.getX(i),p.getY(i),p.getZ(i));}

@@ -294,11 +294,19 @@ function exitCar(){
  if(!drivingCar)return;
  const car=drivingCar;car.mesh.userData.headMat.emissiveIntensity=.4;car.mesh.rotation.x=0;
  drivingCar=null;motion.speed=0;clearInput();
- const offsets=[[-Math.cos(car.yaw)*1.95,Math.sin(car.yaw)*1.95],[Math.cos(car.yaw)*1.95,-Math.sin(car.yaw)*1.95],[Math.sin(car.yaw)*2.8,Math.cos(car.yaw)*2.8]];
- for(const[ox,oz]of offsets){if(movePlayer(ox,oz,.3)!==false)break;}
+ const lx=-Math.cos(car.yaw),lz=Math.sin(car.yaw),bx=Math.sin(car.yaw),bz=Math.cos(car.yaw);
+ const candidates=[[lx*2.05,lz*2.05],[lx*2.45,lz*2.45],[-lx*2.05,-lz*2.05],[bx*3.1,bz*3.1],[-bx*3.1,-bz*3.1]];
+ const jiyuan=createJiyuanSurface(campus,terrain),plans=planSurfaces(campus,terrain);
+ for(const[ox,oz]of candidates){
+  const tx=THREE.MathUtils.clamp(car.x+ox,bounds.west,bounds.east),tz=THREE.MathUtils.clamp(car.z+oz,bounds.north,bounds.south);
+  const ty=player.position.y;
+  if(!jiyuan?.blocked(tx,tz,.3,ty,false)&&!plans.some(s=>s.blocked(tx,tz,.3,ty,false))&&!garageCars.blocked(tx,tz,.3,ty,null)){
+   player.position.set(tx,groundAt(tx,tz),tz);break;
+  }
+ }
  document.getElementById('rideToggle').textContent='🛵 騎機車';document.getElementById('rideToggle').setAttribute('aria-pressed','false');
  document.getElementById('speed').hidden=true;updateInstructions();
- showToast('已下車（車輛停放於此處）');
+ showToast('已下車（駕駛座左側）');
 }
 function teleport(id){
  if(!active||document.getElementById('mapDialog').open)return;

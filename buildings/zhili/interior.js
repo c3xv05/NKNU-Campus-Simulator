@@ -142,14 +142,29 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
    const gS=new THREE.BufferGeometry();gS.setAttribute('position',new THREE.Float32BufferAttribute(posS,3));gS.computeVertexNormals();const mS=new THREE.Mesh(gS,mats.outer);mS.name=key+'-ramp-base-'+fl.label;group.add(mS);}for(const p of fl.garageLights||[])rectBox([p[0]-.6,p[1]-.06,p[0]+.6,p[1]+.06],y+H-SLAB-.1,y+H-SLAB-.04,'lamp');}
   if(fin){surface(fl.tileTriangles||fl.slabTriangles,y+.004,surf.floor,surf.floorRepeat,key+'-tiles-'+fl.label);if(fl.ceilingTriangles)surface(fl.ceilingTriangles,y+fin.ceilingHeight,surf.ceiling,surf.ceilingRepeat,key+'-ceiling-'+fl.label);}
   for(const w of fl.walls)wall(w,y,fl.outline);
-  for(const d of fl.diagWalls||[])oBox(d.a,d.b,2*d.w,y,y+(d.top??H-SLAB),'inner');   // slanted walls and curbs: true rotated boxes
+  for(const d of fl.diagWalls||[])oBox(d.a,d.b,2*d.w,y+(d.bottom??0),y+(d.top??H-SLAB),d.m||'inner');   // slanted walls, curbs and bay sills/headers: true rotated boxes
   for(const w of fl.sills||[])wall(w.rect,y,fl.outline,w.low?y:y-.45,y+w.top);   // low partitions and curbs stand on their own floor: never below it (user 2026-11-25)
   for(const w of fl.heads||[])wall(w.rect,y,fl.outline,y+w.bottom,y+H-SLAB,false);
   for(const w of fl.windows||[])pane(w,y,-.12);
   for(const l of fl.lintels)rectBox(l,y+2.25+(l[4]||0),y+H-SLAB,'inner');   // a fifth entry lifts the header with a raised floor (stage-height doors)
   for(const l of fl.doorLeaves||[])rectBox(l,y,y+2.17,'wood');
   for(const e of fl.exits){for(const r of e.rect){if(e.header!==false)wall(r,y,fl.outline,y+2.4,y+H-SLAB,false);if(!e.open){rectBox(r,y,y+.15,'outer');rectBox([r[0]+.08,r[1]+.08,r[2]-.08,r[3]-.08],y+.15,y+2.4,'glass');}}}
-  // Room furniture (scripts/furnish.py): instanced boxes; toilet fixtures get multi-part 3D sanitary geometry.
+  // Room furniture (scripts/furnish.py): instanced boxes; toilet fixtures & water dispensers get multi-part 3D geometry.
+  const drawDispenser=(r,y0,y1,face)=>{
+   const dx=r[2]-r[0],dy=r[3]-r[1];
+   rectBox(r,y0,y1,'steel');                                         // main stainless-steel cabinet
+   rectBox([r[0]+.03,r[1]+.03,r[2]-.03,r[3]-.03],y1,y1+.04,'dark'); // top trim cap
+   // Front recessed dispense bay + drip tray + control strip facing corridor ('x0' = west, 'y1' = south).
+   if(face==='x0'){
+    rectBox([r[0]-.015,r[1]+dy*.14,r[0]+.06,r[3]-dy*.14],y0+.72,y0+1.06,'dark');
+    rectBox([r[0]-.04,r[1]+dy*.14,r[0]+.02,r[3]-dy*.14],y0+.68,y0+.74,'metal');
+    rectBox([r[0]-.015,r[1]+dy*.18,r[0]+.02,r[3]-dy*.18],y0+1.14,y0+1.26,'screen');
+   }else{
+    rectBox([r[0]+dx*.14,r[3]-.06,r[2]-dx*.14,r[3]+.015],y0+.72,y0+1.06,'dark');
+    rectBox([r[0]+dx*.14,r[3]-.02,r[2]-dx*.14,r[3]+.04],y0+.68,y0+.74,'metal');
+    rectBox([r[0]+dx*.18,r[3]-.02,r[2]-dx*.18,r[3]+.015],y0+1.14,y0+1.26,'screen');
+   }
+  };
   const drawToiletFixture=(r,y0,y1)=>{
    const h=y1-y0,dx=r[2]-r[0],dy=r[3]-r[1],cx=(r[0]+r[2])/2,cy=(r[1]+r[3])/2;
    const inset=(ix,iy)=>[r[0]+ix,r[1]+iy,r[2]-ix,r[3]-iy];
@@ -185,11 +200,12 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
     rectBox([(tank[0]+tank[2])/2-.03,(tank[1]+tank[3])/2-.03,(tank[0]+tank[2])/2+.03,(tank[1]+tank[3])/2+.03],y0+.76,y0+.79,'steel');
    }
   };
-  for(const it of fl.furniture||[]){if(it.room&&it.room.includes('廁')&&it.m==='white')drawToiletFixture(it.r,y+it.y[0],y+it.y[1]);else rectBox(it.r,y+it.y[0],y+it.y[1],it.m);}
+  for(const it of fl.furniture||[]){if(it.kind==='dispenser')drawDispenser(it.r,y+it.y[0],y+it.y[1],it.face);else if(it.room&&it.room.includes('廁')&&it.m==='white')drawToiletFixture(it.r,y+it.y[0],y+it.y[1]);else rectBox(it.r,y+it.y[0],y+it.y[1],it.m);}
   for(const e of fl.exits)for(const t of e.steps||[])rectBox(t.rect,y+(t.bottom??0),y+t.height,'tread');
   const railBar=(pa,pb,y1,y2,rad=.05)=>{const wa=f.toWorld(pa[0],pa[1]),wb=f.toWorld(pb[0],pb[1]),dx=wb[0]-wa[0],dz=wb[1]-wa[1],dy=y2-y1,L=Math.hypot(dx,dz,dy);if(L<.02)return;if(!batches.has('steel'))batches.set('steel',[]);const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1,0,0),new THREE.Vector3(dx,dy,dz).normalize());batches.get('steel').push({w:L,h:rad,d:rad,x:(wa[0]+wb[0])/2,y:(y1+y2)/2,z:(wa[1]+wb[1])/2,quaternion:q});};
   for(const st of fl.stairs){if(st.tiers){for(const t of st.treads)rectBox(t.rect,y,y+t.height,st.mat||'tread');continue;}
-   for(const t of st.treads){const top=y+t.height;rectBox(t.rect,top-(t.flight<0?.2:.18),top,'tread');}
+   for(const t of st.treads){if(t.bay&&st.bayLanding)continue;const top=y+t.height;rectBox(t.rect,top-(t.flight<0?.2:.18),top,'tread');}
+   if(st.bayLanding)slab(st.bayLanding.triangles,y+st.bayLanding.height,y+st.bayLanding.height-.2,'tread',key+'-bay-landing-'+fl.label);
    // Jiyuan-style sloped handrails following each stair flight along the inner divider edge (user 2026-11-29).
    if(st.divider){const dv=st.divider,dcx=(dv[0]+dv[2])/2,dcy=(dv[1]+dv[3])/2,alongX=(dv[2]-dv[0])>=(dv[3]-dv[1]);
     for(const flIdx of [0,1]){const steps=st.treads.filter(t=>t.flight===flIdx);if(!steps.length)continue;
@@ -206,7 +222,16 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   for(const d of fl.doors){if(!d.frame)continue;const A=f.toDrawing(...d.line[0]),B=f.toDrawing(...d.line[1]),L=Math.hypot(B[0]-A[0],B[1]-A[1]);if(L<.3)continue;
    const u=[(B[0]-A[0])/L,(B[1]-A[1])/L],n=[-u[1],u[0]],t=Math.max(.14,d.frame[0])+.05,o=d.frame[1],A0=[A[0]-u[0]*.08,A[1]-u[1]*.08],B1=[B[0]+u[0]*.08,B[1]+u[1]*.08];
    const R=d.raise||0;oBox(A0,A,t,y+R,y+R+2.17,'frame',n,o);oBox(B,B1,t,y+R,y+R+2.17,'frame',n,o);oBox(A0,B1,t,y+R+2.17,y+R+2.248,'frame',n,o);}
-  for(const d of fl.doors){const[a,b]=d.line,mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2,ang=Math.atan2(-(b[1]-a[1]),b[0]-a[0]);if(['classroom','office','library','hall','service','mech','unknown'].includes(d.kind)&&/^[\dB]/.test(d.name))plate(d.name,mx,y+2.55,mz,ang,.8);}
+  // Door room-number / office-name plaques mounted cleanly on the corridor-facing side above each door (user 2026-11-29).
+  for(const d of fl.doors){const txt=d.label||d.name;if(!txt||!['classroom','office','library','hall','service','mech','unknown'].includes(d.kind)||txt==='門')continue;
+   const[a,b]=d.line,mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2,R=d.raise||0,wallHalf=d.frame?Math.max(.14,d.frame[0])/2+.04:.14;
+   let px=mx,pz=mz,ang=Math.atan2(-(b[1]-a[1]),b[0]-a[0]);
+   if(d.out){const o0=f.toWorld(0,0),o1=f.toWorld(d.out[0],d.out[1]),wx=o1[0]-o0[0],wz=o1[1]-o0[1],wl=Math.hypot(wx,wz)||1;
+    px=mx+(wx/wl)*wallHalf;pz=mz+(wz/wl)*wallHalf;ang=Math.atan2(wx/wl,wz/wl);}
+   const w=Math.min(1.35,Math.max(.68,txt.length*.125));
+   const c=document.createElement('canvas');c.width=512;c.height=144;const g2=c.getContext('2d');g2.fillStyle='#23434b';g2.fillRect(0,0,512,144);g2.strokeStyle='#d6c59a';g2.lineWidth=6;g2.strokeRect(4,4,504,136);g2.fillStyle='#fff1cc';
+   const fs=txt.length<=4?72:txt.length<=8?52:38;g2.font=`bold ${fs}px sans-serif`;g2.textAlign='center';g2.textBaseline='middle';g2.fillText(txt,256,76);
+   const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;const pm=new THREE.Mesh(new THREE.PlaneGeometry(w,w*.28),new THREE.MeshBasicMaterial({map:tex,side:THREE.FrontSide}));pm.position.set(px,y+R+2.38,pz);pm.rotation.y=ang;props.add(pm);}
  }
  // Foundation: where the ground under the lowest walkable floor is lower than its slab, fill down to the ground
  // (the floor's ground cut would otherwise open a see-through gap along the facade).
