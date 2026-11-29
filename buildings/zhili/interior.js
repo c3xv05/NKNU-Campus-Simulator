@@ -166,24 +166,40 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
    }else if(h<=.35){// Mop sink with inner basin and wall tap.
     rectBox(r,y0,y0+.30,'white');rectBox(inset(Math.min(.08,dx*.18),Math.min(.08,dy*.18)),y0+.26,y0+.31,'dark');
     rectBox([cx-.025,cy-.025,cx+.025,cy+.025],y0+.46,y0+.56,'steel');
-   }else{// Western toilet: pedestal, oval-stepped bowl, dark inner rim, rear cistern tank and chrome flush button.
-    rectBox(inset(dx*.18,dy*.18),y0,y0+.30,'white');
-    rectBox(inset(dx*.06,dy*.06),y0+.28,y0+.41,'white');
-    rectBox(inset(dx*.20,dy*.20),y0+.40,y0+.425,'dark');
-    const tank=dx>=dy?[r[0],r[1]+dy*.08,r[0]+dx*.34,r[3]-dy*.08]:[r[0]+dx*.08,r[1],r[2]-dx*.08,r[1]+dy*.34];
+   }else if(h<=.42&&Math.max(dx,dy)<.85){// Squat toilet (蹲式馬桶): low ceramic pan, recessed dark trough, front hood, rear flush valve/pipe.
+    rectBox(r,y0,y0+.09,'white');
+    rectBox(inset(dx*.08,dy*.08),y0+.09,y0+.13,'white');
+    rectBox(inset(dx*.24,dy*.24),y0+.12,y0+.14,'dark');
+    const hood=dx>=dy?[r[0]+dx*.04,r[1]+dy*.18,r[0]+dx*.30,r[3]-dy*.18]:[r[0]+dx*.18,r[1]+dy*.04,r[2]-dx*.18,r[1]+dy*.30];
+    rectBox(hood,y0+.10,y0+.22,'white');
+    const pipeX=dx>=dy?r[0]+.04:cx,pipeY=dx>=dy?cy:r[1]+.04;
+    rectBox([pipeX-.02,pipeY-.02,pipeX+.02,pipeY+.02],y0+.22,y0+.92,'steel');
+    rectBox([pipeX-.04,pipeY-.04,pipeX+.04,pipeY+.04],y0+.84,y0+.90,'steel');
+   }else{// Western seat toilet (坐式馬桶, innermost/accessible stall): pedestal, bowl, dark inner rim, rear cistern tank, flush button.
+    const br=Math.max(dx,dy)>.8?[cx-.26,cy-.26,cx+.26,cy+.26]:r,bdx=br[2]-br[0],bdy=br[3]-br[1];
+    rectBox([br[0]+bdx*.18,br[1]+bdy*.18,br[2]-bdx*.18,br[3]-bdy*.18],y0,y0+.30,'white');
+    rectBox([br[0]+bdx*.06,br[1]+bdy*.06,br[2]-bdx*.06,br[3]-bdy*.06],y0+.28,y0+.41,'white');
+    rectBox([br[0]+bdx*.20,br[1]+bdy*.20,br[2]-bdx*.20,br[3]-bdy*.20],y0+.40,y0+.425,'dark');
+    const tank=bdx>=bdy?[br[0],br[1]+bdy*.08,br[0]+bdx*.34,br[3]-bdy*.08]:[br[0]+bdx*.08,br[1],br[2]-bdx*.08,br[1]+bdy*.34];
     rectBox(tank,y0+.36,y0+.76,'white');
     rectBox([(tank[0]+tank[2])/2-.03,(tank[1]+tank[3])/2-.03,(tank[0]+tank[2])/2+.03,(tank[1]+tank[3])/2+.03],y0+.76,y0+.79,'steel');
    }
   };
   for(const it of fl.furniture||[]){if(it.room&&it.room.includes('廁')&&it.m==='white')drawToiletFixture(it.r,y+it.y[0],y+it.y[1]);else rectBox(it.r,y+it.y[0],y+it.y[1],it.m);}
   for(const e of fl.exits)for(const t of e.steps||[])rectBox(t.rect,y+(t.bottom??0),y+t.height,'tread');
+  const railBar=(pa,pb,y1,y2,rad=.05)=>{const wa=f.toWorld(pa[0],pa[1]),wb=f.toWorld(pb[0],pb[1]),dx=wb[0]-wa[0],dz=wb[1]-wa[1],dy=y2-y1,L=Math.hypot(dx,dz,dy);if(L<.02)return;if(!batches.has('steel'))batches.set('steel',[]);const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1,0,0),new THREE.Vector3(dx,dy,dz).normalize());batches.get('steel').push({w:L,h:rad,d:rad,x:(wa[0]+wb[0])/2,y:(y1+y2)/2,z:(wa[1]+wb[1])/2,quaternion:q});};
   for(const st of fl.stairs){if(st.tiers){for(const t of st.treads)rectBox(t.rect,y,y+t.height,st.mat||'tread');continue;}
    for(const t of st.treads){const top=y+t.height;rectBox(t.rect,top-(t.flight<0?.2:.18),top,'tread');}
-   // Stairwell divider handrail (user 2026-11-29): open steel balustrade protecting both lower and upper flights.
-   if(st.divider){const d=st.divider,dx=d[2]-d[0],dy=d[3]-d[1],alongX=dx>=dy,L=alongX?dx:dy,n=Math.max(2,Math.round(L/.75));
-    rectBox(d,y,y+.12,'inner');rectBox(d,y+.50,y+.55,'steel');rectBox(d,y+.95,y+1.02,'steel');
-    rectBox(d,y+2.25,y+2.30,'steel');rectBox(d,y+2.75,y+2.82,'steel');
-    for(let k=0;k<=n;k++){const u=k/n,cx=alongX?d[0]+dx*u:(d[0]+d[2])/2,cy=alongX?(d[1]+d[3])/2:d[1]+dy*u;rectBox([cx-.03,cy-.03,cx+.03,cy+.03],y+.12,y+2.80,'steel');}}
+   // Jiyuan-style sloped handrails following each stair flight along the inner divider edge (user 2026-11-29).
+   if(st.divider){const dv=st.divider,dcx=(dv[0]+dv[2])/2,dcy=(dv[1]+dv[3])/2,alongX=(dv[2]-dv[0])>=(dv[3]-dv[1]);
+    for(const flIdx of [0,1]){const steps=st.treads.filter(t=>t.flight===flIdx);if(!steps.length)continue;
+     const first=steps[0],last=steps[steps.length-1],rise=steps.length>1?steps[1].height-first.height:.18;
+     const h1=y+Math.max(0,first.height-rise),h2=y+last.height;
+     const pt=(tr,useEnd)=>{const r=tr.rect;if(alongX){const px=useEnd?(last.rect[0]>=first.rect[0]?r[2]:r[0]):(last.rect[0]>=first.rect[0]?r[0]:r[2]);const py=Math.abs(r[1]-dcy)<Math.abs(r[3]-dcy)?r[1]+.04:r[3]-.04;return[px,py];}
+      const py=useEnd?(last.rect[1]>=first.rect[1]?r[3]:r[1]):(last.rect[1]>=first.rect[1]?r[1]:r[3]);const px=Math.abs(r[0]-dcx)<Math.abs(r[2]-dcx)?r[0]+.04:r[2]-.04;return[px,py];};
+     const a=pt(first,false),b=pt(last,true),nPosts=Math.max(4,Math.min(10,steps.length));
+     for(let i=0;i<=nPosts;i++){const u=i/nPosts,px=a[0]+(b[0]-a[0])*u,py=a[1]+(b[1]-a[1])*u,hy=h1+(h2-h1)*u;rectBox([px-.022,py-.022,px+.022,py+.022],hy,hy+.92,'steel');}
+     railBar(a,b,h1+.94,h2+.94,.055);railBar(a,b,h1+.48,h2+.48,.032);}}
    const r=st.rect,[px,pz]=f.toWorld((r[0]+r[2])/2,(r[1]+r[3])/2);plate(st.id+' '+fl.label+'↑',px,y+2.6,pz,f.angle,1);}
   // Door frames (user 2026-11-24): two jambs and a head round every door opening, as thick as the wall (+2.5 cm each face);
   // jambs stop cleanly under the head (y+R+2.17) and the head stops 2 mm below the lintel (y+R+2.248) so there is zero z-fighting.
@@ -211,6 +227,6 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
  const main=data.floors.find(fl=>fl.label==='1F')?.exits.find(e=>Math.abs(f.toDrawing(...e.outside)[1]-f.toDrawing(...e.inside)[1])>.5&&f.toDrawing(...e.outside)[1]>f.toDrawing(...e.inside)[1]);
  const signText=data.signText??(osm===ZHILI_OSM?'致理大樓':null);
  if(main&&signText){const [a,b]=main.line,mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2,dx=main.outside[0]-mx,dz=main.outside[1]-mz,l=Math.hypot(dx,dz),ang=Math.atan2(-(b[1]-a[1]),b[0]-a[0]);plate(signText,mx+dx/l*.32,base+3.05,mz+dz/l*.32,ang,3.2,'#8e8d80','#f3e3b5');}
- for(const[key,items]of batches){const m=new THREE.InstancedMesh(cube,mats[key],items.length);m.name=data.key?data.key+'-'+key:'zhili-'+key;for(let i=0;i<items.length;i++){const b=items[i];dummy.position.set(b.x,b.y,b.z);dummy.rotation.set(0,b.ang??f.angle,0);dummy.scale.set(b.w,b.h,b.d);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix);}m.computeBoundingSphere();m.receiveShadow=(key==='outer'||key==='floor');m.castShadow=key==='outer';group.add(m);if(key!=='glass')blockers.push(m);}
+ for(const[key,items]of batches){const m=new THREE.InstancedMesh(cube,mats[key],items.length);m.name=data.key?data.key+'-'+key:'zhili-'+key;for(let i=0;i<items.length;i++){const b=items[i];dummy.position.set(b.x,b.y,b.z);if(b.quaternion)dummy.quaternion.copy(b.quaternion);else dummy.rotation.set(0,b.ang??f.angle,0);dummy.scale.set(b.w,b.h,b.d);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix);}m.computeBoundingSphere();m.receiveShadow=(key==='outer'||key==='floor');m.castShadow=key==='outer';group.add(m);if(key!=='glass')blockers.push(m);}
  return{group,detail:props,shell,blockers,groundCuts:data.floors[0].slabTriangles};
 }

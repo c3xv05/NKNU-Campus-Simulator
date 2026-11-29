@@ -39,11 +39,11 @@ export function addZhiliCurbCuts(THREE,group,campus,terrain,network,tileMaterial
    if(i===0)for(const [o0,o1] of [[minAcross,maxAcross]])pos.push(...B(s0,o0),...B(s0,o1),...T(s0,o1),...B(s0,o0),...T(s0,o1),...T(s0,o0));
    if(i===S-1)for(const [o0,o1] of [[minAcross,maxAcross]])pos.push(...B(s1,o0),...B(s1,o1),...T(s1,o1),...B(s1,o0),...T(s1,o1),...T(s1,o0));}
   blockers.push(add(pos,wallMat,'zhili-driveway-wall-'+k),add(cap,capMat,'zhili-driveway-wall-cap-'+k));}
- // Wheelchair ramp beside the entrance stair (drawing 殘障坡道): 1F platform height at the west end (with level landing to the entrance steps), sidewalk height at the east end; outer south edge has a metallic railing (user 2026-11-29).
- const ada=cfg.ada,[aa,ab]=ada.axis,alen=Math.hypot(ab[0]-aa[0],ab[1]-aa[1]),aux=(ab[0]-aa[0])/alen,auz=(ab[1]-aa[1])/alen,anx=-auz,anz=aux,ahalf=ada.width/2,landW=1.78;
+ // Wheelchair ramp beside the entrance stair (drawing 殘障坡道): 1F platform height at the west end (with level landing to the entrance portico), sidewalk height at the east end; outer south edge has a metallic railing (user 2026-11-29).
+ const ada=cfg.ada,[aa,ab]=ada.axis,alen=Math.hypot(ab[0]-aa[0],ab[1]-aa[1]),aux=(ab[0]-aa[0])/alen,auz=(ab[1]-aa[1])/alen,anx=-auz,anz=aux,ahalf=ada.width/2,landW=1.78,nExt=.26;
  const adaT=(x,z)=>clamp(((x-aa[0])*aux+(z-aa[1])*auz)/alen,0,1),adaH=(x,z)=>{const t=adaT(x,z),end=roadBase(x,z)+.15;return lower+(end-lower)*t;};
  const adaRailPosts=[];
- {const totL=alen+landW,AN=Math.ceil(totL/.5),AM=2,at=(i,j)=>[aa[0]+aux*(-landW+totL*i/AN)+anx*ahalf*(2*j/AM-1),aa[1]+auz*(-landW+totL*i/AN)+anz*ahalf*(2*j/AM-1)],top=[],side=[];
+ {const totL=alen+landW,AN=Math.ceil(totL/.5),AM=2,at=(i,j)=>{const across=(-ahalf-nExt)+(2*ahalf+nExt)*(j/AM);return[aa[0]+aux*(-landW+totL*i/AN)+anx*across,aa[1]+auz*(-landW+totL*i/AN)+anz*across];},top=[],side=[];
   for(let i=0;i<AN;i++)for(let j=0;j<AM;j++){const q=[at(i,j),at(i+1,j),at(i+1,j+1),at(i,j+1)].map(([x,z])=>[x,adaH(x,z)+.004,z]);top.push(...up(q[0],q[1],q[2]).flat(),...up(q[0],q[2],q[3]).flat());}
   for(let i=0;i<AN;i++)for(const j of [0,AM]){const p=at(i,j),q=at(i+1,j),bp=terrain.height(...p)-1,bq=terrain.height(...q)-1;side.push(p[0],bp,p[1],q[0],bq,q[1],q[0],adaH(...q),q[1],p[0],bp,p[1],q[0],adaH(...q),q[1],p[0],adaH(...p),p[1]);}
   {const p=at(0,0),q=at(0,AM),bp=terrain.height(...p)-1,bq=terrain.height(...q)-1;side.push(p[0],bp,p[1],q[0],bq,q[1],q[0],adaH(...q),q[1],p[0],bp,p[1],q[0],adaH(...q),q[1],p[0],adaH(...p),p[1]);}
@@ -57,7 +57,7 @@ export function addZhiliCurbCuts(THREE,group,campus,terrain,network,tileMaterial
    if(k<rN){const q=rPt(k+1);seg([p[0],p[1]+rH,p[2]],[q[0],q[1]+rH,q[2]],.028);seg([p[0],p[1]+rH*.52,p[2]],[q[0],q[1]+rH*.52,q[2]],.018);}}
   const rPos=[];for(const g of rGeoms){const ng=g.toNonIndexed(),p=ng.attributes.position;for(let i=0;i<p.count;i++)rPos.push(p.getX(i),p.getY(i),p.getZ(i));}
   const rg=new THREE.BufferGeometry();rg.setAttribute('position',new THREE.Float32BufferAttribute(rPos,3));rg.computeVertexNormals();const rm=new THREE.Mesh(rg,rMat);rm.name='zhili-ada-railing';group.add(rm);}
- const adaFullRing=[[aa[0]-aux*landW-anx*ahalf,aa[1]-auz*landW-anz*ahalf],[ab[0]-anx*ahalf,ab[1]-anz*ahalf],[ab[0]+anx*ahalf,ab[1]+anz*ahalf],[aa[0]-aux*landW+anx*ahalf,aa[1]-auz*landW+anz*ahalf]];
+ const adaFullRing=[[aa[0]-aux*landW-anx*(ahalf+nExt),aa[1]-auz*landW-anz*(ahalf+nExt)],[ab[0]-anx*(ahalf+nExt),ab[1]-anz*(ahalf+nExt)],[ab[0]+anx*ahalf,ab[1]+anz*ahalf],[aa[0]-aux*landW+anx*ahalf,aa[1]-auz*landW+anz*ahalf]];
  const inAda=(x,z)=>ringDistance(x,z,adaFullRing)===0;
  // Upper-plaza planters / benches (Zhili 2F drawing) and the B1 skylight of glass pyramids.
  const plz=cfg.plaza,upperLevel=lower+3.6,solids=[],platforms=[],columns=[];

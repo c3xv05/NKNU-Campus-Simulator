@@ -1,30 +1,59 @@
 // Zhili B1 underground garage random parked & drivable cars (user 2026-11-29).
-// Spawns a randomized mix of recent popular cars (SUVs, EV sedans, crossovers) and 2-3 sports cars
-// inside the B1 parking stalls on each load; players can press E nearby to enter and drive anywhere.
+// Sleek aerodynamic ExtrudeGeometry profiles modeled after recent popular cars (SUVs, EV fastbacks,
+// crossovers, hybrid sedans) and 2-3 sports cars / supercars with per-model speed caps (<=75 km/h
+// for regular cars, up to 85 km/h for sports cars).
+
+const KMH = 1 / 3.6;
 
 const POPULAR_MODELS = [
-  { id: 'suv', label: '現代休旅 SUV', style: 'suv', len: 4.55, wid: 1.84, h: 1.66, topSpeed: 17.5, accel: 9.5, colors: [0xf1f3f5, 0x8e969e, 0x2c343d, 0x5c6858, 0x3b5268] },
-  { id: 'ev', label: '純電房車 EV', style: 'sedan', len: 4.65, wid: 1.85, h: 1.44, topSpeed: 20.0, accel: 12.0, colors: [0xf5f6f8, 0x394452, 0x1e2530, 0x2a4d7a, 0xa82a2a] },
-  { id: 'cross', label: '都會跨界休旅', style: 'crossover', len: 4.40, wid: 1.80, h: 1.58, topSpeed: 16.5, accel: 9.0, colors: [0xe8eaed, 0x5b636b, 0x9b2d30, 0x3f6478, 0xc9b99b] },
-  { id: 'sedan', label: '油電中型房車', style: 'sedan', len: 4.60, wid: 1.79, h: 1.45, topSpeed: 17.0, accel: 9.5, colors: [0xdfe3e8, 0x252a30, 0x6c757d, 0x2f4359, 0x8c7b6b] },
+  { id: 'suv', label: '現代休旅 SUV', style: 'suv', len: 4.58, wid: 1.85, h: 1.66, maxKmh: 70, topSpeed: 70 * KMH, accel: 9.2, colors: [0xf1f3f5, 0x8e969e, 0x2c343d, 0x5c6858, 0x3b5268] },
+  { id: 'ev', label: '純電房車 EV', style: 'sedan', len: 4.68, wid: 1.85, h: 1.43, maxKmh: 75, topSpeed: 75 * KMH, accel: 11.8, colors: [0xf5f6f8, 0x394452, 0x1e2530, 0x2a4d7a, 0xa82a2a] },
+  { id: 'cross', label: '都會跨界休旅', style: 'crossover', len: 4.42, wid: 1.81, h: 1.56, maxKmh: 62, topSpeed: 62 * KMH, accel: 8.6, colors: [0xe8eaed, 0x5b636b, 0x9b2d30, 0x3f6478, 0xc9b99b] },
+  { id: 'sedan', label: '油電中型房車', style: 'sedan', len: 4.64, wid: 1.80, h: 1.44, maxKmh: 68, topSpeed: 68 * KMH, accel: 9.4, colors: [0xdfe3e8, 0x252a30, 0x6c757d, 0x2f4359, 0x8c7b6b] },
 ];
 
 const SPORTS_MODELS = [
-  { id: 'gt', label: '雙門跑車 GT', style: 'sports', len: 4.50, wid: 1.90, h: 1.28, topSpeed: 24.5, accel: 15.5, colors: [0xd62828, 0xf2b705, 0x1f6feb, 0xf2f4f8] },
-  { id: 'coupe', label: '寬體性能跑車', style: 'sports', len: 4.58, wid: 1.92, h: 1.30, topSpeed: 25.0, accel: 16.0, colors: [0xe85d04, 0x0b5ed7, 0xc1121f, 0x2b2d42] },
-  { id: 'super', label: '中置超跑', style: 'supercar', len: 4.55, wid: 1.96, h: 1.18, topSpeed: 26.5, accel: 17.5, colors: [0x6cc24a, 0xffc300, 0xd90429, 0x00a8e8] },
+  { id: 'gt', label: '雙門跑車 GT', style: 'sports', len: 4.52, wid: 1.90, h: 1.27, maxKmh: 82, topSpeed: 82 * KMH, accel: 14.5, colors: [0xd62828, 0xf2b705, 0x1f6feb, 0xf2f4f8] },
+  { id: 'coupe', label: '寬體性能跑車', style: 'sports', len: 4.58, wid: 1.93, h: 1.29, maxKmh: 84, topSpeed: 84 * KMH, accel: 15.2, colors: [0xe85d04, 0x0b5ed7, 0xc1121f, 0x2b2d42] },
+  { id: 'super', label: '中置超跑', style: 'supercar', len: 4.56, wid: 1.98, h: 1.16, maxKmh: 85, topSpeed: 85 * KMH, accel: 16.5, colors: [0x6cc24a, 0xffc300, 0xd90429, 0x00a8e8] },
 ];
+
+// Build a smooth extruded 3D body from a side-view profile [(z, y), ...] (forward = -Z).
+function extrudeProfile(THREE, pts, width, bevel, mat) {
+  const sh = new THREE.Shape();
+  // Map side-view (z, y) -> 2D shape (x = -z, y = y), then rotateY(-PI/2) so shape +X aligns with -Z?
+  // Simpler: shape (x = z, y = y), extrude along +Z (depth = width), center on Z=0, then rotateY(+PI/2) so old X -> -Z!
+  // Wait: rotateY(-PI/2) maps (x, y, z) -> (-z, y, x). So shape (z_car, y_car) becomes x_world = -depth_z, y_world = y_car, z_world = z_car!
+  pts.forEach(([z, y], i) => (i ? sh.lineTo(z, y) : sh.moveTo(z, y)));
+  sh.closePath();
+  const geo = new THREE.ExtrudeGeometry(sh, {
+    depth: width,
+    bevelEnabled: bevel > 0,
+    bevelThickness: bevel,
+    bevelSize: bevel * 0.7,
+    bevelSegments: 3,
+    curveSegments: 8,
+  });
+  geo.translate(0, 0, -width / 2);
+  geo.rotateY(-Math.PI / 2);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
 
 function buildCarMesh(THREE, spec, colorHex) {
   const g = new THREE.Group();
   const L = spec.len, W = spec.wid, H = spec.h;
-  const paint = new THREE.MeshStandardMaterial({ color: colorHex, metalness: 0.45, roughness: 0.28 });
-  const darkTrim = new THREE.MeshStandardMaterial({ color: 0x1e2126, roughness: 0.8 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x1c2b36, metalness: 0.25, roughness: 0.12, transparent: true, opacity: 0.78 });
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x18191b, roughness: 0.92 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0xc8cfd6, metalness: 0.75, roughness: 0.25 });
-  const headMat = new THREE.MeshStandardMaterial({ color: 0xfff8e6, emissive: 0xfff2cc, emissiveIntensity: 0.4, roughness: 0.2 });
-  const tailMat = new THREE.MeshStandardMaterial({ color: 0xd92626, emissive: 0xc91c1c, emissiveIntensity: 0.45, roughness: 0.25 });
+  const paint = new THREE.MeshStandardMaterial({ color: colorHex, metalness: 0.55, roughness: 0.22 });
+  const darkTrim = new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.72, metalness: 0.15 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x162430, metalness: 0.35, roughness: 0.08, transparent: true, opacity: 0.84 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x161719, roughness: 0.9 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xd4dae0, metalness: 0.85, roughness: 0.2 });
+  const caliperMat = new THREE.MeshStandardMaterial({ color: spec.style === 'sports' || spec.style === 'supercar' ? 0xd92626 : 0x6c757d, roughness: 0.4 });
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xfff8ea, emissive: 0xfff4d4, emissiveIntensity: 0.45, roughness: 0.15 });
+  const tailMat = new THREE.MeshStandardMaterial({ color: 0xd92626, emissive: 0xd91e1e, emissiveIntensity: 0.5, roughness: 0.2 });
 
   const box = (w, h, d, mat, x, y, z, rx = 0) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -36,82 +65,118 @@ function buildCarMesh(THREE, spec, colorHex) {
     return m;
   };
 
-  // Forward direction is -Z (matches player/scooter heading convention in index.html).
-  const wheelR = spec.style === 'suv' || spec.style === 'crossover' ? 0.36 : 0.33;
-  const wheelW = spec.style === 'sports' || spec.style === 'supercar' ? 0.27 : 0.23;
-  const clearance = spec.style === 'supercar' ? 0.14 : spec.style === 'sports' ? 0.17 : spec.style === 'suv' ? 0.25 : 0.20;
-  const bodyH = spec.style === 'supercar' ? 0.44 : spec.style === 'sports' ? 0.48 : spec.style === 'suv' ? 0.62 : 0.54;
-  const bodyY = clearance + bodyH / 2;
+  const isSuper = spec.style === 'supercar';
+  const isSports = spec.style === 'sports';
+  const isSuv = spec.style === 'suv';
+  const isCross = spec.style === 'crossover';
+  const wheelR = isSuv || isCross ? 0.36 : 0.33;
+  const wheelW = isSports || isSuper ? 0.28 : 0.23;
+  const cl = isSuper ? 0.13 : isSports ? 0.16 : isSuv ? 0.24 : 0.19;
+  const belt = isSuper ? 0.62 : isSports ? 0.68 : isSuv ? 0.92 : isCross ? 0.84 : 0.74;
+  const hL = L / 2;
 
-  // Lower chassis / rocker skirt
-  box(W * 0.96, 0.12, L * 0.96, darkTrim, 0, clearance + 0.04, 0);
-  // Main lower body
-  box(W, bodyH, L * 0.94, paint, 0, bodyY, 0);
-  // Front bumper & grille
-  box(W * 0.94, bodyH * 0.68, 0.18, paint, 0, clearance + bodyH * 0.38, -L * 0.47);
-  box(W * 0.56, bodyH * 0.34, 0.08, darkTrim, 0, clearance + bodyH * 0.28, -L * 0.50);
-  // Rear bumper & diffuser
-  box(W * 0.94, bodyH * 0.72, 0.18, paint, 0, clearance + bodyH * 0.38, L * 0.47);
-  box(W * 0.64, 0.16, 0.10, darkTrim, 0, clearance + 0.10, L * 0.50);
-
-  // Cabin greenhouse
-  const cabTop = H;
-  const cabBase = clearance + bodyH - 0.02;
-  const cabH = Math.max(0.36, cabTop - cabBase);
-  const cabW = W * (spec.style === 'supercar' ? 0.78 : spec.style === 'sports' ? 0.80 : 0.86);
-  const cabL = L * (spec.style === 'suv' ? 0.58 : spec.style === 'crossover' ? 0.53 : spec.style === 'supercar' ? 0.44 : 0.49);
-  const cabZ = spec.style === 'suv' ? 0.28 : spec.style === 'supercar' ? 0.08 : 0.22;
-
-  // Roof & pillars
-  box(cabW, 0.08, cabL * 0.86, paint, 0, cabTop - 0.04, cabZ);
-  box(cabW * 0.98, cabH * 0.88, cabL * 0.90, glass, 0, cabBase + cabH * 0.44, cabZ);
-  // Sloped windshield & rear glass accent
-  box(cabW * 0.94, cabH * 0.92, 0.06, glass, 0, cabBase + cabH * 0.42, cabZ - cabL * 0.52, -0.48);
-  if (spec.style === 'sedan' || spec.style === 'sports' || spec.style === 'supercar') {
-    box(cabW * 0.92, cabH * 0.86, 0.06, glass, 0, cabBase + cabH * 0.40, cabZ + cabL * 0.52, 0.55);
+  // 1. Streamlined lower body profile (side view: z from front -hL to rear +hL)
+  let bodyPts;
+  if (isSuper) {
+    bodyPts = [
+      [-hL, cl + 0.05], [-hL + 0.08, cl + 0.24], [-hL + 0.45, cl + 0.38], [-hL + 1.15, belt],
+      [hL - 0.95, belt + 0.06], [hL - 0.18, belt + 0.02], [hL, belt - 0.08], [hL - 0.04, cl + 0.08],
+      [hL - 0.28, cl], [-hL + 0.25, cl],
+    ];
+  } else if (isSports) {
+    bodyPts = [
+      [-hL, cl + 0.08], [-hL + 0.10, cl + 0.32], [-hL + 0.55, cl + 0.48], [-hL + 1.35, belt],
+      [hL - 0.85, belt + 0.04], [hL - 0.12, belt - 0.02], [hL, belt - 0.12], [hL - 0.06, cl + 0.06],
+      [hL - 0.30, cl], [-hL + 0.22, cl],
+    ];
+  } else if (isSuv || isCross) {
+    bodyPts = [
+      [-hL, cl + 0.10], [-hL + 0.08, cl + 0.44], [-hL + 0.36, belt - 0.06], [-hL + 1.18, belt],
+      [hL - 0.18, belt + 0.02], [hL, belt - 0.12], [hL - 0.06, cl + 0.08], [hL - 0.25, cl], [-hL + 0.22, cl],
+    ];
+  } else {
+    // Sleek EV / hybrid fastback sedan
+    bodyPts = [
+      [-hL, cl + 0.08], [-hL + 0.10, cl + 0.34], [-hL + 0.48, belt - 0.08], [-hL + 1.25, belt],
+      [hL - 0.55, belt + 0.02], [hL - 0.06, belt - 0.06], [hL, belt - 0.16], [hL - 0.06, cl + 0.06],
+      [hL - 0.26, cl], [-hL + 0.22, cl],
+    ];
   }
-  // Roof rails on SUVs
-  if (spec.style === 'suv' || spec.style === 'crossover') {
-    for (const sx of [-1, 1]) box(0.05, 0.06, cabL * 0.82, darkTrim, sx * (cabW * 0.46), cabTop + 0.02, cabZ);
+  g.add(extrudeProfile(THREE, bodyPts, W * 0.86, 0.09, paint));
+
+  // 2. Aerodynamic tapered greenhouse (cabin + curved roofline + sloped windshield/fastback)
+  let cabPts;
+  if (isSuper) {
+    cabPts = [[-hL + 1.05, belt - 0.02], [-hL + 1.85, H], [hL - 1.40, H - 0.02], [hL - 0.55, belt + 0.02]];
+  } else if (isSports) {
+    cabPts = [[-hL + 1.25, belt - 0.02], [-hL + 1.98, H], [hL - 1.35, H - 0.02], [hL - 0.38, belt]];
+  } else if (isSuv) {
+    cabPts = [[-hL + 1.12, belt - 0.02], [-hL + 1.72, H], [hL - 0.58, H - 0.02], [hL - 0.16, belt]];
+  } else if (isCross) {
+    cabPts = [[-hL + 1.14, belt - 0.02], [-hL + 1.78, H], [hL - 0.78, H - 0.04], [hL - 0.20, belt]];
+  } else {
+    cabPts = [[-hL + 1.15, belt - 0.02], [-hL + 1.90, H], [hL - 1.25, H - 0.02], [hL - 0.36, belt]];
   }
-  // Rear wing / spoiler on sports cars & supercars
-  if (spec.style === 'sports' || spec.style === 'supercar') {
-    const wingY = clearance + bodyH + (spec.style === 'supercar' ? 0.24 : 0.18);
-    box(W * 0.88, 0.05, 0.26, darkTrim, 0, wingY, L * 0.43);
-    for (const sx of [-1, 1]) box(0.06, wingY - (clearance + bodyH) + 0.04, 0.16, darkTrim, sx * W * 0.26, (wingY + clearance + bodyH) / 2, L * 0.43);
-    // Hood scoop / side air vents
-    box(W * 0.34, 0.04, 0.55, darkTrim, 0, clearance + bodyH + 0.01, -L * 0.24);
+  // Outer glass canopy + slightly narrower painted roof cap
+  g.add(extrudeProfile(THREE, cabPts, W * (isSuper ? 0.68 : isSports ? 0.70 : 0.75), 0.06, glass));
+  const roofCapPts = [
+    [cabPts[1][0] + 0.06, H - 0.04], [cabPts[1][0] + 0.14, H + 0.025],
+    [cabPts[2][0] - 0.08, cabPts[2][1] + 0.02], [cabPts[2][0], cabPts[2][1] - 0.04],
+  ];
+  g.add(extrudeProfile(THREE, roofCapPts, W * (isSuper ? 0.62 : isSports ? 0.64 : 0.70), 0.03, paint));
+
+  // 3. Lower aero skirt, front splitter & rear diffuser
+  box(W * 0.94, 0.08, L * 0.94, darkTrim, 0, cl + 0.02, 0);
+  box(W * 0.88, 0.10, 0.14, darkTrim, 0, cl + 0.08, -hL + 0.04); // front grille/splitter
+  box(W * 0.82, 0.14, 0.12, darkTrim, 0, cl + 0.09, hL - 0.03);  // rear diffuser
+
+  // Roof rails for SUVs/crossovers
+  if (isSuv || isCross) {
+    const rLen = cabPts[2][0] - cabPts[1][0];
+    const rMid = (cabPts[1][0] + cabPts[2][0]) / 2;
+    for (const sx of [-1, 1]) box(0.045, 0.05, rLen * 0.86, darkTrim, sx * W * 0.34, H + 0.04, rMid);
   }
 
-  // Side mirrors
+  // GT rear wing & side air intakes for sports cars / supercars
+  if (isSports || isSuper) {
+    const wingY = belt + (isSuper ? 0.24 : 0.19);
+    box(W * 0.90, 0.045, 0.25, darkTrim, 0, wingY, hL - 0.26, 0.08);
+    for (const sx of [-1, 1]) {
+      box(0.05, wingY - belt + 0.04, 0.15, darkTrim, sx * W * 0.28, (wingY + belt) / 2, hL - 0.26);
+      box(0.05, 0.22, 0.58, darkTrim, sx * (W * 0.48), cl + 0.30, 0.25); // side aero intake
+    }
+  }
+
+  // Aerodynamic side mirrors
   for (const sx of [-1, 1]) {
-    box(0.16, 0.10, 0.12, paint, sx * (W * 0.54), cabBase + 0.08, cabZ - cabL * 0.35);
+    box(0.16, 0.08, 0.12, paint, sx * (W * 0.52), belt + 0.06, cabPts[0][0] + 0.26);
   }
 
-  // Headlights & taillights
-  const hlY = clearance + bodyH * 0.62;
-  const hlMeshes = [];
+  // Sleek LED headlights & full-width / sculpted taillights
+  const hlY = cl + (belt - cl) * 0.62;
   for (const sx of [-1, 1]) {
-    hlMeshes.push(box(W * 0.20, 0.10, 0.07, headMat, sx * W * 0.34, hlY, -L * 0.48));
-    box(W * 0.22, 0.09, 0.07, tailMat, sx * W * 0.34, hlY + 0.03, L * 0.48);
+    box(W * 0.22, 0.065, 0.08, headMat, sx * W * 0.32, hlY, -hL + 0.06);
+    box(W * 0.24, 0.065, 0.07, tailMat, sx * W * 0.32, belt - 0.09, hL - 0.03);
   }
-  if (spec.id === 'ev' || spec.style === 'supercar') {
-    box(W * 0.72, 0.05, 0.06, tailMat, 0, hlY + 0.03, L * 0.485);
+  if (spec.id === 'ev' || isSuper || isCross) {
+    box(W * 0.78, 0.04, 0.06, tailMat, 0, belt - 0.09, hL - 0.02);
   }
 
-  // 4 wheels (front wheels in pivots for steering)
-  const wheelGeo = new THREE.CylinderGeometry(wheelR, wheelR, wheelW, 14);
+  // 4 sculpted alloy wheels + brake calipers
+  const wheelGeo = new THREE.CylinderGeometry(wheelR, wheelR, wheelW, 18);
   wheelGeo.rotateZ(Math.PI / 2);
-  const rimGeo = new THREE.CylinderGeometry(wheelR * 0.60, wheelR * 0.60, wheelW + 0.02, 10);
+  const rimGeo = new THREE.CylinderGeometry(wheelR * 0.65, wheelR * 0.65, wheelW + 0.02, 12);
   rimGeo.rotateZ(Math.PI / 2);
-  const wheelZ = L * 0.31, wheelX = W * 0.47;
+  const hubGeo = new THREE.CylinderGeometry(wheelR * 0.22, wheelR * 0.22, wheelW + 0.035, 10);
+  hubGeo.rotateZ(Math.PI / 2);
+  const wheelZ = L * 0.31, wheelX = W * 0.46;
   const frontPivots = [], spinMeshes = [];
   for (const [isFront, wz] of [[true, -wheelZ], [false, wheelZ]]) {
     for (const sx of [-1, 1]) {
       const pivot = new THREE.Group();
       pivot.position.set(sx * wheelX, wheelR, wz);
       const wheel = new THREE.Group();
-      wheel.add(new THREE.Mesh(wheelGeo, tireMat), new THREE.Mesh(rimGeo, rimMat));
+      wheel.add(new THREE.Mesh(wheelGeo, tireMat), new THREE.Mesh(rimGeo, rimMat), new THREE.Mesh(hubGeo, caliperMat));
       pivot.add(wheel);
       g.add(pivot);
       if (isFront) frontPivots.push(pivot);
@@ -141,10 +206,8 @@ function extractB1Stalls(zhiliInterior) {
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     if (nearWall(cx, cy)) continue;
     const [wx, wz] = toWorld(cx, cy);
-    // Axis along the long dimension of the stall
     const [ax, az] = dx >= dy ? toWorld(cx + 1, cy) : toWorld(cx, cy + 1);
     const dirX = ax - wx, dirZ = az - wz;
-    // Forward is -Z in local mesh space, so heading yaw aligns -Z with (dirX, dirZ)
     let yaw = Math.atan2(-dirX, -dirZ);
     if (Math.random() < 0.5) yaw += Math.PI;
     stalls.push({ x: wx, z: wz, yaw });
@@ -164,13 +227,12 @@ export function createGarageCars(THREE, parent, campus, terrain) {
   }
   const b1Y = terrain.platformHeight(building) + (data.floors[0]?.level ?? -3.6) + 0.08;
   const stalls = extractB1Stalls(data);
-  // Fisher-Yates shuffle on every page load for random parking placement
   for (let i = stalls.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [stalls[i], stalls[j]] = [stalls[j], stalls[i]];
   }
-  const sportsCount = Math.min(stalls.length, 2 + Math.floor(Math.random() * 2)); // 2 or 3 sports cars
-  const totalCount = Math.min(stalls.length, 11 + Math.floor(Math.random() * 4)); // 11 to 14 cars total
+  const sportsCount = Math.min(stalls.length, 2 + Math.floor(Math.random() * 2)); // 2-3 sports cars
+  const totalCount = Math.min(stalls.length, 11 + Math.floor(Math.random() * 4)); // 11-14 cars total
 
   for (let i = 0; i < totalCount; i++) {
     const isSports = i < sportsCount;
@@ -184,7 +246,7 @@ export function createGarageCars(THREE, parent, campus, terrain) {
     group.add(mesh);
     cars.push({
       id: `car-${i + 1}`,
-      label: spec.label,
+      label: `${spec.label}（極速 ${spec.maxKmh} km/h）`,
       spec,
       mesh,
       x: st.x,
@@ -206,7 +268,6 @@ export function createGarageCars(THREE, parent, campus, terrain) {
     return best;
   }
 
-  // Oriented bounding-box collision against all parked cars (excluding the currently driven car).
   function blocked(x, z, r, y, exclude = null) {
     for (const c of cars) {
       if (c === exclude) continue;
@@ -224,7 +285,8 @@ export function createGarageCars(THREE, parent, campus, terrain) {
   }
 
   function stepCar(motion, dt, throttle, steerInput, car, onRoad, indoor) {
-    const maxF = indoor ? 9.5 : (onRoad ? car.spec.topSpeed : Math.min(13.5, car.spec.topSpeed * 0.65));
+    const cap = car.spec.topSpeed; // <= 75 km/h for regular cars, <= 85 km/h for sports cars
+    const maxF = indoor ? Math.min(9.5, cap) : (onRoad ? cap : Math.min(13.5, cap * 0.72));
     const maxR = -5.5;
     if (throttle > 0.05) {
       motion.speed = Math.min(maxF, motion.speed + car.spec.accel * throttle * dt);

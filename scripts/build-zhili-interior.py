@@ -150,8 +150,8 @@ GENG_RAILS_1F = [
 # 1F 108 視聽教室 (user 2026-11-28, 6A): stage/screen on the EAST (x52.8), 9 tiered seating rows climbing WEST (0.12 m each -> +1.08 m),
 # raised west back aisle + 放映室 (+1.08 m), and north 6-step stair (x36.7..37.9, y28.35..30.0) climbing WEST to the NW door landing.
 H108 = 1.08
-HALL108_TREADS = [[round(45.4 - (i + 1) * 1.1, 3), 30.25, round(45.4 - i * 1.1, 3), 39.85, round(0.12 * (i + 1), 3)] for i in range(8)]
-HALL108_TREADS += [[33.35, 30.25, 36.6, 39.85, H108]]   # raised west aisle + 放映室 platform (inside interior wall faces)
+HALL108_TREADS = [[round(45.4 - (i + 1) * 1.1, 3), 30.52, round(45.4 - i * 1.1, 3), 39.85, round(0.12 * (i + 1), 3)] for i in range(8)]
+HALL108_TREADS += [[33.35, 30.52, 36.6, 39.85, H108]]   # raised west aisle + 放映室 platform (strictly inside y=30.46 corridor wall)
 HALL108_TREADS += [[33.35, 28.60, 36.65, 29.95, H108]]  # NW exterior landing outside 108 back double door
 HALL108_TREADS += [[round(37.85 - (i + 1) * 0.2, 3), 28.60, round(37.85 - i * 0.2, 3), 29.95, round(0.18 * (i + 1), 3)] for i in range(6)]
 RAISED_DOOR_ZONE_1F = box(33.0, 28.3, 36.7, 40.1).buffer(.12)
@@ -1012,6 +1012,26 @@ for k in ALL_FLOORS:
         dr['frame'] = [round(t1 - t0, 3), round((t0 + t1) / 2, 3)] if t1 - t0 <= .45 else [.25, 0.0]   # thicker readings (door beside a solid core) fall back to a 0.25 m frame   # user 2026-11-24: every door gets a frame (jambs + head) as thick as the wall at its jambs; centre offset along the normal
         fine_poly(Polygon([a2 - u2 * .08 + n2 * t0, b2 + u2 * .08 + n2 * t0, b2 + u2 * .08 + n2 * t1, a2 - u2 * .08 + n2 * t1]), lint_up if dr.get('raise') else lint)
     lint &= 1 - wf; lint_up &= 1 - wf
+    # 1F ADA ramp corner portico opening (user 2026-11-29, floor-1F-current.pdf): open x=42.7..44.25 at y=66.2..66.7 so the ADA ramp landing enters the portico with no wall blocking the turn.
+    if k == '1':
+        _clr1 = np.zeros_like(wf); fine_poly(box(42.7, 66.15, 44.25, 66.75), _clr1); wf &= 1 - _clr1
+        heads.append({'rect': [42.7, 66.46, 44.25, 66.66], 'bottom': 2.4})
+    # 2F 204/205 wall gap fixes + 203-205 balcony floor-to-ceiling windows & 204 center glass doors (user 2026-11-29).
+    if k == '2':
+        fine_poly(box(36.02, 57.66, 36.90, 57.84), wf)   # close 204 north corridor wall gap beside west door
+        fine_poly(box(46.17, 57.75, 46.35, 64.30), wf)   # close 204-205 partition wall gap (no door between 204 & 205)
+        # Replace standard south balcony windows (y=64.26..64.46, x=31.65..48.85) with floor-to-ceiling glazing (203/205 + 204 sides) and open center glass doors (204 x=38.85..41.85).
+        _clr2 = np.zeros_like(wf); fine_poly(box(31.65, 64.15, 48.85, 64.55), _clr2); wf &= 1 - _clr2
+        fine_poly(box(34.35, 64.18, 34.52, 64.46), wf)   # 203/204 pier
+        fine_poly(box(46.17, 64.18, 46.35, 64.46), wf)   # 204/205 pier
+        sills = [q_ for q_ in sills if not (q_['rect'][1] >= 64.1 and q_['rect'][3] <= 64.6 and q_['rect'][0] >= 31.5 and q_['rect'][2] <= 49.0)]
+        glass = [g_ for g_ in glass if not (abs(g_['a'][1] - 64.4) < .35 and abs(g_['b'][1] - 64.4) < .35 and min(g_['a'][0], g_['b'][0]) >= 31.5 and max(g_['a'][0], g_['b'][0]) <= 49.0)]
+        heads.append({'rect': [31.65, 64.26, 48.85, 64.46], 'bottom': 2.4})
+        for gx0, gx1 in [(31.70, 34.32), (34.55, 36.70), (36.70, 38.85), (41.85, 44.00), (44.00, 46.15), (46.38, 48.85)]:
+            glass.append({'a': [gx0, 64.40], 'b': [gx1, 64.40], 'normal': [0, 1], 'sill': 0.05, 'head': 2.4})
+            block_only.append([gx0, 64.30, gx1, 64.50])
+        # Center two glass-door leaves (x=38.85..41.85): open walkable portal onto 2F south balcony with side glass door frames.
+        door_list.append({'name': '204 陽台門', 'kind': 'balcony', 'drawing': [[38.85, 64.38], [41.85, 64.38]], 'line': [world([38.85, 64.38]), world([41.85, 64.38])], 'frame': [0.20, 0.0], 'manual': True})
     for q_ in sills:   # floor containment (AGENTS.md): only walls of the outer shell may reach into the slab; interior sills stand on their own floor
         if not q_.get('low') and Pk.exterior.distance(box(*q_['rect'])) > .5: q_['low'] = True
     walls_out = fine_rects(wf)
@@ -1050,6 +1070,7 @@ for i, fl in enumerate(floors_out):
     if fl['key'] == '1': ceil = unary_union([ceil, box(*GENG_HOLE)])
     if fl['key'] == '2':
         slab = unary_union([slab, TERRACE_2F_SLABS])
+        fl['outline'] = ring_coords(unary_union([OUTLINE['2'], TERRACE_2F_SLABS]).buffer(0))
         fl['sills'] = list(fl.get('sills', [])) + TERRACE_2F_PARAPETS
     slab = slab.buffer(0); parts = [slab] if slab.geom_type == 'Polygon' else list(slab.geoms)
     fl['slab'] = [[ring_coords(p), *[[[round(x, 3), round(y, 3)] for x, y in h.coords][:-1] for h in p.interiors]] for p in parts if p.area > .5]
@@ -1110,7 +1131,7 @@ top = TOWER.difference(roof_hole).buffer(0)
 out = {'version': 2, 'building': 444867693, 'floorHeight': FLOOR_H, 'slab': SLAB, 'transform': T,
        # Interior finish (user 2026-11-19): square floor tiles, off-white walls, black skirting, light-steel (T-bar)
        # suspended ceiling with recessed lights.
-       'finish': {'tile': .6, 'wall': '#efe9da', 'skirting': '#1c1c1e', 'skirtingHeight': .1, 'ceilingHeight': 3.0, 'ceilingPanel': .6}, 'foundationRing': ring_coords(OUTLINE['B'].difference(box(*RAMP_SLOPE['rect']))), 'outline': ring_coords(unary_union([OUTLINE[k] for k in ORDER])),
+       'finish': {'tile': .6, 'wall': '#efe9da', 'skirting': '#1c1c1e', 'skirtingHeight': .1, 'ceilingHeight': 3.0, 'ceilingPanel': .6}, 'foundationRing': ring_coords(OUTLINE['B'].difference(box(*RAMP_SLOPE['rect']))), 'outline': ring_coords(unary_union([OUTLINE[k] for k in ORDER] + [TERRACE_2F_SLABS])),
        'towerOutline': ring_coords(TOWER), 'solidRing': ring_coords(solid_ring), 'upperFloors': upper_floors, 'hallRoofTriangles': tris(hall_roof), 'hallRoofLevel': LEVEL[ALL_FLOORS[-1]] + FLOOR_H, 'podiumRoofLevel': LEVEL['2'],
        'source': {'plan': 'buildings/zhili/plan.json', 'basis': '使用者確認的平面圖判讀；各層外框依圖面（1F含裙樓與北側門廳），牆為房間分區交界與0.25m外牆，梯間四周封牆、門依圖面方位，外牆依房間開窗；門窗尺寸為模型近似。空房間。',
                   'scope': '使用者2026-11-18：先做2樓以下（B1～2F可走），3F以上為實心量體但外牆窗依圖面；B1只含1F建物下方，室外鋪面下方的停車場待做。'},
