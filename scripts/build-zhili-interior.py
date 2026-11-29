@@ -708,9 +708,9 @@ for k in ALL_FLOORS:
             # A long stroke along a wall (user: 以平面圖為準) clears the generated blobs but keeps the exterior wall band.
             keep_band = band if np.hypot(*(b_ - a_)) >= 2.5 and not ed.get('band') else 0   # 'band': true = the user really opens the outer wall
             walls &= 1 - (cut & (1 - solid) & (1 - keep_band))
-            if ed['kind'] == 'door' and ed.get('closed'):   # closed leaf standing in the opening (wooden, blocks)
-                nn_ = np.array([-u_[1], u_[0]])   # leaf fills the whole opening (the door mask clears 0.2 m beyond each end of the drawn line), thicker than any wall (user: could see through)
-                lf = Polygon([a_ - u_ * .22 - nn_ * .16, b_ + u_ * .22 - nn_ * .16, b_ + u_ * .22 + nn_ * .16, a_ - u_ * .22 + nn_ * .16]).bounds
+            if ed['kind'] == 'door' and ed.get('closed'):   # closed leaf standing cleanly inside the opening (no wall/frame overlap)
+                nn_ = np.array([-u_[1], u_[0]])
+                lf = Polygon([a_ + u_ * .01 - nn_ * .045, b_ - u_ * .01 - nn_ * .045, b_ - u_ * .01 + nn_ * .045, a_ + u_ * .01 + nn_ * .045]).bounds
                 door_leaves.append([round(lf[0], 3), round(lf[1], 3), round(lf[2], 3), round(lf[3], 3)])
             if ed['kind'] == 'door':
                 # the leaf's swing area in front of and behind the opening is cleared of generated wall bits (line-work
@@ -948,7 +948,20 @@ for k in ALL_FLOORS:
         for r in e['rect']: shut |= up(rect_mask(r))
     wf = (cv2.morphologyEx(wf, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8)) & up(walls_final | (exact & (1 - doors)))) | wf
     wf &= 1 - shut | up(walls_final)
-    # Lintels: one box per door, as thick as the wall at its jambs (was the 0.4 m door clearance strip).
+    # Merge door-gap wall patches into wf first so there are ZERO wall-wall or wall-lintel overlaps (z-fighting).
+    _gap_rects = fill_door_gaps(fine_rects(wf), [tuple(drawing(q) for q in dd_['line']) for dd_ in door_list if np.hypot(*(np.array(drawing(dd_['line'][0])) - np.array(drawing(dd_['line'][1])))) > .3], [q['rect'] for q in sills] + [r_ for e_ in exits for r_ in e_['rect']], GAP_REPORT, LABEL[k])
+    for _gr in _gap_rects: fine_poly(box(*_gr), wf)
+    # Clear exit openings and inner door passages from wf so no wall box ever overlaps an exit header or doorway.
+    _door_clear = np.zeros_like(wf)
+    for e_ in exits:
+        for r_ in e_['rect']: fine_poly(box(*r_), _door_clear)
+    for dr in door_list:
+        a2, b2 = [np.array(drawing(q)) for q in dr['line']]; L2 = np.hypot(*(b2 - a2))
+        if L2 < .3: continue
+        u2 = (b2 - a2) / L2; n2 = np.array([-u2[1], u2[0]])
+        fine_poly(Polygon([a2 + u2 * .02 - n2 * .25, b2 - u2 * .02 - n2 * .25, b2 - u2 * .02 + n2 * .25, a2 + u2 * .02 + n2 * .25]), _door_clear)
+    wf &= 1 - _door_clear
+    # Lintels: one box per door, as thick as the wall at its jambs (never overlapping wf).
     lint = np.zeros_like(wf); lint_up = np.zeros_like(wf)
     raise_h = STAGE_H if k == 'B' else H108
     for dr in door_list:
@@ -971,7 +984,7 @@ for k in ALL_FLOORS:
     lint &= 1 - wf; lint_up &= 1 - wf
     for q_ in sills:   # floor containment (AGENTS.md): only walls of the outer shell may reach into the slab; interior sills stand on their own floor
         if not q_.get('low') and Pk.exterior.distance(box(*q_['rect'])) > .5: q_['low'] = True
-    walls_out = (lambda W_: W_ + fill_door_gaps(W_, [tuple(drawing(q) for q in dd_['line']) for dd_ in door_list if np.hypot(*(np.array(drawing(dd_['line'][0])) - np.array(drawing(dd_['line'][1])))) > .3], [q['rect'] for q in sills] + [r_ for e_ in exits for r_ in e_['rect']], GAP_REPORT, LABEL[k]))(fine_rects(wf))
+    walls_out = fine_rects(wf)
     # Prevent fixture/furniture boxes from shallowly clipping into full-height walls (z-fighting / 穿模).
     for it in furniture:
         rx0, ry0, rx1, ry1 = it['r']

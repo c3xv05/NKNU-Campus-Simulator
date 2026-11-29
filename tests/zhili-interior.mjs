@@ -73,7 +73,7 @@ for(const f of d.floors)for(const door of f.doors)assert(Array.isArray(door.fram
  for(const y of[28.6,29.2,29.8])assert(b1.walls.some(r=>rect(r,53.35,y)),'B07 door sealed at y '+y);
  for(const y of[30.9,31.3])assert(b1.walls.some(r=>rect(r,53.3,y)),'B06 door sealed at y '+y);
  assert(!b1.doors.some(q=>{const[a]=q.line.map(dr);return Math.abs(a[0]-53.3)<.2&&a[1]>28&&a[1]<31.7;}),'no B06/B07 door left to walk through');
- assert(b1.doorLeaves.some(l=>l[0]<45&&l[2]>43.9&&l[1]<10.9&&l[3]>10.5),'小蓄水池室 door is a closed leaf');
+ assert(b1.doorLeaves.some(l=>l[0]<45&&l[2]>43.9&&l[1]<10.9&&l[3]>10.4),'小蓄水池室 door is a closed leaf');
  assert(!b1.walls.some(r=>r[0]>42&&r[2]<44.3&&r[1]>5&&r[3]<10),'小蓄水池室 interior walls cleared');
  // slanted 1F walls round the stage void are rotated boxes now
  assert(f1.diagWalls.length>=3&&f1.diagWalls.every(w=>w.top==null),'1F stage void rim is smooth');
