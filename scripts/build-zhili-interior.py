@@ -32,7 +32,7 @@ BUILT_TOILETS = {
     '2': unary_union([box(58.6, 58.2, 64.8, 64.4), box(35.5, 4.5, 42.1, 10.9)]),
 }   # 1F/2F toilets drawn from the sheet (overrides.json zt1-*/zt2-*), not sealed
 BAY = Polygon([(64.3, 54.85), (65.72, 54.85), (65.72, 55.7), (66.97, 56.8), (65.72, 57.9), (65.72, 58.8), (64.3, 58.8)])
-BAY_GLASS = [([65.86, 55.79], [66.88, 56.8], [.7, -.714]), ([66.88, 56.8], [65.86, 57.81], [.7, .714])]
+BAY_GLASS = [([65.70, 55.68], [66.92, 56.8], [.7, -.714]), ([66.92, 56.8], [65.70, 57.92], [.7, .714])]
 TOILET_SE = box(63.7, 58.7, 64.79, 64.35)
 TOWER = unary_union([TOWER.difference(box(64.4, 54.8, 66.0, 58.85)), BAY, TOILET_SE, box(58.6, 63.8, 64.79, 64.35)]).buffer(.01, join_style=2).buffer(-.01, join_style=2)
 # User 2026-11-28 (2B): recess 2F outline to the true exterior walls behind the south (203-205) and east (門廳) terraces;
@@ -179,7 +179,7 @@ HOLE_2F = [19.0, 48.7, 21.45, 55.4]     # 2F slab open over the flight  # B05 �
 # Entrances on the 1F outline (drawing metres): north lobby, corridor south end, east main lobby, two west-lobby doors.
 MANUAL_EXITS = {'B': [[[1.9, 66.6], [6.95, 66.6]]],   # 車道入口 (ramp mouth)
                 '1': [[[64.4, 26.6], [64.4, 29.4]], [[26.17, 55.4], [26.17, 57.5]], [[38.4, 66.6], [42.4, 66.6]],
-                      [[6.7, 46.3], [8.45, 46.3]]],   # west lobby → 學生休憩廣場 (the other doors are inside 全家超商B區 now)
+                      [[6.7, 46.3], [8.45, 46.3]], [[11.4, 50.25], [13.35, 50.25]]],   # west lobby + 全家超商B區 south automatic door (user 2026-11-28)
                 # 2F: balcony doors onto the plaza walkway, corridor west end onto the plaza.
                 '2': [[[33.4, 26.6], [33.4, 29.8]], [[16.5, 55.4], [16.5, 57.5]]]}
 
@@ -814,9 +814,12 @@ for k in ALL_FLOORS:
     for ed in OVERRIDES.get(LABEL[k], []):
         if ed['kind'] != 'window': continue
         a, b, nrm = ed['a'], ed['b'], ed['normal']
-        r = [min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])]
-        r = [r[0] - (.45 if abs(nrm[0]) > .5 else 0), r[1] - (.45 if abs(nrm[1]) > .5 else 0), r[2] + (.45 if abs(nrm[0]) > .5 else 0), r[3] + (.45 if abs(nrm[1]) > .5 else 0)]
-        cut = rect_mask(r) & walls_final
+        if abs(nrm[0]) > .2 and abs(nrm[1]) > .2:
+            cut = poly_mask(LineString([a, b]).buffer(.32, cap_style=2)) & walls_final
+        else:
+            r = [min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])]
+            r = [r[0] - (.45 if abs(nrm[0]) > .5 else 0), r[1] - (.45 if abs(nrm[1]) > .5 else 0), r[2] + (.45 if abs(nrm[0]) > .5 else 0), r[3] + (.45 if abs(nrm[1]) > .5 else 0)]
+            cut = rect_mask(r) & walls_final
         if cut.sum() < 5: continue
         walls_final &= 1 - cut; rr = rects(cut); sills += [dict(rect=q, top=ed['sill']) for q in rr]; heads += [dict(rect=q, bottom=ed['head']) for q in rr]
         glass.append({'a': a, 'b': b, 'normal': nrm, 'sill': ed['sill'], 'head': ed['head']})
@@ -1048,9 +1051,7 @@ for k in ('2', '3', '4', '5', '6', '7', '8'):
     if k != '2':
         wm = hall_band.copy(); sills_, heads_, glass_ = [], [], []
         for a_, b_, n_ in BAY_GLASS:
-            r = [min(a_[0], b_[0]), min(a_[1], b_[1]), max(a_[0], b_[0]), max(a_[1], b_[1])]
-            r = [r[0] - (.45 if abs(n_[0]) > .5 else 0), r[1] - (.45 if abs(n_[1]) > .5 else 0), r[2] + (.45 if abs(n_[0]) > .5 else 0), r[3] + (.45 if abs(n_[1]) > .5 else 0)]
-            cut = rect_mask(r) & wm
+            cut = poly_mask(LineString([a_, b_]).buffer(.32, cap_style=2)) & wm
             if cut.sum() < 5: continue
             wm &= 1 - cut; rr = rects(cut); sills_ += [dict(rect=q, top=.1) for q in rr]; heads_ += [dict(rect=q, bottom=FLOOR_H - .3) for q in rr]
             glass_.append({'a': a_, 'b': b_, 'normal': n_, 'sill': .1, 'head': FLOOR_H - .3})
