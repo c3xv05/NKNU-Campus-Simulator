@@ -48,3 +48,15 @@
 - `scripts/build-library-terrace.py`：新增 level area `library-west-terrace`（facilities/campus-plazas/layout.json）。範圍＝建築西側視窗扣掉各機動道路的（路寬/2＋人行道3.6＋保留5.4＋斜坡8m）緩衝；level＝B1 地面−0.185（level area 渲染時加0.185），blend 8m，所以道路人行道外5.4m維持原地形、其後8m內降到B1高度、再平接建築；西南端以同一 blend 銜接下降的地形。因 B1 由 S04 人行道高度推算，**B1 高度改變後需重跑此腳本**（先 build-library-interior.py）。直接修補 data/campus.json、data/site-layout.js（不要用 build-campus-plazas.py，它會洗掉 yongxuAccess 的 groundClipRing）。
 - 移除 OSM 445696818（人行道東邊長步道）與 459920530–534（扇形廣場舊短步道／階梯，已由平面圖的扇形取代）；`removeFootpaths` 存各路線的 route points（`line`），`landscape.js` 在種子序列中重播它們（照 roads.js nearest 的排名與24m分格），避免移除步道使全校後續植栽位移；最終過濾只用現有道路。
 - 訪客傳送點改用 building.json `geometry.arrival`（S04 人行道，扇形廣場旁），因為原本落在那些被移除的步道上；travel.js 優先採用。
+
+## 2026-11-29：全棟樓梯、封死房間、樓層穿模與扇形廣場收邊修正
+
+- **樓梯全面暢通（A／B／C／D／E／F／G／H）**：
+  - F 梯 1F 出口由 `(85.69, 56.9)` 微調至 `(85.69, 57.65)` 避開東側結構柱、補齊底端 0.2 m 人行道縫隙；`flight()` 踏階改設 `block=False`，E／F 梯可正常上下。
+  - `stair_zone()` 一併清除 B1 `start` 與 1F `top` 梯口範圍，且折返梯門洞內縮至 `a=+0.25` 消除梯間牆薄片，B 梯（115／215）上下暢通。
+  - E 梯補上 `+4.5 m` 頂端平台、東側護牆（防懸空掉落）與 B1 起點鋪面。
+- **開放 14 間原被封死房間＋清除雜訊假牆**：依 PDF 原圖於 `MANUAL_OPENINGS` 補開 B1 `116–121`、`150`（無障礙廁所拉門）、B 梯門廳與 1F `212–215`、`239`、`242`（無障礙廁所拉門）；於 `NOISE_WALL_CUTS` 移除 B1 中庭東側漂浮短牆與 1F 北棟中段漂浮方塊。B1／1F 全數室內房間 100% 可達。
+- **樓層隔離**：B1／1F 室內牆、梯間牆與樓板下柱子均止於樓板底（`H - SLAB`／`2H - SLAB`），僅挑空區內 B1 柱子延續至 `H`；屋頂天花板止於 `2H - 0.005`。
+- **扇形廣場與 G／H 梯**：`202` 階梯改為精準 5 環帶（頂階齊平 `top_rel`）；`approach` 斜坡外緣新增 `skirts`（160 片斜頂基座牆）消除北段 1.37 m 中空；G／H 梯踏階改沿內外邊線雙線內插並補上外側 1.0 m 護牆與頂平台外側護牆。
+- **室內亮度**：`buildings/library/interior.js` 室內 `emissiveIntensity` 調升至 `0.62`、關閉柱子戶外投射陰影。
+

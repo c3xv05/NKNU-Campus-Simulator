@@ -44,4 +44,14 @@ for(const[name,a0,a1,b1]of[['H',[24.09,73.58],[14.76,66.50],[15.95,64.93]],['G',
 // Iron rolling doors (double line with a dashed middle, user 2026-11-25) are open passages, not walls.
 route('2F shutters 236',[58,75],base+4.5,[[0,-4.5]],4.5);
 route('2F shutter 221/233',[50.5,82],base+4.5,[[0,-3.5]],4.5);
-console.log(JSON.stringify({result:'PASS',base:+base.toFixed(2),prisms:d.prisms.length,walks:d.walks.length,labels:d.labels.length}));
+// B, F (up & down), and E stairs + top landing guard (2026-11-29 fixes).
+{const U=[Math.cos(109.47*Math.PI/180),Math.sin(109.47*Math.PI/180)],WW=[Math.cos(19.47*Math.PI/180),Math.sin(19.47*Math.PI/180)],P=(o,a,b)=>[o[0]+U[0]*a+WW[0]*b,o[1]+U[1]*a+WW[1]*b];
+ route('B stair up',P([67.75,129.25],-.8,.8),base+.2,[[U[0]*5.9,U[1]*5.9],[WW[0]*1.7,WW[1]*1.7],[-U[0]*6.2,-U[1]*6.2]],4.5);}
+route('F stair down',[84.5,57.65],base+4.6,[[2.8,0],[0,14.2]],0);
+route('F stair up',[87.3,71.8],base+.2,[[0,-14.15],[-2.8,0]],4.5);
+route('E stair up',[41.2,46.8],base+.2,[[11.8,0]],4.5);
+assert.equal(s.blocked(...W(53.7,46.8),.35,base+4.5),true,'E stair east end guard prevents mid-air drop');
+// Floor containment: interior walls stay under their floor's slab (never poke into the slab above).
+for(const p of d.prisms)if(p.m==='inner'&&p.y1!==5.5){assert(p.y0<4.5?p.y1<=4.5-d.slab+.01:p.y1<=9.0-d.slab+.01,`inner prism ${p.y0}..${p.y1} violates slab containment`);}
+assert((d.skirts||[]).length>20,'sloped approach perimeter skirts present');
+console.log(JSON.stringify({result:'PASS',base:+base.toFixed(2),prisms:d.prisms.length,walks:d.walks.length,skirts:(d.skirts||[]).length,labels:d.labels.length}));
