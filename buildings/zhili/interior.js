@@ -201,21 +201,34 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
    }
   };
   for(const it of fl.furniture||[]){if(it.kind==='dispenser')drawDispenser(it.r,y+it.y[0],y+it.y[1],it.face);else if(it.room&&it.room.includes('廁')&&it.m==='white')drawToiletFixture(it.r,y+it.y[0],y+it.y[1]);else rectBox(it.r,y+it.y[0],y+it.y[1],it.m);}
-  for(const e of fl.exits)for(const t of e.steps||[])rectBox(t.rect,y+(t.bottom??0),y+t.height,'tread');
   const railBar=(pa,pb,y1,y2,rad=.05)=>{const wa=f.toWorld(pa[0],pa[1]),wb=f.toWorld(pb[0],pb[1]),dx=wb[0]-wa[0],dz=wb[1]-wa[1],dy=y2-y1,L=Math.hypot(dx,dz,dy);if(L<.02)return;if(!batches.has('steel'))batches.set('steel',[]);const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1,0,0),new THREE.Vector3(dx,dy,dz).normalize());batches.get('steel').push({w:L,h:rad,d:rad,x:(wa[0]+wb[0])/2,y:(y1+y2)/2,z:(wa[1]+wb[1])/2,quaternion:q});};
-  for(const st of fl.stairs){if(st.tiers){for(const t of st.treads)rectBox(t.rect,y,y+t.height,st.mat||'tread');continue;}
+  const railRun=(pa,pb,y1,y2,nPosts=6)=>{for(let i=0;i<=nPosts;i++){const u=i/nPosts,px=pa[0]+(pb[0]-pa[0])*u,py=pa[1]+(pb[1]-pa[1])*u,hy=y1+(y2-y1)*u;rectBox([px-.022,py-.022,px+.022,py+.022],hy,hy+.92,'steel');}railBar(pa,pb,y1+.94,y2+.94,.055);railBar(pa,pb,y1+.48,y2+.48,.032);};
+  for(const e of fl.exits){for(const t of e.steps||[])rectBox(t.rect,y+(t.bottom??0),y+t.height,'tread');
+   // Outdoor main entrance steps handrails (user 2026-11-29): west, center, and east sloped rails.
+   if(e.steps?.length>=3){const s0=e.steps[0],sN=e.steps[e.steps.length-1],r0=s0.rect,rN=sN.rect,hTop=y,hBot=y+sN.height;
+    const alongY=(rN[3]-rN[1])<(rN[2]-rN[0]);
+    if(alongY){for(const rx of [r0[0]+.08,(r0[0]+r0[2])/2,r0[2]-.08])railRun([rx,r0[1]],[rx,rN[3]],hTop,hBot,4);}
+    else{for(const ry of [r0[1]+.08,r0[3]-.08])railRun([r0[0],ry],[rN[2],ry],hTop,hBot,4);}}}
+  for(const st of fl.stairs){if(st.tiers){for(const t of st.treads)rectBox(t.rect,y,y+t.height,st.mat||'tread');
+    // Sloped handrails for 戊梯, 庚梯, and 108 北側小梯 (user 2026-11-29: every Zhili stair has handrails).
+    if(st.id==='庚梯'){railRun([11.1,15.66],[21.1,15.66],y+.15,y+3.6,8);railRun([11.1,17.84],[21.1,17.84],y+.15,y+3.6,8);}
+    else if(st.id==='戊梯'){railRun([6.75,42.50],[1.50,42.50],y+.2,y+2.0,6);railRun([6.75,43.90],[1.50,43.90],y+.2,y+2.0,6);railRun([1.50,42.40],[4.95,42.40],y+2.0,y+3.6,5);railRun([1.50,41.05],[4.95,41.05],y+2.0,y+3.6,5);}
+    else if(st.id==='108 視聽教室'){railRun([37.85,28.64],[36.65,28.64],y,y+1.08,4);railRun([37.85,29.91],[36.65,29.91],y,y+1.08,4);railRun([36.65,28.64],[33.35,28.64],y+1.08,y+1.08,4);}
+    continue;}
    for(const t of st.treads){if(t.bay&&st.bayLanding)continue;const top=y+t.height;rectBox(t.rect,top-(t.flight<0?.2:.18),top,'tread');}
    if(st.bayLanding)slab(st.bayLanding.triangles,y+st.bayLanding.height,y+st.bayLanding.height-.2,'tread',key+'-bay-landing-'+fl.label);
-   // Jiyuan-style sloped handrails following each stair flight along the inner divider edge (user 2026-11-29).
+   // Jiyuan-style sloped handrails following each stair flight on both inner divider edge and outer edge (user 2026-11-29).
    if(st.divider){const dv=st.divider,dcx=(dv[0]+dv[2])/2,dcy=(dv[1]+dv[3])/2,alongX=(dv[2]-dv[0])>=(dv[3]-dv[1]);
+    const ends=[];
     for(const flIdx of [0,1]){const steps=st.treads.filter(t=>t.flight===flIdx);if(!steps.length)continue;
      const first=steps[0],last=steps[steps.length-1],rise=steps.length>1?steps[1].height-first.height:.18;
      const h1=y+Math.max(0,first.height-rise),h2=y+last.height;
-     const pt=(tr,useEnd)=>{const r=tr.rect;if(alongX){const px=useEnd?(last.rect[0]>=first.rect[0]?r[2]:r[0]):(last.rect[0]>=first.rect[0]?r[0]:r[2]);const py=Math.abs(r[1]-dcy)<Math.abs(r[3]-dcy)?r[1]+.04:r[3]-.04;return[px,py];}
-      const py=useEnd?(last.rect[1]>=first.rect[1]?r[3]:r[1]):(last.rect[1]>=first.rect[1]?r[1]:r[3]);const px=Math.abs(r[0]-dcx)<Math.abs(r[2]-dcx)?r[0]+.04:r[2]-.04;return[px,py];};
-     const a=pt(first,false),b=pt(last,true),nPosts=Math.max(4,Math.min(10,steps.length));
-     for(let i=0;i<=nPosts;i++){const u=i/nPosts,px=a[0]+(b[0]-a[0])*u,py=a[1]+(b[1]-a[1])*u,hy=h1+(h2-h1)*u;rectBox([px-.022,py-.022,px+.022,py+.022],hy,hy+.92,'steel');}
-     railBar(a,b,h1+.94,h2+.94,.055);railBar(a,b,h1+.48,h2+.48,.032);}}
+     const pt=(tr,useEnd,inner)=>{const r=tr.rect;if(alongX){const px=useEnd?(last.rect[0]>=first.rect[0]?r[2]:r[0]):(last.rect[0]>=first.rect[0]?r[0]:r[2]);const near0=Math.abs(r[1]-dcy)<Math.abs(r[3]-dcy);const py=(inner?near0:!near0)?r[1]+.04:r[3]-.04;return[px,py];}
+      const py=useEnd?(last.rect[1]>=first.rect[1]?r[3]:r[1]):(last.rect[1]>=first.rect[1]?r[1]:r[3]);const near0=Math.abs(r[0]-dcx)<Math.abs(r[2]-dcx);const px=(inner?near0:!near0)?r[0]+.04:r[2]-.04;return[px,py];};
+     const aIn=pt(first,false,true),bIn=pt(last,true,true),aOut=pt(first,false,false),bOut=pt(last,true,false),nPosts=Math.max(4,Math.min(10,steps.length));
+     railRun(aIn,bIn,h1,h2,nPosts);railRun(aOut,bOut,h1,h2,nPosts);
+     ends.push({aIn,bIn,h1,h2});}
+    if(ends.length===2)railBar(ends[0].bIn,ends[1].aIn,ends[0].h2+.94,ends[1].h1+.94,.055);}
    const r=st.rect,[px,pz]=f.toWorld((r[0]+r[2])/2,(r[1]+r[3])/2);plate(st.id+' '+fl.label+'↑',px,y+2.6,pz,f.angle,1);}
   // Door frames (user 2026-11-24): two jambs and a head round every door opening, as thick as the wall (+2.5 cm each face);
   // jambs stop cleanly under the head (y+R+2.17) and the head stops 2 mm below the lintel (y+R+2.248) so there is zero z-fighting.

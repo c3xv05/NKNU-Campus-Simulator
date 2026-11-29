@@ -46,6 +46,19 @@ export function addConnections(THREE,group,campus,terrain,network,tileMaterial){
   if(def.id==='zhili-lower')for(const band of stairBands(def)){const t=(band.start+band.end)/2,h=stairSurface(def,t),w=stairWidth(def,t);
    for(const side of [-1,1]){const px=a[0]+dx*t+normal[0]*side*(w/2+.25),pz=a[1]+dz*t+normal[1]*side*(w/2+.25),ground=network.walkHeight(px,pz,terrain.height(px,pz));
     if(h-ground>.9&&corridorSupportAt(px,pz,h+.08,campus,terrain,network)===null&&corridorSupportAt(a[0]+dx*t+normal[0]*side*(w/2+.9),a[1]+dz*t+normal[1]*side*(w/2+.9),h+.08,campus,terrain,network)===null){const top=h+.85,bottom=ground-.1;box(.45,top-bottom,run*(band.end-band.start)+.02,px,(top+bottom)/2,pz,concrete,yaw,'zhili-lower-cheek-wall');}}}
+  // Sloped steel handrails on both sides of all Zhili exterior stairs (己梯 & 便利商店前主階梯, user 2026-11-29).
+  if(/^zhili-/.test(def.id)&&!def.ramp){
+   const rMat=new THREE.MeshStandardMaterial({color:0x8f979c,metalness:.5,roughness:.35}),rGeoms=[];
+   const seg=(p0,p1,rad)=>{const v0=new THREE.Vector3(...p0),v1=new THREE.Vector3(...p1),dv=v1.clone().sub(v0),L=dv.length();if(L<.02)return;const g=new THREE.CylinderGeometry(rad,rad,L,8);g.translate(0,L/2,0);g.rotateX(Math.PI/2);const m=new THREE.Matrix4().lookAt(v1,v0,new THREE.Vector3(0,1,0));g.applyMatrix4(m);g.translate(v0.x,v0.y,v0.z);rGeoms.push(g);};
+   const rN=Math.max(4,Math.round(run/1.05));
+   for(const side of [-1,1]){
+    const pts=[];
+    for(let k=0;k<=rN;k++){const t=k/rN,w=stairWidth(def,t),px=a[0]+dx*t+normal[0]*side*(w/2-.06),pz=a[1]+dz*t+normal[1]*side*(w/2-.06),py=stairSurface(def,t,px,pz);pts.push([px,py,pz]);const pg=new THREE.CylinderGeometry(.024,.024,.94,8);pg.translate(px,py+.47,pz);rGeoms.push(pg);}
+    for(let k=0;k<rN;k++){seg([pts[k][0],pts[k][1]+.94,pts[k][2]],[pts[k+1][0],pts[k+1][1]+.94,pts[k+1][2]],.028);seg([pts[k][0],pts[k][1]+.48,pts[k][2]],[pts[k+1][0],pts[k+1][1]+.48,pts[k+1][2]],.018);}
+   }
+   const rPos=[];for(const g of rGeoms){const ng=g.toNonIndexed(),p=ng.attributes.position;for(let i=0;i<p.count;i++)rPos.push(p.getX(i),p.getY(i),p.getZ(i));}
+   const rg=new THREE.BufferGeometry();rg.setAttribute('position',new THREE.Float32BufferAttribute(rPos,3));rg.computeVertexNormals();const rm=new THREE.Mesh(rg,rMat);rm.name=def.id+'-handrails';group.add(rm);
+  }
   // Low stepped cheek walls border each flight; the central walking line stays open.
   for(const band of stairBands(def).filter(b=>b.landing)){const t=(band.start+band.end)/2,h=stairSurface(def,t),w=stairWidth(def,t);if(def.landingSidewalls!==false)for(const side of [-1,1])box(.45,.85,run*(band.end-band.start),a[0]+dx*t+normal[0]*side*(w/2+.25),h+.425,a[1]+dz*t+normal[1]*side*(w/2+.25),concrete,yaw,def.id+'-landing-sidewall');
    if(def.photoPlanters){const side=planters.length%2?1:-1,x=a[0]+dx*t+normal[0]*side*w*.23,z=a[1]+dz*t+normal[1]*side*w*.23,planterHeight=stairSurface(def,t,x,z);box(1.5,1,1.5,x,planterHeight+.5,z,concrete,0,'biology-stair-planter');box(1.2,.12,1.2,x,planterHeight+1.04,z,new THREE.MeshStandardMaterial({color:0x617b46,roughness:1}));planters.push({x,z,y:planterHeight,radius:1.05});}}
