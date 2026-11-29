@@ -1,5 +1,14 @@
 # 新對話接續摘要
 
+## 2026-11-29（高斯大樓平面圖與遊戲現況全面體檢與修正）
+
+完成高斯大樓 1F–3F 室內外與共用渲染端修正（詳見 `buildings/gauss/README.md`）：
+- **向量 PDF 抽牆取代舊版邊界推牆**：新增 `scripts/extract-gauss-walls.py` 由 `source/floor-{1,2,3}.pdf` 向量雙線抽牆至 `buildings/gauss/walls.json`，重寫 `scripts/build-gauss-interior.py`（5 cm 格點），徹底消除門扇弧線轉實牆（含 101 大弧與全棟教室／走廊弧牆）及 `carve()` 亂挖假門問題。
+- **外牆 V 形門弧補平與 1F 玄關鋪面**：補平 1F–3F 外框門弧凹口，「高斯大樓」招牌完整無遮擋、2F 門廳南外牆無鋸齒；1F 主玄關內縮門廊補齊磁磚鋪面（`PORCH_1F`）並切地消除草皮穿出。
+- **100% 房間／廁所／樓梯可達**：打通 2F 門廳與兩側未標示房間、3F 甲梯入口與 1F–3F 窄口廁所；由牆段真開口自動產生門楣、門框與朝向走廊的房號／房名門牌；保留 1F 甲梯與 110 轉角柱。
+- **樓層隔離與室內裝修**：`buildings/zhili/interior.js` 窗台底緣改止於樓板底（`y - SLAB`，修正原 `y - 0.45` 穿入下層天花板 25 cm）；高斯加入與致理同級 `finish`（60 cm 地磚、外磚內米白牆、黑色踢腳板、無光照輕鋼架天花板）。
+- **驗證**：`tests/gauss-interior.mjs`（新增全空間 BFS 可達性與 8 段樓梯實走斷言）、`zhili-interior`、`library-interior`、`teaching-quarter`、`campus-plazas`、`campus-corridors`、`spatial-corrections`、`s05-frontage-grade`、`two-level-plaza`、`gauss-stop`、`travel-landscape` 全數通過；無頭瀏覽器 3D 實機截圖驗證 0 錯誤。
+
 ## 2026-11-29（圖資大樓全棟體檢與修正）
 
 完成圖資大樓 B1／1F 室內外 8 項修正（詳見 `buildings/library/README.md`）：
