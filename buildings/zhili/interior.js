@@ -242,22 +242,54 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   const tm=campus.plazaTileMaterial;if(tm&&r.triangles.length){const pos=[],uv=[];for(const t of r.triangles){const q=t.map(([x,z])=>[x,ry+.002,z]);if((q[1][0]-q[0][0])*(q[2][2]-q[0][2])-(q[1][2]-q[0][2])*(q[2][0]-q[0][0])>0)[q[1],q[2]]=[q[2],q[1]];for(const v of q){pos.push(...v);uv.push(v[0]/2.4,v[2]/2.4);}}
    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('sidewalkEdgeDistance',new THREE.Float32BufferAttribute(Array(pos.length/3).fill(1),1));g.computeVertexNormals();const m=new THREE.Mesh(g,tm);m.name=key+'-exposed-roof-tiles-'+r.level;m.receiveShadow=true;group.add(m);}}
  const roofY=base+data.roofLevel;slab(data.roofTriangles,roofY-.01,roofY-SLAB,'ceiling',key+'-roof');
- // 3F exterior trapezoidal planters (花台, 上寬下窄梯形結構, user 2026-11-29): narrow base (0.45 m) widening outward to 1.55 m at sill height + green planter bed.
+ // 3F exterior trapezoidal planters (花台, 上寬下窄梯形結構 + 45° 斜角收邊與 L 型轉角, user 2026-11-29 from floor-3F.pdf).
  if(data.planters3F?.length){
-  const pPos=[],gPos=[];
+  const pPos=[],gPos=[],tPos=[];
   const tri=(arr,a,b,c)=>{arr.push(...a,...b,...c);};
   const quad=(arr,a,b,c,d)=>{tri(arr,a,b,c);tri(arr,a,c,d);};
+  const W=(p,h)=>{const[wx,wz]=f.toWorld(p[0],p[1]);return[wx,h,wz];};
+  // Offset a polyline outward by distance d with exact corner miters and optional 45-degree end flares.
+  const offsetPoly=(pts,side,d,fS,fE)=>{
+   const segs=[];
+   for(let i=0;i<pts.length-1;i++){
+    const a=pts[i],b=pts[i+1],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L;
+    // In drawing coords (+x east, +y south): right-hand normal of (ux,uy) is (-uy, ux); multiply by side.
+    const nx=-uy*side,ny=ux*side;
+    segs.push({a,b,ux,uy,nx,ny});
+   }
+   const out=[];
+   for(let i=0;i<pts.length;i++){
+    if(i===0){const s=segs[0];out.push([s.a[0]+s.nx*d-(fS?s.ux*d:0),s.a[1]+s.ny*d-(fS?s.uy*d:0)]);}
+    else if(i===pts.length-1){const s=segs[segs.length-1];out.push([s.b[0]+s.nx*d+(fE?s.ux*d:0),s.b[1]+s.ny*d+(fE?s.uy*d:0)]);}
+    else{const s0=segs[i-1],s1=segs[i],p=pts[i];
+     // Miter intersection of the two offset lines (for 90-degree corners, exact sum of both normals * d).
+     out.push([p[0]+(s0.nx+s1.nx)*d,p[1]+(s0.ny+s1.ny)*d]);}
+   }
+   return out;
+  };
   for(const pl of data.planters3F){
-   const yB=base+pl.level-.20,yT=base+pl.level+.90,nx=pl.n[0],ny=pl.n[1],dB=.45,dT=1.55;
-   const W=(x,y,h)=>{const[wx,wz]=f.toWorld(x,y);return[wx,h,wz];};
-   const a0=W(pl.a[0],pl.a[1],yB),b0=W(pl.b[0],pl.b[1],yB);
-   const a1=W(pl.a[0]+nx*dB,pl.a[1]+ny*dB,yB),b1=W(pl.b[0]+nx*dB,pl.b[1]+ny*dB,yB);
-   const a2=W(pl.a[0]+nx*dT,pl.a[1]+ny*dT,yT),b2=W(pl.b[0]+nx*dT,pl.b[1]+ny*dT,yT);
-   const a3=W(pl.a[0],pl.a[1],yT),b3=W(pl.b[0],pl.b[1],yT);
-   quad(pPos,a1,b1,b2,a2);quad(pPos,a0,a1,b1,b0);quad(pPos,a0,a3,a2,a1);quad(pPos,b0,b1,b2,b3);
-   quad(gPos,a3,b3,b2,a2);
+   if(!pl.pts||pl.pts.length<2)continue;
+   const yB=base+pl.level-.22,yT=base+pl.level+.90,dB=.20,dT=1.60;
+   const inner=pl.pts;
+   const outB=offsetPoly(inner,pl.side,dB,false,false);
+   const outT=offsetPoly(inner,pl.side,dT,pl.flareStart,pl.flareEnd);
+   const rimIn=offsetPoly(inner,pl.side,dT-.14,pl.flareStart,pl.flareEnd);
+   for(let i=0;i<inner.length-1;i++){
+    const inB0=W(inner[i],yB),inB1=W(inner[i+1],yB),inT0=W(inner[i],yT),inT1=W(inner[i+1],yT);
+    const oB0=W(outB[i],yB),oB1=W(outB[i+1],yB),oT0=W(outT[i],yT),oT1=W(outT[i+1],yT);
+    const rT0=W(rimIn[i],yT),rT1=W(rimIn[i+1],yT);
+    quad(pPos,oB0,oB1,oT1,oT0);   // sloped front brick face (上寬下窄)
+    quad(pPos,inB0,oB0,oB1,inB1); // underside soffit
+    quad(tPos,rT0,rT1,oT1,oT0);   // top outer trim rim
+    quad(gPos,inT0,inT1,rT1,rT0); // green planter soil/foliage bed
+   }
+   // Sloped triangular/trapezoidal end caps (45° flared when flareStart/flareEnd is true, flat against abutting wall when false)
+   quad(pPos,W(inner[0],yB),W(inner[0],yT),W(outT[0],yT),W(outB[0],yB));
+   const k=inner.length-1;
+   quad(pPos,W(inner[k],yB),W(outB[k],yB),W(outT[k],yT),W(inner[k],yT));
   }
   const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.Float32BufferAttribute(pPos,3));pg.computeVertexNormals();const pm=new THREE.Mesh(pg,mats.outer);pm.name=key+'-3f-planters';pm.receiveShadow=true;group.add(pm);blockers.push(pm);
+  const tg=new THREE.BufferGeometry();tg.setAttribute('position',new THREE.Float32BufferAttribute(tPos,3));tg.computeVertexNormals();const tm2=new THREE.Mesh(tg,mats.trim);tm2.name=key+'-3f-planter-rims';group.add(tm2);
   const gg=new THREE.BufferGeometry();gg.setAttribute('position',new THREE.Float32BufferAttribute(gPos,3));gg.computeVertexNormals();const gm=new THREE.Mesh(gg,mats.green);gm.name=key+'-3f-planter-beds';group.add(gm);
  }
  // 3F and above: either solid volume (if solidAbove) or full walkable tower with rooftop parapet and floor bands.

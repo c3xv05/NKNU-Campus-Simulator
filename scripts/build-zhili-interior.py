@@ -31,15 +31,17 @@ BUILT_TOILETS = {
     '1': unary_union([box(58.6, 58.2, 64.8, 64.4), box(21.4, 46.2, 26.4, 55.3), box(35.5, 4.5, 42.1, 10.9)]),
     **{k_: unary_union([box(58.6, 58.2, 64.8, 64.4), box(35.5, 4.5, 42.1, 10.9)]) for k_ in ('2', '3', '4', '5', '6', '7', '8')},
 }   # 1F–8F toilets drawn from the sheet (overrides.json zt1-*/zt2-*), not sealed
-# 3F exterior trapezoidal planters (花台, 上寬下窄梯形結構, user 2026-11-29 from floor-3F.pdf):
+# 3F exterior trapezoidal planters (花台, 上寬下窄梯形結構 + 45° 斜角收邊與 L 型轉角, user 2026-11-29 from floor-3F.pdf):
+# pts: wall polyline ordered so outward normal is to the LEFT of each segment (or specify side=+1/-1).
+# flareStart / flareEnd: true for free ends that flare outward 45° from bottom to top; false where abutting another wall.
 PLANTERS_3F = [
-    {'a': [53.30, 10.20], 'b': [53.30, 20.40], 'n': [1, 0]},   # 317 east
-    {'a': [33.10, 13.80], 'b': [33.10, 25.80], 'n': [-1, 0]},  # 316/314/312 west
-    {'a': [44.60, 31.00], 'b': [44.60, 41.20], 'n': [-1, 0]},  # 310 west
-    {'a': [64.40, 29.80], 'b': [64.40, 46.80], 'n': [1, 0]},   # 311/309 east
-    {'a': [16.40, 46.40], 'b': [33.00, 46.40], 'n': [0, -1]},  # 302/304 north
-    {'a': [16.40, 66.60], 'b': [33.00, 66.60], 'n': [0, 1]},   # 301/303 south
-    {'a': [47.00, 66.60], 'b': [59.00, 66.60], 'n': [0, 1]},   # 307 south
+    {'pts': [[47.85, 10.65], [53.30, 10.65], [53.30, 20.40]], 'side': -1, 'flareStart': False, 'flareEnd': False},  # 317 NE L-wrap
+    {'pts': [[33.10, 14.00], [33.10, 22.80]], 'side': 1, 'flareStart': True, 'flareEnd': True},                     # 316/314 west
+    {'pts': [[44.60, 31.20], [44.60, 41.20]], 'side': 1, 'flareStart': True, 'flareEnd': True},                     # 310 west
+    {'pts': [[61.30, 30.25], [64.40, 30.25], [64.40, 43.00]], 'side': -1, 'flareStart': False, 'flareEnd': True},   # 311/309 NE L-wrap
+    {'pts': [[20.20, 46.40], [31.60, 46.40]], 'side': -1, 'flareStart': True, 'flareEnd': True},                    # 302/304 north
+    {'pts': [[20.20, 66.60], [31.60, 66.60]], 'side': 1, 'flareStart': True, 'flareEnd': True},                     # 301/303 south
+    {'pts': [[48.60, 66.60], [58.95, 66.60], [58.95, 63.80]], 'side': 1, 'flareStart': True, 'flareEnd': False},    # 307 SE L-wrap
 ]
 BAY = Polygon([(64.3, 54.85), (65.72, 54.85), (65.72, 55.7), (66.97, 56.8), (65.72, 57.9), (65.72, 58.8), (64.3, 58.8)])
 BAY_GLASS = [([65.70, 55.68], [66.92, 56.8], [.7, -.714]), ([66.92, 56.8], [65.70, 57.92], [.7, .714])]
