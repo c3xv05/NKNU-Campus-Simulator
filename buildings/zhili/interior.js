@@ -242,12 +242,31 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   const tm=campus.plazaTileMaterial;if(tm&&r.triangles.length){const pos=[],uv=[];for(const t of r.triangles){const q=t.map(([x,z])=>[x,ry+.002,z]);if((q[1][0]-q[0][0])*(q[2][2]-q[0][2])-(q[1][2]-q[0][2])*(q[2][0]-q[0][0])>0)[q[1],q[2]]=[q[2],q[1]];for(const v of q){pos.push(...v);uv.push(v[0]/2.4,v[2]/2.4);}}
    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('sidewalkEdgeDistance',new THREE.Float32BufferAttribute(Array(pos.length/3).fill(1),1));g.computeVertexNormals();const m=new THREE.Mesh(g,tm);m.name=key+'-exposed-roof-tiles-'+r.level;m.receiveShadow=true;group.add(m);}}
  const roofY=base+data.roofLevel;slab(data.roofTriangles,roofY-.01,roofY-SLAB,'ceiling',key+'-roof');
- // 3F and above: one solid brick volume with the plan's windows on every facade, floor bands and a parapet.
+ // 3F exterior trapezoidal planters (花台, 上寬下窄梯形結構, user 2026-11-29): narrow base (0.45 m) widening outward to 1.55 m at sill height + green planter bed.
+ if(data.planters3F?.length){
+  const pPos=[],gPos=[];
+  const tri=(arr,a,b,c)=>{arr.push(...a,...b,...c);};
+  const quad=(arr,a,b,c,d)=>{tri(arr,a,b,c);tri(arr,a,c,d);};
+  for(const pl of data.planters3F){
+   const yB=base+pl.level-.20,yT=base+pl.level+.90,nx=pl.n[0],ny=pl.n[1],dB=.45,dT=1.55;
+   const W=(x,y,h)=>{const[wx,wz]=f.toWorld(x,y);return[wx,h,wz];};
+   const a0=W(pl.a[0],pl.a[1],yB),b0=W(pl.b[0],pl.b[1],yB);
+   const a1=W(pl.a[0]+nx*dB,pl.a[1]+ny*dB,yB),b1=W(pl.b[0]+nx*dB,pl.b[1]+ny*dB,yB);
+   const a2=W(pl.a[0]+nx*dT,pl.a[1]+ny*dT,yT),b2=W(pl.b[0]+nx*dT,pl.b[1]+ny*dT,yT);
+   const a3=W(pl.a[0],pl.a[1],yT),b3=W(pl.b[0],pl.b[1],yT);
+   quad(pPos,a1,b1,b2,a2);quad(pPos,a0,a1,b1,b0);quad(pPos,a0,a3,a2,a1);quad(pPos,b0,b1,b2,b3);
+   quad(gPos,a3,b3,b2,a2);
+  }
+  const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.Float32BufferAttribute(pPos,3));pg.computeVertexNormals();const pm=new THREE.Mesh(pg,mats.outer);pm.name=key+'-3f-planters';pm.receiveShadow=true;group.add(pm);blockers.push(pm);
+  const gg=new THREE.BufferGeometry();gg.setAttribute('position',new THREE.Float32BufferAttribute(gPos,3));gg.computeVertexNormals();const gm=new THREE.Mesh(gg,mats.green);gm.name=key+'-3f-planter-beds';group.add(gm);
+ }
+ // 3F and above: either solid volume (if solidAbove) or full walkable tower with rooftop parapet and floor bands.
  if(data.solidAbove){const ring=data.towerOutline,solid=data.solidRing||ring,sh=new THREE.Shape();solid.forEach(([x,y],i)=>{const [wx,wz]=f.toWorld(x,y);i?sh.lineTo(wx,-wz):sh.moveTo(wx,-wz);});sh.closePath();const g=new THREE.ExtrudeGeometry(sh,{depth:data.solidAbove.to-data.solidAbove.from,bevelEnabled:false});g.rotateX(-Math.PI/2);const m=new THREE.Mesh(g,mats.outer);m.position.y=base+data.solidAbove.from;m.name=key+'-solid-upper-floors';m.castShadow=true;m.receiveShadow=true;group.add(m);blockers.push(m);
   if(data.hallRoofTriangles?.length){const rt=base+data.solidAbove.to;slab(data.hallRoofTriangles,rt,rt-SLAB,'outer',key+'-hall-roof');}   // the hollowed 乙梯 hall keeps its roof
   for(const [label,wins] of Object.entries(data.facade||{})){const level=(+label.replace('F','')-1)*H,y=base+level;for(const w of wins)pane(w,y,.04);}
   for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];if(slanted(a,b)){for(let lv=data.solidAbove.from;lv<data.solidAbove.to-.1;lv+=H)oBox(a,b,.24,base+lv-.12,base+lv+.06,'trim',[0,0],0,.2);oBox(a,b,.24,base+data.solidAbove.to,base+data.solidAbove.to+.9,'outer',[0,0],0,.2);oBox(a,b,.24,base+data.solidAbove.to+.9,base+data.solidAbove.to+1,'trim',[0,0],0,.2);continue;}const horiz=Math.abs(b[1]-a[1])<Math.abs(b[0]-a[0]),len=Math.hypot(b[0]-a[0],b[1]-a[1]),cx=(a[0]+b[0])/2,cy=(a[1]+b[1])/2,r=horiz?[cx-len/2-.1,cy-.12,cx+len/2+.1,cy+.12]:[cx-.12,cy-len/2-.1,cx+.12,cy+len/2+.1];
    for(let lv=data.solidAbove.from;lv<data.solidAbove.to-.1;lv+=H)rectBox(r,base+lv-.12,base+lv+.06,'trim');rectBox(r,base+data.solidAbove.to,base+data.solidAbove.to+.9,'outer');rectBox(r,base+data.solidAbove.to+.9,base+data.solidAbove.to+1,'trim');}}
+ else if(data.towerOutline){const ring=data.towerOutline;for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];if(slanted(a,b)){oBox(a,b,.24,roofY,roofY+.9,'outer',[0,0],0,.2);oBox(a,b,.24,roofY+.9,roofY+1,'trim',[0,0],0,.2);continue;}const horiz=Math.abs(b[1]-a[1])<Math.abs(b[0]-a[0]),len=Math.hypot(b[0]-a[0],b[1]-a[1]),cx=(a[0]+b[0])/2,cy=(a[1]+b[1])/2,r=horiz?[cx-len/2-.1,cy-.12,cx+len/2+.1,cy+.12]:[cx-.12,cy-len/2-.1,cx+.12,cy+len/2+.1];rectBox(r,roofY,roofY+.9,'outer');rectBox(r,roofY+.9,roofY+1,'trim');}}
  // Building name over the main (east) entrance, as on the S05 facade.
  const main=data.floors.find(fl=>fl.label==='1F')?.exits.find(e=>Math.abs(f.toDrawing(...e.outside)[1]-f.toDrawing(...e.inside)[1])>.5&&f.toDrawing(...e.outside)[1]>f.toDrawing(...e.inside)[1]);
  const signText=data.signText??(osm===ZHILI_OSM?'致理大樓':null);
