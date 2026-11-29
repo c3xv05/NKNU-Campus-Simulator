@@ -40,9 +40,17 @@ TOWER = unary_union([TOWER.difference(box(64.4, 54.8, 66.0, 58.85)), BAY, TOILET
 TERRACE_2F_S = box(31.55, 64.4, 48.55, 66.8)
 TERRACE_2F_E = box(59.35, 25.85, 64.5, 30.45)
 OUTLINE_2F = TOWER.difference(unary_union([TERRACE_2F_S, TERRACE_2F_E])).buffer(0)
-TERRACE_2F_SLABS = unary_union([box(31.55, 64.35, 48.55, 66.6), box(59.3, 25.85, 64.4, 30.5)])
+TERRACE_2F_SLABS = unary_union([
+    box(31.55, 64.35, 48.55, 66.6),
+    box(36.2, 66.5, 44.6, 70.6),   # user 2026-11-29 (#2): 2F south balcony extends over the 1F main entrance
+    box(59.3, 25.85, 64.4, 30.5),
+])
 TERRACE_2F_PARAPETS = [
-    {'rect': [31.55, 66.4, 48.55, 66.6], 'top': 1.1, 'low': True},
+    {'rect': [31.55, 66.4, 36.25, 66.6], 'top': 1.1, 'low': True},
+    {'rect': [44.55, 66.4, 48.55, 66.6], 'top': 1.1, 'low': True},
+    {'rect': [36.2, 66.4, 36.4, 70.6], 'top': 1.1, 'low': True},
+    {'rect': [44.4, 66.4, 44.6, 70.6], 'top': 1.1, 'low': True},
+    {'rect': [36.2, 70.4, 44.6, 70.6], 'top': 1.1, 'low': True},
     {'rect': [64.2, 25.85, 64.4, 30.5], 'top': 1.1, 'low': True},
     {'rect': [59.35, 25.85, 64.4, 26.05], 'top': 1.1, 'low': True},
 ]
@@ -142,10 +150,10 @@ GENG_RAILS_1F = [
 # 1F 108 視聽教室 (user 2026-11-28, 6A): stage/screen on the EAST (x52.8), 9 tiered seating rows climbing WEST (0.12 m each -> +1.08 m),
 # raised west back aisle + 放映室 (+1.08 m), and north 6-step stair (x36.7..37.9, y28.35..30.0) climbing WEST to the NW door landing.
 H108 = 1.08
-HALL108_TREADS = [[round(45.4 - (i + 1) * 1.1, 3), 30.15, round(45.4 - i * 1.1, 3), 40.0, round(0.12 * (i + 1), 3)] for i in range(8)]
-HALL108_TREADS += [[33.1, 30.15, 36.6, 40.0, H108]]   # raised west aisle + 放映室 platform
-HALL108_TREADS += [[33.2, 28.35, 36.7, 30.15, H108]]  # NW exterior landing outside 108 back double door
-HALL108_TREADS += [[round(37.9 - (i + 1) * 0.2, 3), 28.35, round(37.9 - i * 0.2, 3), 30.0, round(0.18 * (i + 1), 3)] for i in range(6)]
+HALL108_TREADS = [[round(45.4 - (i + 1) * 1.1, 3), 30.25, round(45.4 - i * 1.1, 3), 39.85, round(0.12 * (i + 1), 3)] for i in range(8)]
+HALL108_TREADS += [[33.35, 30.25, 36.6, 39.85, H108]]   # raised west aisle + 放映室 platform (inside interior wall faces)
+HALL108_TREADS += [[33.35, 28.60, 36.65, 29.95, H108]]  # NW exterior landing outside 108 back double door
+HALL108_TREADS += [[round(37.85 - (i + 1) * 0.2, 3), 28.60, round(37.85 - i * 0.2, 3), 29.95, round(0.18 * (i + 1), 3)] for i in range(6)]
 RAISED_DOOR_ZONE_1F = box(33.0, 28.3, 36.7, 40.1).buffer(.12)
 # 1F: the slanted walls round the stage void (挑空) were raster teeth; now true rotated boxes (user 2026-11-25). (a, b, half thickness)
 FLOOR_DIAGS = {'1': [((6.78, 23.05), (5.0, 24.82), .07), ((5.89, 25.7), (6.54, 26.36), .05), ((5.03, 36.45), (6.55, 37.96), .07)]}
@@ -178,7 +186,7 @@ OPEN_EDGES = {'2': [[16.2, 46.85, 16.9, 55.05]]}
 HOLE_2F = [19.0, 48.7, 21.45, 55.4]     # 2F slab open over the flight  # B05 演講廳 double door to the south 門廳
 # Entrances on the 1F outline (drawing metres): north lobby, corridor south end, east main lobby, two west-lobby doors.
 MANUAL_EXITS = {'B': [[[1.9, 66.6], [6.95, 66.6]]],   # 車道入口 (ramp mouth)
-                '1': [[[64.4, 26.6], [64.4, 29.4]], [[26.17, 55.4], [26.17, 57.5]], [[38.4, 66.6], [42.4, 66.6]],
+                '1': [[[64.4, 26.6], [64.4, 29.4]], [[26.17, 55.4], [26.17, 57.5]], [[36.6, 66.6], [42.7, 66.6]],
                       [[6.7, 46.3], [8.45, 46.3]], [[11.4, 50.25], [13.35, 50.25]]],   # west lobby + 全家超商B區 south automatic door (user 2026-11-28)
                 # 2F: balcony doors onto the plaza walkway, corridor west end onto the plaza.
                 '2': [[[33.4, 26.6], [33.4, 29.8]], [[16.5, 55.4], [16.5, 57.5]]]}
@@ -948,6 +956,28 @@ for k in ALL_FLOORS:
         for r in e['rect']: shut |= up(rect_mask(r))
     wf = (cv2.morphologyEx(wf, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8)) & up(walls_final | (exact & (1 - doors)))) | wf
     wf &= 1 - shut | up(walls_final)
+    # Align adjacent doors along the same wall (user 2026-11-29 #10): pairs within 0.35 m gap and <0.25 m normal offset share one exact wall line.
+    for _i in range(len(door_list)):
+        da, db = door_list[_i]['drawing']
+        _ha = abs(da[1] - db[1]) < .05; _va = abs(da[0] - db[0]) < .05
+        if not (_ha or _va): continue
+        for _j in range(_i + 1, len(door_list)):
+            dc, de = door_list[_j]['drawing']
+            _hc = abs(dc[1] - de[1]) < .05; _vc = abs(dc[0] - de[0]) < .05
+            if _ha and _hc:
+                _gap = max(min(dc[0], de[0]) - max(da[0], db[0]), min(da[0], db[0]) - max(dc[0], de[0]))
+                if 0.002 < abs(da[1] - dc[1]) < .25 and _gap < .35:
+                    _ym = round((da[1] + dc[1]) / 2, 3)
+                    for _d in (door_list[_i], door_list[_j]):
+                        _d['drawing'] = [[_d['drawing'][0][0], _ym], [_d['drawing'][1][0], _ym]]
+                        _d['line'] = [world(_d['drawing'][0]), world(_d['drawing'][1])]
+            elif _va and _vc:
+                _gap = max(min(dc[1], de[1]) - max(da[1], db[1]), min(da[1], db[1]) - max(dc[1], de[1]))
+                if 0.002 < abs(da[0] - dc[0]) < .25 and _gap < .35:
+                    _xm = round((da[0] + dc[0]) / 2, 3)
+                    for _d in (door_list[_i], door_list[_j]):
+                        _d['drawing'] = [[_xm, _d['drawing'][0][1]], [_xm, _d['drawing'][1][1]]]
+                        _d['line'] = [world(_d['drawing'][0]), world(_d['drawing'][1])]
     # Merge door-gap wall patches into wf first so there are ZERO wall-wall or wall-lintel overlaps (z-fighting).
     _gap_rects = fill_door_gaps(fine_rects(wf), [tuple(drawing(q) for q in dd_['line']) for dd_ in door_list if np.hypot(*(np.array(drawing(dd_['line'][0])) - np.array(drawing(dd_['line'][1])))) > .3], [q['rect'] for q in sills] + [r_ for e_ in exits for r_ in e_['rect']], GAP_REPORT, LABEL[k])
     for _gr in _gap_rects: fine_poly(box(*_gr), wf)

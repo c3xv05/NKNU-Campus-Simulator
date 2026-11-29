@@ -58,6 +58,7 @@ import {dockDeveloperTool} from './developer.js';
 import {createFloorCut,buildingFloors} from './developer-floorcut.js';
 import {mountMobileHud} from './mobile-hud.js';
 import {createScooter} from './scooter.js';
+import {createGarageCars} from './vehicles/garage-cars.js';
 import {createAvatar} from './avatar.js';
 import {addSiteDetails} from './site-details.js';
 import {addBuildings,loadBuildingProfiles} from './buildings/renderer.js';
@@ -264,22 +265,45 @@ const retainingWall=landscapeGroup.getObjectByName('A1-retaining-wall');if(retai
 const player=new THREE.Group();scene.add(player);const avatar=createAvatar(THREE);player.add(avatar.group);
 const {body,head,backpack}=avatar;const initialGate=roadNetwork.nearest(-279,512,true),initialX=initialGate.segment.a.x+initialGate.segment.dx*initialGate.t,initialZ=initialGate.segment.a.z+initialGate.segment.dz*initialGate.t;player.position.set(initialX,walkHeight(initialX,initialZ),initialZ);
 const scooter=createScooter(THREE);scooter.scale.setScalar(.62);player.add(scooter);
+const garageCars=createGarageCars(THREE,scene,campus,terrain);
+let drivingCar=null,nearCar=null;
 const motion={riding:false,speed:0,heading:0,air:false,vy:0};
 const GRAVITY=22,STEP_DROP=.45;
 const stamina={run:0,rest:0,toggle:false,warnAt:0};
 const RUN_LIMIT=30,RUN_REST=5;
 function toggleRun(){if(!active||aerial.enabled)return;stamina.toggle=!stamina.toggle;document.getElementById('run').setAttribute('aria-pressed',String(stamina.toggle));}
 function setRunToggle(on){stamina.toggle=on;document.getElementById('run').setAttribute('aria-pressed',String(on));}
-function jump(){if(!active||aerial.enabled||motion.air||document.getElementById('mapDialog').open||window.campusDeveloper?.isOpen?.())return;motion.air=true;motion.vy=motion.riding?5.5:6.5;}
+function jump(){if(!active||aerial.enabled||motion.air||drivingCar||document.getElementById('mapDialog').open||window.campusDeveloper?.isOpen?.())return;motion.air=true;motion.vy=motion.riding?5.5:6.5;}
 const destinations=findDestinations(campus,roadNetwork);
 const buildingDestinations=findBuildingDestinations(campus,roadNetwork,buildingProfiles,destinations);
 function refreshDeveloperTravel(){const section=document.getElementById('developerTravel'),list=document.getElementById('developerTravelList');list.replaceChildren();section.hidden=!isDeveloper();if(!isDeveloper())return;for(const place of buildingDestinations){if(destinations.some(p=>p.id===place.id))continue;const button=document.createElement('button');button.type='button';button.dataset.travel=place.id;button.textContent=place.label;list.append(button);}}
 window.addEventListener('campus-developer-auth',refreshDeveloperTravel);refreshDeveloperTravel();
 let toastUntil=0;
 function showToast(text,ms=2200){const toast=document.getElementById('travelToast');toast.textContent=text;toast.classList.add('visible');toastUntil=performance.now()+ms;}
+function enterCar(car){
+ if(!car||aerial.enabled||!active)return;
+ clearInput();
+ if(motion.riding){motion.riding=false;scooter.visible=false;avatar.setRiding(false);}
+ drivingCar=car;motion.speed=0;motion.air=false;motion.vy=0;motion.heading=car.yaw;yaw=car.yaw;
+ player.position.set(car.x,car.y,car.z);player.rotation.y=car.yaw;
+ document.getElementById('rideToggle').textContent='🚗 下車步行';document.getElementById('rideToggle').setAttribute('aria-pressed','true');
+ document.getElementById('speed').hidden=false;updateInstructions();
+ showToast('已上車駕駛：'+car.label+'（W/S 加減速 · A/D 轉向 · E/R 下車）',3200);
+}
+function exitCar(){
+ if(!drivingCar)return;
+ const car=drivingCar;car.mesh.userData.headMat.emissiveIntensity=.4;car.mesh.rotation.x=0;
+ drivingCar=null;motion.speed=0;clearInput();
+ const offsets=[[-Math.cos(car.yaw)*1.95,Math.sin(car.yaw)*1.95],[Math.cos(car.yaw)*1.95,-Math.sin(car.yaw)*1.95],[Math.sin(car.yaw)*2.8,Math.cos(car.yaw)*2.8]];
+ for(const[ox,oz]of offsets){if(movePlayer(ox,oz,.3)!==false)break;}
+ document.getElementById('rideToggle').textContent='🛵 騎機車';document.getElementById('rideToggle').setAttribute('aria-pressed','false');
+ document.getElementById('speed').hidden=true;updateInstructions();
+ showToast('已下車（車輛停放於此處）');
+}
 function teleport(id){
  if(!active||document.getElementById('mapDialog').open)return;
  const place=destinations.find(d=>d.id===id)||(isDeveloper()?buildingDestinations.find(d=>d.id===id):null);if(!place)return;
+ if(drivingCar)exitCar();
  const destination=motion.riding&&place.roadArrival?{...place,...place.roadArrival}:place;
  if(aerial.enabled)setAerial(false);
  clearInput();motion.speed=0;motion.air=false;motion.vy=0;
@@ -293,6 +317,7 @@ function teleport(id){
 function toggleRide(){
  if(aerial.enabled)return;
  if(!active||document.getElementById('mapDialog').open)return;
+ if(drivingCar){exitCar();return;}
  clearInput();motion.riding=!motion.riding;motion.heading=player.rotation.y;motion.speed=0;scooter.visible=motion.riding;
  avatar.setRiding(motion.riding);
  document.getElementById('rideToggle').textContent=motion.riding?'🚶 下車步行':'🛵 騎機車';document.getElementById('rideToggle').setAttribute('aria-pressed',String(motion.riding));
@@ -304,11 +329,11 @@ document.getElementById('rideToggle').addEventListener('click',toggleRide);
 // First person: eye-height camera without the avatar, for cramped interiors. Entering a walkable
 // interior (霽遠／致理) switches to it automatically and leaving restores the previous choice.
 const view={first:false,indoor:false,beforeIndoor:false,auto:true};
-function firstPerson(){return view.first&&!aerial.enabled&&!motion.riding;}
+function firstPerson(){return view.first&&!aerial.enabled&&!motion.riding&&!drivingCar;}
 function setFirstPerson(on){view.first=on;const b=document.getElementById('viewToggle');b.textContent=on?'🎥 第三人稱':'👁 第一人稱';b.setAttribute('aria-pressed',String(on));updateInstructions();}
-function toggleView(){if(!active||aerial.enabled||document.getElementById('mapDialog').open)return;if(motion.riding){showToast('騎車時固定第三人稱');return;}setFirstPerson(!view.first);showToast(view.first?'第一人稱 · 拖曳環看':'第三人稱');}
+function toggleView(){if(!active||aerial.enabled||document.getElementById('mapDialog').open)return;if(motion.riding||drivingCar){showToast('駕駛時固定第三人稱');return;}setFirstPerson(!view.first);showToast(view.first?'第一人稱 · 拖曳環看':'第三人稱');}
 document.getElementById('viewToggle').addEventListener('click',toggleView);
-function updateIndoorView(){if(!view.auto)return;const x=player.position.x,z=player.position.z,inside=!aerial.enabled&&!motion.riding&&!!(createJiyuanSurface(campus,terrain)?.contains(x,z)||planSurfaces(campus,terrain).some(s=>s.contains(x,z)));if(inside===view.indoor)return;view.indoor=inside;if(inside){view.beforeIndoor=view.first;if(!view.first){setFirstPerson(true);showToast('進入室內 · 自動切換第一人稱（V 切換）');}}else if(view.first!==view.beforeIndoor)setFirstPerson(view.beforeIndoor);}
+function updateIndoorView(){if(!view.auto)return;const x=player.position.x,z=player.position.z,inside=!aerial.enabled&&!motion.riding&&!drivingCar&&!!(createJiyuanSurface(campus,terrain)?.contains(x,z)||planSurfaces(campus,terrain).some(s=>s.contains(x,z)));if(inside===view.indoor)return;view.indoor=inside;if(inside){view.beforeIndoor=view.first;if(!view.first){setFirstPerson(true);showToast('進入室內 · 自動切換第一人稱（V 切換）');}}else if(view.first!==view.beforeIndoor)setFirstPerson(view.beforeIndoor);}
 cam.position.copy(player.position).add(new THREE.Vector3(0,6.5,9));
 const aerial={enabled:false,height:60,center:new THREE.Vector3(),savedPitch:.31};
 function setAerial(enabled){
@@ -331,7 +356,7 @@ document.getElementById('floorCut').onchange=event=>{const i=event.target.value,
 document.getElementById('aerialHeight').oninput=event=>setAerialHeight(event.target.value);
 function refreshAerial(){document.getElementById('aerialControls').hidden=!isDeveloper();if(!isDeveloper()&&aerial.enabled)setAerial(false);}
 window.addEventListener('campus-developer-auth',refreshAerial);refreshAerial();
-let yaw=0, pitch=.31, keys={},visited=new Set(),near=null,nearLake=null,interactMsgUntil=0;const info=document.getElementById('info');const progress=document.getElementById('progress');function interact(){if(active&&!aerial.enabled&&!document.getElementById('mapDialog').open&&near){visited.add(near.name);info.innerHTML='<strong>'+near.name+'</strong><div>'+near.desc+(near.floors?'（約 '+near.floors+' 層模型）':'')+'</div><small>已解鎖地標 '+visited.size+' / '+places.length+'</small>';progress.textContent='已探索 '+visited.size+' / '+places.length+' 個地標';interactMsgUntil=performance.now()+6500}}window.addEventListener('keydown',event=>{
+let yaw=0, pitch=.31, keys={},visited=new Set(),near=null,nearLake=null,interactMsgUntil=0;const info=document.getElementById('info');const progress=document.getElementById('progress');function interact(){if(!active||aerial.enabled||document.getElementById('mapDialog').open)return;if(drivingCar){exitCar();return;}if(nearCar){enterCar(nearCar);return;}if(near){visited.add(near.name);info.innerHTML='<strong>'+near.name+'</strong><div>'+near.desc+(near.floors?'（約 '+near.floors+' 層模型）':'')+'</div><small>已解鎖地標 '+visited.size+' / '+places.length+'</small>';progress.textContent='已探索 '+visited.size+' / '+places.length+' 個地標';interactMsgUntil=performance.now()+6500}}window.addEventListener('keydown',event=>{
   if (event.code==='KeyM' && !event.repeat && active) {event.preventDefault();campusMap.toggle();return;}
   if (!active || document.getElementById('mapDialog').open) return;
   if(event.code==='KeyR'&&!event.repeat){event.preventDefault();toggleRide();return;}
@@ -573,8 +598,9 @@ function movePlayer(dx,dz,radius){
   const lake=lakeAt(x,z,campus);
   if(lake){const road=roadNetwork.nearest(x,z);if(!(road&&road.d<road.width/2&&roadNetwork.surfaceHeight(x,z)>terrain.platformHeight(lake)+.2)){motion.speed=0;showToast('前方是湖泊，請沿岸行走');return false;}}
   const jiyuan=createJiyuanSurface(campus,terrain);const plans=planSurfaces(campus,terrain);
-  const blockedBuilding=obstacles.some(building=>!(jiyuan&&building.osm===JIYUAN_OSM)&&!plans.some(s=>s.osm===building.osm)&&distanceToRing(x,z,building.ring)<radius&&!(building.passage&&!motion.riding&&passageAt(x,z,player.position.y,building,terrain,radius))&&!(connection!==null&&[campus.levelLink.from,campus.levelLink.to,campus.bioConnection.from,campus.bioConnection.to].includes(building.osm)));
-  if(jiyuan?.blocked(x,z,radius,player.position.y,motion.riding)||plans.some(s=>s.blocked(x,z,radius,player.position.y,motion.riding))||welcomeBoard.blocked(x,z,radius)||blockedBuilding||landscapeLayout.blocked(x,z,radius)||siteDetails.blocked(x,z,radius,player.position.y)){motion.speed=0;return false;}
+  const blockedBuilding=obstacles.some(building=>!(jiyuan&&building.osm===JIYUAN_OSM)&&!plans.some(s=>s.osm===building.osm)&&distanceToRing(x,z,building.ring)<radius&&!(building.passage&&!motion.riding&&!drivingCar&&passageAt(x,z,player.position.y,building,terrain,radius))&&!(connection!==null&&[campus.levelLink.from,campus.levelLink.to,campus.bioConnection.from,campus.bioConnection.to].includes(building.osm)));
+  const ridingOrDriving=motion.riding||!!drivingCar;
+  if(jiyuan?.blocked(x,z,radius,player.position.y,ridingOrDriving)||plans.some(s=>s.blocked(x,z,radius,player.position.y,ridingOrDriving))||garageCars.blocked(x,z,radius,player.position.y,drivingCar)||welcomeBoard.blocked(x,z,radius)||blockedBuilding||landscapeLayout.blocked(x,z,radius)||siteDetails.blocked(x,z,radius,player.position.y)){motion.speed=0;return false;}
   const ground=connection??walkHeight(x,z),y=player.position.y;
   if(motion.air)player.position.set(x,y,z);
   else if(ground<y-STEP_DROP){motion.air=true;motion.vy=0;player.position.set(x,y,z);}
@@ -601,6 +627,18 @@ function frame(now){
    aerial.center.x=THREE.MathUtils.clamp(aerial.center.x+dir.x*35*dt,bounds.west,bounds.east);
    aerial.center.z=THREE.MathUtils.clamp(aerial.center.z+dir.z*35*dt,bounds.north,bounds.south);
    if(keys.KeyQ||keys.KeyE)setAerialHeight(aerial.height+((keys.KeyE?1:0)-(keys.KeyQ?1:0))*35*dt);
+  }else if(drivingCar){
+   const indoor=planSurfaces(campus,terrain).some(s=>s.contains(player.position.x,player.position.z));
+   const onRoad=roadNetwork.onMotorRoad(player.position.x,player.position.z);
+   const move=garageCars.stepCar(motion,dt,THREE.MathUtils.clamp(f,-1,1),THREE.MathUtils.clamp(side,-1,1),drivingCar,onRoad,indoor);
+   if(Math.hypot(move.dx,move.dz)>0)movePlayer(move.dx,move.dz,.95);
+   player.rotation.y=motion.heading;
+   drivingCar.x=player.position.x;drivingCar.y=player.position.y;drivingCar.z=player.position.z;drivingCar.yaw=motion.heading;
+   drivingCar.mesh.position.set(drivingCar.x,drivingCar.y,drivingCar.z);drivingCar.mesh.rotation.y=motion.heading;
+   const front=walkHeight(drivingCar.x-Math.sin(motion.heading)*1.8,drivingCar.z-Math.cos(motion.heading)*1.8);
+   const back=walkHeight(drivingCar.x+Math.sin(motion.heading)*1.8,drivingCar.z+Math.cos(motion.heading)*1.8);
+   drivingCar.mesh.rotation.x=THREE.MathUtils.lerp(drivingCar.mesh.rotation.x,THREE.MathUtils.clamp(Math.atan2(front-back,3.6),-.4,.4),1-Math.exp(-dt*8));
+   document.getElementById('speed').textContent=Math.round(Math.abs(motion.speed)*3.6)+' km/h';
   }else if(motion.riding){
    const kind=groundKindAt(player.position.x,player.position.z,player.position.y,campus,terrain,roadNetwork),move=stepScooter(motion,dt,THREE.MathUtils.clamp(f,-1,1),THREE.MathUtils.clamp(side,-1,1),roadNetwork.onMotorRoad(player.position.x,player.position.z)&&kind===null,siteDetails.sidewalkAt(player.position.x,player.position.z)!=null||kind==='road',kind==='tile');
    if(Math.hypot(move.dx,move.dz)>0)movePlayer(move.dx,move.dz,.65);
@@ -620,9 +658,13 @@ function frame(now){
    }
    avatar.update(dt,walkSpeed);
   }
+  nearCar=drivingCar?null:garageCars.nearest(player.position.x,player.position.z,player.position.y);
   near=places.reduce((best,p)=>{const d=distanceToRing(player.position.x,player.position.z,p.ring);return d<19&&(!best||d<best.d)?{...p,d}:best;},null);
   nearLake=campus.water.find(lake=>distanceToRing(player.position.x,player.position.z,lake.ring)<8)||null;
-  if(now>interactMsgUntil){const action=mobile.matches?'點右下角「互動」':'按 E';info.innerHTML=near?`靠近 <strong>${near.name}</strong>，${action} 查看介紹`:`靠近建築，${action} 查看資訊`;info.classList.toggle('idle',!near&&!nearLake);if(!near&&nearLake)info.innerHTML=`<strong>${nearLake.name}</strong> · 湖面不可通行，請沿湖岸行走`;}
+  if(now>interactMsgUntil){const action=mobile.matches?'點右下角「互動」':'按 E';
+   if(drivingCar){info.innerHTML=`駕駛中：<strong>${drivingCar.label}</strong> · ${action} 或 R 下車`;info.classList.remove('idle');}
+   else if(nearCar){info.innerHTML=`靠近 <strong>${nearCar.label}</strong>，${action} 上車駕駛`;info.classList.remove('idle');}
+   else{info.innerHTML=near?`靠近 <strong>${near.name}</strong>，${action} 查看介紹`:`靠近建築，${action} 查看資訊`;info.classList.toggle('idle',!near&&!nearLake);if(!near&&nearLake)info.innerHTML=`<strong>${nearLake.name}</strong> · 湖面不可通行，請沿湖岸行走`;}}
  }
  if(now>toastUntil)document.getElementById('travelToast').classList.remove('visible');
  const viewCenter=aerial.enabled?aerial.center:player.position;
@@ -630,8 +672,8 @@ function frame(now){
  // Campus name boards would show through walls from an interior eye view.
  const indoorEye=view.indoor&&firstPerson();for(const label of labelMeshes)label.visible=!indoorEye&&Math.hypot(label.position.x-viewCenter.x,label.position.z-viewCenter.z)<110;
  if(active)updateIndoorView();
- const eye=firstPerson();avatar.group.visible=!eye;
- let target=player.position.clone().add(new THREE.Vector3(Math.sin(yaw)*(motion.riding?12:9),3.8+Math.max(0,pitch)*8,Math.cos(yaw)*(motion.riding?12:9)));
+ const eye=firstPerson();avatar.group.visible=!eye&&!drivingCar;
+ let target=player.position.clone().add(new THREE.Vector3(Math.sin(yaw)*(drivingCar?10.5:motion.riding?12:9),3.8+Math.max(0,pitch)*8,Math.cos(yaw)*(drivingCar?10.5:motion.riding?12:9)));
  const focus=player.position.clone().add(new THREE.Vector3(0,1.1,0)),arm=target.clone().sub(focus);
  cameraRay.set(focus,arm.clone().normalize());cameraRay.far=arm.length();
  const obstruction=cameraRay.intersectObjects(cameraObstacles,false)[0];

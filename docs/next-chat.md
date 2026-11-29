@@ -1,5 +1,17 @@
 # 新對話接續摘要
 
+## 2026-11-29（致理大樓 10 項修正與 B1 可駕駛隨機車輛，Issue #152）
+
+完成致理大樓室內外全面精修與 B1 互動車輛（詳見新開發紀錄 Issue #152）：
+- **樓梯扶手與碰撞**：`st.divider` 加入 `createPlanSurface` 碰撞並改繪上下跑皆具保護的金屬欄杆扶手（`buildings/zhili/interior.js`）。
+- **2F 南側陽台外推**：依 `floor-2F.pdf` 延伸至 `x=36.2..44.6, y=66.5..70.6` 覆蓋 1F 主入口上方，補齊 1.1 m 磚牆女兒牆（`scripts/build-zhili-interior.py`）。
+- **1F 入口樓梯與殘障坡道**：主入口拓寬至 `x=36.6..42.7`，於 `facilities/zhili-curbcuts/renderer.js` 補齊入口至坡道頂端水平平台，並在殘障坡道外側（南側）加設不鏽鋼金屬欄杆與碰撞（非實牆）。
+- **關閉 1F 中央控制室（營繕組儲藏室）**：`buildings/zhili/overrides.json` 加入 `close-1f-ctrl`。
+- **廁所衛浴模型與室內色差修正**：`buildings/zhili/interior.js` 升級馬桶／小便斗／洗手台（含水龍頭與鏡子）／拖把槽為多部件 3D 器具；`mats.ceiling` 改 unlit、`mats.inner.emissiveIntensity=0.72`、關閉室內牆面／家具的戶外陰影貼圖投射，消除牆面與天花板色差跳變。
+- **B1 地下室隨機停放可駕駛汽車**：新增 `vehicles/garage-cars.js` 並接入 `index.html`，每次載入於 50 個車位中隨機刷新 11–14 輛現代流行車款（SUV／EV 房車／跨界休旅／油電房車）與 2–3 輛跑車（含尾翼），靠近按 `E` 上車駕駛（可開上車道坡道至校內道路），按 `E`/`R` 下車原地停放。
+- **108 階梯修剪與相鄰門對齊**：`HALL108_TREADS` 縮回牆內淨空間不穿走廊牆；`build-zhili-interior.py` 新增相鄰門自動對齊（B1/1F/2F 重疊數 0、錯位雙門 0）。
+- **驗證**：`zhili-interior`、`gauss-interior`、`campus-plazas`、`teaching-quarter`、`campus-corridors`、`spatial-corrections` 測試全數通過；無頭瀏覽器 3D 實機驗證 0 錯誤。
+
 ## 2026-11-26（圖資大樓：西側山體降到B1高度、移除東側步道）
 
 使用者：山體與北側停車場同高、與馬路保留1.5倍人行道寬、其餘快速斜坡、西南銜接；人行道東邊的步道移除。做法見 buildings/library/README.md 2026-11-26（`scripts/build-library-terrace.py`、`removeFootpaths`、`geometry.arrival`、landscape.js 種子序列重播）。B1 因移除步道後 S04 人行道取樣高度略降，由 10.58 變 10.21，terrace 已以新高度重算。測試：library-interior 加山體高度與步道移除；relocation-window 加 terrace 與 removeFootpaths 窗口；selected-road-widths 路寬≤2.5 的道路 36→30；roads.mjs 合成道路移到遠處；travel-landscape 圖資傳送距離放寬（固定落點）。待辦：使用者走查坡度（8m 斜坡、約 0.4–0.5 斜率）；扇形廣場與山體交界。

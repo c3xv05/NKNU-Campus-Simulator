@@ -39,16 +39,26 @@ export function addZhiliCurbCuts(THREE,group,campus,terrain,network,tileMaterial
    if(i===0)for(const [o0,o1] of [[minAcross,maxAcross]])pos.push(...B(s0,o0),...B(s0,o1),...T(s0,o1),...B(s0,o0),...T(s0,o1),...T(s0,o0));
    if(i===S-1)for(const [o0,o1] of [[minAcross,maxAcross]])pos.push(...B(s1,o0),...B(s1,o1),...T(s1,o1),...B(s1,o0),...T(s1,o1),...T(s1,o0));}
   blockers.push(add(pos,wallMat,'zhili-driveway-wall-'+k),add(cap,capMat,'zhili-driveway-wall-cap-'+k));}
- // Wheelchair ramp beside the entrance stair (drawing 殘障坡道): 1F platform height at the west end, sidewalk height at the east end; solid body.
- const ada=cfg.ada,[aa,ab]=ada.axis,alen=Math.hypot(ab[0]-aa[0],ab[1]-aa[1]),aux=(ab[0]-aa[0])/alen,auz=(ab[1]-aa[1])/alen,anx=-auz,anz=aux,ahalf=ada.width/2;
+ // Wheelchair ramp beside the entrance stair (drawing 殘障坡道): 1F platform height at the west end (with level landing to the entrance steps), sidewalk height at the east end; outer south edge has a metallic railing (user 2026-11-29).
+ const ada=cfg.ada,[aa,ab]=ada.axis,alen=Math.hypot(ab[0]-aa[0],ab[1]-aa[1]),aux=(ab[0]-aa[0])/alen,auz=(ab[1]-aa[1])/alen,anx=-auz,anz=aux,ahalf=ada.width/2,landW=1.78;
  const adaT=(x,z)=>clamp(((x-aa[0])*aux+(z-aa[1])*auz)/alen,0,1),adaH=(x,z)=>{const t=adaT(x,z),end=roadBase(x,z)+.15;return lower+(end-lower)*t;};
- {const AN=Math.ceil(alen/.5),AM=2,at=(i,j)=>[aa[0]+aux*alen*i/AN+anx*ahalf*(2*j/AM-1),aa[1]+auz*alen*i/AN+anz*ahalf*(2*j/AM-1)],top=[],side=[];
+ const adaRailPosts=[];
+ {const totL=alen+landW,AN=Math.ceil(totL/.5),AM=2,at=(i,j)=>[aa[0]+aux*(-landW+totL*i/AN)+anx*ahalf*(2*j/AM-1),aa[1]+auz*(-landW+totL*i/AN)+anz*ahalf*(2*j/AM-1)],top=[],side=[];
   for(let i=0;i<AN;i++)for(let j=0;j<AM;j++){const q=[at(i,j),at(i+1,j),at(i+1,j+1),at(i,j+1)].map(([x,z])=>[x,adaH(x,z)+.004,z]);top.push(...up(q[0],q[1],q[2]).flat(),...up(q[0],q[2],q[3]).flat());}
   for(let i=0;i<AN;i++)for(const j of [0,AM]){const p=at(i,j),q=at(i+1,j),bp=terrain.height(...p)-1,bq=terrain.height(...q)-1;side.push(p[0],bp,p[1],q[0],bq,q[1],q[0],adaH(...q),q[1],p[0],bp,p[1],q[0],adaH(...q),q[1],p[0],adaH(...p),p[1]);}
   {const p=at(0,0),q=at(0,AM),bp=terrain.height(...p)-1,bq=terrain.height(...q)-1;side.push(p[0],bp,p[1],q[0],bq,q[1],q[0],adaH(...q),q[1],p[0],bp,p[1],q[0],adaH(...q),q[1],p[0],adaH(...p),p[1]);}
   {const p=at(AN,0),q=at(AN,AM),bp=terrain.height(...p)-1,bq=terrain.height(...q)-1;side.push(p[0],bp,p[1],q[0],bq,q[1],q[0],adaH(...q),q[1],p[0],bp,p[1],q[0],adaH(...q),q[1],p[0],adaH(...p),p[1]);}
-  blockers.push(add(top,tileMaterial,'zhili-ada-ramp',true),add(side,capMat,'zhili-ada-ramp-body'));}
- const inAda=(x,z)=>ringDistance(x,z,ada.ring)===0;
+  blockers.push(add(top,tileMaterial,'zhili-ada-ramp',true),add(side,capMat,'zhili-ada-ramp-body'));
+  // Outer south railing (欄杆): vertical steel posts + sloped top & mid rails following adaH.
+  const rMat=new THREE.MeshStandardMaterial({color:0xb8c0c4,metalness:.55,roughness:.35}),rN=Math.max(4,Math.round(totL/1.15)),rOff=ahalf-.06,rH=.95;
+  const rPt=k=>{const s=-landW+totL*k/rN,x=aa[0]+aux*s+anx*rOff,z=aa[1]+auz*s+anz*rOff;return[x,adaH(x,z),z];};
+  const rGeoms=[],seg=(p0,p1,rad)=>{const v0=new THREE.Vector3(...p0),v1=new THREE.Vector3(...p1),d=v1.clone().sub(v0),L=d.length();if(L<.01)return;const g=new THREE.CylinderGeometry(rad,rad,L,8);g.translate(0,L/2,0);g.rotateX(Math.PI/2);const m=new THREE.Matrix4().lookAt(v1,v0,new THREE.Vector3(0,1,0));g.applyMatrix4(m);g.translate(v0.x,v0.y,v0.z);rGeoms.push(g);};
+  for(let k=0;k<=rN;k++){const p=rPt(k);adaRailPosts.push({x:p[0],z:p[2],y:p[1]});const pg=new THREE.CylinderGeometry(.024,.024,rH,8);pg.translate(p[0],p[1]+rH/2,p[2]);rGeoms.push(pg);
+   if(k<rN){const q=rPt(k+1);seg([p[0],p[1]+rH,p[2]],[q[0],q[1]+rH,q[2]],.028);seg([p[0],p[1]+rH*.52,p[2]],[q[0],q[1]+rH*.52,q[2]],.018);}}
+  const rPos=[];for(const g of rGeoms){const ng=g.toNonIndexed(),p=ng.attributes.position;for(let i=0;i<p.count;i++)rPos.push(p.getX(i),p.getY(i),p.getZ(i));}
+  const rg=new THREE.BufferGeometry();rg.setAttribute('position',new THREE.Float32BufferAttribute(rPos,3));rg.computeVertexNormals();const rm=new THREE.Mesh(rg,rMat);rm.name='zhili-ada-railing';group.add(rm);}
+ const adaFullRing=[[aa[0]-aux*landW-anx*ahalf,aa[1]-auz*landW-anz*ahalf],[ab[0]-anx*ahalf,ab[1]-anz*ahalf],[ab[0]+anx*ahalf,ab[1]+anz*ahalf],[aa[0]-aux*landW+anx*ahalf,aa[1]-auz*landW+anz*ahalf]];
+ const inAda=(x,z)=>ringDistance(x,z,adaFullRing)===0;
  // Upper-plaza planters / benches (Zhili 2F drawing) and the B1 skylight of glass pyramids.
  const plz=cfg.plaza,upperLevel=lower+3.6,solids=[],platforms=[],columns=[];
  if(plz){const prism=(ring,h,name)=>{const shape=new THREE.Shape();ring.forEach(([x,z],k)=>k?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();const g=new THREE.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false});g.rotateX(-Math.PI/2);const pos=g.attributes.position,uv=[];for(let i=0;i<pos.count;i++)uv.push(pos.getX(i)/2.4+pos.getY(i)/2.4,pos.getZ(i)/2.4+pos.getY(i)/2.4);g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('sidewalkEdgeDistance',new THREE.Float32BufferAttribute(Array(pos.count).fill(1),1));const m=new THREE.Mesh(g,tileMaterial);m.position.y=upperLevel;m.name=name;m.receiveShadow=true;group.add(m);blockers.push(m);solids.push({ring,top:upperLevel+h});return m;};
@@ -79,5 +89,5 @@ export function addZhiliCurbCuts(THREE,group,campus,terrain,network,tileMaterial
  return{blockers,
   platformSupportAt(x,z,currentY){for(const p of platforms)if(ringDistance(x,z,p.ring)===0){const h=p.top+.08;if(Math.abs(currentY-h)<.85)return h;}return null;},
   supportAt(x,z,currentY){if(inAda(x,z)){const h=adaH(x,z)+.08;return Math.abs(currentY-h)<.85?h:null;}if(inRamp(x,z)){const h=rampH(x,z)+.08;return Math.abs(currentY-h)<.85?h:null;}if(inPad(x,z)){const h=roadBase(x,z)+.08;return Math.abs(currentY-h)<.85?h:null;}return null;},
-  blocked(x,z,r,currentY){if(currentY>upperLevel-.6&&railPosts.some(p=>Math.hypot(x-p.x,z-p.z)<r+.1))return true;if(columns.some(p=>currentY<p.top-.1&&ringDistance(x,z,p.ring)<r))return true;if(platforms.some(p=>currentY<p.top-.35&&currentY>lower-.6&&ringDistance(x,z,p.ring)<r))return true;/* solid starts at the deck underside: the basement below (己梯 landing) stays open, user 2026-11-24 */if(ringDistance(x,z,ada.ring)<r&&currentY<adaH(x,z)-.35)return true;if(solids.some(p=>currentY>upperLevel-.6&&currentY<p.top-.1&&ringDistance(x,z,p.ring)<r))return true;return inWall(x,z,r)&&currentY<rampH(x,z)+d.wallAbove-.1;}};
+  blocked(x,z,r,currentY){if(currentY>upperLevel-.6&&railPosts.some(p=>Math.hypot(x-p.x,z-p.z)<r+.1))return true;if(adaRailPosts.some(p=>Math.abs(currentY-p.y)<1.1&&Math.hypot(x-p.x,z-p.z)<r+.08))return true;if(columns.some(p=>currentY<p.top-.1&&ringDistance(x,z,p.ring)<r))return true;if(platforms.some(p=>currentY<p.top-.35&&currentY>lower-.6&&ringDistance(x,z,p.ring)<r))return true;/* solid starts at the deck underside: the basement below (己梯 landing) stays open, user 2026-11-24 */if(ringDistance(x,z,adaFullRing)<r&&currentY<adaH(x,z)-.35)return true;if(solids.some(p=>currentY>upperLevel-.6&&currentY<p.top-.1&&ringDistance(x,z,p.ring)<r))return true;return inWall(x,z,r)&&currentY<rampH(x,z)+d.wallAbove-.1;}};
 }
