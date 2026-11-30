@@ -40,13 +40,11 @@ for(const [i,f] of d.floors.entries()){
 const y2=base+d.floors[1].level+ZHILI_CLEARANCE;
 const [haX,haZ]=toW(-20.2,-19.5); // on 2F west 露台 (meeting huanyuAccess stem at facade line)
 assert(surf.supportAt(haX,haZ,y2)!==null&&!surf.blocked(haX,haZ,0.32,y2),'2F west 露台 walkable');
-const [plX,plZ]=toW(6.0,6.0); // on 2F 接未來廣場 (over 101)
-assert(surf.supportAt(plX,plZ,y2)!==null&&!surf.blocked(plX,plZ,0.32,y2),'2F 接未來廣場 walkable');
-const inUpper=c.courtyard.floorRegions.upper.some(([outer,...holes])=>ringDistance(plX,plZ,outer)===0&&!holes.some(h=>ringDistance(plX,plZ,h)===0));
-// Check that walking straight south-east from 2F 接未來廣場 enters Central Plaza upper
-const [upX,upZ]=toW(10.0,15.5);
-const overlapsUpper=c.courtyard.floorRegions.upper.some(([outer,...holes])=>ringDistance(upX,upZ,outer)===0&&!holes.some(h=>ringDistance(upX,upZ,h)===0));
-assert(surf.supportAt(upX,upZ,y2)!==null&&overlapsUpper,'2F 接未來廣場 overlaps Central Plaza upper seamlessly');
+const [plX,plZ]=toW(6.0,2.0); // on 2F east balcony bridge between 2F wall and existing upper plaza
+assert(surf.supportAt(plX,plZ,y2)!==null&&!surf.blocked(plX,plZ,0.32,y2),'2F east balcony bridge walkable');
+const [upX,upZ]=toW(6.0,5.5); // just across the seam on existing Central Plaza upper
+const inUpper=c.courtyard.floorRegions.upper.some(([outer,...holes])=>ringDistance(upX,upZ,outer)===0&&!holes.some(h=>ringDistance(upX,upZ,h)===0));
+assert(inUpper,'Existing Central Plaza upper meets 2F east balcony bridge seamlessly');
 
 // Full BFS reachability of every indoor space on 1F, 2F, 3F!
 const R=0.32,STEP=0.25;

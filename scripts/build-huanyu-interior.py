@@ -101,14 +101,26 @@ OUTLINE = {
 OUTLINE.update({k: OUTLINE['3'] for k in ALL_FLOORS[3:]})
 TOWER = OUTLINE['3']
 
-# 2F outdoor walkable decks (open to sky, tiled, seamlessly meeting S06 huanyuAccess & Central Plaza upper):
-DECK_WEST_2F = box(-28.25, -21.00, -11.55, -15.35) # West 露台／陽台 meeting huanyuAccess T-plaza flush at y=-21.00
-DECK_EAST_2F = unary_union([
-    box(-38.90, -1.35, 13.60, 2.25),     # East 陽台 walkway along 209–203
-    box(-1.50, -7.85, 13.60, 16.50),     # North-east 接未來廣場 over 1F 101 auditorium
-    box(-46.10, -1.35, -31.50, 9.00),    # South-middle terrace between 209/210/216 and 214/215
-    box(-49.25, 19.25, -45.90, 22.95),   # South-wing south 陽台
+# Load existing Central Plaza upper polygon (in drawing coords) so 2F balcony bridges cleanly up to it
+# WITHOUT ever overlapping existing upper-plaza tiles or protruding past existing railings.
+_campus = json.loads((root / 'data/campus.json').read_text())
+def _to_d(p):
+    return (T['a'] * (p[0] - T['tx']) + T['b'] * (p[1] - T['tz']), -T['b'] * (p[0] - T['tx']) + T['a'] * (p[1] - T['tz']))
+EXISTING_UPPER = unary_union([
+    Polygon([_to_d(q) for q in reg[0]], [[_to_d(q) for q in h] for h in reg[1:]]).buffer(0)
+    for reg in _campus['courtyard']['floorRegions']['upper']
 ]).buffer(0)
+
+# 2F outdoor walkable decks (open to sky, tiled):
+# - West 露台／陽台 meets S06 huanyuAccess T-plaza flush at y=-21.00
+# - East 陽台 fills ONLY the exact gap between Huanyu 2F's east wall and EXISTING_UPPER (zero overlap, zero extra protrusion!)
+DECK_WEST_2F = box(-28.25, -21.00, -11.55, -15.35)
+DECK_EAST_2F = unary_union([
+    box(-46.10, -1.35, 13.55, 5.20),     # East 陽台 strip between 2F spine (y=-1.15) and EXISTING_UPPER (y≈4.0)
+    box(-1.50, -7.85, 13.55, 5.20),      # North-east corridor exit strip between 203/corridor and EXISTING_UPPER
+    box(-46.10, -1.35, -31.50, 9.00),    # South-middle terrace pocket between 209/210/216 and 214/215
+    box(-49.25, 19.25, -45.90, 22.95),   # South-wing south 陽台
+]).difference(EXISTING_UPPER).difference(OUTLINE['2']).buffer(0)
 DECK_2F = unary_union([DECK_WEST_2F, DECK_EAST_2F]).buffer(0)
 
 # Four stacked stair cores (identical rects across 1F–3F, verified from PDF vector walls).
@@ -655,7 +667,7 @@ exposed = []
 for a, b in zip(ORDER, ORDER[1:]):
     R = OUTLINE[a].difference(OUTLINE[b]).buffer(0)
     if b == '2':
-        R = R.difference(DECK_2F.buffer(.05)).buffer(0)
+        R = R.difference(DECK_2F.buffer(.05)).difference(EXISTING_UPPER.buffer(.05)).buffer(0)
     if R.area > 1:
         exposed.append({'level': LEVEL[b], 'triangles': tris(R)})
 
