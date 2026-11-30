@@ -239,7 +239,7 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
      railRun(aIn,bIn,h1,h2,nPosts);railRun(aOut,bOut,h1,h2,nPosts);
      ends.push({aIn,bIn,h1,h2});}
     if(ends.length===2)railBar(ends[0].bIn,ends[1].aIn,ends[0].h2+.94,ends[1].h1+.94,.055);}
-   const r=st.rect,[px,pz]=f.toWorld((r[0]+r[2])/2,(r[1]+r[3])/2);plate(st.id+' '+fl.label+'↑',px,y+2.6,pz,f.angle,1);}
+   const r=st.rect,[px,pz]=f.toWorld((r[0]+r[2])/2,(r[1]+r[3])/2);plate(st.id+' '+fl.label+'↑',px,y+2.6,pz,f.angle+({y0:Math.PI,x0:-Math.PI/2,x1:Math.PI/2}[st.entrance]??0),1);}
   // Door frames (user 2026-11-24): two jambs and a head round every door opening, as thick as the wall (+2.5 cm each face);
   // jambs stop cleanly under the head (y+R+2.17) and the head stops 2 mm below the lintel (y+R+2.248) so there is zero z-fighting.
   for(const d of fl.doors){if(!d.frame)continue;const A=f.toDrawing(...d.line[0]),B=f.toDrawing(...d.line[1]),L=Math.hypot(B[0]-A[0],B[1]-A[1]);if(L<.3)continue;

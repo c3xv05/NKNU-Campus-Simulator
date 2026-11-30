@@ -104,6 +104,36 @@ for(const fl of d.floors){
 }
 assert.equal(unreachable.length,0,'Unreachable spaces:\n  '+unreachable.join('\n  '));
 
+// 2026-11-30 audit regressions:
+// - toilet doors sit on the hall-side wall line (dy≈3), never lengthwise through a narrow toilet room;
+// - one door per doorway (no parallel duplicates); every lintel spans between walls;
+// - 2F balconies are reached through the front-bay side doors drawn in floor-2F.pdf.
+for(const fl of d.floors){
+ for(const dr of fl.doors.filter(q=>q.kind==='toilet')){
+  const [p,q]=dr.line.map(w=>toD(...w));
+  assert(Math.abs(p[1]-q[1])<.05&&Math.abs(p[1]-3)<.4,`${fl.label} ${dr.label} door must lie on the hall wall line, got ${p} ${q}`);
+ }
+ for(const [i,a] of fl.doors.entries())for(const b of fl.doors.slice(i+1)){
+  if(a.label!==b.label)continue;
+  const ma=a.line.map(w=>toD(...w)),mb=b.line.map(w=>toD(...w)),ca=[(ma[0][0]+ma[1][0])/2,(ma[0][1]+ma[1][1])/2],cb=[(mb[0][0]+mb[1][0])/2,(mb[0][1]+mb[1][1])/2];
+  assert(Math.hypot(ca[0]-cb[0],ca[1]-cb[1])>.6,`${fl.label} ${a.label} duplicate door`);
+ }
+ const touch=(r,e)=>fl.walls.some(w=>w[0]<=e[2]&&w[2]>=e[0]&&w[1]<=e[3]&&w[3]>=e[1]);
+ for(const l of fl.lintels){
+  const horiz=l[2]-l[0]>=l[3]-l[1];
+  const ends=horiz?[[l[0]-.12,l[1],l[0],l[3]],[l[2],l[1],l[2]+.12,l[3]]]:[[l[0],l[1]-.12,l[2],l[1]],[l[0],l[3],l[2],l[3]+.12]];
+  assert(ends.every(e=>touch(l,e)),`${fl.label} lintel ${l} must span between walls`);
+ }
+}
+assert(d.floors[4].doors.some(q=>q.label==='403 女廁'),'4F women toilet door');
+{
+ const fl=d.floors[2],y=base+fl.level+ZHILI_CLEARANCE;
+ const ok=(gx,gy)=>{const[wx,wz]=toW(gx*STEP,gy*STEP);return surf.supportAt(wx,wz,y)!==null&&!surf.blocked(wx,wz,R,y);};
+ const seed=[0,Math.round(-5/STEP)],vis=new Set([seed.join()]),q=[seed];
+ while(q.length){const[gx,gy]=q.shift();for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const n=[gx+dx,gy+dy],k=n.join();if(!vis.has(k)&&ok(...n)){vis.add(k);q.push(n);}}}
+ for(const x of[-18,18])assert(vis.has([Math.round(x/STEP),Math.round(-12.5/STEP)].join()),`2F balcony at dx=${x} reachable from the dining hall`);
+}
+
 // Walk all 11 stair flights (B1->1F: 2, 1F->2F: 3, 2F->3F: 3, 3F->4F: 3)
 let flights=0;
 for(let fi=0;fi<4;fi++){

@@ -1,5 +1,14 @@
 # 新對話接續摘要
 
+## 2026-11-30（歸燕食巢室內排查修正）
+
+對照平面圖疊圖與 3D 截圖排查歸燕食巢（詳見 `buildings/swallow-restaurant/README.md`「2026-11-30 排查修正」）：
+- 修正門洞偵測：窄房間（行動不便者廁所、男廁前室）不再被誤判為沿房間縱向的門與懸空門楣；1F–4F 廁所門改到梯廳側牆線，4F 女廁、各層儲藏室補門；B1 女廁重複門移除。
+- 2F 前棟交誼廳兩側依圖面加門通往陽台（原本陽台封閉、無法到達）。
+- 共用 `buildings/zhili/interior.js`：樓梯牌依 `entrance` 朝向入口，不再鏡像（致理／高斯／寰宇同時套用）。
+- 驗證：`swallow-interior`（新增回歸檢查）、`zhili-interior`、`gauss-interior`、`huanyu-interior`、`library-interior`、`campus-plazas`、`developer-travel`、`travel-landscape`、`photo-access`、`planar-containment` 通過；3D 截圖確認廁所門框、陽台門、樓梯牌。
+- **待使用者決定**：B1 兩間冷凍庫封閉（門側不明）、2F 家具配置、房名推估。
+
 ## 2026-11-30（歸燕食巢 B1–4F 依向量 CAD 平面圖建立全棟可步行室內）
 
 依 `buildings/swallow-restaurant/source/floor-{B1,1F,2F,3F,4F}.pdf`（1:100 向量 CAD 平面圖）建立歸燕食巢 B1–4F 全棟可步行室內與外殼立面（詳見 `buildings/swallow-restaurant/README.md`）：

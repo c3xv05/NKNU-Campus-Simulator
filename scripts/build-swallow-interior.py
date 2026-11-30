@@ -102,6 +102,13 @@ MANUAL_EXITS = {
         {'line': [[-28.80, 0.80], [-28.80, 2.60]], 'forceOpen': True},    # West side exit (near 甲梯)
         {'line': [[28.80, 0.80], [28.80, 2.60]], 'forceOpen': True},      # East side exit (near 丙梯)
     ],
+    # 2F front lounge -> open balconies over the 1F colonnade: floor-2F.pdf draws one swing door in
+    # each side wall of the front bay, next to the main facade line (without them the balconies
+    # were enclosed and unreachable).
+    '2': [
+        {'line': [[-6.20, -10.75], [-6.20, -11.65]], 'forceOpen': True},  # West balcony door
+        {'line': [[6.20, -10.75], [6.20, -11.65]], 'forceOpen': True},    # East balcony door
+    ],
 }
 
 # Structural columns (0.70 x 0.70 m) in open halls & 1F colonnade
@@ -767,6 +774,41 @@ for k in ORDER:
         for r in e['rect']: walls_final &= 1 - rect_mask(r)
 
     # Detect REAL doorway openings from walls_final FIRST so we can temporarily seal doorways during room-label BFS!
+    # A real doorway sits IN a wall line: at least one flank must be the end of a wall that runs
+    # along the gap (short extent across it).  Inside a narrow room (<= 2.65 m) both "flanks" are
+    # the room's side walls, which run across the gap; such runs are not doorways (this used to
+    # turn the 1.85 m accessible toilet and the 2.1 m deep toilet vestibules into fake doors).
+    FLANK_MAX = int(round(.6 / CELL))
+
+    def cross_extent(y_i, x_i, horiz):
+        # length (cells) of the contiguous wall through the flank cell, measured across the gap line
+        if not (0 <= y_i < H and 0 <= x_i < W):
+            return 0
+        cand = [y_i + o for o in range(-4, 5) if 0 <= y_i + o < H and walls_final[y_i + o, x_i]] if horiz else \
+               [x_i + o for o in range(-4, 5) if 0 <= x_i + o < W and walls_final[y_i, x_i + o]]
+        if not cand:
+            return 0
+        c0 = min(cand, key=lambda v: abs(v - (y_i if horiz else x_i)))
+        n = 1
+        if horiz:
+            a = c0 - 1
+            while a >= 0 and walls_final[a, x_i]: n += 1; a -= 1
+            a = c0 + 1
+            while a < H and walls_final[a, x_i]: n += 1; a += 1
+        else:
+            a = c0 - 1
+            while a >= 0 and walls_final[y_i, a]: n += 1; a -= 1
+            a = c0 + 1
+            while a < W and walls_final[y_i, a]: n += 1; a += 1
+        return n
+
+    def in_wall_line(y_i, s, e, horiz):
+        if horiz:
+            ext = [cross_extent(y_i, s - 1, True), cross_extent(y_i, e + 1, True)]
+        else:
+            ext = [cross_extent(s - 1, y_i, False), cross_extent(e + 1, y_i, False)]
+        return any(0 < v <= FLANK_MAX for v in ext)
+
     h_gap_mask = np.zeros((H, W), np.uint8)
     w_flank_h = cv2.dilate(walls_final, np.ones((9, 1), np.uint8))
     for y_i in range(2, H - 2):
@@ -775,7 +817,7 @@ for k in ORDER:
         for a, b in zip(tr, tr[1:]):
             if rf[a] and not rf[a + 1] and rf[b + 1]:
                 s_x, e_x = a + 1, b; gap_w = (e_x - s_x + 1) * CELL
-                if 0.65 <= gap_w <= 2.65 and row[s_x:e_x + 1].sum() == 0 and (row[max(0, s_x - 8):s_x].sum() >= 2 or row[e_x + 1:min(W, e_x + 9)].sum() >= 2):
+                if 0.65 <= gap_w <= 2.65 and row[s_x:e_x + 1].sum() == 0 and (row[max(0, s_x - 8):s_x].sum() >= 2 or row[e_x + 1:min(W, e_x + 9)].sum() >= 2) and in_wall_line(y_i, s_x, e_x, True):
                     h_gap_mask[y_i, s_x:e_x + 1] = 1
 
     v_gap_mask = np.zeros((H, W), np.uint8)
@@ -786,7 +828,7 @@ for k in ORDER:
         for a, b in zip(tr, tr[1:]):
             if cf[a] and not cf[a + 1] and cf[b + 1]:
                 s_y, e_y = a + 1, b; gap_h = (e_y - s_y + 1) * CELL
-                if 0.65 <= gap_h <= 2.65 and col[s_y:e_y + 1].sum() == 0 and (col[max(0, s_y - 8):s_y].sum() >= 2 or col[e_y + 1:min(H, e_y + 9)].sum() >= 2):
+                if 0.65 <= gap_h <= 2.65 and col[s_y:e_y + 1].sum() == 0 and (col[max(0, s_y - 8):s_y].sum() >= 2 or col[e_y + 1:min(H, e_y + 9)].sum() >= 2) and in_wall_line(x_i, s_y, e_y, False):
                     v_gap_mask[s_y:e_y + 1, x_i] = 1
 
     # Multi-source BFS space labeling with doorways temporarily sealed so room labels stay strictly inside each room!
@@ -868,6 +910,10 @@ for k in ORDER:
             else:
                 a_pt, b_pt = [cx, oy + ys.min() * CELL], [cx, oy + ys.max() * CELL]
                 lr = [cx - max(.09, thick / 2), a_pt[1], cx + max(.09, thick / 2), b_pt[1]]
+            # Parallel gap runs in a double wall line describe the same doorway: keep only one.
+            mid = Point(world([(a_pt[0] + b_pt[0]) / 2, (a_pt[1] + b_pt[1]) / 2]))
+            if any(dd['label'] == room['name'] and LineString(dd['line']).distance(mid) < .45 for dd in door_list):
+                continue
             lintel_mask[:] |= rect_mask(lr) & (1 - walls_final) & inner
             label_num = str(room['num']) if room.get('num') is not None else room['name']
             door_list.append({
