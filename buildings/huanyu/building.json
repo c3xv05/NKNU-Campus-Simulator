@@ -266,7 +266,10 @@
       293423729
     ],
     "entranceFloor": 3,
-    "accessReference": "facilities/huanyu-platform/layout.json"
+    "accessReference": "facilities/huanyu-platform/layout.json",
+    "interiorKind": "plan",
+    "interiorFile": "./buildings/huanyu/interior.json",
+    "customFacade": true
   },
   "roadSetback": {
     "sourceRing": [

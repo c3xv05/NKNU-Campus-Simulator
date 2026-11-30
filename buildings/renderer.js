@@ -29,11 +29,12 @@ export function addBuildings(THREE,scene,campus,terrain,profiles,network){
    shell=solid(shape,lowerBase,base+.3,'water-tower-platform');
    for(const [i,t]of p.tanks.entries()){const tank=new THREE.Mesh(new THREE.CylinderGeometry(t.radius,t.radius,a.height-.3,24),tankMat);tank.position.set(t.center[0],base+(a.height+.3)/2,t.center[1]);tank.name='sidegate-water-tank-'+i;tank.castShadow=true;group.add(tank);blockers.push(tank);const lid=new THREE.Mesh(new THREE.CylinderGeometry(t.radius-.25,t.radius-.25,.14,24),water);lid.position.set(t.center[0],base+a.height+.06,t.center[1]);group.add(lid);const rim=new THREE.Mesh(new THREE.TorusGeometry(t.radius-.12,.16,6,24),concrete);rim.rotation.x=Math.PI/2;rim.position.set(t.center[0],base+a.height+.13,t.center[1]);group.add(rim);}
    const detail=new THREE.Group();group.add(detail);entries.push({id:p.id,cx,cz,detail,shell,limit:p.detailDistance||145});continue;
-  }else if(a.passage){
+  }else if(zhiliInterior)shell=zhiliInterior.shell;
+  else if(a.passage){
    const level=passageLevel(a,terrain);shell=solid(shape,lowerBase,level,'building-shell-'+p.id);
    for(const [i,region]of a.passage.shellRegions.entries()){const part=outline(region[0]);part.holes=region.slice(1).map(outline);solid(part,level,level+a.passage.clearHeight,'building-passage-side-'+i);}
    solid(shape,level+a.passage.clearHeight,base+a.height,'building-passage-ceiling-'+p.id);
-  }else shell=zhiliInterior?zhiliInterior.shell:solid(shape,lowerBase,base+a.height,'building-shell-'+p.id);
+  }else shell=solid(shape,lowerBase,base+a.height,'building-shell-'+p.id);
   if(p.upperWall){const split=(p.splitAt||1)*(a.floorHeight||3.6),ug=new THREE.ExtrudeGeometry(shape,{depth:Math.max(.1,a.height-split),bevelEnabled:false});ug.rotateX(-Math.PI/2);const upper=new THREE.Mesh(ug,material(p.upperWall));upper.position.set(cx*(1-1.0005),base+split+.015,cz*(1-1.0005));upper.scale.set(1.0005,1,1.0005);upper.name='upper-plaster-'+p.id;group.add(upper);}
   const detail=new THREE.Group();detail.name='building-details-'+p.id;group.add(detail);const batches=new Map();
   function box(w,h,d,x,y,z,mat,angle=0){if(!batches.has(mat))batches.set(mat,[]);batches.get(mat).push({w,h,d,x,y,z,angle});}

@@ -19,7 +19,13 @@ KINDS = [  # (keyword, kind) — first match wins
     ('準備室', 'storage'), ('放映室', 'projection'), ('舞台', 'stage'),
     # current 1F sheet (user 2026-11-19)
     ('視廳教室', 'lecture'), ('研討室', 'classroom'), ('練習教室', 'classroom'), ('開標室', 'conference'), ('晤談室', 'lounge'),
-    ('資料室', 'storage'), ('衛保組', 'clinic'), ('資訊室', 'equipment'), ('教務長室', 'principal'), ('組', 'office')]
+    ('閱覽資料室', 'library'), ('資料室', 'storage'), ('衛保組', 'clinic'), ('資訊室', 'equipment'), ('教務長室', 'principal'),
+    # Huanyu / Chemistry building rooms (user 2026-11-30)
+    ('系主任辦公室', 'principal'), ('視聽階梯教室', 'lecture'), ('小型教室', 'classroom'),
+    ('實驗室', 'lab'), ('化學實驗', 'lab'), ('光譜儀', 'lab'), ('樣品儀室', 'lab'), ('元素分析', 'lab'), ('教具製作室', 'lab'),
+    ('系學會室', 'club'), ('副室', 'office'), ('藥品室', 'storage'), ('加工器材室', 'storage'),
+    ('水處理室', 'equipment'), ('瓦斯存放室', 'equipment'),
+    ('組', 'office')]
 
 def kind_of(name):
     for k, v in KINDS:
@@ -88,7 +94,9 @@ def furnish_room(kind, R, front, exterior):
         while v + dd + .6 < D - .9:
             if kind == 'classroom':
                 n = int((L - 1.0) / pu); u0 = (L - n * pu) / 2 + (pu - dw) / 2
-                for i in range(n): desk(u0 + i * pu, v, dw, dd)
+                for i in range(n):
+                    if n >= 5 and i == n // 2: continue
+                    desk(u0 + i * pu, v, dw, dd)
             else:  # continuous bench rows with a centre aisle
                 half = (L - 1.2) / 2 - .6
                 for u0 in (.6, L / 2 + .6):
@@ -150,6 +158,35 @@ def furnish_room(kind, R, front, exterior):
             for uc in (L / 2 - .8, L / 2, L / 2 + .8): chair(uc, v - .45, -1); chair(uc, v + 1.45, 1)
             v += 3.0
         cabinets()
+    elif kind == 'lab':
+        # Chemistry / instrument lab: blackboard, front demo bench, parallel dark-top lab islands with reagent racks & stools, back cabinets.
+        B(L * .2, 0, L * .8, .06, .9, 2.1, 'board', False)
+        B(L / 2 - 1.0, .9, L / 2 + 1.0, 1.65, 0, .88, 'dark')
+        blen = max(1.8, L - 2.4); u0 = (L - blen) / 2
+        v = 2.8
+        while v + 1.6 < D - .9:
+            # Dark chemical-resistant lab island bench + central raised reagent shelf
+            B(u0, v, u0 + blen, v + 1.15, 0, .86, 'dark')
+            B(u0 + .15, v + .48, u0 + blen - .15, v + .67, .86, 1.38, 'metal', False)
+            n = max(2, int(blen / .9))
+            for i in range(n):
+                su = u0 + .45 + i * (blen - .9) / max(1, n - 1) if n > 1 else u0 + blen / 2
+                B(su - .16, v - .42, su + .16, v - .10, 0, .52, 'metal')
+                B(su - .16, v + 1.25, su + .16, v + 1.57, 0, .52, 'metal')
+            v += 2.65
+        cabinets(depth=.5, h=1.9)
+    elif kind == 'library':
+        # Reading room: tall wooden bookshelves along the back wall + reading tables with chairs.
+        for i in range(max(1, int((L - 1.6) / 1.1))): B(.8 + i * 1.1, D - .45, 1.8 + i * 1.1, D - .05, 0, 2.0, 'wood')
+        v = 1.4
+        while v + 1.2 < D - 1.2:
+            tl = min(2.4, max(1.4, L - 2.4))
+            for cu in ([L / 2] if L < 7.5 else [L * .28, L * .72]):
+                w_t = min(tl, L * .36 if L >= 7.5 else tl)
+                table(cu - w_t / 2, v, cu + w_t / 2, v + 1.0, .75)
+                for off_u in (-w_t * .3, w_t * .3):
+                    chair(cu + off_u, v - .42, -1); chair(cu + off_u, v + 1.42, 1)
+            v += 2.9
     elif kind == 'stage':
         B(L / 2 - .3, D * .4, L / 2 + .3, D * .4 + .5, 0, 1.15, 'wood')
     return R
@@ -183,7 +220,7 @@ def furnish_floor(spaces, walls_final, keepout, outline_mask, H, W, cell, ox, oy
                  'y0': lambda p: abs(oy + p[0] * CELL - R.y0), 'y1': lambda p: abs(oy + p[0] * CELL - R.y1)}[sd]
             return min(c(p) for p in door_cells[::7])
         if kind in ('service', 'post'): front = min(sides, key=door_dist)
-        elif kind in ('classroom', 'lecture'):
+        elif kind in ('classroom', 'lecture', 'lab'):
             short = sorted(sides, key=lambda sd: sides[sd])[:2]; front = max(short, key=door_dist)
         else: front = next((sd for sd in sorted(sides, key=door_dist) if sd not in ext), min(sides, key=door_dist))
         furnish_room(kind, R, front, ext)

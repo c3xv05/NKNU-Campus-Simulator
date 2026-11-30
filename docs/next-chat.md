@@ -1,5 +1,15 @@
 # 新對話接續摘要
 
+## 2026-11-29（寰宇大樓 1F–3F 依平面圖建立可步行室內）
+
+依 `buildings/huanyu/source/floor-{1,2,3}.pdf`（化學系館 1:300 向量平面圖）建立寰宇大樓 1F–3F 可步行室內與 4F–6F 實心量體（詳見 `buildings/huanyu/README.md`）：
+- **向量 PDF 抽牆與編譯**：新增 `scripts/extract-huanyu-walls.py` → `buildings/huanyu/walls.json`，以及 `scripts/build-huanyu-interior.py` → `buildings/huanyu/interior.json`（5 cm 格點，含 1F–3F 教室／實驗室／辦公室／視聽階梯教室／四座疊放樓梯北梯、中梯、西南梯、東南梯／男女廁所／門框與走廊門牌／室內裝修 `finish`）。
+- **教室與各空間家具（2026-11-30）**：擴充 `scripts/furnish.py`（新增化學實驗室 `lab` 實驗台＋試劑架＋實驗凳、`library` 閱覽桌＋書架、寬教室中央走道與寰宇房名關鍵字），為 1F–3F 共 42 間教室／實驗室／階梯教室／閱覽室／辦公室／儲藏室配置家具（門洞／樓梯保留 1.4 m 淨空，符合樓層隔離規則）。
+- **高程與廣場對位**：`base = 35.198 m`（B1 實心基座填至地形）；1F（`38.798 m`）齊平中央廣場下層，2F（`42.398 m`）齊平中央廣場上層與 S06 `huanyuAccess` T 形入口平台；2F 西側露台接 `huanyuAccess`，東側陽台與「接未來廣場」（101 屋頂上）無縫銜接中央廣場上層。
+- **共用執行端接入**：`buildings/zhili/interior.js` 加入 `HUANYU_OSM = 444867694` 至 `PLAN_OSMS`（並支援 `forceOpen`、`facadeFloorOffset`、自訂 2F 主入口招牌 `data.sign`）；`buildings/renderer.js` 讓 `zhiliInterior` 優先取代通用 `passage` 外殼；`buildings/huanyu/building.json` 啟用 `interiorKind: "plan"` 並重跑 `build-building-catalog.py`。
+- **驗證**：新增 `tests/huanyu-interior.mjs`（1F–3F 全空間含家具碰撞 100% BFS 可達、家具樓層隔離斷言、8 段樓梯實走、2F↔中央廣場上層與 `huanyuAccess` 齊平銜接），與 `gauss-interior`、`zhili-interior`、`library-interior`、`teaching-quarter`、`campus-plazas`、`campus-corridors`、`spatial-corrections`、`two-level-plaza`、`s05-frontage-grade`、`travel-landscape` 全數通過；無頭瀏覽器 3D 實機截圖驗證 0 錯誤。
+- **待辦**：廁所隔間與器具、B1 空間、4F–6F 室內、外觀照片細節校正。
+
 ## 2026-11-29（高斯大樓平面圖與遊戲現況全面體檢與修正）
 
 完成高斯大樓 1F–3F 室內外與共用渲染端修正（詳見 `buildings/gauss/README.md`）：

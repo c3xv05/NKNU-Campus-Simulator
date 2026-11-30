@@ -9,7 +9,12 @@ for i in range(count+1):
  d=distance-a['platformWidth']/2+a['platformWidth']*i/count;v=line.interpolate(d);prev=line.interpolate(d-.1);nxt=line.interpolate(d+.1);dx,dz=nxt.x-prev.x,nxt.y-prev.y;l=math.hypot(dx,dz);nx,nz=-dz/l,dx/l
  if (entry[0]-v.x)*nx+(entry[1]-v.y)*nz<0:nx,nz=-nx,-nz
  edge=[v.x+nx*offset,v.y+nz*offset];far=[v.x+nx*(offset+a['platformDepth']),v.y+nz*(offset+a['platformDepth'])];nearEdge.append(edge);farEdge.append(far);stations.append({'edge':edge,'far':far})
-bar=Polygon(nearEdge+list(reversed(farEdge)));middle=len(stations)//2;start=stations[middle]['far'];dx,dz=entry[0]-start[0],entry[1]-start[1];length=math.hypot(dx,dz);nx,nz=-dz/length,dx/length;w=a['rampWidth']/2;stemRing=[[start[0]+nx*w-dx/length*.02,start[1]+nz*w-dz/length*.02],[entry[0]+nx*w,entry[1]+nz*w],[entry[0]-nx*w,entry[1]-nz*w],[start[0]-nx*w-dx/length*.02,start[1]-nz*w-dz/length*.02]];stem=Polygon(stemRing);buildings=unary_union([Polygon(b['ring']) for b in c['places']+c['buildings'] if b.get('height')]);bar=bar.difference(buildings);stem=stem.difference(buildings);shape=unary_union([bar,stem]).buffer(0)
+bar=Polygon(nearEdge+list(reversed(farEdge)));middle=len(stations)//2;start=stations[middle]['far'];dx,dz=entry[0]-start[0],entry[1]-start[1];length=math.hypot(dx,dz);nx,nz=-dz/length,dx/length;w=a['rampWidth']/2;ex,ez=entry[0]+dx/length*3.5,entry[1]+dz/length*3.5;stemRing=[[start[0]+nx*w-dx/length*.02,start[1]+nz*w-dz/length*.02],[ex+nx*w,ez+nz*w],[ex-nx*w,ez-nz*w],[start[0]-nx*w-dx/length*.02,start[1]-nz*w-dz/length*.02]];stem=Polygon(stemRing);buildings=unary_union([Polygon(b['ring']) for b in c['places']+c['buildings'] if b.get('height') and b.get('osm')!=a['building']]);hi=root/'buildings/huanyu/interior.json'
+if hi.exists():
+ T=json.loads(hi.read_text())['transform'];W=lambda x,y:[T['a']*x-T['b']*y+T['tx'],T['b']*x+T['a']*y+T['tz']]
+ huanyuClip=Polygon([W(-65,-21.0),W(25,-21.0),W(25,30),W(-65,30)])
+else: huanyuClip=Polygon(b['ring'])
+buildings=unary_union([buildings,huanyuClip]);bar=bar.difference(buildings);stem=stem.difference(buildings);shape=unary_union([bar,stem]).buffer(0)
 def coords(r):return [[round(x,7),round(z,7)] for x,z in list(r.coords)[:-1]]
 def mesh(shape):
  result=[];w,n,e,s=shape.bounds;step=1.25
