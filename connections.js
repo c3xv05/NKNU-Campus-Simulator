@@ -43,10 +43,27 @@ export function addConnections(THREE,group,campus,terrain,network,tileMaterial){
   const [a,b]=def.line,dx=b[0]-a[0],dz=b[1]-a[1],run=Math.hypot(dx,dz),yaw=Math.atan2(dx,dz),normal=[-dz/run,dx/run];
   // 便利商店前主階梯 side walls (user 2026-11-24: players stepped off the open sides and dropped 1-2 m): concrete cheek walls wherever the
   // ground beside the stair is lower than the tread by > 0.9 m and no plaza deck continues beside it. solidBlocked() mirrors them.
-  // 便利商店前主階梯 (zhili-lower, user 2026-11-29): low sloped solid cheek walls (矮牆／斜牆扶手) along both sides.
-  if(def.id==='zhili-lower')for(const band of stairBands(def)){const t=(band.start+band.end)/2,h=stairSurface(def,t),w=stairWidth(def,t);
-   for(const side of [-1,1]){const px=a[0]+dx*t+normal[0]*side*(w/2+.16),pz=a[1]+dz*t+normal[1]*side*(w/2+.16),ground=network.walkHeight(px,pz,terrain.height(px,pz));
-    const top=h+.85,bottom=Math.min(h-.25,ground-.1);box(.30,top-bottom,run*(band.end-band.start)+.04,px,(top+bottom)/2,pz,concrete,yaw,'zhili-lower-cheek-wall');}}
+  // 便利商店前主階梯 (zhili-lower, user 2026-11-30): smooth sloped solid brick cheek walls with concrete coping cap along both sides (flush against column at x=16.50).
+  if(def.id==='zhili-lower'){
+   const lf=def.landingFraction||0,r1=(1-lf)/2,r2=r1+lf,mid=(def.top+def.bottom)/2,stations=[0,r1,r2,1];
+   const addSlopedPrism=(p0,p1,bot0,top0,bot1,top1,hw,mat,name)=>{
+    const sdx=p1[0]-p0[0],sdz=p1[1]-p0[1],sL=Math.hypot(sdx,sdz);if(sL<1e-4)return;const snx=-sdz/sL*hw,snz=sdx/sL*hw;
+    const aLB=[p0[0]-snx,bot0,p0[1]-snz],aRB=[p0[0]+snx,bot0,p0[1]+snz],aLT=[p0[0]-snx,top0,p0[1]-snz],aRT=[p0[0]+snx,top0,p0[1]+snz];
+    const bLB=[p1[0]-snx,bot1,p1[1]-snz],bRB=[p1[0]+snx,bot1,p1[1]+snz],bLT=[p1[0]-snx,top1,p1[1]-snz],bRT=[p1[0]+snx,top1,p1[1]+snz];
+    const pos=[],q=(q0,q1,q2,q3)=>{pos.push(...q0,...q1,...q2,...q0,...q2,...q3);};
+    q(aLT,aRT,bRT,bLT);q(aLB,bLB,bRB,aRB);q(aLB,aLT,bLT,bLB);q(aRB,bRB,bRT,aRT);q(aLB,aRB,aRT,aLT);q(bLB,bLT,bRT,bRB);
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();
+    const m=new THREE.Mesh(g,mat);m.name=name;m.receiveShadow=true;group.add(m);
+   };
+   for(const side of [-1,1]){
+    const pts=stations.map(t=>{const w=stairWidth(def,t),px=a[0]+dx*t+normal[0]*side*(w/2+.15),pz=a[1]+dz*t+normal[1]*side*(w/2+.15);
+     const h=t===0?def.top:t===1?(def.bottomAt?def.bottomAt(px,pz):def.bottom):mid;
+     const g=network.walkHeight(px,pz,terrain.height(px,pz));return{p:[px,pz],h,g};});
+    const bot=Math.min(...pts.map(s=>Math.min(s.h-.25,s.g-.15)));
+    for(let i=0;i<pts.length-1;i++){const s0=pts[i],s1=pts[i+1];
+     addSlopedPrism(s0.p,s1.p,bot,s0.h+.85,bot,s1.h+.85,.15,brick,'zhili-lower-cheek-wall');
+     addSlopedPrism(s0.p,s1.p,s0.h+.85,s0.h+.91,s1.h+.85,s1.h+.91,.165,concrete,'zhili-lower-cheek-cap');}
+   }}
   // Sloped steel handrails on both sides of 己梯 (zhili-ji-*, user 2026-11-29).
   if(/^zhili-ji/.test(def.id)&&!def.ramp){
    const rMat=new THREE.MeshStandardMaterial({color:0x8f979c,metalness:.5,roughness:.35}),rGeoms=[];
