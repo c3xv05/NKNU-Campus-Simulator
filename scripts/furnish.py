@@ -25,6 +25,9 @@ KINDS = [  # (keyword, kind) — first match wins
     ('實驗室', 'lab'), ('化學實驗', 'lab'), ('光譜儀', 'lab'), ('樣品儀室', 'lab'), ('元素分析', 'lab'), ('教具製作室', 'lab'),
     ('系學會室', 'club'), ('副室', 'office'), ('藥品室', 'storage'), ('加工器材室', 'storage'),
     ('水處理室', 'equipment'), ('瓦斯存放室', 'equipment'),
+    # Swallow Restaurant / Canteen rooms (2026-11-30)
+    ('研討教室', 'classroom'), ('閱覽室', 'library'), ('活動大廳', 'recreation'), ('活動研討室', 'club'),
+    ('機電室', 'equipment'), ('工作間', 'service'),
     ('組', 'office')]
 
 def kind_of(name):

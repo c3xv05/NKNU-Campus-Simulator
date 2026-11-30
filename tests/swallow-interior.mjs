@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';
+import {createTerrain} from '../terrain.js';
+import {createPlanSurface,SWALLOW_OSM,ZHILI_CLEARANCE} from '../buildings/zhili/interior.js';
+
+// Swallow Restaurant (歸燕食巢) B1–4F vector-PDF walkable interior, toilets with 3D fixtures,
+// 1F front colonnade & main entrance porch, cafeteria/library/classroom furniture, and 11 stacked stair flights.
+const read=p=>JSON.parse(fs.readFileSync(new URL('../'+p,import.meta.url)));
+const d=read('buildings/swallow-restaurant/interior.json');
+const b=read('buildings/swallow-restaurant/building.json');
+const c=read('data/campus.json'),elev=read('data/elevation.json');
+
+assert.equal(b.appearance.interiorKind,'plan');
+assert.equal(b.appearance.interiorFile,'./buildings/swallow-restaurant/interior.json');
+assert.equal(b.appearance.style,'canteen');
+assert.equal(d.building,SWALLOW_OSM);
+assert.equal(d.signText,'歸燕食巢');
+assert.equal(d.palette?.outer,'#b2b1a7');
+assert.deepEqual(d.floors.map(f=>f.label),['B1','1F','2F','3F','4F']);
+assert.equal(d.floorHeight,4);
+assert(d.finish&&d.finish.ceilingHeight>3.2,'Swallow interior finish present');
+
+const terrain=createTerrain(elev,[...c.places,...c.buildings,...c.water,...c.courts],{levelLink:c.levelLink,courtyard:c.courtyard,bioConnection:c.bioConnection});
+c.planInteriors={[SWALLOW_OSM]:d};
+for(const fl of d.floors)for(const e of fl.exits)e.open=Boolean(e.forceOpen);
+const surf=createPlanSurface(c,terrain,SWALLOW_OSM),t=d.transform,base=surf.base;
+const toD=(x,z)=>[t.a*(x-t.tx)+t.b*(z-t.tz),-t.b*(x-t.tx)+t.a*(z-t.tz)];
+const toW=(x,y)=>[t.a*x-t.b*y+t.tx,t.b*x+t.a*y+t.tz];
+
+// Verify per-floor elevation, ceiling, furniture floor containment, doors, and stacked stairs
+const expectedStairs={B1:['乙梯','甲梯'], '1F':['丙梯','乙梯','甲梯'], '2F':['丙梯','乙梯','甲梯'], '3F':['丙梯','乙梯','甲梯'], '4F':[]};
+for(const [i,f] of d.floors.entries()){
+ assert(Math.abs(f.level-(i-1)*4)<1e-9,f.label+' level');
+ assert(f.ceilingTriangles?.length>=2,f.label+' ceilingTriangles');
+ assert(f.furniture?.length>=40,f.label+' furnished ('+(f.furniture?.length||0)+')');
+ for(const it of f.furniture){
+  assert(it.y[0]>=0&&it.y[1]>it.y[0]&&it.y[1]<=3.35,`${f.label} furniture out of floor bounds: ${it.room} y=${it.y}`);
+ }
+ for(const dr of f.doors){
+  assert(dr.frame&&dr.out,f.label+' door frame/out for '+dr.name);
+ }
+ assert.deepEqual(f.stairs.map(s=>s.id).sort(),expectedStairs[f.label],f.label+' stairs');
+ for(const s of f.stairs){
+  assert.equal(s.treads.length,27,`${f.label} ${s.id} treads (13+1+13)`);
+  assert(Math.abs(Math.max(...s.treads.map(tr=>tr.height))-4.0)<1e-3,`${f.label} ${s.id} top height`);
+ }
+ if(i>0&&i<4){
+  const below=d.floors[i-1].stairs;
+  for(const s of f.stairs){
+   const bSt=below.find(q=>q.id===s.id);
+   if(bSt)assert.deepEqual(s.rect,bSt.rect,`${f.label} ${s.id} stacked rect`);
+  }
+ }
+}
+
+// Verify 1F seamless walk from outside front porch -> colonnade -> main entrance doors -> hall -> 梯廳 -> back exit apron
+const R=0.32,y1=base+ZHILI_CLEARANCE;
+for(const [dx,dy,desc] of [
+ [0,-16.5,'1F front entrance porch'],
+ [0,-12.5,'1F front colonnade'],
+ [0,-10.3,'1F main front doorway'],
+ [0,-5.0,'1F dining hall center'],
+ [1.3,5.5,'1F elevator lobby'],
+ [1.3,10.3,'1F back exit doorway'],
+ [1.3,12.0,'1F back terrace apron'],
+ [-28.65,1.7,'1F west side exit threshold'],
+ [28.65,1.7,'1F east side exit threshold'],
+]){
+ const [wx,wz]=toW(dx,dy);
+ assert(surf.supportAt(wx,wz,y1)!==null&&!surf.blocked(wx,wz,R,y1),`${desc} must be walkable & unblocked`);
+}
+for(const [dx,dy,desc] of [[-29.2,1.7,'outside west side exit'],[29.2,1.7,'outside east side exit']]){
+ const [wx,wz]=toW(dx,dy);
+ assert(!surf.blocked(wx,wz,R,y1),`${desc} must be unblocked`);
+}
+
+// Full BFS reachability of every indoor space on all 5 floors (B1–4F) with full furniture/stall collision!
+const STEP=0.25,unreachable=[];
+for(const fl of d.floors){
+ const y=base+fl.level+ZHILI_CLEARANCE;
+ const corr=fl.spaces.find(s=>s.type==='corridor'&&s.anchor),cd=toD(...corr.anchor);
+ let seed=null;
+ outer:for(let rad=0;rad<=3;rad+=0.25)for(let dx=-rad;dx<=rad;dx+=0.25)for(let dy=-rad;dy<=rad;dy+=0.25){
+  const [wx,wz]=toW(cd[0]+dx,cd[1]+dy);
+  if(!surf.blocked(wx,wz,R,y)&&surf.supportAt(wx,wz,y)!==null){seed=[Math.round((cd[0]+dx)/STEP),Math.round((cd[1]+dy)/STEP)];break outer;}
+ }
+ assert(seed,fl.label+' corridor seed');
+ const vis=new Set([seed[0]+','+seed[1]]),q=[seed];
+ while(q.length){
+  const [gx,gy]=q.shift();
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+   const nx=gx+dx,ny=gy+dy,key=nx+','+ny;
+   if(vis.has(key))continue;
+   const [wx,wz]=toW(nx*STEP,ny*STEP);
+   if(surf.supportAt(wx,wz,y)!==null&&!surf.blocked(wx,wz,R,y)){vis.add(key);q.push([nx,ny]);}
+  }
+ }
+ for(const sp of fl.spaces){
+  if(!sp.anchor)continue;
+  const ad=toD(...sp.anchor);
+  let ok=false;
+  for(let dx=-6;dx<=6&&!ok;dx++)for(let dy=-6;dy<=6&&!ok;dy++)if(vis.has((Math.round(ad[0]/STEP)+dx)+','+(Math.round(ad[1]/STEP)+dy)))ok=true;
+  if(!ok)unreachable.push(`${fl.label}: ${sp.name} (${sp.type}) at [${ad[0].toFixed(1)},${ad[1].toFixed(1)}]`);
+ }
+}
+assert.equal(unreachable.length,0,'Unreachable spaces:\n  '+unreachable.join('\n  '));
+
+// Walk all 11 stair flights (B1->1F: 2, 1F->2F: 3, 2F->3F: 3, 3F->4F: 3)
+let flights=0;
+for(let fi=0;fi<4;fi++){
+ for(const st of d.floors[fi].stairs){
+  let y=base+d.floors[fi].level+ZHILI_CLEARANCE;
+  for(const tr of st.treads){
+   const [wx,wz]=toW((tr.rect[0]+tr.rect[2])/2,(tr.rect[1]+tr.rect[3])/2);
+   const sup=surf.supportAt(wx,wz,y);
+   assert(sup!==null&&!surf.blocked(wx,wz,R,sup),`${d.floors[fi].label} ${st.id} blocked at h=${tr.height}`);
+   y=sup;
+  }
+  // Verify top tread lands seamlessly onto upper floor level!
+  const upperY=base+d.floors[fi+1].level+ZHILI_CLEARANCE;
+  assert(Math.abs(y-upperY)<0.05,`${d.floors[fi].label} ${st.id} lands cleanly at ${d.floors[fi+1].label}`);
+  flights++;
+ }
+}
+assert.equal(flights,11,'Total 11 stair flights walked');
+
+console.log(`PASS: Swallow Restaurant (歸燕食巢) B1–4F vector-PDF interior, 100% reachability across all 5 floors, ${flights} stair flights, floor containment, and flush 1F colonnade/porch`);

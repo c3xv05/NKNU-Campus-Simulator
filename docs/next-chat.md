@@ -1,5 +1,20 @@
 # 新對話接續摘要
 
+## 2026-11-30（歸燕食巢 B1–4F 依向量 CAD 平面圖建立全棟可步行室內）
+
+依 `buildings/swallow-restaurant/source/floor-{B1,1F,2F,3F,4F}.pdf`（1:100 向量 CAD 平面圖）建立歸燕食巢 B1–4F 全棟可步行室內與外殼立面（詳見 `buildings/swallow-restaurant/README.md`）：
+- **向量 PDF 抽牆與編譯**：新增 `scripts/extract-swallow-walls.py` → `buildings/swallow-restaurant/walls.json`（依各頁 5760×2060 cm 尺寸線對齊至 57.6×20.6 m 主體座標系，樓層對位誤差 ≤ 1.5 cm），以及 `scripts/build-swallow-interior.py` → `buildings/swallow-restaurant/interior.json`（5 cm 格點、層高 4.0 m）。
+- **全棟空間與家具**：
+  - **B1**（`-4.0 m`，嚴格位於主體內不影響外部地形）：`B101` 活動大廳、`B102` 中央廚房作業區（不鏽鋼備餐台＋冷凍儲藏室 `B109`）、`B103–B105` 儲藏室、`B113/B106` 水箱機房、`B118` 機電室、`B108/B110/B111/B119/B121`、`B114/B124` 地下室廁所、`B116` 梯廳。
+  - **1F**（`0.0 m`，齊平 `restaurant-quarter` 平台與 P06/P01）：前側 C–D 柱廊（10 支方柱）＋中央門廊＋「歸燕食巢」招牌＋4 扇主入口雙開門＋後側出口平台（通 P01／飛燕）＋東西側出口；學生餐廳雙側餐檯（玻璃隔板／菜單板／後備餐台）與對稱餐桌椅（中央 10 m 進廳通道淨空）。
+  - **2F**（`+4.0 m`）：二樓餐廳大廳、前側突出全景交誼廳（7.2 m 深）與兩側 1.1 m 女兒牆露天陽台。
+  - **3F**（`+8.0 m`）：圖書館 `301`（對稱 16 座木質書架、窗邊與前棟閱覽桌、借還書櫃檯）。
+  - **4F**（`+12.0 m`）：依圖面隔間西半部 `401/402` 研討教室、`404` 多功能會議室、`404A` 前棟閱覽室、`408/409` 社團辦公室、`410` 活動研討室與東半部 `411` 多功能開放大廳（桌球桌＋活動桌）。
+  - **垂直動線與廁所核心**：甲梯（B1–4F）、乙梯（B1–4F，開向梯廳）、丙梯（1F–4F）三座疊放轉折梯共 11 段（每層 26 級×15.38 cm）；雙電梯門＋梯廳飲水機＋儲藏室（307/407）；B1–4F 可步行男女廁與 1F–4F 行動不便者廁所（3D 隔間板、小便斗、洗手台含鏡子、蹲式／坐式馬桶、拖把槽，全面遵守樓層隔離規則）。
+- **共用執行端接入**：`buildings/zhili/interior.js` 註冊 `SWALLOW_OSM = 381732645` 至 `PLAN_OSMS` 並新增可選 `data.palette`（保留歸燕食巢實景淺灰外牆 `#b2b1a7` 與收邊 `#c5c4ba`，不影響致理／高斯／寰宇紅磚外觀）；`scripts/furnish.py` 新增研討教室／閱覽室／活動大廳等房名關鍵字；`buildings/swallow-restaurant/building.json` 啟用 `interiorKind: "plan"`、`height: 16`、`floors: 4`、`floorHeight: 4` 並重跑 `build-building-catalog.py`。
+- **驗證**：新增 `tests/swallow-interior.mjs`（B1–4F 全空間含家具與廁所隔間碰撞 100% BFS 可達、11 段樓梯實走、家具樓層隔離、1F 柱廊／門廊與四側出入口暢通），並與 `huanyu-interior`、`gauss-interior`、`zhili-interior`、`library-interior`、`campus-plazas`、`developer-travel`、`travel-landscape`、`photo-access`、`court-yongxu-r04` 全數通過；無頭瀏覽器 3D 實機截圖（外觀＋B1–4F 第一人稱＋樓板下天花板樓層隔離查核）0 錯誤。
+- **待辦**：B117 東側地下延伸空間（主體外）、3F/4F 外牆垂直遮陽板細部、真實攤位招牌文字與外觀照片細節微調。
+
 ## 2026-11-29（寰宇大樓 1F–3F 依平面圖建立可步行室內）
 
 依 `buildings/huanyu/source/floor-{1,2,3}.pdf`（化學系館 1:300 向量平面圖）建立寰宇大樓 1F–3F 可步行室內與 4F–6F 實心量體（詳見 `buildings/huanyu/README.md`）：
