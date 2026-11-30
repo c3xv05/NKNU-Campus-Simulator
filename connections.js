@@ -43,11 +43,12 @@ export function addConnections(THREE,group,campus,terrain,network,tileMaterial){
   const [a,b]=def.line,dx=b[0]-a[0],dz=b[1]-a[1],run=Math.hypot(dx,dz),yaw=Math.atan2(dx,dz),normal=[-dz/run,dx/run];
   // 便利商店前主階梯 side walls (user 2026-11-24: players stepped off the open sides and dropped 1-2 m): concrete cheek walls wherever the
   // ground beside the stair is lower than the tread by > 0.9 m and no plaza deck continues beside it. solidBlocked() mirrors them.
+  // 便利商店前主階梯 (zhili-lower, user 2026-11-29): low sloped solid cheek walls (矮牆／斜牆扶手) along both sides.
   if(def.id==='zhili-lower')for(const band of stairBands(def)){const t=(band.start+band.end)/2,h=stairSurface(def,t),w=stairWidth(def,t);
-   for(const side of [-1,1]){const px=a[0]+dx*t+normal[0]*side*(w/2+.25),pz=a[1]+dz*t+normal[1]*side*(w/2+.25),ground=network.walkHeight(px,pz,terrain.height(px,pz));
-    if(h-ground>.9&&corridorSupportAt(px,pz,h+.08,campus,terrain,network)===null&&corridorSupportAt(a[0]+dx*t+normal[0]*side*(w/2+.9),a[1]+dz*t+normal[1]*side*(w/2+.9),h+.08,campus,terrain,network)===null){const top=h+.85,bottom=ground-.1;box(.45,top-bottom,run*(band.end-band.start)+.02,px,(top+bottom)/2,pz,concrete,yaw,'zhili-lower-cheek-wall');}}}
-  // Sloped steel handrails on both sides of all Zhili exterior stairs (己梯 & 便利商店前主階梯, user 2026-11-29).
-  if(/^zhili-/.test(def.id)&&!def.ramp){
+   for(const side of [-1,1]){const px=a[0]+dx*t+normal[0]*side*(w/2+.16),pz=a[1]+dz*t+normal[1]*side*(w/2+.16),ground=network.walkHeight(px,pz,terrain.height(px,pz));
+    const top=h+.85,bottom=Math.min(h-.25,ground-.1);box(.30,top-bottom,run*(band.end-band.start)+.04,px,(top+bottom)/2,pz,concrete,yaw,'zhili-lower-cheek-wall');}}
+  // Sloped steel handrails on both sides of 己梯 (zhili-ji-*, user 2026-11-29).
+  if(/^zhili-ji/.test(def.id)&&!def.ramp){
    const rMat=new THREE.MeshStandardMaterial({color:0x8f979c,metalness:.5,roughness:.35}),rGeoms=[];
    const seg=(p0,p1,rad)=>{const v0=new THREE.Vector3(...p0),v1=new THREE.Vector3(...p1),dv=v1.clone().sub(v0),L=dv.length();if(L<.02)return;const g=new THREE.CylinderGeometry(rad,rad,L,8);g.translate(0,L/2,0);g.rotateX(Math.PI/2);const m=new THREE.Matrix4().lookAt(v1,v0,new THREE.Vector3(0,1,0));g.applyMatrix4(m);g.translate(v0.x,v0.y,v0.z);rGeoms.push(g);};
    const rN=Math.max(4,Math.round(run/1.05));

@@ -203,17 +203,19 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   for(const it of fl.furniture||[]){if(it.kind==='dispenser')drawDispenser(it.r,y+it.y[0],y+it.y[1],it.face);else if(it.room&&it.room.includes('廁')&&it.m==='white')drawToiletFixture(it.r,y+it.y[0],y+it.y[1]);else rectBox(it.r,y+it.y[0],y+it.y[1],it.m);}
   const railBar=(pa,pb,y1,y2,rad=.05)=>{const wa=f.toWorld(pa[0],pa[1]),wb=f.toWorld(pb[0],pb[1]),dx=wb[0]-wa[0],dz=wb[1]-wa[1],dy=y2-y1,L=Math.hypot(dx,dz,dy);if(L<.02)return;if(!batches.has('steel'))batches.set('steel',[]);const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1,0,0),new THREE.Vector3(dx,dy,dz).normalize());batches.get('steel').push({w:L,h:rad,d:rad,x:(wa[0]+wb[0])/2,y:(y1+y2)/2,z:(wa[1]+wb[1])/2,quaternion:q});};
   const railRun=(pa,pb,y1,y2,nPosts=6)=>{for(let i=0;i<=nPosts;i++){const u=i/nPosts,px=pa[0]+(pb[0]-pa[0])*u,py=pa[1]+(pb[1]-pa[1])*u,hy=y1+(y2-y1)*u;rectBox([px-.022,py-.022,px+.022,py+.022],hy,hy+.92,'steel');}railBar(pa,pb,y1+.94,y2+.94,.055);railBar(pa,pb,y1+.48,y2+.48,.032);};
+  const cheekWall=(pa,pb,y1,y2,w=.20,h=.88,mat='outer',cap='trim')=>{const n=6;for(let i=0;i<n;i++){const u0=i/n,u1=(i+1)/n,ax=pa[0]+(pb[0]-pa[0])*u0,ay=pa[1]+(pb[1]-pa[1])*u0,bx=pa[0]+(pb[0]-pa[0])*u1,by=pa[1]+(pb[1]-pa[1])*u1,hm=y1+(y2-y1)*((u0+u1)/2),bot=Math.min(y1,y2)-.35;
+   const r=[Math.min(ax,bx)-w/2,Math.min(ay,by)-w/2,Math.max(ax,bx)+w/2,Math.max(ay,by)+w/2];rectBox(r,bot,hm+h,mat);rectBox([r[0]-.015,r[1]-.015,r[2]+.015,r[3]+.015],hm+h,hm+h+.06,cap);}};
   for(const e of fl.exits){for(const t of e.steps||[])rectBox(t.rect,y+(t.bottom??0),y+t.height,'tread');
-   // Outdoor main entrance steps handrails (user 2026-11-29): west, center, and east sloped rails.
+   // 1F outdoor main entrance steps (user 2026-11-29): low sloped solid cheek walls (矮牆／斜牆扶手) on both outer edges.
    if(e.steps?.length>=3){const s0=e.steps[0],sN=e.steps[e.steps.length-1],r0=s0.rect,rN=sN.rect,hTop=y,hBot=y+sN.height;
     const alongY=(rN[3]-rN[1])<(rN[2]-rN[0]);
-    if(alongY){for(const rx of [r0[0]+.08,(r0[0]+r0[2])/2,r0[2]-.08])railRun([rx,r0[1]],[rx,rN[3]],hTop,hBot,4);}
-    else{for(const ry of [r0[1]+.08,r0[3]-.08])railRun([r0[0],ry],[rN[2],ry],hTop,hBot,4);}}}
+    if(alongY){for(const rx of [r0[0]+.10,r0[2]-.10])cheekWall([rx,r0[1]],[rx,rN[3]],hTop,hBot,.22,.82,'outer','trim');}
+    else{for(const ry of [r0[1]+.10,r0[3]-.10])cheekWall([r0[0],ry],[rN[2],ry],hTop,hBot,.22,.82,'outer','trim');}}}
   for(const st of fl.stairs){if(st.tiers){for(const t of st.treads)rectBox(t.rect,y,y+t.height,st.mat||'tread');
-    // Sloped handrails for 戊梯, 庚梯, and 108 北側小梯 (user 2026-11-29: every Zhili stair has handrails).
+    // Sloped handrails for 戊梯 & 庚梯; low solid sloped cheek wall along open north edge of 108 北側小梯 (flush against south wall, user 2026-11-29).
     if(st.id==='庚梯'){railRun([11.1,15.66],[21.1,15.66],y+.15,y+3.6,8);railRun([11.1,17.84],[21.1,17.84],y+.15,y+3.6,8);}
     else if(st.id==='戊梯'){railRun([6.75,42.50],[1.50,42.50],y+.2,y+2.0,6);railRun([6.75,43.90],[1.50,43.90],y+.2,y+2.0,6);railRun([1.50,42.40],[4.95,42.40],y+2.0,y+3.6,5);railRun([1.50,41.05],[4.95,41.05],y+2.0,y+3.6,5);}
-    else if(st.id==='108 視聽教室'){railRun([37.85,28.64],[36.65,28.64],y,y+1.08,4);railRun([37.85,29.91],[36.65,29.91],y,y+1.08,4);railRun([36.65,28.64],[33.35,28.64],y+1.08,y+1.08,4);}
+    else if(st.id==='108 視聽教室'){cheekWall([37.85,28.86],[36.65,28.86],y,y+1.08,.18,.88,'inner','trim');rectBox([33.25,28.77,36.65,28.95],y,y+1.08+.88,'inner');rectBox([33.23,28.75,36.67,28.97],y+1.08+.88,y+1.08+.94,'trim');}
     continue;}
    for(const t of st.treads){if(t.bay&&st.bayLanding)continue;const top=y+t.height;rectBox(t.rect,top-(t.flight<0?.2:.18),top,'tread');}
    if(st.bayLanding)slab(st.bayLanding.triangles,y+st.bayLanding.height,y+st.bayLanding.height-.2,'tread',key+'-bay-landing-'+fl.label);

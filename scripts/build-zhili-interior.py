@@ -164,9 +164,9 @@ GENG_RAILS_1F = [
 H108 = 1.08
 HALL108_TREADS = [[round(45.4 - (i + 1) * 1.1, 3), 30.52, round(45.4 - i * 1.1, 3), 39.85, round(0.12 * (i + 1), 3)] for i in range(8)]
 HALL108_TREADS += [[33.35, 30.52, 36.6, 39.85, H108]]   # raised west aisle + 放映室 platform (strictly inside y=30.46 corridor wall)
-HALL108_TREADS += [[33.65, 29.95, 36.25, 30.52, H108]]  # NW doorway threshold bridging exterior landing to 108 interior (user 2026-11-29)
-HALL108_TREADS += [[33.35, 28.60, 36.65, 29.95, H108]]  # NW exterior landing outside 108 back double door
-HALL108_TREADS += [[round(37.85 - (i + 1) * 0.2, 3), 28.60, round(37.85 - i * 0.2, 3), 29.95, round(0.18 * (i + 1), 3)] for i in range(6)]
+HALL108_TREADS += [[33.65, 30.25, 36.25, 30.52, H108]]  # NW doorway threshold bridging exterior landing to 108 interior (user 2026-11-29)
+HALL108_TREADS += [[33.35, 28.95, 36.65, 30.30, H108]]  # NW exterior landing flush against 108 north wall (y=30.29)
+HALL108_TREADS += [[round(37.85 - (i + 1) * 0.2, 3), 28.95, round(37.85 - i * 0.2, 3), 30.30, round(0.18 * (i + 1), 3)] for i in range(6)]
 RAISED_DOOR_ZONE_1F = box(33.0, 28.3, 36.7, 40.1).buffer(.12)
 # 1F: the slanted walls round the stage void (挑空) were raster teeth; now true rotated boxes (user 2026-11-25). (a, b, half thickness)
 FLOOR_DIAGS = {'1': [((6.78, 23.05), (5.0, 24.82), .07), ((5.89, 25.7), (6.54, 26.36), .05), ((5.03, 36.45), (6.55, 37.96), .07)]}
