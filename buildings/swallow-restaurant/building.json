@@ -21,7 +21,9 @@
     ],
     "name": "歸燕食巢",
     "desc": "校園學生餐廳。",
-    "height": 14,
+    "height": 16,
+    "floors": 4,
+    "floorHeight": 4,
     "beforeRelocationRing": [
       [
         -206.549266,
@@ -82,7 +84,10 @@
     "entranceAtSidewalk": true,
     "frontEdges": [
       3
-    ]
+    ],
+    "interiorKind": "plan",
+    "interiorFile": "./buildings/swallow-restaurant/interior.json",
+    "customFacade": true
   },
   "frontageAlignment": {
     "sourceRing": [
