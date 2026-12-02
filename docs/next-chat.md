@@ -1,5 +1,12 @@
 # 新對話接續摘要
 
+## 2026-12-02（S06 詠絮樓～歸燕食巢前方緩坡校正）
+
+使用者確認：歸燕食巢、飛燕與詠絮樓確實維持在同一共同平面（`restaurant-quarter`，約 `50.10 m`、建築地台 `50.286 m`），但前方 S06 從詠絮樓入口（S21 路口 `z=-68.7`）往歸燕食巢前（S06×S07 路口 `z=-40.8`）這段約 35 m 原先被共同平台拉平（僅 `+0.23 m`），實地體感仍有約 1.5–2 m（約 4%–6%）的一路上行緩坡，且共同平面大約與 S06×S07 同高、S21 路口較低（S21 進詠絮樓微上坡）。
+- **實作**：比照 S05 前方縱坡（`data/s05-frontage-grade.js`），新增 `data/s06-frontage-grade.js`（`road: 293423729`、`knotsZ: [-170, -68.7, -45.5]`、`knotOffsets: [0, -1.65, 0]`、`smoothing: 4`、`rampNorth: 15`、`rampSouth: 1`、`core: 14`、`fade: 23`），`local-road-grade.js` 擴充選用 `knotOffsets`（S05 無此欄故逐位元不變），`roads.js` 接入 `s06Grade` 疊加至共用高度場，並在 `gradeTerrain` 與 `walkHeight` 針對 S06 影響區內的 `restaurant-quarter` 邊緣（`s06w > 0`）依同一側向權重平順銜接地形、S21 與行走面（`fade` 23 m 以外之共同平台與三棟建築完全不動）。
+- **成果**：S06 自 S21 路口（`48.24 m`）連續緩坡上行至 S06×S07（`50.10 m`），高差 **`+1.86 m`**（約 `5.4%`）；S06×S07、歸燕食巢正前路點（`50.10 m`）、詠絮樓前庭（`50.10 m`）與三棟建築共同平面完全保留；S21 由 S06 平順爬升 `+1.86 m` 進詠絮樓前庭。
+- **測試**：新增 `tests/s06-frontage-grade.mjs`；更新 `tests/spatial-corrections.mjs` 的 S21 爬升上限（`< 1.5` → `< 2.2`）；`yongji-slope`、`campus-plazas`、`yongxu-forecourt`、`s06-planter`、`s05-frontage-grade`、`campus-refinements`、`campus-realism`、`swallow-interior`、`huanyu-interior`、`travel-landscape`、`developer-travel`、`photo-access`、`court-yongxu-r04`、`teaching-quarter`、`campus-corridors`、`two-level-plaza`、`room-search`、`day-night`、`roads`、`selected-road-widths`、`frontage-alignment`、`zhili-interior`、`gauss-interior`、`library-interior`、`biology-drawing` 全數通過。
+
 ## 2026-12-02（找教室、分享連結、日夜系統、環境音效）
 
 使用者選了建議清單中的 1、4、5、6 一起做，並要求介面改成別的風格。提供 A 莫蘭迪霧面／B 透明玻璃／C 校園手帳／D 極簡圖示列與 A＋D 混搭 E 後，使用者選 **方案 A（原樣）**：灰綠半透明面板 `#5f6b66`、米色細框 `#d9d2c5`、主按鈕乾燥玫瑰 `#b49c94`、強調字 `#e8cfc2`、文字 `#f4f1ea`；排版不變（左側直排工具列、方形小地圖）。顏色以對照表替換 index.html 的 `<style>`、campus-switcher.css、heping.css 與兩校區 3D 名稱看板底色；地圖與 3D 場景配色不變。
