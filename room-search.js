@@ -1,0 +1,109 @@
+// Room search: an index of the named spaces in every walkable interior (致理、高斯、寰宇、歸燕食巢、圖資、霽遠),
+// built from the same interior data the renderer uses, so no extra files are fetched.
+// Each entry knows its floor height and a walkable spot near its anchor for teleporting or guiding.
+import {PLAN_OSMS,createPlanSurface} from './buildings/zhili/interior.js';
+import {LIBRARY_OSM,createLibrarySurface} from './buildings/library/interior.js';
+import {JIYUAN_OSM,createJiyuanSurface} from './buildings/foresight/surface.js';
+
+// Short names people type; the first alias is shown in results.
+const ALIASES={
+ 444867693:['致理','致理大樓','致理樓'],
+ 444867692:['高斯','高斯大樓','物理系館','物理'],
+ 444867694:['寰宇','寰宇大樓','化學系館','化學'],
+ 381732645:['歸燕食巢','歸燕','食巢','餐廳','學餐'],
+ [LIBRARY_OSM]:['圖資','圖資大樓','圖書館'],
+ [JIYUAN_OSM]:['霽遠','霽遠樓','宿舍'],
+};
+const SKIP_TYPES=new Set(['garage']);
+const norm=s=>String(s??'').toLowerCase().replace(/[\s·・\-_／/]+/g,'');
+
+export function buildRoomIndex(campus,terrain){
+ const entries=[],seen=new Set(),all=[...campus.places,...campus.buildings];
+ const nameOf=osm=>all.find(b=>b.osm===osm)?.name??ALIASES[osm]?.[0]??String(osm);
+ function add(e){let key=e.osm+':'+e.floor+':'+(e.num||e.name);if(seen.has(key))key+='@'+Math.round(e.x)+','+Math.round(e.z);if(seen.has(key))return;seen.add(key);e.id=key;entries.push(e);}
+ for(const osm of PLAN_OSMS){
+  const data=campus.planInteriors?.[osm],surface=createPlanSurface(campus,terrain,osm);if(!data||!surface)continue;
+  for(const fl of surface.floors){
+   if(!fl.spaces)continue;
+   for(const s of fl.spaces){
+    if(!s.anchor||SKIP_TYPES.has(s.type))continue;
+    add({osm,building:nameOf(osm),floor:fl.label,num:s.num??null,name:s.name,type:s.type,x:s.anchor[0],z:s.anchor[1],floorY:fl.y,surface});
+   }
+  }
+ }
+ const library=campus.libraryInterior,libSurface=createLibrarySurface(campus,terrain);
+ if(library&&libSurface){
+  // Labels carry their height above the storey (2.6 m); the storey is the one whose level is just below.
+  const floors=[...library.floors].sort((a,b)=>a.level-b.level);
+  for(const l of library.labels||[]){
+   const fl=floors.filter(f=>f.level<=l.y-1).pop()??floors[0];
+   add({osm:LIBRARY_OSM,building:nameOf(LIBRARY_OSM),floor:fl.label,num:l.n,name:l.n,type:'room',x:l.at[0],z:l.at[1],floorY:libSurface.base+fl.level,surface:libSurface});
+  }
+ }
+ const jiyuan=createJiyuanSurface(campus,terrain);
+ if(jiyuan){
+  for(const f of jiyuan.floors)for(const s of f.spaces){
+   if(s.kind==='bathroom'||!s.center)continue;
+   const isNum=/^\d+$/.test(s.name);
+   add({osm:JIYUAN_OSM,building:nameOf(JIYUAN_OSM),floor:f.floor+'F',num:isNum?s.name:null,name:s.name,type:s.kind,x:s.center[0],z:s.center[1],floorY:f.level,surface:jiyuan});
+  }
+ }
+ for(const e of entries){
+  e.aliases=(ALIASES[e.osm]||[e.building]).map(norm);
+  e.title=(e.num&&!String(e.name).includes(e.num)?e.num+' ':'')+e.name;
+  e.hay=norm(e.floor+' '+e.title+' '+e.type);
+ }
+ return entries;
+}
+
+// Matching: a building alias anywhere in the query restricts results to that building; every remaining
+// fragment must appear in the room text. Exact room numbers rank first; ties go to the nearest (near = player).
+export function searchRooms(index,query,{limit=40,near=null}={}){
+ const q=norm(query);if(!q)return[];
+ const scored=[];
+ for(const e of index){
+  let rest=q,building=false;
+  for(const a of [...e.aliases].sort((x,y)=>y.length-x.length))if(rest.includes(a)){rest=rest.replace(a,'');building=true;break;}
+  if(!building){
+   // A query that names some other building's alias excludes this entry.
+   if(index.otherAlias?.(q,e))continue;
+  }
+  let score=building?10:0;
+  if(rest){
+   const num=norm(e.num);
+   if(num&&num===rest)score+=100;
+   else if(num&&num.startsWith(rest))score+=60;
+   else if(e.hay.includes(rest))score+=30;
+   else if(norm(e.floor+e.num)===rest)score+=90;
+   else continue;
+  }else if(!building)continue;
+  scored.push({e,score,d:near?Math.hypot(e.x-near.x,e.z-near.z)+Math.abs(e.floorY-near.y)*8:0});
+ }
+ scored.sort((a,b)=>b.score-a.score||a.d-b.d||a.e.building.localeCompare(b.e.building)||a.e.floorY-b.e.floorY||String(a.e.num??a.e.name).localeCompare(String(b.e.num??b.e.name),'zh-Hant',{numeric:true}));
+ return scored.slice(0,limit).map(s=>s.e);
+}
+
+// Attach the cross-building alias check once (kept off each entry to stay small).
+export function prepareIndex(index){
+ const all=[...new Set(index.flatMap(e=>e.aliases))].sort((a,b)=>b.length-a.length);
+ index.otherAlias=(q,e)=>all.some(a=>q.includes(a)&&!e.aliases.includes(a));
+ return index;
+}
+
+// A walkable point near the anchor on the entry's own floor (furniture and walls are avoided).
+export function roomSpot(entry){
+ const s=entry.surface,probe=entry.floorY+.15;
+ for(let r=0;r<=4;r+=.35){
+  const n=r?Math.max(8,Math.round(r*10)):1;
+  for(let i=0;i<n;i++){
+   const a=i/n*Math.PI*2,x=entry.x+Math.cos(a)*r,z=entry.z+Math.sin(a)*r;
+   const h=s.supportAt(x,z,probe);
+   if(h===null||Math.abs(h-entry.floorY)>.7)continue;
+   if(s.blocked(x,z,.4,h,false))continue;
+   return{x,y:h,z};
+  }
+ }
+ return null;
+}
+
+export function findRoom(index,id){return index.find(e=>e.id===id)??null;}
