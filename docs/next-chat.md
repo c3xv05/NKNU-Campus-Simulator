@@ -1,5 +1,19 @@
 # 新對話接續摘要
 
+## 2026-12-02（依 2023 正射影像核對全校道路標線、無障礙斜坡道、入口坡度平滑化、燕窩道路去重疊與和平校區基礎標線）
+
+依國土測繪中心 2023 正射影像（WMTS `PHOTO2` z20）逐一核對燕巢校區主要幹道與路口標線，並同步改善道路高程、人行道無障礙銜接與和平校區基礎標線（校門口圓環處依使用者要求暫不加標線）：
+- **正射影像核對標線系統（`data/road-markings.js`、`road-renderer.js`）**：
+  - 新增 13 處實景核對行人穿越道（枕木紋 `zebra`、雙邊白線減速帶 `band`、黃色減速帶 `yellowBand`），涵蓋致理東北角 S05、環手星月大道（S05/S06 路口東北、燕窩西側、體育館西南、圖資東北）、清心路（燕窩南、司令台前、體育館北）、師大路三段（圖資扇形廣場、S03/S04 路口北）、師大路四段（圖資西北）、師大路二段（S03/S04 路口西）、莘學路（S03/S04 路口南）。
+  - 補齊台灣右側通行停止線（含向陽路接環手星月大道）、車道內「慢」字向量標線、轉向／直行箭頭（含非入口單行道定期配置）、詠霽路歸燕食巢門前黃色禁停網狀線，以及圖資大樓 Y 字路口內側白色曲線導引虛線。
+  - 中線改依實景區分：路口／斑馬線／彎道採雙黃實線，筆直中段採 4 m／6 m 虛黃線；標線三角網格細分至 ≤ 1.25 m 以貼合曲面路面；移除 `road-renderer.js` 前段重複作廢的柏油批次計算。
+- **路口無障礙斜坡道與導盲警示磚（`scripts/build-sidewalk-plan.py`、`sidewalk-surface.js`、`site-details.js`、`index.html`）**：
+  - 於實景核對斑馬線與高架人行道交界自動切出 22 處 1.5 m 齊平斜坡道（`sidewalkPlan.curbRamps`），由路面 `roadBase+0.004` 平滑爬升至 `roadBase+0.15`，附路緣黃色導盲警示磚（`sidewalk-tactile-strips`），並同步納入 `sidewalkSurface.heightAt` 步行支撐與 `index.html` 地形挖除。
+- **校門口過渡坡度平滑化（`roads.js`）**：放寬 `sharedEntrance` 過渡帶（圓環主體 `x∈[-285,-250], z∈[480,545]` 維持不變），師大路一段最大縱坡由 30.1% 降至 15.1%，清心路過渡段人工陡坎大幅緩和。
+- **燕窩與環手星月大道重疊修正（`scripts/fix-yanwo-road-overlap.py`）**：依 2023 正射影像將 `218881799` 北／東北段向外平順推移（冪等，保留 `beforeYanwoClearance`），與燕窩重疊面積由 33.39 m² 降至 0.00 m²（最小淨距 1.60 m）；重跑 `build-motor-pavement-plan`、`build-sidewalk-plan`、`build-road-regions`、`build-sidewalk-sections`。
+- **和平校區基礎標線（`scripts/build-heping.py`、`heping.js`）**：匯出校內 15 段車道中心線 `roadLines`，繪製白色路緣邊線與黃色虛線中線。
+- **驗證**：新增 `tests/road-markings.mjs`，與 `roads`、`sidewalk-level`、`sidewalk-upgrade`、`frontage-alignment`、`s05-frontage-grade`、`selected-road-widths`、`arrival-landscape`、`campus-plazas`、`campus-corridors`、`court-yongxu-r04`、`library-interior`、`zhili-interior`、`gauss-interior`、`developer-travel`、`travel-landscape`、`heping`、`heping-geometry`、`room-search`、`day-night` 全數通過。
+
 ## 2026-12-02（找教室、分享連結、日夜系統、環境音效）
 
 使用者選了建議清單中的 1、4、5、6 一起做，並要求介面改成別的風格。提供 A 莫蘭迪霧面／B 透明玻璃／C 校園手帳／D 極簡圖示列與 A＋D 混搭 E 後，使用者選 **方案 A（原樣）**：灰綠半透明面板 `#5f6b66`、米色細框 `#d9d2c5`、主按鈕乾燥玫瑰 `#b49c94`、強調字 `#e8cfc2`、文字 `#f4f1ea`；排版不變（左側直排工具列、方形小地圖）。顏色以對照表替換 index.html 的 `<style>`、campus-switcher.css、heping.css 與兩校區 3D 名稱看板底色；地圖與 3D 場景配色不變。

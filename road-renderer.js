@@ -1,11 +1,12 @@
 import {subtract} from './road-ground.js';
 import {campusSiteLayout} from './data/site-layout.js';
 import {motorPavementPlan} from './data/motor-pavement-plan.js';
+import {roadMarkings} from './data/road-markings.js';
 import {eachPlanTriangle} from './surface-plans.js';
 import {ringDistance} from './terrain.js';
 import {entranceMesh} from './data/entrance-mesh.js';
 import {routeSections,pavementIndex} from './pavement.js';
-// Original procedural pavement and markings; no external texture assets.
+// Original procedural pavement and orthophoto-verified markings; no external texture assets.
 export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surfaceHeight(x,z),campus=null) {
   const group=new THREE.Group();group.name='campus-roads';scene.add(group);
   const textureCanvas=document.createElement('canvas');textureCanvas.width=128;textureCanvas.height=128;
@@ -25,8 +26,30 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
   const footprints=[],pathFootprints=[],pavement=pavementIndex(network);let currentRoute=null,pavementLift=0;
   const levels={asphalt:.035,concrete:.035,white:.045,yellow:.045};
   function vertex(x,z,type){return [x,network.surfaceHeight(x,z)+levels[type]+pavementLift,z];}
+  // Subdivide marking triangles so paint hugs curved/sloped 1.25 m asphalt triangles without floating or dipping.
+  function pushSubdividedTri(a,b,c,type,maxEdge=1.25){
+    const ab=Math.hypot(b[0]-a[0],b[1]-a[1]),bc=Math.hypot(c[0]-b[0],c[1]-b[1]),ca=Math.hypot(a[0]-c[0],a[1]-c[1]);
+    if(Math.max(ab,bc,ca)<=maxEdge){batches[type].push(...vertex(...a,type),...vertex(...b,type),...vertex(...c,type));return;}
+    const mid=(p,q)=>[(p[0]+q[0])/2,(p[1]+q[1])/2];
+    if(ab>=bc&&ab>=ca){const m=mid(a,b);pushSubdividedTri(a,m,c,type,maxEdge);pushSubdividedTri(m,b,c,type,maxEdge);}
+    else if(bc>=ca){const m=mid(b,c);pushSubdividedTri(a,b,m,type,maxEdge);pushSubdividedTri(a,m,c,type,maxEdge);}
+    else{const m=mid(c,a);pushSubdividedTri(a,b,m,type,maxEdge);pushSubdividedTri(m,b,c,type,maxEdge);}
+  }
   function concretePolygon(points){let pieces=[points.map(([x,z])=>[x,0,z])];for(const a of campusSiteLayout.levelAreas)pieces=pieces.flatMap(p=>subtract(p,a.ring));const w=Math.min(...points.map(p=>p[0])),e=Math.max(...points.map(p=>p[0])),n=Math.min(...points.map(p=>p[1])),s=Math.max(...points.map(p=>p[1]));for(const a of elevatedCuts)if(a.w<=e&&a.e>=w&&a.n<=s&&a.s>=n)pieces=pieces.flatMap(p=>subtract(p,a.points));for(const piece of pieces){const ring=piece.map(([x,,z])=>[x,z]);footprints.push(ring);pathFootprints.push(ring);for(let i=1;i<ring.length-1;i++)for(const p of [ring[0],ring[i],ring[i+1]])batches.concrete.push(...vertex(...p,'concrete'));}}
-  function quad(points,type){if(type==='concrete'){concretePolygon([points[0],points[1],points[3],points[2]]);return;}if(type==='white'||type==='yellow'){for(const piece of pavement.clip([points[0],points[1],points[3],points[2]],currentRoute?.osm))for(let i=1;i<piece.length-1;i++)batches[type].push(...vertex(...piece[0],type),...vertex(...piece[i],type),...vertex(...piece[i+1],type));return;}if(type==='asphalt'||type==='concrete'){const p=[points[0],points[1],points[3],points[2]];footprints.push(p);if(type==='concrete')pathFootprints.push(p);}const v=points.map(p=>vertex(p[0],p[1],type));batches[type].push(...v[0],...v[2],...v[1],...v[1],...v[2],...v[3]);}
+  function paintPolygon(ring,type,excludeOsm=currentRoute?.osm){
+    const pieces=excludeOsm===null?[ring]:pavement.clip(ring,excludeOsm);
+    for(const piece of pieces)for(let i=1;i<piece.length-1;i++)pushSubdividedTri(piece[0],piece[i],piece[i+1],type);
+  }
+  function quad(points,type,excludeOsm=currentRoute?.osm){
+    if(type==='concrete'){concretePolygon([points[0],points[1],points[3],points[2]]);return;}
+    if(type==='white'||type==='yellow'){paintPolygon([points[0],points[1],points[3],points[2]],type,excludeOsm);return;}
+    // Asphalt is built once from motorPavementPlan + entranceMesh below; skip redundant per-segment asphalt triangles.
+  }
+  function paintStroke(p0,p1,width,type,excludeOsm=currentRoute?.osm){
+    const dx=p1[0]-p0[0],dz=p1[1]-p0[1],l=Math.hypot(dx,dz);if(l<1e-4)return;
+    const nx=-dz/l*(width/2),nz=dx/l*(width/2);
+    paintPolygon([[p0[0]-nx,p0[1]-nz],[p0[0]+nx,p0[1]+nz],[p1[0]+nx,p1[1]+nz],[p1[0]-nx,p1[1]-nz]],type,excludeOsm);
+  }
   function skirt(a,b){
     // A broad sloped shoulder stitches the analytic pavement to the existing
     // triangulated ground, without changing clipped terrain edge interpolation.
@@ -44,12 +67,11 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
   }
   function cap(x,z,radius,type){
     if(type==='concrete'&&inPathCut(x,z))return;
-    const centre=vertex(x,z,type);
-    const ring=Array.from({length:20},(_,i)=>[x+Math.cos(i*Math.PI/10)*radius,z+Math.sin(i*Math.PI/10)*radius]);if(type==='concrete'){concretePolygon(ring);return;}footprints.push(ring);if(type==='concrete')pathFootprints.push(ring);
+    const ring=Array.from({length:20},(_,i)=>[x+Math.cos(i*Math.PI/10)*radius,z+Math.sin(i*Math.PI/10)*radius]);
+    if(type==='concrete'){concretePolygon(ring);return;}
     for(let i=0;i<20;i++){
       const a=i*Math.PI/10,b=(i+1)*Math.PI/10;
       skirt([x+Math.cos(a)*radius,z+Math.sin(a)*radius],[x+Math.cos(b)*radius,z+Math.sin(b)*radius]);
-      batches[type].push(...centre,...vertex(x+Math.cos(a)*radius,z+Math.sin(a)*radius,type),...vertex(x+Math.cos(b)*radius,z+Math.sin(b)*radius,type));
     }
   }
   function pointAt(route,distance){
@@ -60,55 +82,181 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
       traversed+=length;
     }
   }
-  const crossings=new Map([[218881805,18],[293423732,27],[293423728,12]]);
+  // Vector strokes for Taiwan pavement character 「慢」 in normalized box u∈[-0.5,0.5], v∈[-0.5,0.5] (+v = forward).
+  const SLOW_STROKES=[
+    // Left radical 忄
+    [[-0.38,0.44],[-0.38,-0.46]],[[-0.48,0.22],[-0.42,0.04]],[[-0.32,0.22],[-0.26,0.08]],
+    // Top 日
+    [[-0.14,0.44],[0.38,0.44]],[[-0.14,0.44],[-0.14,0.18]],[[0.38,0.44],[0.38,0.18]],[[-0.14,0.31],[0.38,0.31]],[[-0.14,0.18],[0.38,0.18]],
+    // Middle 罒
+    [[-0.18,0.08],[0.42,0.08]],[[-0.18,0.08],[-0.18,-0.12]],[[0.42,0.08],[0.42,-0.12]],[[0.02,0.08],[0.02,-0.12]],[[0.22,0.08],[0.22,-0.12]],[[-0.18,-0.12],[0.42,-0.12]],
+    // Bottom 又
+    [[-0.14,-0.22],[0.36,-0.22]],[[0.36,-0.22],[-0.16,-0.46]],[[-0.08,-0.22],[0.42,-0.46]],
+  ];
+  function drawSlowChar(p,dir,lateral){
+    const fx=p.dx*dir,fz=p.dz*dir,rx=-fz,rz=fx;
+    const W=1.35,H=2.4;
+    const toWorld=(u,v)=>[p.x+rx*(lateral+u*W)+fx*(v*H),p.z+rz*(lateral+u*W)+fz*(v*H)];
+    for(const [a,b] of SLOW_STROKES)paintStroke(toWorld(...a),toWorld(...b),0.13,'white');
+  }
+  function drawArrow(p,dir,lateral,kind='straight'){
+    const fx=p.dx*dir,fz=p.dz*dir,rx=-fz,rz=fx;
+    const local=(side,fwd)=>[p.x+rx*(lateral+side)+fx*fwd,p.z+rz*(lateral+side)+fz*fwd];
+    // Main shaft
+    quad([local(-.12,-1.5),local(.12,-1.5),local(-.12,.35),local(.12,.35)],'white');
+    if(kind==='straight'||kind==='straightLeft'){
+      paintPolygon([local(-.58,.35),local(.58,.35),local(0,1.45)],'white');
+    }
+    if(kind==='straightLeft'||kind==='left'){
+      quad([local(-.12,-.25),local(.12,-.25),local(-.78,.2),local(-.62,.4)],'white');
+      paintPolygon([local(-.95,.02),local(-.45,.58),local(-1.12,.58)],'white');
+    }
+  }
+  function drawStopLine(route,distance,dir){
+    const p=pointAt(route,Math.max(1,Math.min(route.length-1,distance)));
+    const fx=p.dx*dir,fz=p.dz*dir,rx=-fz,rz=fx;
+    const half=route.width/2,inner=route.style.center?.22:-(half-.35),outer=half-.35;
+    const local=(side,fwd)=>[p.x+rx*side+fx*fwd,p.z+rz*side+fz*fwd];
+    quad([local(inner,-.18),local(outer,-.18),local(inner,.18),local(outer,.18)],'white');
+  }
+  function drawCrosswalk(route,cw){
+    const p=pointAt(route,Math.max(2,Math.min(route.length-2,cw.distance)));
+    const half=route.width/2,hw=(cw.width||3.0)/2;
+    const local=(side,fwd)=>[p.x-p.dz*side+p.dx*fwd,p.z+p.dx*side+p.dz*fwd];
+    if(cw.kind==='zebra'){
+      // Taiwan sleeper-style crossing: 40 cm bars, 40 cm gaps, parallel to traffic.
+      for(let lateral=-half+.55;lateral+.4<half-.45;lateral+=.8){
+        quad([local(lateral,-hw),local(lateral+.4,-hw),local(lateral,hw),local(lateral+.4,hw)],'white');
+      }
+    }else if(cw.kind==='band'){
+      // Raised/bordered campus crossing band: twin 28 cm white border stripes + 35 cm inner zebra bars.
+      quad([local(-half+.35,-hw),local(half-.35,-hw),local(-half+.35,-hw+.28),local(half-.35,-hw+.28)],'white');
+      quad([local(-half+.35,hw-.28),local(half-.35,hw-.28),local(-half+.35,hw),local(half-.35,hw)],'white');
+      for(let lateral=-half+.6;lateral+.35<half-.5;lateral+=.85){
+        quad([local(lateral,-hw+.45),local(lateral+.35,-hw+.45),local(lateral,hw-.45),local(lateral+.35,hw-.45)],'white');
+      }
+    }else if(cw.kind==='yellowBand'){
+      // Yellow rumble/crossing band (e.g. 環手星月大道 SW of Gym).
+      for(const fwd of [-hw+.2,0,hw-.2]){
+        quad([local(-half+.35,fwd-.22),local(half-.35,fwd-.22),local(-half+.35,fwd+.22),local(half-.35,fwd+.22)],'yellow');
+      }
+    }
+    for(const dir of cw.stopDirs||[]){
+      drawStopLine(route,cw.distance-dir*(hw+2.2),dir);
+    }
+    for(const dir of cw.slowDirs||[]){
+      const sp=pointAt(route,Math.max(2,Math.min(route.length-2,cw.distance-dir*(hw+7.5))));
+      drawSlowChar(sp,dir,half*.48);
+    }
+    for(const ar of cw.arrows||[]){
+      const ap=pointAt(route,Math.max(2,Math.min(route.length-2,cw.distance-ar.dir*(hw+ar.offset))));
+      drawArrow(ap,ar.dir,half*.48,ar.kind);
+    }
+  }
+  function drawYellowGrid(route,grid){
+    const p=pointAt(route,Math.max(2,Math.min(route.length-2,grid.distance)));
+    const hl=grid.length/2,hw=Math.min(grid.width/2,route.width/2-.35);
+    const local=(side,fwd)=>[p.x-p.dz*side+p.dx*fwd,p.z+p.dx*side+p.dz*fwd];
+    // Outer frame (14 cm yellow border)
+    const c=[local(-hw,-hl),local(hw,-hl),local(hw,hl),local(-hw,hl)];
+    for(let i=0;i<4;i++)paintStroke(c[i],c[(i+1)%4],0.14,'yellow');
+    // Criss-cross 45° diagonal hatching clipped to rectangle [-hw,hw]×[-hl,hl]
+    const clipDiag=(k,sgn)=>{
+      // Line: fwd = sgn * side + k, find intersection with [-hw,hw] × [-hl,hl]
+      const pts=[];
+      for(const s of [-hw,hw]){const f=sgn*s+k;if(f>=-hl-1e-6&&f<=hl+1e-6)pts.push([s,f]);}
+      for(const f of [-hl,hl]){const s=(f-k)/sgn;if(s>-hw+1e-6&&s<hw-1e-6)pts.push([s,f]);}
+      if(pts.length>=2)paintStroke(local(...pts[0]),local(...pts[1]),0.11,'yellow');
+    };
+    const span=hw+hl;
+    for(let k=-span+1.2;k<span;k+=1.4){clipDiag(k,1);clipDiag(k,-1);}
+  }
+  const cwByOsm=new Map();
+  for(const cw of roadMarkings.crosswalks){if(!cwByOsm.has(cw.osm))cwByOsm.set(cw.osm,[]);cwByOsm.get(cw.osm).push(cw);}
+  const stopByOsm=new Map();
+  for(const st of roadMarkings.stopLines||[]){if(!stopByOsm.has(st.osm))stopByOsm.set(st.osm,[]);stopByOsm.get(st.osm).push(st);}
+  const gridByOsm=new Map();
+  for(const gr of roadMarkings.yellowGrids||[]){if(!gridByOsm.has(gr.osm))gridByOsm.set(gr.osm,[]);gridByOsm.get(gr.osm).push(gr);}
+
   const inRing=(x,z,r)=>{let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const [xi,zi]=r[i],[xj,zj]=r[j];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)c=!c;}return c;};
   const inPathCut=(x,z)=>(campus?.pathCuts||[]).some(r=>inRing(x,z,r));
-  function nearJunction(x,z){const turn=campus?.s05S06Turn;if(turn&&Math.hypot(x-turn.junction[0],z-turn.junction[1])<turn.radius+10)return true;return network.junctions.some(j=>j.motor&&Math.hypot(j.x-x,j.z-z)<j.width*.85+1);}
+  function nearJunction(x,z,scale=.85,pad=1){const turn=campus?.s05S06Turn;if(turn&&Math.hypot(x-turn.junction[0],z-turn.junction[1])<turn.radius+(scale>.75?10:4))return true;return network.junctions.some(j=>j.motor&&Math.hypot(j.x-x,j.z-z)<j.width*scale+pad);}
+  function nearJunctionApproach(x,z){return network.junctions.some(j=>j.motor&&Math.hypot(j.x-x,j.z-z)<j.width*1.4+18);}
+
   for(const route of network.routes){if(route.entrance&&campus?.entranceApron?.ring)continue;currentRoute=route;
-    const type=route.style.path?'concrete':'asphalt',half=route.width/2,points=route.points,sections=[];
-    sections.push(...routeSections(route).map(p=>({...p,half:p.width/2})));
+    const type=route.style.path?'concrete':'asphalt',sections=routeSections(route).map(p=>({...p,half:p.width/2}));
+    const routeCws=cwByOsm.get(route.osm)||[];
+    const routeGrids=gridByOsm.get(route.osm)||[];
     for(let i=1;i<sections.length;i++){
       const a=sections[i-1],b=sections[i];
       const offset=(p,t)=>[p.x+p.nx*t,p.z+p.nz*t];
-      if(type==='concrete'&&network.onMotorRoad((a.x+b.x)/2,(a.z+b.z)/2))continue;
-      if(type==='concrete'&&inPathCut((a.x+b.x)/2,(a.z+b.z)/2))continue;
-      quad([offset(a,-a.half),offset(a,a.half),offset(b,-b.half),offset(b,b.half)],type);
+      const mx=(a.x+b.x)/2,mz=(a.z+b.z)/2;
+      if(type==='concrete'&&network.onMotorRoad(mx,mz))continue;
+      if(type==='concrete'&&inPathCut(mx,mz))continue;
+      if(type==='concrete')quad([offset(a,-a.half),offset(a,a.half),offset(b,-b.half),offset(b,b.half)],type);
       skirt(offset(a,-a.half),offset(b,-b.half));skirt(offset(a,a.half),offset(b,b.half));
-      const crossing=crossings.get(route.osm),centreDistance=(a.distance+b.distance)/2;
-      const interrupted=route.entrance||nearJunction((a.x+b.x)/2,(a.z+b.z)/2)||(crossing!==undefined&&Math.abs(centreDistance-crossing)<2.1);
-      if(!interrupted&&route.style.center)for(const side of [-1,1]){
-        // Two 10 cm yellow lines with a 10 cm gap.
-        const t=side*.1;
-        quad([offset(a,t-.05),offset(a,t+.05),offset(b,t-.05),offset(b,t+.05)],'yellow');
+      if(route.entrance)continue;
+      const centreDistance=(a.distance+b.distance)/2;
+      const inCrosswalk=routeCws.some(cw=>Math.abs(centreDistance-cw.distance)<(cw.width||3)/2+.6);
+      const inGrid=routeGrids.some(gr=>Math.abs(centreDistance-gr.distance)<gr.length/2+.5);
+      const centerCut=nearJunction(mx,mz,.85,1)||inCrosswalk||inGrid;
+      const edgeCut=nearJunction(mx,mz,.65,.5)||inCrosswalk;
+      if(!centerCut&&route.style.center){
+        // Orthophoto-verified: double solid yellow near junctions/crosswalks/curves; dashed yellow (4m/6m) on straight mid-blocks.
+        const prev=sections[Math.max(0,i-2)],next=sections[Math.min(sections.length-1,i+1)];
+        const d1x=a.x-prev.x,d1z=a.z-prev.z,d2x=b.x-a.x,d2z=b.z-a.z,d3x=next.x-b.x,d3z=next.z-b.z;
+        const l1=Math.hypot(d1x,d1z)||1,l2=Math.hypot(d2x,d2z)||1,l3=Math.hypot(d3x,d3z)||1;
+        const turnA=Math.abs((d1x*d2z-d1z*d2x)/(l1*l2)),turnB=Math.abs((d2x*d3z-d2z*d3x)/(l2*l3));
+        const solid=nearJunctionApproach(mx,mz)||routeCws.some(cw=>Math.abs(centreDistance-cw.distance)<15)||Math.max(turnA,turnB)>.035;
+        if(solid){
+          for(const side of [-1,1]){
+            const t=side*.1;
+            quad([offset(a,t-.05),offset(a,t+.05),offset(b,t-.05),offset(b,t+.05)],'yellow');
+          }
+        }else if((centreDistance%10)<4){
+          quad([offset(a,-.06),offset(a,.06),offset(b,-.06),offset(b,.06)],'yellow');
+        }
       }
-      if(!interrupted&&route.style.edges)for(const side of [-1,1]){
+      if(!edgeCut&&route.style.edges)for(const side of [-1,1]){
         const ta=side*(a.half-.3),tb=side*(b.half-.3);
         quad([offset(a,ta-.075),offset(a,ta+.075),offset(b,tb-.075),offset(b,tb+.075)],'white');
       }
     }
     for(const p of (route.entrance?[]:[sections[0],sections.at(-1)]))if(type!=='concrete'||!network.onMotorRoad(p.x,p.z))cap(p.x,p.z,p.half,type);
-    if(crossings.has(route.osm)&&!route.style.path&&!route.entrance){
-      const p=pointAt(route,Math.min(route.length-4,crossings.get(route.osm)));
-      // Taiwan sleeper-style crossing: 40 cm bars, 40 cm gaps, parallel to traffic.
-      for(let lateral=-half+.6;lateral+.4<half-.5;lateral+=.8){
-        const corners=[];
-        for(const forward of [-1.5,1.5])for(const side of [lateral,lateral+.4])corners.push([p.x+p.dx*forward-p.dz*side,p.z+p.dz*forward+p.dx*side]);
-        quad(corners,'white');
+    if(!route.style.path&&!route.entrance){
+      for(const cw of routeCws)drawCrosswalk(route,cw);
+      for(const st of stopByOsm.get(route.osm)||[])drawStopLine(route,st.distance,st.dir);
+      for(const gr of routeGrids)drawYellowGrid(route,gr);
+      if(route.style.oneWay&&route.length>16){
+        const direction=route.style.reverse?-1:1;
+        const count=Math.max(1,Math.floor(route.length/36));
+        for(let k=0;k<count;k++){
+          const p=pointAt(route,route.length*(k+1)/(count+1));
+          drawArrow(p,direction,0,'straight');
+        }
       }
     }
-    if(route.style.oneWay&&!route.style.path&&!route.entrance&&route.length>16){
-      const p=pointAt(route,route.length*.5),direction=route.style.reverse?-1:1;
-      const dx=p.dx*direction,dz=p.dz*direction;
-      const local=(side,forward)=>[p.x-dz*side+dx*forward,p.z+dx*side+dz*forward];
-      quad([local(-.13,-1.5),local(.13,-1.5),local(-.13,.3),local(.13,.3)],'white');
-      const arrow=[local(-.65,.3),local(.65,.3),local(0,1.5)];for(const piece of pavement.clip(arrow,currentRoute.osm))for(let i=1;i<piece.length-1;i++)for(const p of [piece[0],piece[i],piece[i+1]])batches.white.push(...vertex(...p,'white'));
+  }
+  // Curved white dashed guide lines inside major Y-junctions (unclipped, drawn directly over junction asphalt).
+  currentRoute=null;
+  for(const curve of roadMarkings.guideCurves||[]){
+    const pts=curve.points;
+    let accum=0;
+    for(let i=1;i<pts.length;i++){
+      const a=pts[i-1],b=pts[i],len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      const steps=Math.max(1,Math.ceil(len/.8));
+      for(let s=0;s<steps;s++){
+        const d0=accum+len*s/steps,d1=accum+len*(s+1)/steps;
+        if(((d0+d1)/2)%3.2<1.6){
+          const p0=[a[0]+(b[0]-a[0])*s/steps,a[1]+(b[1]-a[1])*s/steps];
+          const p1=[a[0]+(b[0]-a[0])*(s+1)/steps,a[1]+(b[1]-a[1])*(s+1)/steps];
+          if(network.onMotorRoad(p0[0],p0[1])&&network.onMotorRoad(p1[0],p1[1]))paintStroke(p0,p1,0.12,'white',null);
+        }
+      }
+      accum+=len;
     }
   }
-  // One pavement with the exact shared flowerbed hole, not overlapping offset strips.
-  if(campus?.entranceApron?.ring){for(let i=0;i<entranceMesh.length;i+=6)for(let k=0;k<6;k+=2)batches.asphalt.push(...vertex(entranceMesh[i+k],entranceMesh[i+k+1],'asphalt'));footprints.push(...campus.entranceApron.footprints);}
   for(const area of [...(network.pavedAreas||[]),...(network.junctionFillets||[])]){
-    function triangle(a,b,c,depth){if(depth){const mid=(p,q)=>[(p[0]+q[0])/2,(p[1]+q[1])/2],ab=mid(a,b),bc=mid(b,c),ca=mid(c,a);triangle(a,ab,ca,depth-1);triangle(ab,b,bc,depth-1);triangle(ca,bc,c,depth-1);triangle(ab,bc,ca,depth-1);return;}for(const p of [a,b,c])batches.asphalt.push(...vertex(...p,'asphalt'));}
-    for(const piece of area.triangles||pavement.clip(area.ring,area.id,true))for(let i=1;i<piece.length-1;i++)triangle(piece[0],piece[i],piece[i+1],area.triangles?0:3);footprints.push(...(area.triangles||[area.ring]));
     for(let i=0;i<area.ring.length;i++)skirt(area.ring[i],area.ring[(i+1)%area.ring.length]);
   }
   // Seal the newly graded Yongxu road/forecourt against the coarser terrain cut.
@@ -120,7 +268,7 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
    for(let j=0;j<count;j++){const at=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t],p=at(j/count),q=at((j+1)/count),high=p=>[p[0],Math.max(network.surfaceHeight(...p)+.015,groundHeight(...p)+.02),p[1]],v=high(p),w=high(q),low=p=>[p[0],Math.min(network.surfaceHeight(...p)-.3,groundHeight(...p)-.6),p[1]],r=low(p),s=low(q);batches.earth.push(...v,...r,...w,...w,...r,...s);}
   }
   // Motor asphalt and raised kerbs share one boundary and the same grade triangles.
-  batches.asphalt.length=0;eachPlanTriangle(motorPavementPlan,triangle=>{for(const p of triangle)batches.asphalt.push(...vertex(...p,'asphalt'));});
+  eachPlanTriangle(motorPavementPlan,triangle=>{for(const p of triangle)batches.asphalt.push(...vertex(...p,'asphalt'));});
   if(campus?.entranceApron?.ring)for(let i=0;i<entranceMesh.length;i+=6)for(let k=0;k<6;k+=2)batches.asphalt.push(...vertex(entranceMesh[i+k],entranceMesh[i+k+1],'asphalt'));
   const entranceIds=new Set(network.routes.filter(r=>r.entrance).map(r=>r.osm));footprints.length=0;for(const a of pavement.all)if(!a.actual&&!entranceIds.has(a.osm))footprints.push(a.points);if(campus?.yongxuAccess?.groundFootprints){const kept=footprints.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),campus.yongxuAccess.groundClipRing).map(q=>q.map(([x,,z])=>[x,z])));footprints.length=0;footprints.push(...kept,...campus.yongxuAccess.groundFootprints);}footprints.push(...pathFootprints);
   for(const [type,positions] of Object.entries(batches)){

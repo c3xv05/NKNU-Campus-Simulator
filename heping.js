@@ -25,6 +25,21 @@ async function start(){
  meshTriangles(data.surrounding,'#93a884',0);
  // Ground is cut to exactly the pavement/building boundaries at their shared y=0.
  meshTriangles(data.ground,'#97b887',0);meshTriangles(data.track,'#b36a56',0);meshTriangles(data.road,'#62696a',0);meshTriangles(data.paths,'#ded8c7',0);
+ if(data.roadLines?.length){
+  const wPos=[],yPos=[],pushQuad=(arr,a,b,w,y)=>{const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<.01)return;const nx=-dz/l*(w/2),nz=dx/l*(w/2);arr.push(a[0]-nx,y,a[1]-nz,a[0]+nx,y,a[1]+nz,b[0]+nx,y,b[1]+nz,a[0]-nx,y,a[1]-nz,b[0]+nx,y,b[1]+nz,b[0]-nx,y,b[1]-nz);};
+  for(const line of data.roadLines){
+   let dist=0;
+   for(let i=1;i<line.length;i++){
+    const a=line[i-1],b=line[i],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<.05)continue;
+    const dx=(b[0]-a[0])/len,dz=(b[1]-a[1])/len,nx=-dz,nz=dx;
+    for(const s of [-1,1])pushQuad(wPos,[a[0]+nx*s*2.2,a[1]+nz*s*2.2],[b[0]+nx*s*2.2,b[1]+nz*s*2.2],.12,.012);
+    for(let d=0;d<len;d+=6){const d0=d,d1=Math.min(len,d+2.8);if(d1-d0>.4)pushQuad(yPos,[a[0]+dx*d0,a[1]+dz*d0],[a[0]+dx*d1,a[1]+dz*d1],.1,.013);}
+    dist+=len;
+   }
+  }
+  const addPaint=(pos,color,name)=>{if(!pos.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));m.name=name;m.renderOrder=2;scene.add(m);};
+  addPaint(wPos,0xffffff,'heping-road-white');addPaint(yPos,0xffcc00,'heping-road-yellow');
+ }
  for(const court of data.courts){polygon(court.ring,court.sport==='swimming'?'#4cabc4':court.sport==='soccer'?'#649d6d':'#b58169');
   if(court.sport!=='swimming'){const points=court.ring.map(([x,z])=>new THREE.Vector3(x,.018,z));points.push(points[0]);scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:'#e9e5ca'})));}}
  for(const b of data.buildings){
