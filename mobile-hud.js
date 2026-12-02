@@ -35,5 +35,9 @@ export function mountMobileHud({tools,touchRight,mobileControls=[],sheetItems=[]
   addEventListener('keydown',event=>{if(event.key==='Escape'&&isOpen())setOpen(false);});
   query.addEventListener('change',apply);
   apply();
+  // Phone prompts (#info) sit above the right-thumb column; its height changes (e.g. the speed readout while riding).
+  const measure=()=>document.documentElement.style.setProperty('--thumb-h',Math.ceil(touchRight.getBoundingClientRect().height)+'px');
+  if(typeof ResizeObserver==='function')new ResizeObserver(measure).observe(touchRight);
+  query.addEventListener('change',measure);measure();
   return{setOpen,isOpen};
 }

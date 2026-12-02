@@ -9,6 +9,7 @@
 - **路燈**（`street-lamps.js`，示意，非實測位置）：沿寬度 ≥4.5 m 的車道每約 34 m 左右交錯，排除車道、湖、建築 2 m 內、室內、球場、植栽、設施與迎賓看板，共 138 支；三個 InstancedMesh，夜間燈頭自發光＋漸層加成光錐，燈桿有碰撞（半徑約 0.1 m）。
 - **環境音效**（`ambient-audio.js`）：Web Audio 即時合成，無音檔；風聲（高空較大）、白天鳥鳴、夜晚蟲鳴、湖邊水聲、腳步（磁磚／路面／泥土）、機車與汽車引擎、室內低通悶音與空調嗡聲。按「開始探索」才啟動；可關閉或調音量，分頁隱藏時暫停。
 - **測試**：新增 `tests/room-search.mjs`（各棟皆有索引、查詢排序、別名不加空格、可站點留在同層）、`tests/day-night.mjs`；Node 測試除既有 photo-buildings（已知）與 jiyuan-interior（淺 clone 缺 8f9d50d，與本次無關）外全數通過。本環境不允許啟動本機 HTTP 伺服器，Python 瀏覽器測試未跑；改以 Node Playwright 攔截請求從磁碟供檔，桌面與 iPhone 13 尺寸在 10:00／17:42／21:00 截圖、搜尋→傳送→導引→位置連結流程 0 錯誤。
+- 使用者續（手機提示重疊）：直向手機上「靠近建築」提示（#info）原本離底 182 px，右下按鈕區約 246 px 高而重疊。`mobile-hud.js` 以 ResizeObserver 把按鈕區實際高度寫進 CSS 變數 `--thumb-h`，index.html 與 heping.css 的 `body.phone-hud #info` 改為 `bottom: 安全區 + max(原值, --thumb-h + 10px)`；橫向（max-height:500px）規則不變。Playwright 量測 iPhone SE／13、Pixel 7、Galaxy S9+、iPad Mini、iPhone 13 橫向，燕巢步行／騎車與和平皆無重疊。
 - 使用者續：開發者面板（developer.css）、入口閘門（developer-gate.js）與平面圖編輯頁外框也改為莫蘭迪配色。開發紀錄 Issue #154。
 - **待辦**：和平校區的分享連結；導引目前是直線方向（未做沿走廊／樓梯的路徑規劃）；路燈位置與樣式待實地確認。
 
