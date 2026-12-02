@@ -33,7 +33,7 @@ async function start(){
   const edgeMaterial=new THREE.LineBasicMaterial({color:'#8b9797'});
   for(let level=1;level<b.levels;level++){const pts=b.ring.map(([x,z])=>new THREE.Vector3(x,level*3.6,z));pts.push(pts[0]);scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),edgeMaterial));}
   const p=new THREE.Vector3();new THREE.Box3().setFromObject(mesh).getCenter(p);
-  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=80;const ctx=canvas.getContext('2d');ctx.fillStyle='#102a38dd';ctx.fillRect(0,0,512,80);ctx.font='32px sans-serif';ctx.textAlign='center';ctx.fillStyle='white';ctx.fillText(b.name,256,52);const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;const label=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:true}));label.position.set(p.x,b.height+4,p.z);label.scale.set(26,4,1);scene.add(label);
+  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=80;const ctx=canvas.getContext('2d');ctx.fillStyle='#5f6b66dd';ctx.fillRect(0,0,512,80);ctx.font='32px sans-serif';ctx.textAlign='center';ctx.fillStyle='white';ctx.fillText(b.name,256,52);const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;const label=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:true}));label.position.set(p.x,b.height+4,p.z);label.scale.set(26,4,1);scene.add(label);
  }
  // Deterministic trees only in mapped green areas; excluded from all travel surfaces.
  const trunkMat=material('#78614b'),leafMat=material('#437557');let seed=176;
