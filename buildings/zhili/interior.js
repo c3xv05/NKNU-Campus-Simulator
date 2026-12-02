@@ -69,6 +69,7 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
    e.steps=[];for(let k=0;k<n-1;k++)e.steps.push({rect:rect(-(k+1)*.3,-k*.3),height:-(k+1)*h,bottom:rise-.4});e.open=true;}}
  const group=new THREE.Group();group.name=key+'-interior';parent.add(group);const blockers=[],props=new THREE.Group();props.name=key+'-interior-details';group.add(props);
  const mats={};for(const[k,c]of Object.entries({outer:data.palette?.outer??0xa7644e,trim:data.palette?.trim??0xbdbcb1,inner:0xece6d6,floor:0xd3cfc4,ceiling:0xe4e2da,frame:0x8f938c,tread:0xc9c5b8,glass:0x6f98a3,steel:0x7f898b,wood:0xa87c50,metal:0x8f979c,fabric:0x4f6f98,board:0x2e4a3c,white:0xeeeeea,dark:0x3b3d40,screen:0xe6e8ea,green:0x2f6d4a}))mats[k]=k==='ceiling'?new THREE.MeshBasicMaterial({color:c,side:THREE.DoubleSide}):new THREE.MeshStandardMaterial({color:c,roughness:.88,side:THREE.DoubleSide,...(k==='glass'?{transparent:true,opacity:.5,roughness:.3}:{}),...(['inner','floor','tread','wood','metal','fabric','board','white','dark','screen','green'].includes(k)?{emissive:c,emissiveIntensity:.38}:{})});
+ mats.glass.userData.nightGlow=true;mats.glass.userData.glowStrength=.5;
  // Interior finish (Zhili, user 2026-11-19): square floor tiles, off-white walls, black skirting, T-bar ceiling with recessed lights.
  const fin=data.finish,surf={};
  if(fin){mats.inner.color.set(fin.wall);mats.inner.emissive.set(fin.wall);mats.inner.emissiveIntensity=.72;mats.skirting=new THREE.MeshStandardMaterial({color:fin.skirting,roughness:.6});
