@@ -82,7 +82,8 @@ TOWER = INDOOR_OUTLINE['4']
 # Stacked stair cores (verified from PDF vector walls across B1–4F):
 # 甲梯 & 乙梯 span B1–4F; 丙梯 spans 1F–4F (B1 east corner is B110/B111).
 STAIR_ALL = {
-    '甲梯': {'rect': [-28.50, 2.85, -24.90, 10.00], 'entrance': 'y0', 'door': ('y0', .55, 1.5), 'floors': {'B', '1', '2', '3', '4'}},
+    # 2F (2026-12 sheet): the 學輔中心測驗室 wall stands at x -26.6, so 甲梯's door sits east of it there.
+    '甲梯': {'rect': [-28.50, 2.85, -24.90, 10.00], 'entrance': 'y0', 'door': ('y0', .55, 1.5), 'doorByFloor': {'2': ('y0', .70, 1.1)}, 'floors': {'B', '1', '2', '3', '4'}},
     '乙梯': {'rect': [3.55, 2.85, 7.00, 10.00],     'entrance': 'y0', 'door': ('x0', .12, 1.45), 'floors': {'B', '1', '2', '3', '4'}},
     '丙梯': {'rect': [24.90, 2.85, 28.50, 10.00],   'entrance': 'y0', 'door': ('y0', .45, 1.5), 'floors': {'1', '2', '3', '4'}},
 }
@@ -99,8 +100,8 @@ MANUAL_EXITS = {
     '1': [
         {'line': [[-3.30, -10.30], [3.30, -10.30]], 'forceOpen': True},   # Front main entrance (4 wide double doors)
         {'line': [[-0.60, 10.30], [3.30, 10.30]], 'forceOpen': True},     # Back main exit from 梯廳 toward P01 & Feiyan
-        {'line': [[-28.80, 0.80], [-28.80, 2.60]], 'forceOpen': True},    # West side exit (near 甲梯)
-        {'line': [[28.80, 0.80], [28.80, 2.60]], 'forceOpen': True},      # East side exit (near 丙梯)
+        {'line': [[-28.80, -1.20], [-28.80, 0.35]], 'forceOpen': True},   # West side exit (2026-12 sheet: beside 復文書局, south of its partition)
+        {'line': [[28.80, -1.45], [28.80, 0.35]], 'forceOpen': True},     # East side exit (2026-12 sheet)
     ],
     # 2F front lounge -> open balconies over the 1F colonnade: floor-2F.pdf draws one swing door in
     # each side wall of the front bay, next to the main facade line (without them the balconies
@@ -118,46 +119,63 @@ PORCH_PIERS_1F = [[-6.20, -17.70, -5.45, -14.70], [5.45, -17.70, 6.20, -14.70]]
 
 # Room & space definitions per floor: (name, num, type, anchor_drawing_xy)
 SPACES_DEF = {
+    # 2026-12 sheets (floor-B1/1F/2F.pdf): names as printed on the drawing; unnamed spaces get a plain description.
     'B': [
-        ('B107 走廊', 'B107', 'corridor', [-14.0, 1.0]),
-        ('B116 梯廳', 'B116', 'corridor', [1.3, 5.3]),
-        ('B101 地下活動大廳', 'B101', 'hall', [-4.5, -5.5]),
-        ('B102 中央廚房作業區', 'B102', 'service', [17.5, 5.5]),
-        ('B103 地下儲藏室(1)', 'B103', 'storage', [-26.5, -5.5]),
-        ('B104 地下儲藏室(2)', 'B104', 'storage', [-21.0, -5.5]),
-        ('B105 地下儲藏室(3)', 'B105', 'storage', [-14.8, -5.5]),
-        ('B113 水箱機房', 'B113', 'equipment', [-23.8, 3.8]),
-        ('B118 機電室', 'B118', 'equipment', [-14.2, 6.5]),
-        ('B108 儲藏室', 'B108', 'storage', [1.2, 9.0]),
-        ('B109 冷凍儲藏室', 'B109', 'storage', [22.5, -1.8]),
-        ('B110 東南機房', 'B110', 'equipment', [26.6, 6.8]),
-        ('B111 東側工作間', 'B111', 'service', [26.6, 1.2]),
-        ('B119 東北門廳', 'B119', 'corridor', [26.6, -7.2]),
-        ('B121 北側儲藏室', 'B121', 'storage', [6.8, -4.5]),
-        ('B114 男廁', 'B114', 'toilet', [-9.4, 6.5]),
-        ('B124 女廁', 'B124', 'toilet', [-5.0, 6.5]),
-        ('B115 甲梯', 'B115', 'stair', [-26.7, 3.6]),
-        ('B120 乙梯', 'B120', 'stair', [5.2, 3.6]),
+        ('B1 走廊', None, 'corridor', [-14.0, 1.0]),
+        ('B1 梯廳', None, 'corridor', [1.3, 5.3]),
+        ('B101 課外活動組', 'B101', 'hall', [-4.5, -5.5]),
+        ('B1 西北空間', None, 'storage', [-26.5, -5.5]),
+        ('機房(西)', None, 'equipment', [-21.5, -5.5]),
+        ('機房(中)', None, 'equipment', [-16.0, -5.5]),
+        ('水塔', None, 'equipment', [-23.8, 3.8]),
+        ('機房(南)', None, 'equipment', [-14.2, 6.5]),
+        ('B1 儲藏室', None, 'storage', [1.2, 9.0]),
+        ('B1 北側空間', None, 'storage', [6.8, -4.5]),
+        ('洗菜、洗碗區', None, 'service', [17.5, -6.5]),
+        ('伙房', None, 'service', [17.5, 5.5]),
+        ('休息間', None, 'office', [22.8, -2.0]),
+        ('卸貨通道', None, 'service', [26.8, -7.5]),
+        ('瓦斯桶放置區', None, 'storage', [27.4, -3.3]),
+        ('南北貨存放區', None, 'storage', [26.8, 1.2]),
+        ('儲藏室', None, 'storage', [26.8, 6.5]),
+        ('B1 男廁', None, 'toilet', [-9.4, 6.5]),
+        ('B1 女廁', None, 'toilet', [-5.0, 6.5]),
+        ('甲梯', None, 'stair', [-26.7, 3.6]),
+        ('乙梯', None, 'stair', [5.2, 3.6]),
     ],
     '1': [
-        ('1F 餐廳大廳', '101', 'corridor', [0.0, -4.5]),
+        ('1F 用餐座位', '101', 'corridor', [0.0, -4.5]),
+        ('麵食部', None, 'corridor', [-21.0, 8.6]),
+        ('早餐店', None, 'corridor', [-15.8, 8.6]),
+        ('飲料店', None, 'corridor', [-12.6, 8.6]),
+        ('自助餐', None, 'corridor', [17.0, 8.6]),
+        ('復文書局', None, 'library', [-23.0, -6.0]),
         ('1F 梯廳', '104', 'corridor', [1.3, 5.8]),
         ('1F 男廁', '103', 'toilet', [-9.5, 6.5]),
-        ('1F 行動不便者廁所', '103', 'toilet', [-7.2, 4.1]),
+        ('1F 殘障廁所', '103', 'toilet', [-7.2, 4.1]),
         ('1F 女廁', '103', 'toilet', [-5.0, 6.5]),
-        ('1F 儲藏室', '107', 'storage', [-2.0, 9.0]),
+        ('108', '108', 'storage', [-2.0, 9.0]),
         ('甲梯', None, 'stair', [-26.7, 3.6]),
         ('乙梯', None, 'stair', [5.2, 3.6]),
         ('丙梯', None, 'stair', [26.7, 3.6]),
     ],
     '2': [
-        ('2F 餐廳大廳', '201', 'corridor', [0.0, -4.5]),
-        ('2F 前景交誼廳', '201', 'corridor', [0.0, -13.5]),
-        ('2F 梯廳', '204', 'corridor', [1.3, 5.8]),
+        ('2F 梯廳走廊', '204', 'corridor', [0.0, -4.5]),
+        ('2F 西側走廊', None, 'corridor', [-16.0, 1.8]),
+        ('頂好影印店', None, 'copy', [0.0, -13.5]),
+        ('學生輔導中心主任室', None, 'office', [-26.7, -6.0]),
+        ('研究小間(西)', None, 'office', [-22.4, -7.5]),
+        ('研究小間(東)', None, 'office', [-11.0, -7.5]),
+        ('學生輔導中心辦公室', None, 'office', [-14.0, -2.0]),
+        ('學輔中心測驗室', None, 'office', [-27.7, 0.5]),
+        ('個別諮商室(乙)', None, 'lounge', [-22.9, 4.2]),
+        ('個別諮商室(甲)', None, 'lounge', [-19.3, 4.2]),
+        ('團體諮商室', None, 'conference', [-14.2, 6.5]),
+        ('SR201 撞球室', 'SR201', 'recreation', [16.0, -1.0]),
         ('2F 男廁', '203', 'toilet', [-9.5, 6.5]),
-        ('2F 行動不便者廁所', '203', 'toilet', [-7.2, 4.1]),
+        ('2F 殘障廁所', '203', 'toilet', [-7.2, 4.1]),
         ('2F 女廁', '203', 'toilet', [-5.0, 6.5]),
-        ('2F 儲藏室', '207', 'storage', [-2.0, 9.0]),
+        ('207', '207', 'storage', [-2.0, 9.0]),
         ('甲梯', None, 'stair', [-26.7, 3.6]),
         ('乙梯', None, 'stair', [5.2, 3.6]),
         ('丙梯', None, 'stair', [26.7, 3.6]),
@@ -194,9 +212,48 @@ SPACES_DEF = {
     ],
 }
 
+# Partitions measured on the 2026-12 sheets (drawing metres; gaps are the drawn doorways).
+PARTITIONS = {
+    'B-east': [
+        [10.80, -10.10, 10.95, -3.85], [10.80, -2.85, 10.95, 5.45], [10.80, 7.15, 10.95, 10.10],   # 伙房 west wall, 2 doors
+        [13.75, -3.85, 17.35, -3.72],                                                               # 洗菜區 half partition
+        [21.00, -3.90, 23.55, -3.75], [21.00, -0.30, 23.55, -0.15], [21.00, -3.90, 21.15, -0.15],    # 休息間 (doors at its east end)
+        [17.15, 2.65, 17.85, 3.35],                                                                 # column
+        [24.85, -10.10, 25.00, -8.10], [24.85, -6.50, 25.00, 0.95], [24.85, 2.60, 25.00, 3.55], [24.85, 5.15, 25.00, 10.10],
+        [26.10, -4.92, 26.45, -4.77], [27.55, -4.92, 28.60, -4.77],                                 # 卸貨通道 south wall, 2 doors
+        [26.20, -4.92, 26.35, -1.60], [26.20, -1.75, 28.60, -1.60],                                 # 瓦斯桶放置區
+        [25.00, 3.17, 28.60, 3.32],                                                                 # 南北貨 | 儲藏室
+    ],
+    '1': [
+        [-28.60, -1.42, -23.95, -1.28], [-22.20, -1.42, -17.25, -1.28], [-17.40, -10.10, -17.25, -1.28],  # 復文書局
+        [-17.62, 3.35, -17.48, 10.10], [-14.12, 3.45, -13.98, 10.10],                                     # 麵食部 | 早餐店 | 飲料店
+    ],
+    '2': [
+        [-24.70, -10.10, -24.55, -3.45], [-24.70, -2.50, -24.55, -1.50], [-28.60, -1.65, -24.55, -1.50],   # 主任室
+        [-20.33, -10.10, -20.18, -6.05], [-20.33, -5.05, -20.18, -4.65], [-24.55, -4.80, -20.18, -4.65],   # 研究小間(西)
+        [-15.70, -10.10, -15.55, -6.05], [-15.70, -5.05, -15.55, -4.65], [-15.70, -4.80, -6.18, -4.65],    # 研究小間(東)
+        [-6.33, -10.10, -6.18, -0.85], [-6.33, 0.15, -6.18, 0.70],                                          # 辦公室 east wall + door
+        [-25.25, 0.55, -6.18, 0.70],                                                                        # 辦公室 | 走廊 (door at its west end)
+        [-26.70, -1.50, -26.55, 1.20], [-26.70, 2.05, -26.55, 2.65],                                        # 測驗室
+        [-24.70, 2.93, -23.85, 3.08], [-22.90, 2.93, -20.70, 3.08], [-19.75, 2.93, -12.67, 3.08], [-11.75, 2.93, -10.90, 3.08],
+        [-21.15, 3.00, -21.00, 10.10], [-17.65, 3.00, -17.50, 10.10],                                       # 諮商室 dividers
+        [6.13, -10.10, 6.28, -5.00], [6.13, -3.25, 6.28, 2.70],                                             # SR201 west wall, double door
+        [-6.20, -10.38, -0.90, -10.22], [0.90, -10.38, 6.20, -10.22],                                       # 頂好影印店 front, double door
+    ],
+}
+
+CLOSED_STAIR_DOORS = {'B'}
+# B1 loading-bay door (east wall, drawing steps 上/下 at y -9.9..-8.6): closed, a leaf on each face (user 2026-12).
+DOOR_LEAVES = {'B': [[28.80, -9.85, 28.86, -8.65], [28.52, -9.85, 28.58, -8.65]]}
+
+# Furniture kinds for the 2026-12 room names that scripts/furnish.py's keywords do not know (passed as 'kind').
+FURNISH_KIND = {'學生輔導中心主任室': 'principal', '研究小間(西)': 'office', '研究小間(東)': 'office', '學輔中心測驗室': 'office',
+                '個別諮商室(乙)': 'lounge', '個別諮商室(甲)': 'lounge', '團體諮商室': 'conference', '休息間': 'lounge',
+                '復文書局': 'library', '南北貨存放區': 'storage', '瓦斯桶放置區': 'storage', '水塔': None}
+
 WALL_BAND = .22
 OPEN_TO = {'corridor'}
-WINDOWED = {'classroom', 'office', 'library', 'hall', 'service', 'conference', 'club', 'storage', 'equipment', 'corridor', 'toilet', 'stair'}
+WINDOWED = {'copy', 'recreation', 'lounge', 'classroom', 'office', 'library', 'hall', 'service', 'conference', 'club', 'storage', 'equipment', 'corridor', 'toilet', 'stair'}
 
 allb = unary_union(list(FLOOR_OUTLINE.values())).bounds
 ox, oy = allb[0] - 1.0, allb[1] - 1.0
@@ -408,12 +465,12 @@ def add_canteen_and_hall_furniture(k, keep, walls_final):
     """
     items, blocks = [], []
 
-    def rect_clear(r, pad=.15):
+    def rect_clear(r, pad=.15, walls_only=False):
         a = to_px([r[0] - pad, r[1] - pad]); b = to_px([r[2] + pad, r[3] + pad])
         x0, x1 = max(0, min(a[0], b[0])), min(W - 1, max(a[0], b[0]))
         y0, y1 = max(0, min(a[1], b[1])), min(H - 1, max(a[1], b[1]))
         if x1 < x0 or y1 < y0: return False
-        return not (keep[y0:y1 + 1, x0:x1 + 1].any() or walls_final[y0:y1 + 1, x0:x1 + 1].any())
+        return not ((not walls_only and keep[y0:y1 + 1, x0:x1 + 1].any()) or walls_final[y0:y1 + 1, x0:x1 + 1].any())
 
     def add_box(r, y0, y1, m, room, block=True):
         rr = [round(r[0], 3), round(r[1], 3), round(r[2], 3), round(r[3], 3)]
@@ -441,42 +498,58 @@ def add_canteen_and_hall_furniture(k, keep, walls_final):
                 add_box([cr[0], by0, cr[2], by0 + .04], 0.46, 0.86, 'fabric', room, block=False)
 
     if k == '1':
-        # 1F Meal Service Counters (餐檯) along the two rear open bays (leaving wide service aisles behind)
-        for bx0, bx1 in ((-22.5, -13.0), (11.5, 22.5)):
-            front_c = [bx0, 6.75, bx1, 7.65]
-            if rect_clear(front_c, pad=.05):
-                add_box(front_c, 0.0, 0.90, 'white', '1F 餐廳大廳', block=True)
-                add_box([bx0, 6.75, bx1, 7.65], 0.90, 0.96, 'steel', '1F 餐廳大廳', block=False)
-                # Sneeze-guard glass rail along customer side
-                add_box([bx0 + .2, 6.77, bx1 - .2, 6.83], 0.96, 1.32, 'glass', '1F 餐廳大廳', block=False)
-                # Overhead menu board fascia on thin posts
-                for px in (bx0 + .4, (bx0 + bx1) / 2, bx1 - .4):
-                    add_box([px - .04, 6.78, px + .04, 6.86], 0.96, 2.45, 'steel', '1F 餐廳大廳', block=False)
-                add_box([bx0 + .3, 6.76, bx1 - .3, 6.88], 2.15, 2.55, 'board', '1F 餐廳大廳', block=False)
+        # 1F stalls (2026-12 sheet): 麵食部 / 早餐店 / 飲料店 behind their partitions, 自助餐 in the east bay.
+        for bx0, bx1, room in ((-23.9, -17.95, '麵食部'), (-17.15, -14.45, '早餐店'), (-13.70, -11.30, '飲料店'), (11.5, 22.5, '自助餐')):
+            front_c = [bx0, 6.75, bx1 - .9, 7.65]   # a 0.9 m gap at the partition end lets the vendors in behind
+            if rect_clear(front_c, pad=.05, walls_only=True):   # behind the stall partitions: the door keep-out does not reach in here
+                add_box(front_c, 0.0, 0.90, 'white', room, block=True)
+                add_box(front_c, 0.90, 0.96, 'steel', room, block=False)
+                add_box([bx0 + .2, 6.77, bx1 - 1.1, 6.83], 0.96, 1.32, 'glass', room, block=False)   # sneeze guard
+                for px in (bx0 + .4, (bx0 + bx1 - .9) / 2, bx1 - 1.3):
+                    add_box([px - .04, 6.78, px + .04, 6.86], 0.96, 2.45, 'steel', room, block=False)
+                add_box([bx0 + .3, 6.76, bx1 - 1.2, 6.88], 2.15, 2.55, 'board', room, block=False)   # menu board
             back_c = [bx0, 9.15, bx1, 9.85]
-            if rect_clear(back_c, pad=.05):
-                add_box(back_c, 0.0, 0.88, 'steel', '1F 餐廳大廳', block=True)
-                add_box([bx0 + .2, 9.55, bx1 - .2, 9.85], 1.55, 2.05, 'metal', '1F 餐廳大廳', block=False)
-        # 1F Dining Hall Tables (west & east wings, keeping grand central entrance x in [-5.5..+5.5] wide open!)
+            if rect_clear(back_c, pad=.05, walls_only=True):
+                add_box(back_c, 0.0, 0.88, 'steel', room, block=True)
+                add_box([bx0 + .2, 9.55, bx1 - .2, 9.85], 1.55, 2.05, 'metal', room, block=False)
+        # 用餐座位: dining tables in both wings (the 0.75 m squares on the sheet only mark seating zones, user 2026-12).
+        book = box(-28.8, -10.3, -17.25, -1.28)
         for cx in (-25.0, -21.0, -17.0, -13.0, -9.0, 9.0, 13.0, 17.0, 21.0, 25.0):
             for cy in (-8.2, -5.2, -2.2, 0.8):
-                add_dining_set(cx, cy, w=1.7, d=0.85, room='1F 餐廳大廳', top_m='wood')
-        # Extra seating pods in lower west/east bays (between dining hall & meal counters)
-        for cx in (-21.0, -16.5, 14.0, 18.5, 22.0):
-            add_dining_set(cx, 4.3, w=1.6, d=0.85, room='1F 餐廳大廳', top_m='wood')
+                if box(cx - 1.4, cy - 1.0, cx + 1.4, cy + 1.0).intersects(book): continue
+                add_dining_set(cx, cy, w=1.7, d=0.85, room='1F 用餐座位', top_m='wood')
+        for cx in (14.0, 18.5, 22.0):
+            add_dining_set(cx, 4.3, w=1.6, d=0.85, room='1F 用餐座位', top_m='wood')
 
     elif k == '2':
-        # 2F Dining / Student Lounge Hall
-        for cx in (-25.0, -21.0, -17.0, -13.0, -9.0, 9.0, 13.0, 17.0, 21.0, 25.0):
-            for cy in (-8.2, -5.2, -2.2, 0.8):
-                add_dining_set(cx, cy, w=1.7, d=0.85, room='2F 餐廳大廳', top_m='wood')
-        for cx in (-21.0, -16.5, 14.0, 18.5, 22.0):
-            for cy in (4.5, 7.6):
-                add_dining_set(cx, cy, w=1.6, d=0.85, room='2F 餐廳大廳', top_m='wood')
-        # Panoramic 2F Front Bay Lounge Pods (x in [-5.5..+5.5], y in [-16.8..-10.5])
-        for cx in (-3.2, 3.2):
-            for cy in (-15.0, -12.0):
-                add_dining_set(cx, cy, w=1.6, d=0.90, room='2F 前景交誼廳', top_m='white')
+        # SR201 撞球室: ten pool tables, basketball machines, whack-a-mole and the 運動器材區 racks (floor-2F.pdf).
+        for cx, cy in [(x, -8.15) for x in (9.58, 13.5, 17.05, 20.55, 23.92, 27.2)] + [(x, -4.53) for x in (17.08, 20.58, 23.83, 27.22)]:
+            tr = [cx - .75, cy - 1.27, cx + .75, cy + 1.27]
+            add_box(tr, 0.0, 0.70, 'wood', 'SR201 撞球室', block=True)
+            add_box([tr[0] + .1, tr[1] + .1, tr[2] - .1, tr[3] - .1], 0.70, 0.80, 'green', 'SR201 撞球室', block=False)
+            for a, b in (([tr[0], tr[1]], [tr[2], tr[1] + .1]), ([tr[0], tr[3] - .1], [tr[2], tr[3]]),
+                         ([tr[0], tr[1]], [tr[0] + .1, tr[3]]), ([tr[2] - .1, tr[1]], [tr[2], tr[3]])):
+                add_box([a[0], a[1], b[0], b[1]], 0.70, 0.84, 'wood', 'SR201 撞球室', block=False)   # cushions
+        for y0, y1 in ((3.87, 5.08), (5.42, 6.63), (7.0, 8.25), (8.53, 9.75)):
+            add_box([21.87, y0, 24.33, y1], 0.0, 0.95, 'dark', 'SR201 撞球室', block=True)             # 籃球機 lane
+            add_box([24.08, y0 + .05, 24.33, y1 - .05], 0.95, 2.35, 'white', 'SR201 撞球室', block=False)  # backboard
+            add_box([23.70, (y0 + y1) / 2 - .2, 24.08, (y0 + y1) / 2 + .2], 1.85, 1.90, 'metal', 'SR201 撞球室', block=False)  # hoop
+        add_box([19.05, 8.53, 21.13, 9.67], 0.0, 0.90, 'board', 'SR201 撞球室', block=True)              # 打地鼠機
+        add_box([19.15, 9.35, 21.03, 9.62], 0.90, 1.70, 'screen', 'SR201 撞球室', block=False)
+        for i in range(4):
+            x0 = 11.3 + i * .87
+            add_box([x0, 3.6, x0 + .75, 5.2], 0.0, 1.30, 'steel', 'SR201 撞球室', block=True)              # 運動器材區
+        for i in range(6):
+            x0 = 11.3 + i * .9
+            add_box([x0, 7.7, x0 + .78, 9.2], 0.0, 1.30, 'steel', 'SR201 撞球室', block=True)
+        # 頂好影印店: copiers along the front wall and a service counter facing the door.
+        for cx in (-4.6, -3.0, 3.0, 4.6):
+            cr = [cx - .45, -17.15, cx + .45, -16.50]
+            if rect_clear(cr, pad=.05):
+                add_box(cr, 0.0, 1.05, 'white', '頂好影印店', block=True)
+                add_box([cr[0] + .05, cr[1] + .05, cr[2] - .05, cr[3] - .3], 1.05, 1.20, 'dark', '頂好影印店', block=False)
+        add_box([-2.6, -13.2, 2.6, -12.55], 0.0, 1.00, 'wood', '頂好影印店', block=True)
+        add_box([-2.6, -13.2, 2.6, -12.55], 1.00, 1.05, 'white', '頂好影印店', block=False)
 
     elif k == '3':
         # 3F 圖書館 (301): symmetrical wooden bookshelves in west & east stacks + reading tables near windows & front bay!
@@ -516,13 +589,13 @@ def add_canteen_and_hall_furniture(k, keep, walls_final):
     elif k == 'B':
         # B106 concrete water tank inside B113 (drawn 5.05 x 4.60 m in floor-B1.pdf, clear of B113 doorway)
         tk = [-22.80, 5.05, -18.55, 9.25]
-        add_box(tk, 0.0, 2.20, 'trim', 'B113 水箱機房', block=True)
+        add_box(tk, 0.0, 2.20, 'trim', '水塔', block=True)
         # B102 central kitchen stainless prep islands (south & north of cold-storage boxes)
         for cx in (14.5, 18.5, 22.0):
             for cy in (-7.5, -5.2, 3.2, 6.2):
                 pr = [cx - 1.1, cy - 0.55, cx + 1.1, cy + 0.55]
                 if rect_clear(pr, pad=.1):
-                    add_box(pr, 0.0, 0.88, 'steel', 'B102 中央廚房作業區', block=True)
+                    add_box(pr, 0.0, 0.88, 'steel', '伙房', block=True)
 
     return items, blocks
 
@@ -568,7 +641,8 @@ def window_plan(k, O, lab, spaces, skip):
 
 
 floors_out, stairs_by_floor = [], {}
-scratch = Path('/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/466e8733-2c43-4487-a18a-ede7b1a13a2c/scratch/swallow_built')
+import os, tempfile
+scratch = Path(os.environ.get('SWALLOW_DEBUG_DIR', Path(tempfile.gettempdir()) / 'swallow_built'))
 scratch.mkdir(parents=True, exist_ok=True)
 
 for k in ORDER:
@@ -684,16 +758,25 @@ for k in ORDER:
             [3.1, -0.2, 4.4, 2.6],         # B121 door from B116/corridor
             [8.6, 2.4, 11.4, 6.6],         # B116 -> passage south of B121 -> B102!
             [9.8, 5.2, 11.6, 7.2],         # B102 west door
-            [21.6, -0.5, 23.6, 0.5],       # B109 cold storage door to B102
             [24.0, -7.8, 25.4, -6.0],      # B102 -> B119 door
             [24.0, 0.6, 25.4, 2.4],        # B102 -> B111 door
             [24.0, 4.4, 25.4, 6.2],        # B102 -> B110 door
             [25.2, -6.4, 27.6, -4.6],      # B119 -> B111 door
-            [25.2, 2.6, 27.6, 4.4],        # B111 -> B110 door
         ]:
             walls &= 1 - (rect_mask(clr) & (1 - band) & (1 - solid))
         # Ensure B116 connects around north of 乙梯 / east of utility shaft to B102 (through [7.0..10.5, 0.5..2.8])!
         walls &= 1 - (rect_mask([2.8, 0.5, 11.2, 2.75]) & (1 - band) & (1 - solid))
+
+    # 2026-12 sheets (floor-B1/1F/2F.pdf): most room partitions are drawn as single lines, which the paired-line
+    # wall extraction cannot see; they are measured on the sheets (local metres) and laid in here.
+    for r in PARTITIONS.get(k, []):
+        walls |= rect_mask(r) & O_in
+    if k == 'B':
+        # 伙房 / 洗菜洗碗區 and the east service strip were re-planned: drop the old freezer rooms and room-tag boxes first.
+        for clr in ([11.05, -9.95, 24.80, 9.95], [25.05, -9.95, 28.55, 9.95]):
+            walls &= 1 - (rect_mask(clr) & (1 - band) & (1 - solid))
+        for r in PARTITIONS['B-east']:
+            walls |= rect_mask(r) & O_in
 
     # Build real walkable toilet partitions & 3D fixtures!
     toilet_items, toilet_blocks = add_toilet_core(k, walls, band, solid)
@@ -711,6 +794,7 @@ for k in ORDER:
             stairs.append({'id': sid, 'rect': rect, 'entrance': cfg['entrance'], 'treads': treads, 'hole': hole, 'divider': divider, 'run': round(run, 3), 'landing': round(land, 3)})
 
     halls = {sid: cfg['rect'] for sid, cfg in active_stairs.items()}
+    door_leaves = list(DOOR_LEAVES.get(k, []))
     door_list = []
     lintel_mask = np.zeros((H, W), np.uint8)
     stair_door_mask = np.zeros((H, W), np.uint8)
@@ -719,7 +803,7 @@ for k in ORDER:
         ring = rect_mask([x0 - .2, y0 - .2, x1 + .2, y1 + .2]) & (1 - inside) & O_in
         walls[inside > 0] = 0
         walls |= ring
-        side, pos, width = active_stairs[sid]['door']
+        side, pos, width = active_stairs[sid].get('doorByFloor', {}).get(k, active_stairs[sid]['door'])
         if side in ('x0', 'x1'):
             xx = x0 - .2 if side == 'x0' else x1
             c = y0 + (y1 - y0) * pos
@@ -742,6 +826,9 @@ for k in ORDER:
               'y0': [r[0] - .2, r[1] - 1.3, r[2] + .2, r[1]], 'y1': [r[0] - .2, r[3], r[2] + .2, r[3] + 1.3]}[side]
         walls &= 1 - (rect_mask(ap) & (1 - band) & (1 - ring) & (1 - solid))
         door_list.append({'name': sid, 'label': sid, 'kind': 'stair', 'to': 'corridor', 'line': d_line, 'frame': [.2, 0], 'out': out_n})
+        if k in CLOSED_STAIR_DOORS:
+            # user 2026-12: B1 stairwell doors stay shut (the flights still reach the B1 landing)
+            door_leaves.append([xx + .07, c - width / 2, xx + .13, c + width / 2] if side in ('x0', 'x1') else [c - width / 2, yy + .07, c + width / 2, yy + .13])
     stairs_by_floor[k] = stairs
 
     # Exterior entrances (1F main front, back, west, east doors)
@@ -966,7 +1053,7 @@ for k in ORDER:
     keep = cv2.dilate(keep, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * rad_px + 1, 2 * rad_px + 1)))
 
     # Automatic room furniture from scripts/furnish.py (for named closed rooms on B1 & 4F)
-    spaces_with_mask = [{**sp, 'mask': (lab == (idx + 1)).astype(np.uint8)} for idx, sp in enumerate(spaces) if sp['type'] not in ('toilet', 'stair', 'corridor')]
+    spaces_with_mask = [{**sp, 'kind': FURNISH_KIND.get(sp['name']), 'mask': (lab == (idx + 1)).astype(np.uint8)} for idx, sp in enumerate(spaces) if sp['type'] not in ('toilet', 'stair', 'corridor')]
     auto_items, auto_blocks = furnish_floor(spaces_with_mask, walls_final, keep, O_in, H, W, CELL, ox, oy, CELL)
 
     # Custom cafeteria / library / hall / kitchen furniture
@@ -981,7 +1068,7 @@ for k in ORDER:
         'walls': rects(walls_final.astype(np.uint8)),
         'lintels': rects(lintel_mask.astype(np.uint8)),
         'sills': sills, 'heads': heads, 'windows': glass,
-        'doors': door_list, 'exits': exits, 'stairs': stairs,
+        'doors': door_list, 'exits': exits, 'stairs': stairs, 'doorLeaves': [[round(v, 3) for v in r] for r in door_leaves],
         'furniture': furniture, 'furnitureBlocks': fblocks,
         'spaces': [{'name': s['name'], 'num': s.get('num'), 'type': s['type'], 'anchor': world(s['anchor'])} for s in spaces]
     })
@@ -1030,6 +1117,59 @@ for a, b in zip(ORDER, ORDER[1:]):
 
 top = INDOOR_OUTLINE[ORDER[-1]]
 
+# ---- Sunken loading yard (卸貨區) and its ramp, floor-B1.pdf 2026-12 (user 2026-12: "做下沉卸貨區+斜坡", shutter closed) ----
+# The yard floor is at B1 (-4.0 m), open to the sky; a 6 m wide ramp climbs north from the rolling shutter (drawn at
+# y -15.44..-14.93) to grade.  The drawing ends the ramp at y -27.66, but in the game road 381735518 (OSM position,
+# unchanged) already covers the ramp's north-east corner, so the ramp top follows that road edge there.  The road
+# edge (where the 7 m road ends) and its walk height (= the restaurant-quarter platform, 0.0 m here) were measured
+# from the live road network: edge y = -27.62 + 1.595 * (x - 33.5) for x > 33.48.  Heights are relative to the
+# building base (restaurant-quarter platform); the terrain there is flat at the base.
+YARD = [29.03, -14.93, 38.33, -3.38]
+RAMP_X = [29.03, 30.03, 31.03, 32.03, 33.03, 33.48, 34.25, 35.03]
+RAMP_Y0, RAMP_TOP, RAMP_N = -15.44, -27.66, 16
+def ramp_top_y(x): return max(RAMP_TOP, -27.62 + 1.595 * (x - 33.5))
+def ramp_point(x, t): return [x, RAMP_Y0 + (ramp_top_y(x) - RAMP_Y0) * t, -FLOOR_H + FLOOR_H * t]
+site_walk = []
+for x0, x1 in zip(RAMP_X, RAMP_X[1:]):
+    for i in range(RAMP_N):
+        a, b = ramp_point(x0, i / RAMP_N), ramp_point(x1, i / RAMP_N)
+        c, d = ramp_point(x1, (i + 1) / RAMP_N), ramp_point(x0, (i + 1) / RAMP_N)
+        site_walk += [[a, b, c], [a, c, d]]
+for t in tris(box(28.80, YARD[1], YARD[2], YARD[3])):
+    site_walk.append([to_drawing(q) + [-FLOOR_H] for q in t])
+site_walk += [[[29.03, -14.93, -FLOOR_H], [35.03, -14.93, -FLOOR_H], [35.03, RAMP_Y0, -FLOOR_H]], [[29.03, -14.93, -FLOOR_H], [35.03, RAMP_Y0, -FLOOR_H], [29.03, RAMP_Y0, -FLOOR_H]]]
+site_walk = [[[round(v, 3) for v in q] for q in t] for t in site_walk]
+PARAPET, FOOT = 1.0, -FLOOR_H - .25
+site_boxes = []
+def wall_box(r, y0=FOOT, y1=PARAPET):
+    site_boxes.append({'r': r, 'y': [y0, y1], 'm': 'outer', 'block': True})
+    site_boxes.append({'r': [r[0] - .03, r[1] - .03, r[2] + .03, r[3] + .03], 'y': [y1, y1 + .06], 'm': 'trim'})
+wall_box([28.73, RAMP_TOP, 29.03, -10.30])                  # ramp / yard west retaining wall (colonnade side)
+wall_box([35.03, -24.70, 35.33, -14.93])                    # ramp east retaining wall, stops at the road edge
+wall_box([35.03, -15.20, 38.58, -14.93])                    # yard north
+wall_box([38.33, -15.20, 38.58, -3.12])                     # yard east
+wall_box([28.80, -3.38, 38.58, -3.12])                      # yard south
+wall_box([29.03, -15.40, 35.03, -14.93], -.75)              # beam + parapet over the shutter
+# Rolling shutter (鐵捲門), closed: steel curtain with slat grooves and guide rails.
+site_boxes.append({'r': [29.03, -15.30, 35.03, -15.08], 'y': [-FLOOR_H, -.75], 'm': 'steel', 'block': True})
+for k in range(1, 13):
+    h = -FLOOR_H + k * .25
+    site_boxes.append({'r': [29.10, -15.33, 34.96, -15.30], 'y': [round(h - .012, 3), round(h + .012, 3)], 'm': 'dark'})
+for x0 in (29.03, 34.91):
+    site_boxes.append({'r': [x0, -15.40, x0 + .12, -14.98], 'y': [-FLOOR_H, -.75], 'm': 'metal'})
+site_boxes.append({'r': [29.10, -15.42, 34.96, -15.30], 'y': [-FLOOR_H, -FLOOR_H + .06], 'm': 'dark'})   # bottom bar
+site_boxes = [{**b, 'r': [round(v, 3) for v in b['r']], 'y': [round(v, 3) for v in b['y']]} for b in site_boxes]
+# 2F back balcony (陽台, 7.15 m wide behind 207): built for its looks, no door and not walkable (user 2026-12).
+for r, y0, y1, m in (([-3.575, 10.30, 3.575, 11.90], FLOOR_H - SLAB, FLOOR_H, 'outer'),
+                     ([-3.575, 11.70, 3.575, 11.90], FLOOR_H, FLOOR_H + 1.10, 'outer'),
+                     ([-3.575, 10.30, -3.375, 11.90], FLOOR_H, FLOOR_H + 1.10, 'outer'),
+                     ([3.375, 10.30, 3.575, 11.90], FLOOR_H, FLOOR_H + 1.10, 'outer'),
+                     ([-3.60, 11.68, 3.60, 11.92], FLOOR_H + 1.10, FLOOR_H + 1.16, 'trim')):
+    site_boxes.append({'r': r, 'y': [y0, y1], 'm': m})
+# Terrain is cut over the yard and ramp (convex pieces, outer wall faces).
+cut_polys = [box(28.73, -15.40, 38.58, -3.12), Polygon([(28.73, -15.40), (35.33, -15.40), (35.33, -24.70), (33.48, -27.66), (28.73, -27.66)])]
+site_cuts = [[world(q) for q in list(t.exterior.coords)[:-1]] for P in cut_polys for t in constrained_delaunay_triangles(P).geoms if t.area > 1e-4]
+
 out = {
     'version': 2, 'building': 381732645, 'key': 'swallow', 'signText': '歸燕食巢',
     'palette': {'outer': '#b2b1a7', 'trim': '#c5c4ba'},
@@ -1050,7 +1190,8 @@ out = {
     'floors': floors_out,
     'roofTriangles': tris(top),
     'roofLevel': LEVEL[ORDER[-1]] + FLOOR_H,
-    'site': {'groundOutline': [world(q) for q in list(MAIN_BOX.exterior.coords)[:-1]]}
+    'site': {'groundOutline': [world(q) for q in list(MAIN_BOX.exterior.coords)[:-1]],
+             'walk': site_walk, 'boxes': site_boxes, 'cuts': site_cuts}
 }
 
 (root / 'buildings/swallow-restaurant/interior.json').write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')))

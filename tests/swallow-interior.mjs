@@ -62,13 +62,13 @@ for(const [dx,dy,desc] of [
  [1.3,5.5,'1F elevator lobby'],
  [1.3,10.3,'1F back exit doorway'],
  [1.3,12.0,'1F back terrace apron'],
- [-28.65,1.7,'1F west side exit threshold'],
- [28.65,1.7,'1F east side exit threshold'],
+ [-28.65,-.4,'1F west side exit threshold'],
+ [28.65,-.5,'1F east side exit threshold'],
 ]){
  const [wx,wz]=toW(dx,dy);
  assert(surf.supportAt(wx,wz,y1)!==null&&!surf.blocked(wx,wz,R,y1),`${desc} must be walkable & unblocked`);
 }
-for(const [dx,dy,desc] of [[-29.2,1.7,'outside west side exit'],[29.2,1.7,'outside east side exit']]){
+for(const [dx,dy,desc] of [[-29.2,-.4,'outside west side exit'],[29.2,-.5,'outside east side exit']]){
  const [wx,wz]=toW(dx,dy);
  assert(!surf.blocked(wx,wz,R,y1),`${desc} must be unblocked`);
 }
@@ -96,6 +96,7 @@ for(const fl of d.floors){
  }
  for(const sp of fl.spaces){
   if(!sp.anchor)continue;
+  if(fl.label==='B1'&&sp.type==='stair')continue;   // user 2026-12: B1 stairwell doors are closed (checked below)
   const ad=toD(...sp.anchor);
   let ok=false;
   for(let dx=-6;dx<=6&&!ok;dx++)for(let dy=-6;dy<=6&&!ok;dy++)if(vis.has((Math.round(ad[0]/STEP)+dx)+','+(Math.round(ad[1]/STEP)+dy)))ok=true;
@@ -132,6 +133,30 @@ assert(d.floors[4].doors.some(q=>q.label==='403 女廁'),'4F women toilet door')
  const seed=[0,Math.round(-5/STEP)],vis=new Set([seed.join()]),q=[seed];
  while(q.length){const[gx,gy]=q.shift();for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const n=[gx+dx,gy+dy],k=n.join();if(!vis.has(k)&&ok(...n)){vis.add(k);q.push(n);}}}
  for(const x of[-18,18])assert(vis.has([Math.round(x/STEP),Math.round(-12.5/STEP)].join()),`2F balcony at dx=${x} reachable from the dining hall`);
+}
+
+// 2026-12 sheets: B1 stairwell doors closed, the flights still land in the B1 stair halls; the B1 rooms are sealed off.
+{
+ const fl=d.floors[0],y=base+fl.level+ZHILI_CLEARANCE;
+ assert(fl.doorLeaves.length>=4,'B1 closed door leaves');
+ for(const st of fl.stairs){
+  const [wx,wz]=toW((st.rect[0]+st.rect[2])/2,st.rect[1]+.6);
+  assert(surf.supportAt(wx,wz,y)!==null,`B1 ${st.id} landing walkable`);
+  const ok=(gx,gy)=>{const[ax,az]=toW(gx*STEP,gy*STEP);return surf.supportAt(ax,az,y)!==null&&!surf.blocked(ax,az,R,y);};
+  const seed=[Math.round(((st.rect[0]+st.rect[2])/2)/STEP),Math.round((st.rect[1]+.6)/STEP)],vis=new Set([seed.join()]),q=[seed];
+  while(q.length&&vis.size<4000){const[gx,gy]=q.shift();for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const n=[gx+dx,gy+dy],k=n.join();if(!vis.has(k)&&ok(...n)){vis.add(k);q.push(n);}}}
+  for(const k of vis){const[gx,gy]=k.split(',').map(Number);const x=gx*STEP,yy=gy*STEP;assert(x>=st.rect[0]-.5&&x<=st.rect[2]+.5&&yy>=st.rect[1]-.5&&yy<=st.rect[3]+.5,`B1 ${st.id}: closed door must keep walkers in the stair hall (reached ${x},${yy})`);}
+ }
+}
+// Sunken loading yard (卸貨區): ramp from grade down to the closed rolling shutter; yard sealed; parapets at grade.
+{
+ let y=base+ZHILI_CLEARANCE;
+ for(let dy=-27.6;dy<=-15.75;dy+=.1){const [wx,wz]=toW(31,dy),h=surf.supportAt(wx,wz,y);assert(h!==null&&!surf.blocked(wx,wz,R,h),`ramp walkable at ${dy.toFixed(1)}`);assert(Math.abs(h-y)<.1,`ramp smooth at ${dy.toFixed(1)}: ${h-base} after ${y-base}`);y=h;}
+ assert(Math.abs(y-(base-4+ZHILI_CLEARANCE))<.25,'ramp reaches B1 at the shutter, got '+(y-base));
+ {const [wx,wz]=toW(31,-15.2);assert(surf.blocked(wx,wz,R,y),'closed rolling shutter blocks');}
+ {const [wx,wz]=toW(31,-27.55);assert(Math.abs(surf.supportAt(wx,wz,base+ZHILI_CLEARANCE)-(base+ZHILI_CLEARANCE))<.05,'ramp top flush with grade');}
+ for(const [dx,dy] of [[38.45,-9],[33,-3.25],[37,-15.05],[28.9,-20],[35.2,-20]]){const [wx,wz]=toW(dx,dy);assert(surf.blocked(wx,wz,R,base+ZHILI_CLEARANCE),`yard/ramp parapet at ${dx},${dy}`);}
+ const fl=d.floors[2];const [bx,bz]=toW(0,11.2);assert(surf.supportAt(bx,bz,base+fl.level+ZHILI_CLEARANCE)===null,'2F back balcony is not walkable');
 }
 
 // Walk all 11 stair flights (B1->1F: 2, 1F->2F: 3, 2F->3F: 3, 3F->4F: 3)

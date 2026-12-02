@@ -54,7 +54,8 @@ export function createLandscapeLayout(campus,network,height){
  const wall=[]; // Retaining walls removed at the user’s request.
  // Preserve the seeded campus layout: remove only plants crossing the new Jiyuan shell.
  // Filtering after generation avoids shifting every later random tree/flower in the campus.
- const interiorRings=(campus.jiyuanInterior?.floors[0].regions||[]).map(r=>r[0]);
+ // Outdoor pits of plan buildings (Swallow sunken loading yard and ramp, 2026-12: campus.plantCuts) are cleared the same way.
+ const interiorRings=[...(campus.jiyuanInterior?.floors[0].regions||[]).map(r=>r[0]),...(campus.plantCuts||[])];
  if(interiorRings.length)for(const [items,margin]of [[trees,t=>3.6*t.size],[flowers,()=>.35],[weeds,()=>.35]])for(let i=items.length-1;i>=0;i--)if(interiorRings.some(r=>ringDistance(items[i].x,items[i].z,r)<margin(items[i])))items.splice(i,1);
  // Remove seeded plants that conflict with the current (relocated) buildings, walkways and cover.
  for(let i=trees.length-1;i>=0;i--)if(coverAt(trees[i].x,trees[i].z)!=='forest'||!eligible(trees[i].x,trees[i].z,3,currentAreas))trees.splice(i,1);

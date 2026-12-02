@@ -227,7 +227,7 @@ campus.pathCuts=[...['lower','upper','gaussCourt','gaussGarden'].flatMap(k=>(cam
 const roadRendering=addRoads(THREE,scene,roadNetwork,terrainHeight,campus);
 await loadingStage('整理地表…');
 // Hide existing ground only inside the enlarged interior; the height field and exterior terrain stay unchanged.
-const jiyuanGroundCuts=[...(buildingProfiles[JIYUAN_OSM]?.interiorData?.floors[0].floorTriangles||[]),...PLAN_OSMS.flatMap(o=>buildingProfiles[o]?.interiorData?.floors[0].slabTriangles||[]),...PLAN_OSMS.map(o=>buildingProfiles[o]?.interiorData?.site?.groundOutline).filter(Boolean),...(buildingProfiles[LIBRARY_OSM]?.interiorData?.site?.cuts||[])];
+const jiyuanGroundCuts=[...(buildingProfiles[JIYUAN_OSM]?.interiorData?.floors[0].floorTriangles||[]),...PLAN_OSMS.flatMap(o=>buildingProfiles[o]?.interiorData?.floors[0].slabTriangles||[]),...PLAN_OSMS.map(o=>buildingProfiles[o]?.interiorData?.site?.groundOutline).filter(Boolean),...(buildingProfiles[LIBRARY_OSM]?.interiorData?.site?.cuts||[]),...PLAN_OSMS.flatMap(o=>buildingProfiles[o]?.interiorData?.site?.cuts||[])];
 const cutGround=cutRoadsFromGround(terrain.mesh,[...jiyuanGroundCuts,...(siteDetails.planterFootprints||[]),...(campus.zhiliCurbCuts?[campus.zhiliCurbCuts.driveway.cut,campus.zhiliCurbCuts.ada.ring,...campus.zhiliCurbCuts.driveway.walls]:[]),...(sidewalkPlan.curbCuts||[]).flatMap(c=>c.triangles),...(campus.courtParking?.entrance?.groundCuts||[]),...campus.courts.filter(a=>a.playingCourts).map(a=>a.ring),...(campus.sportsAccess?.footprints||[]),...(campus.campusTransitions||[]).flatMap(a=>[...a.footprints,...(a.groundBlendPlan?.footprints||[])]),...(campus.bioConnection.corridor?.triangles||[]),...roadRendering.footprints,...siteDetails.sidewalks.map(s=>s.points),...(campus.courtyard.footprints||[]),...(campus.huanyuAccess?.footprints||[]),campus.bioConnection.stairs.ring,...(campus.bioConnection.sewageRoom?.undercroftTriangles||[]),...(campus.bioConnection.sideStairs||[]).flatMap(s=>[...s.pieces.map(p=>p.ring),s.outerWall]),...[...(campus.levelLink.stairs||[]),...(campus.courtyard.stairs||[])].map(s=>s.ring)],terrainGeometry.getAttribute('normal').array);
 const cutGeometry=new THREE.BufferGeometry();
 // Clipping preserves the original triangle interpolation. Resampling new cut points
@@ -268,6 +268,7 @@ scene.add(gateLabel);
 
 const welcomeBoard=await addWelcomeBoard(THREE,scene,walkHeight,campus);cameraObstacles.push(...welcomeBoard.blockers);campus.welcomeBoard={ring:welcomeBoard.ring,name:'校門迎賓看板'};
 await loadingStage('準備植栽…');
+campus.plantCuts=PLAN_OSMS.flatMap(o=>buildingProfiles[o]?.interiorData?.site?.cuts||[]);   // no plants or lamps in the Swallow loading yard / ramp
 const landscapeLayout=createLandscapeLayout(campus,roadNetwork,walkHeight);
 const landscapeGroup=addLandscape(THREE,scene,landscapeLayout,walkHeight);
 const retainingWall=landscapeGroup.getObjectByName('A1-retaining-wall');if(retainingWall)cameraObstacles.push(retainingWall);
@@ -636,7 +637,7 @@ function saveSettings(patch){try{localStorage.setItem(settingsKey,JSON.stringify
 const settings=readSettings(),urlParams=new URLSearchParams(location.search);
 // ?time=HH (e.g. ?time=21) fixes the hour for this visit, for screenshots and checks; it is not saved.
 const lampPlans=planSurfaces(campus,terrain),lampJiyuan=createJiyuanSurface(campus,terrain),lampAreas=[...campus.places,...campus.buildings];
-const streetLamps=addStreetLamps(THREE,scene,{roads:campus.roads,heightAt:walkHeight,reject:(x,z)=>x<bounds.west||x>bounds.east||z<bounds.north||z>bounds.south||roadNetwork.onMotorRoad(x,z)||!!lakeAt(x,z,campus)||lampAreas.some(b=>distanceToRing(x,z,b.ring)<2)||lampPlans.some(s=>s.contains(x,z))||!!lampJiyuan?.contains(x,z)||campus.courts.some(a=>distanceToRing(x,z,a.ring)<1.5)||landscapeLayout.blocked(x,z,.6)||siteDetails.blocked(x,z,.4,walkHeight(x,z))||welcomeBoard.blocked(x,z,1)});
+const streetLamps=addStreetLamps(THREE,scene,{roads:campus.roads,heightAt:walkHeight,reject:(x,z)=>x<bounds.west||x>bounds.east||z<bounds.north||z>bounds.south||roadNetwork.onMotorRoad(x,z)||!!lakeAt(x,z,campus)||lampAreas.some(b=>distanceToRing(x,z,b.ring)<2)||lampPlans.some(s=>s.contains(x,z))||campus.plantCuts.some(r=>distanceToRing(x,z,r)<1)||!!lampJiyuan?.contains(x,z)||campus.courts.some(a=>distanceToRing(x,z,a.ring)<1.5)||landscapeLayout.blocked(x,z,.6)||siteDetails.blocked(x,z,.4,walkHeight(x,z))||welcomeBoard.blocked(x,z,1)});
 const dayNight=createDayNight(THREE,{scene,hemi,sun,camera:cam});dayNight.setLamps(streetLamps);
 dayNight.collectGlow(scene);
 {const t=urlParams.get('time');if(t!==null&&Number.isFinite(+t))dayNight.setMode('fixed',+t);else dayNight.setMode(settings.timeMode||'real',settings.hour??14.5);}

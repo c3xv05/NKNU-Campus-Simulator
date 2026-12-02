@@ -200,7 +200,7 @@ def furnish_floor(spaces, walls_final, keepout, outline_mask, H, W, cell, ox, oy
     free_all = (1 - walls_final).astype(np.uint8)
     k = cv2.getStructuringElement(cv2.MORPH_RECT, (2 * int(.3 / CELL) + 1,) * 2)
     for s in spaces:
-        kind = kind_of(s['name'])
+        kind = s.get('kind') or kind_of(s['name'])   # an explicit kind wins over the name keywords
         if not kind or s.get('type') == 'void': continue
         free = cv2.erode((s['mask'] & free_all).astype(np.uint8), k)
         rc = largest_rect(free > 0)

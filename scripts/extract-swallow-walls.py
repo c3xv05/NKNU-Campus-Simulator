@@ -17,11 +17,17 @@ B = root / 'buildings/swallow-restaurant'
 # (filename, raw_y0_axis10, raw_y1_axis1, raw_x0_axisC, raw_x1_axisA, width_m, depth_m, clip_rect_pt)
 # Clip rect excludes page border, dimension lines, title block and notes outside the plan geometry.
 SHEETS = {
-    'B1': ('floor-B1.pdf', 171.64, 709.00, 228.96, 419.28, 57.50, 20.50, (175, 68, 455, 725)),
-    '1F': ('floor-1F.pdf', 175.96, 750.52, 241.20, 445.20, 57.60, 20.60, (145, 165, 495, 760)),
-    '2F': ('floor-2F.pdf', 160.84, 735.40, 237.12, 441.12, 57.60, 20.60, (145, 140, 480, 755)),
     '3F': ('floor-3F.pdf', 127.72, 731.80, 148.80, 363.60, 57.60, 20.60, (95, 115, 395, 745)),
     '4F': ('floor-4F.pdf', 117.88, 660.04, 231.84, 424.56, 57.60, 20.60, (175, 105, 455, 675)),
+}
+
+# 2026-12 user-supplied landscape sheets (B1/1F/2F): page points = (xm + dx*s, ym + dy*s), s measured from the
+# 5750/5760 cm axis dimension lines; dy grows towards the back (page down). Geometry is kept only inside the
+# include rectangles (local metres) so dimension lines, the dashed 1F colonnade on B1 and the notes stay out.
+LANDSCAPE = {
+    'B1': ('floor-B1.pdf', 9.499, 393.14, 322.62, [(-29.5, -10.75, 29.3, 10.75), (28.6, -15.0, 39.0, -2.9)]),
+    '1F': ('floor-1F.pdf', 9.47, 404.34, 341.558, [(-29.6, -16.8, 29.6, 10.75), (-8.0, 10.3, 8.0, 13.6)]),
+    '2F': ('floor-2F.pdf', 9.338, 433.1, 327.9, [(-29.6, -14.0, 29.6, 10.75), (-4.5, 10.3, 4.5, 12.6)]),
 }
 
 FLOORS = ['B1', '1F', '2F', '3F', '4F']
@@ -39,7 +45,30 @@ def page_of(fl):
     return page, tf, clip
 
 
+def landscape_segments(fl):
+    fname, sc, xm, ym, keep = LANDSCAPE[fl]
+    page = fitz.open(B / 'source' / fname)[0]
+    inside = lambda p: any(r[0] <= p[0] <= r[2] and r[1] <= p[1] <= r[3] for r in keep)
+    out = []
+    for d in page.get_drawings():
+        for it in d['items']:
+            pts = []
+            if it[0] == 'l': pts = [it[1], it[2]]
+            elif it[0] == 'qu': q = it[1]; pts = [q.ul, q.ur, q.lr, q.ll, q.ul]
+            elif it[0] == 're': r = it[1]; pts = [r.tl, r.tr, r.br, r.bl, r.tl]
+            elif it[0] == 'c':
+                P = [it[1], it[2], it[3], it[4]]
+                pts = [fitz.Point(*[(1 - t) ** 3 * P[0][i] + 3 * (1 - t) ** 2 * t * P[1][i] + 3 * (1 - t) * t * t * P[2][i] + t ** 3 * P[3][i] for i in (0, 1)]) for t in np.linspace(0, 1, 25)]
+            for a_, b_ in zip(pts, pts[1:]):
+                a = ((a_.x - xm) / sc, (a_.y - ym) / sc); b = ((b_.x - xm) / sc, (b_.y - ym) / sc)
+                if inside(a) and inside(b): out.append((*a, *b))
+    s = np.array(out, dtype=float)
+    L = np.hypot(s[:, 2] - s[:, 0], s[:, 3] - s[:, 1])
+    return s[L > 1e-4]
+
+
 def segments(fl):
+    if fl in LANDSCAPE: return landscape_segments(fl)
     page, tf, clip = page_of(fl)
     cx0, cy0, cx1, cy1 = clip
     out = []
@@ -176,9 +205,10 @@ def extract_floor(fl):
 
 
 if __name__ == '__main__':
-    scratch = Path('/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/466e8733-2c43-4487-a18a-ede7b1a13a2c/scratch/swallow_vec')
+    import os, tempfile
+    scratch = Path(os.environ.get('SWALLOW_DEBUG_DIR', Path(tempfile.gettempdir()) / 'swallow_vec'))
     scratch.mkdir(parents=True, exist_ok=True)
-    out_data = {'sheets': {k: list(v[:7]) for k, v in SHEETS.items()}}
+    out_data = {'sheets': {**{k: list(v[:7]) for k, v in SHEETS.items()}, **{k: ['landscape', *v[:4]] for k, v in LANDSCAPE.items()}}}
     for fl in FLOORS:
         s, wmask, wall_rects, (ox, oy, W, H) = extract_floor(fl)
         out_data[fl] = {'walls': wall_rects}

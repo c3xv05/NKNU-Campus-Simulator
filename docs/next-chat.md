@@ -1,5 +1,12 @@
 # 新對話接續摘要
 
+## 2026-12-02（歸燕食巢新版 B1／1F／2F 平面圖、B1 梯間門關閉、下沉卸貨區）
+
+- 使用者提供最新 B1／1F／2F 平面圖（舊版移到 `buildings/swallow-restaurant/source/previous-2026-11/`）。重新抽牆（`extract-swallow-walls.py` 的 `LANDSCAPE` 橫向圖紙對位），單線隔間由 `build-swallow-interior.py` 的 `PARTITIONS` 依圖量測補上；房名、家具依新圖（1F 復文書局與攤位，2F 學輔中心各室、頂好影印店、SR201 撞球室，B1 伙房區）。
+- 使用者要求：**B1 樓梯間的門全部關閉**（樓梯仍可走到 B1 梯間）、**卸貨區往內的門關閉**、**卸貨區斜坡的鐵捲門關上**；1F 75 cm 方格只是座位區範圍，不建模型；2F 後陽台建外觀但不可進入；做下沉卸貨區＋斜坡。
+- 斜坡頂端因 381735518 道路的 OSM 位置蓋到斜坡東北角，改沿路邊收頭（道路本身未動，未執行 build-road-curves）。共用 `buildings/zhili/interior.js` 新增 `site.walk`／`site.boxes` 支援，`index.html` 依 `site.cuts` 挖地形並排除植栽／路燈；`scripts/furnish.py` 新增可選的 `kind` 欄位（未給則照舊依房名）。
+- 詳見 `buildings/swallow-restaurant/README.md`（2026-12 段落）。驗證：swallow／zhili／gauss／huanyu／library interior、campus-plazas、developer-travel、travel-landscape、photo-access、planar-containment 全部通過；無頭瀏覽器截圖檢查卸貨區、斜坡、鐵捲門、各樓層。
+
 ## 2026-12-02（找教室、分享連結、日夜系統、環境音效）
 
 使用者選了建議清單中的 1、4、5、6 一起做，並要求介面改成別的風格。提供 A 莫蘭迪霧面／B 透明玻璃／C 校園手帳／D 極簡圖示列與 A＋D 混搭 E 後，使用者選 **方案 A（原樣）**：灰綠半透明面板 `#5f6b66`、米色細框 `#d9d2c5`、主按鈕乾燥玫瑰 `#b49c94`、強調字 `#e8cfc2`、文字 `#f4f1ea`；排版不變（左側直排工具列、方形小地圖）。顏色以對照表替換 index.html 的 `<style>`、campus-switcher.css、heping.css 與兩校區 3D 名稱看板底色；地圖與 3D 場景配色不變。
