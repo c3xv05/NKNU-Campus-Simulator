@@ -40,9 +40,9 @@ for(const [i,f] of d.floors.entries()){
 const y2=base+d.floors[1].level+ZHILI_CLEARANCE;
 const [haX,haZ]=toW(-20.2,-19.5); // on 2F west 露台 (meeting huanyuAccess stem at facade line)
 assert(surf.supportAt(haX,haZ,y2)!==null&&!surf.blocked(haX,haZ,0.32,y2),'2F west 露台 walkable');
-const [plX,plZ]=toW(6.0,2.0); // on 2F east balcony bridge between 2F wall and existing upper plaza
+const [plX,plZ]=toW(-10.0,2.0); // on 2F east balcony bridge between 2F wall and existing upper plaza
 assert(surf.supportAt(plX,plZ,y2)!==null&&!surf.blocked(plX,plZ,0.32,y2),'2F east balcony bridge walkable');
-const [upX,upZ]=toW(6.0,5.5); // just across the seam on existing Central Plaza upper
+const [upX,upZ]=toW(-10.0,6.0); // just across the seam on existing Central Plaza upper
 const inUpper=c.courtyard.floorRegions.upper.some(([outer,...holes])=>ringDistance(upX,upZ,outer)===0&&!holes.some(h=>ringDistance(upX,upZ,h)===0));
 assert(inUpper,'Existing Central Plaza upper meets 2F east balcony bridge seamlessly');
 

@@ -26,7 +26,15 @@ from furnish import furnish_floor
 root = Path(__file__).resolve().parents[1]
 walls_vec_data = json.loads((root / 'buildings/huanyu/walls.json').read_text())
 geom = json.loads((root / 'buildings/huanyu/building.json').read_text())['geometry']
-T = json.loads((root / 'buildings/zhili/building.json').read_text())['geometry']['drawingFootprint']['transform']
+_Tz = json.loads((root / 'buildings/zhili/building.json').read_text())['geometry']['drawingFootprint']['transform']
+# Rigid shift in Zhili drawing metres so Huanyu 2F 接未來廣場 aligns exactly to Zhili 2F 化學系廣場 (x=21.3, y=14.7),
+# while keeping the already-fixed Central Plaza untouched (user 2026-12-02).
+DX, DY = 7.781, -0.508
+T = {
+    'a': _Tz['a'], 'b': _Tz['b'],
+    'tx': round(_Tz['tx'] + _Tz['a'] * DX - _Tz['b'] * DY, 6),
+    'tz': round(_Tz['tz'] + _Tz['b'] * DX + _Tz['a'] * DY, 6),
+}
 
 CELL, FLOOR_H, SLAB = .05, geom.get('floorHeight', 3.6), .2
 ALL_FLOORS = ['1', '2', '3', '4', '5', '6']
@@ -116,9 +124,9 @@ EXISTING_UPPER = unary_union([
 # - East 陽台 fills ONLY the exact gap between Huanyu 2F's east wall and EXISTING_UPPER (zero overlap, zero extra protrusion!)
 DECK_WEST_2F = box(-28.25, -21.00, -11.55, -15.35)
 DECK_EAST_2F = unary_union([
-    box(-46.10, -1.35, 13.55, 5.20),     # East 陽台 strip between 2F spine (y=-1.15) and EXISTING_UPPER (y≈4.0)
-    box(-1.50, -7.85, 13.55, 5.20),      # North-east corridor exit strip between 203/corridor and EXISTING_UPPER
-    box(-46.10, -1.35, -31.50, 9.00),    # South-middle terrace pocket between 209/210/216 and 214/215
+    box(-46.10, -1.35, 13.55, 5.60),     # East 陽台 strip between 2F spine (y=-1.15) and EXISTING_UPPER
+    box(-1.50, -7.85, 13.55, 5.60),      # North-east corridor exit strip between 203/corridor and EXISTING_UPPER
+    box(-46.10, -1.35, -31.50, 9.50),    # South-middle terrace pocket between 209/210/216 and 214/215
     box(-49.25, 19.25, -45.90, 22.95),   # South-wing south 陽台
 ]).difference(EXISTING_UPPER).difference(OUTLINE['2']).buffer(0)
 DECK_2F = unary_union([DECK_WEST_2F, DECK_EAST_2F]).buffer(0)
