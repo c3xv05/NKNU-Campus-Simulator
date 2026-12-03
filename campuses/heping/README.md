@@ -33,14 +33,28 @@
   - **給水池（`179222427`）**：依和平配置圖修正名稱（原 OSM 誤標為研究生宿舍），位置與高度維持原 OSM 近似。
 - 其餘未附個別平面圖的宿舍建物（芝心樓、蘭苑、涵泳樓、逸清樓、研究大樓、教職員宿舍、單身宿舍）保留原 OSM 位置與高度。
 
+## 2026-12-03 續：燕巢操作介面／飛行／開發者功能移入＋中央圓環三棟可步行室內與連通空橋
+
+- **介面與操作同步燕巢（`heping.html`、`heping.css`、`heping.js`、`room-search.js`）**：
+  - 補齊**第一人稱切換（V 鍵，進出室內自動切換）**、**🔍 找教室（F 鍵，共 172 個空間含傳送／光柱導引／連結）**、**🌗 時間與音效（`day-night.js`＋`ambient-audio.js`）**、**🔗 分享目前位置（`#c=heping&at=...`／`#c=heping&room=...`）**、空白鍵跳躍與 Shift 奔跑。
+  - **飛行／空中觀察功能**：可調整飛行高度（10–200 m 滑桿與 `Q`/`E` 升降）並以 `WASD`/搖桿自由飛行。
+  - **開發者功能**：登入開發者後啟用即時座標（`developer-coordinates.js`）、其他建築傳送清單（`#developerTravel`）與室內**樓層剖切（`developer-floorcut.js`）**。
+- **中央圓環三棟建築室內與連通道（`scripts/build-heping-interiors.py` → `buildings/{179221556,179221553,179221555}/interior.json`，共用 `buildings/zhili/interior.js` 執行端與 `heping-world.js` 多樓層步行碰撞）**：
+  - **行政大樓（`179221556`）**：B1–9F 可步行室內＋R 樓雙屋突，1F–2F 中央 12.8 m 挑高開放穿堂（可從圓環直穿往維也納森林），南北雙樓梯（B1–9F）與實名辦公室／會議室／招待所家具。
+  - **圖書館（`179221553`）**：B1–5F 可步行室內（書庫／閱覽區／研討室／研究小間），東／西／中央三座樓梯。
+  - **教育大樓（`179221555`）**：B1–5F 可步行室內（教室／演講廳／研究室／會議室），東／西雙樓梯，北側廁所突出依圖修正朝向行政大樓。
+  - **三棟連通空橋與地下通道**：依平面圖於 **2F–4F** 建立封閉採光空橋（行政大樓北端↔圖書館南側、行政大樓南端↔教育大樓北側），**1F** 採柱廊開放穿行並開門相通，**B1** 設地下連通道。
+
 ## 開發
 
 修改各棟 JSON 或來源後：
 
 ```sh
-python scripts/apply-heping-plans.py  # 冪等套用 10 棟官方平面圖外框與高度
-python scripts/build-heping.py        # Shapely 2.1.2
+python scripts/apply-heping-plans.py     # 冪等套用 10 棟官方平面圖外框與高度
+python scripts/build-heping-interiors.py # 編譯行政／圖書館／教育三棟可步行室內與連通空橋
+python scripts/build-heping.py           # Shapely 2.1.2
 node tests/heping.mjs
+node tests/heping-interiors.mjs
 python tests/heping-geometry.py
 python tests/heping-browser.py
 ```

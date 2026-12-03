@@ -4,24 +4,54 @@ export function triangleContains(x,z,t){
  const cross=(a,b)=>(b[0]-a[0])*(z-a[1])-(b[1]-a[1])*(x-a[0]);
  const c=t.map((a,i)=>cross(a,t[(i+1)%3]));return c.every(v=>v>=-.0001)||c.every(v=>v<=.0001);
 }
-export function createHepingWorld(data){
+export function createHepingWorld(data,planSurfaces=[]){
  const trees=[];
+ const interiorIds=new Set(planSurfaces.map(s=>String(s.osm)));
+ const solidBuildings=data.buildings.filter(b=>!interiorIds.has(String(b.osm??b.id)));
  const inCampus=(x,z)=>data.campusTriangles.some(t=>triangleContains(x,z,t));
- function blocked(x,z,r=.35){
-  if(!inCampus(x,z))return true;
-  if(trees.some(t=>Math.hypot(x-t.x,z-t.z)<r+.28))return true;
-  if(data.buildings.some(b=>ringDistance(x,z,b.ring)<r))return true;
-  return data.courts.some(c=>c.sport==='swimming'&&ringDistance(x,z,c.ring)<r);
+ const containsIndoor=(x,z)=>planSurfaces.some(s=>s.contains(x,z));
+ function supportAt(x,z,y=0){
+  let best=null,err=Infinity;
+  for(const s of planSurfaces){
+   const h=s.supportAt(x,z,y);
+   if(h!==null){const e=Math.abs(h-y);if(e<err){best=h;err=e;}}
+  }
+  if(best!==null)return best;
+  // Above ground or below ground outside any interior floor/bridge: no floating off upper floors
+  return Math.abs(y)<1.5?0:null;
  }
- function move(position,dx,dz,r=.35){
-  // Short substeps prevent fast riding from tunnelling through a narrow building.
+ function blocked(x,z,r=.35,y=0,riding=false){
+  if(!inCampus(x,z))return true;
+  if(y>-1.5&&y<2.5){
+   if(trees.some(t=>Math.hypot(x-t.x,z-t.z)<r+.28))return true;
+   if(data.courts.some(c=>c.sport==='swimming'&&ringDistance(x,z,c.ring)<r))return true;
+  }
+  if(solidBuildings.some(b=>ringDistance(x,z,b.ring)<r))return true;
+  if(planSurfaces.some(s=>s.blocked(x,z,r,y,riding)))return true;
+  return false;
+ }
+ function move(position,dx,dz,r=.35,riding=false){
+  // Short substeps prevent fast riding from tunnelling through walls or skipping stair treads.
   const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.15));let moved=false;
+  const tryStep=(nx,nz)=>{
+   const cy=position.y||0,ny=supportAt(nx,nz,cy);
+   if(ny===null||Math.abs(ny-cy)>.75)return false;
+   if(blocked(nx,nz,r,ny,riding))return false;
+   position.x=nx;position.y=ny;position.z=nz;return true;
+  };
   for(let i=0;i<n;i++){
    const x=position.x+dx/n,z=position.z+dz/n;
-   if(!blocked(x,z,r)){position.x=x;position.z=z;moved=true;}
-   else if(!blocked(x,position.z,r)){position.x=x;moved=true;}
-   else if(!blocked(position.x,z,r)){position.z=z;moved=true;}
-  }return moved;
+   if(tryStep(x,z))moved=true;
+   else if(tryStep(x,position.z))moved=true;
+   else if(tryStep(position.x,z))moved=true;
+  }
+  return moved;
  }
- return {inCampus,blocked,move,height:groundHeight,trees};
+ function groundKind(x,z,y=0){
+  for(const s of planSurfaces){const k=s.groundKind?.(x,z,y);if(k)return k;}
+  if(data.road.some(t=>triangleContains(x,z,t)))return'road';
+  if(data.paths.some(t=>triangleContains(x,z,t)))return'tile';
+  return'soft';
+ }
+ return {inCampus,blocked,move,supportAt,containsIndoor,groundKind,height:groundHeight,trees,planSurfaces};
 }

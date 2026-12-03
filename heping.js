@@ -3,38 +3,59 @@ import {createAvatar} from './avatar.js';
 import {createScooter} from './scooter.js';
 import {mountCampusSwitcher} from './campus-switcher.js';
 import {createHepingWorld} from './heping-world.js';
+import {addZhiliInterior,createPlanSurface} from './buildings/zhili/interior.js';
+import {createFloorCut,buildingFloors} from './developer-floorcut.js';
+import {buildRoomIndex,searchRooms,findRoom,roomSpot} from './room-search.js';
+import {createDayNight,formatHour} from './day-night.js';
+import {createAmbientAudio} from './ambient-audio.js';
 import {isDeveloper} from './developer-auth.js';
 import {mountDeveloperCoordinates} from './developer-coordinates.js';
 import {dockDeveloperTool} from './developer.js';
 import {mountMobileHud} from './mobile-hud.js';
 import {ringDistance} from './planar.js';
+
 const $=id=>document.getElementById(id);
+const INTERIOR_OSMS=[179221556,179221553,179221555];
+const MAJOR_IDS=new Set(['179221556','179221553','179221555','179221946','179221838','art-building','179163373','340553026']);
 mountCampusSwitcher('heping',[$('top'),$('panel')]);
 try{await start();}catch(error){$('notice').textContent='校園載入失敗，請重新整理後再試。';$('play').textContent='載入失敗';console.error(error);}
+
 async function start(){
- const response=await fetch('./campuses/heping/campus.json');if(!response.ok)throw Error('和平校區圖資載入失敗');const data=await response.json(),world=createHepingWorld(data);
+ const [campusRes,...intRes]=await Promise.all([
+  fetch('./campuses/heping/campus.json'),
+  ...INTERIOR_OSMS.map(id=>fetch(`./campuses/heping/buildings/${id}/interior.json`).catch(()=>null)),
+ ]);
+ if(!campusRes.ok)throw Error('和平校區圖資載入失敗');
+ const data=await campusRes.json();
+ const interiors={};
+ for(let i=0;i<INTERIOR_OSMS.length;i++){
+  if(intRes[i]?.ok){try{interiors[INTERIOR_OSMS[i]]=await intRes[i].json();}catch{}}
+ }
+ const hepingAdapter={places:data.buildings,buildings:data.buildings,planInteriors:{}};
+ const hepingTerrain={platformHeight:()=>0,height:()=>0};
+
  const scene=new THREE.Scene();scene.background=new THREE.Color('#a4d8ec');scene.fog=new THREE.Fog('#a4d8ec',380,1000);
  const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,1300);
  const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.outputColorSpace=THREE.SRGBColorSpace;$('scene').append(renderer.domElement);
- scene.add(new THREE.HemisphereLight(0xffffff,0x6c8560,2.5));const sun=new THREE.DirectionalLight(0xfff3d9,2.3);sun.position.set(-180,300,100);scene.add(sun);
+ const hemi=new THREE.HemisphereLight(0xffffff,0x6c8560,2.5);scene.add(hemi);
+ const sun=new THREE.DirectionalLight(0xfff3d9,2.3);sun.position.set(-180,300,100);scene.add(sun);
  const material=color=>new THREE.MeshStandardMaterial({color,roughness:.9}),obstacles=[];
+ const floorCut=createFloorCut(THREE,scene,renderer);
+
  function meshTriangles(tris,color,y){const vertices=tris.flatMap(t=>t.flatMap(([x,z])=>[x,y,z]));const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));geometry.computeVertexNormals();const mat=material(color);mat.side=THREE.DoubleSide;const mesh=new THREE.Mesh(geometry,mat);scene.add(mesh);return mesh;}
  function shape(ring){const s=new THREE.Shape();ring.forEach(([x,z],i)=>i?s.lineTo(x,-z):s.moveTo(x,-z));s.closePath();return s;}
  function polygon(ring,color,y=0){const geometry=new THREE.ShapeGeometry(shape(ring));geometry.rotateX(-Math.PI/2);const mesh=new THREE.Mesh(geometry,material(color));mesh.position.y=y;scene.add(mesh);return mesh;}
- // Cut the surrounding ground at the campus boundary; no hidden near-coplanar plane.
+
  meshTriangles(data.surrounding,'#93a884',0);
- // Ground is cut to exactly the pavement/building boundaries at their shared y=0.
  meshTriangles(data.ground,'#97b887',0);meshTriangles(data.track,'#b36a56',0);meshTriangles(data.road,'#62696a',0);meshTriangles(data.paths,'#ded8c7',0);
  if(data.roadLines?.length){
   const wPos=[],yPos=[],pushQuad=(arr,a,b,w,y)=>{const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<.01)return;const nx=-dz/l*(w/2),nz=dx/l*(w/2);arr.push(a[0]-nx,y,a[1]-nz,a[0]+nx,y,a[1]+nz,b[0]+nx,y,b[1]+nz,a[0]-nx,y,a[1]-nz,b[0]+nx,y,b[1]+nz,b[0]-nx,y,b[1]-nz);};
   for(const line of data.roadLines){
-   let dist=0;
    for(let i=1;i<line.length;i++){
     const a=line[i-1],b=line[i],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<.05)continue;
     const dx=(b[0]-a[0])/len,dz=(b[1]-a[1])/len,nx=-dz,nz=dx;
     for(const s of [-1,1])pushQuad(wPos,[a[0]+nx*s*2.2,a[1]+nz*s*2.2],[b[0]+nx*s*2.2,b[1]+nz*s*2.2],.12,.012);
     for(let d=0;d<len;d+=6){const d0=d,d1=Math.min(len,d+2.8);if(d1-d0>.4)pushQuad(yPos,[a[0]+dx*d0,a[1]+dz*d0],[a[0]+dx*d1,a[1]+dz*d1],.1,.013);}
-    dist+=len;
    }
   }
   const addPaint=(pos,color,name)=>{if(!pos.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));m.name=name;m.renderOrder=2;scene.add(m);};
@@ -42,90 +63,317 @@ async function start(){
  }
  for(const court of data.courts){polygon(court.ring,court.sport==='swimming'?'#4cabc4':court.sport==='soccer'?'#649d6d':'#b58169');
   if(court.sport!=='swimming'){const points=court.ring.map(([x,z])=>new THREE.Vector3(x,.018,z));points.push(points[0]);scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:'#e9e5ca'})));}}
+
+ // Mount walkable interiors for 行政大樓, 圖書館, 教育大樓; render remaining buildings as stepped/solid exteriors.
+ const planSurfaces=[];
+ for(const osm of INTERIOR_OSMS){
+  const intData=interiors[osm];if(!intData)continue;
+  const built=addZhiliInterior(THREE,scene,hepingAdapter,hepingTerrain,intData,null);
+  if(built?.blockers)obstacles.push(...built.blockers);
+  const surf=createPlanSurface(hepingAdapter,hepingTerrain,osm);
+  if(surf)planSurfaces.push(surf);
+ }
+ const world=createHepingWorld(data,planSurfaces);
+ const hasInterior=new Set(planSurfaces.map(s=>String(s.osm)));
+
  for(const b of data.buildings){
-  const edgeMaterial=new THREE.LineBasicMaterial({color:'#8b9797'});
   const box=new THREE.Box3();
-  const tiers=b.tiers?.length?b.tiers:[{y0:0,y1:b.height,ring:b.ring,floorYs:Array.from({length:Math.max(0,(b.levels||1)-1)},(_,i)=>(i+1)*(b.height/(b.levels||1)))}];
-  for(let ti=0;ti<tiers.length;ti++){
-   const t=tiers[ti],s=shape(t.ring);
-   if(t.holes?.length)for(const hole of t.holes){const hp=new THREE.Path();hole.forEach(([x,z],i)=>i?hp.lineTo(x,-z):hp.moveTo(x,-z));hp.closePath();s.holes.push(hp);if(t.y0===0)polygon(hole,t.holeColor||'#97b887',0);}
-   const g=new THREE.ExtrudeGeometry(s,{depth:t.y1-t.y0,bevelEnabled:false});g.rotateX(-Math.PI/2);
-   const bm=material(t.color||b.color);bm.side=THREE.DoubleSide;const mesh=new THREE.Mesh(g,bm);mesh.position.y=t.y0;mesh.name=`heping-building-${b.id}${ti?'-t'+ti:''}`;scene.add(mesh);obstacles.push(mesh);box.expandByObject(mesh);
-   const floorYs=t.floorYs||[];
-   for(const fy of floorYs){const pts=t.ring.map(([x,z])=>new THREE.Vector3(x,fy,z));pts.push(pts[0]);scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),edgeMaterial));}
+  if(!hasInterior.has(String(b.osm??b.id))){
+   const edgeMaterial=new THREE.LineBasicMaterial({color:'#8b9797'});
+   const tiers=b.tiers?.length?b.tiers:[{y0:0,y1:b.height,ring:b.ring,floorYs:Array.from({length:Math.max(0,(b.levels||1)-1)},(_,i)=>(i+1)*(b.height/(b.levels||1)))}];
+   for(let ti=0;ti<tiers.length;ti++){
+    const t=tiers[ti],s=shape(t.ring);
+    if(t.holes?.length)for(const hole of t.holes){const hp=new THREE.Path();hole.forEach(([x,z],i)=>i?hp.lineTo(x,-z):hp.moveTo(x,-z));hp.closePath();s.holes.push(hp);if(t.y0===0)polygon(hole,t.holeColor||'#97b887',0);}
+    const g=new THREE.ExtrudeGeometry(s,{depth:t.y1-t.y0,bevelEnabled:false});g.rotateX(-Math.PI/2);
+    const bm=material(t.color||b.color);bm.side=THREE.DoubleSide;const mesh=new THREE.Mesh(g,bm);mesh.position.y=t.y0;mesh.name=`heping-building-${b.id}${ti?'-t'+ti:''}`;scene.add(mesh);obstacles.push(mesh);box.expandByObject(mesh);
+    const floorYs=t.floorYs||[];
+    for(const fy of floorYs){const pts=t.ring.map(([x,z])=>new THREE.Vector3(x,fy,z));pts.push(pts[0]);scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),edgeMaterial));}
+   }
+  }else{
+   for(const [x,z] of b.ring)box.expandByPoint(new THREE.Vector3(x,0,z));
+   box.expandByPoint(new THREE.Vector3(box.min.x,b.height,box.min.z));
   }
   const p=new THREE.Vector3();box.getCenter(p);
   const canvas=document.createElement('canvas');canvas.width=512;canvas.height=80;const ctx=canvas.getContext('2d');ctx.fillStyle='#5f6b66dd';ctx.fillRect(0,0,512,80);ctx.font='32px sans-serif';ctx.textAlign='center';ctx.fillStyle='white';ctx.fillText(b.name,256,52);const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;const label=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:true}));label.position.set(p.x,b.height+4,p.z);label.scale.set(26,4,1);scene.add(label);
  }
- // Deterministic trees only in mapped green areas; excluded from all travel surfaces.
+
+ // Deterministic trees only in mapped green areas; excluded from all travel surfaces and walkable interiors.
  const trunkMat=material('#78614b'),leafMat=material('#437557');let seed=176;
  const random=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
  for(const green of data.greens){const xs=green.ring.map(p=>p[0]),zs=green.ring.map(p=>p[1]);
   for(let x=Math.min(...xs)+3;x<Math.max(...xs);x+=10)for(let z=Math.min(...zs)+3;z<Math.max(...zs);z+=10){
    const px=x+(random()-.5)*4,pz=z+(random()-.5)*4;
-   if(ringDistance(px,pz,green.ring)!==0||world.blocked(px,pz,2)||data.road.concat(data.paths).some(t=>ringDistance(px,pz,t)<3))continue;
+   const nearIndoor=[[0,0],[3.2,0],[-3.2,0],[0,3.2],[0,-3.2]].some(([dx,dz])=>world.containsIndoor(px+dx,pz+dz));
+   if(ringDistance(px,pz,green.ring)!==0||world.blocked(px,pz,2)||nearIndoor||data.road.concat(data.paths).some(t=>ringDistance(px,pz,t)<3))continue;
    if(data.places.some(p=>Math.hypot(p.position[0]-px,p.position[1]-pz)<3))continue;world.trees.push({x:px,z:pz});
    const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.22,.3,3,6),trunkMat);trunk.position.set(px,1.5,pz);scene.add(trunk);const leaf=new THREE.Mesh(new THREE.IcosahedronGeometry(2.8,0),leafMat);leaf.position.set(px,4,pz);scene.add(leaf);
   }
  }
+
  const avatar=createAvatar(THREE),player=new THREE.Group(),scooter=createScooter(THREE);player.add(avatar.group,scooter);scene.add(player);player.position.set(data.spawn[0],0,data.spawn[1]);
- let active=false,riding=false,aerial=false,yaw=0,pitch=.3,speed=0,selected=null,previous=performance.now(),time=0;
+ let active=false,riding=false,aerial=false,aerialHeight=60,aerialFloorInfo=null,yaw=0,pitch=.3,speed=0,selected=null,previous=performance.now(),time=0;
+ let air=false,vy=0,savedPitch=.3,toastTimer=0,clockAt=0;
+ const view={first:false,indoor:false,beforeIndoor:false,auto:true};
  const orbit=new THREE.Vector3(player.position.x,0,player.position.z),keys=new Set(),stick={x:0,y:0};let visits=new Set();
  try{const saved=JSON.parse(localStorage.getItem('nknu-heping-visited-v1')||'[]');if(Array.isArray(saved))visits=new Set(saved.filter(id=>data.buildings.some(b=>b.id===id)));}catch{}
- window.campusDeveloperContext=()=>({campus:'heping',page:'和平校區',position:{x:player.position.x,y:0,z:player.position.z},mode:aerial?'aerial':riding?'scooter':'walk',view:{yaw,pitch},...(aerial?{aerial:{center:{x:orbit.x,y:0,z:orbit.z},height:190}}:{})});
- const coordinates=mountDeveloperCoordinates({container:$('tools'),isDeveloper,getContext:window.campusDeveloperContext});dockDeveloperTool($('developerCoordinates'));mountMobileHud({tools:$('tools'),touchRight:$('touchright'),mobileControls:[$('ride'),$('speed')],sheetItems:[$('top').querySelector('.campus-switcher')],travelMenu:$('tools').querySelector('details')});
+
+ function showToast(msg,ms=2400){const el=$('travelToast');el.textContent=msg;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),ms);}
+ function showInfo(message){$('info').textContent=message;time=3;}
+
+ // Day-night cycle & ambient audio (shared with Yanchao)
+ const ENV_KEY='nknu-campus-env';
+ const loadSettings=()=>{try{return JSON.parse(localStorage.getItem(ENV_KEY)||'{}');}catch{return{};}};
+ const saveSettings=patch=>{try{localStorage.setItem(ENV_KEY,JSON.stringify({...loadSettings(),...patch}));}catch{}};
+ const settings=loadSettings(),urlParams=new URLSearchParams(location.search);
+ const dayNight=createDayNight(THREE,{scene,hemi,sun,camera});dayNight.collectGlow(scene);
+ {const t=urlParams.get('time');if(t!==null&&Number.isFinite(+t))dayNight.setMode('fixed',+t);else dayNight.setMode(settings.timeMode||'real',settings.hour??14.5);}
+ function refreshTimeUI(){clockAt=0;if(dayNight.state.mode!=='real')$('timeNow').textContent='';$('timeMode').value=dayNight.state.mode;$('timeHour').value=dayNight.state.hour;$('timeHourValue').value=formatHour(dayNight.state.hour);$('timeFixed').hidden=dayNight.state.mode!=='fixed';}
+ refreshTimeUI();
+ $('timeMode').onchange=()=>{dayNight.setMode($('timeMode').value,dayNight.state.mode==='real'?dayNight.hour():dayNight.state.hour);saveSettings({timeMode:dayNight.state.mode,hour:dayNight.state.hour});refreshTimeUI();};
+ $('timeHour').oninput=()=>{dayNight.setMode('fixed',+$('timeHour').value);saveSettings({timeMode:dayNight.state.mode,hour:dayNight.state.hour});refreshTimeUI();};
+ document.querySelector('#envMenu .time-presets').addEventListener('click',e=>{const b=e.target.closest('[data-hour]');if(!b)return;dayNight.setMode('fixed',+b.dataset.hour);saveSettings({timeMode:dayNight.state.mode,hour:dayNight.state.hour});refreshTimeUI();});
+ const audio=createAmbientAudio();audio.setEnabled(settings.sound??true);audio.setVolume(settings.volume??.6);
+ const refreshSoundUI=()=>{$('soundToggle').textContent=audio.state.enabled?'🔊 音效：開':'🔇 音效：關';$('soundToggle').setAttribute('aria-pressed',String(audio.state.enabled));$('soundVolume').value=audio.state.volume;};
+ refreshSoundUI();
+ $('soundToggle').onclick=()=>{audio.start();audio.setEnabled(!audio.state.enabled);saveSettings({sound:audio.state.enabled});refreshSoundUI();};
+ $('soundVolume').oninput=()=>{audio.setVolume(+$('soundVolume').value);saveSettings({volume:audio.state.volume});};
+
+ // Developer context & tools
+ window.campusDeveloperContext=()=>({campus:'heping',page:'和平校區',position:{x:player.position.x,y:player.position.y,z:player.position.z},mode:aerial?'aerial':riding?'scooter':'walk',view:{yaw,pitch},...(aerial?{aerial:{center:{x:orbit.x,y:orbit.y,z:orbit.z},height:aerialHeight}}:{})});
+ const coordinates=mountDeveloperCoordinates({container:$('tools'),isDeveloper,getContext:window.campusDeveloperContext});
+ dockDeveloperTool($('developerCoordinates'));
+ mountMobileHud({tools:$('tools'),touchRight:$('touchright'),mobileControls:[$('ride'),$('speed')],sheetItems:[$('top').querySelector('.campus-switcher')],travelMenu:$('travelMenu')});
  window.addEventListener('campus-developer-dialog',()=>stop());
+
  const stop=()=>{keys.clear();stick.x=stick.y=0;speed=0;$('knob').style.transform='';};
  const updateProgress=()=>{$('progress').textContent=`已探索 ${visits.size} / ${data.buildings.length} 個地標`;};updateProgress();
- function travel(id){const place=id==='gate'?{name:'和平一路側入口',position:data.spawn}:data.places.find(p=>p.id===id);if(!place)return;const [x,z]=place.position;if(world.blocked(x,z,riding?.8:.35)){showInfo('此處暫無安全落點');return;}player.position.set(x,0,z);orbit.set(x,0,z);stop();showInfo('已抵達 '+place.name);drawMaps();}
- function showInfo(message){$('info').textContent=message;time=3;}
- for(const place of [{id:'gate',name:'和平一路側入口'},...data.places]){const button=document.createElement('button');button.type='button';button.textContent=place.name;button.onclick=()=>travel(place.id);$('destinations').append(button);}
- function toggleRide(){if(aerial)return;if(!riding&&world.blocked(player.position.x,player.position.z,.8)){showInfo('請先移至較寬的空地再騎車');return;}riding=!riding;avatar.setRiding(riding);scooter.visible=riding;stop();$('ride').textContent=riding?'🚶 下車步行':'🛵 騎機車';$('ride').setAttribute('aria-pressed',String(riding));}
+
+ // First-person & indoor auto-switch
+ const firstPerson=()=>view.first&&!aerial&&!riding;
+ function setFirstPerson(on){view.first=on;$('viewToggle').textContent=on?'🎥 第三人稱':'👁 第一人稱';$('viewToggle').setAttribute('aria-pressed',String(on));}
+ function toggleView(){if(!active||aerial||$('mapDialog').open)return;if(riding){showToast('騎車時固定第三人稱');return;}setFirstPerson(!view.first);showToast(view.first?'第一人稱 · 拖曳環看':'第三人稱');}
+ $('viewToggle').onclick=toggleView;
+ function updateIndoorView(){if(!view.auto)return;const inside=!aerial&&!riding&&world.containsIndoor(player.position.x,player.position.z);if(inside===view.indoor)return;view.indoor=inside;if(inside){view.beforeIndoor=view.first;if(!view.first){setFirstPerson(true);showToast('進入室內 · 自動切換第一人稱（V 切換）');}}else if(view.first!==view.beforeIndoor)setFirstPerson(view.beforeIndoor);}
+
+ // Aerial / Flight mode + Developer Floor Cut
+ function setAerialHeight(v){aerialHeight=THREE.MathUtils.clamp(Number(v)||60,10,200);$('aerialHeight').value=aerialHeight;$('aerialHeightValue').value=Math.round(aerialHeight);}
+ function setAerial(enabled){
+  stop();
+  if(enabled){
+   orbit.copy(player.position);savedPitch=pitch;pitch=.75;
+   const surf=planSurfaces.find(s=>s.contains(player.position.x,player.position.z));
+   aerialFloorInfo=surf&&isDeveloper()?buildingFloors(THREE,scene,hepingAdapter,hepingTerrain,surf.osm):null;
+   const sel=$('floorCut');sel.innerHTML='<option value="">全部顯示</option>'+(aerialFloorInfo?.floors||[]).map((f,i)=>`<option value="${i}">${f.label} 以上隱藏</option>`).join('');
+   sel.value='';$('floorCutBuilding').textContent=aerialFloorInfo?.name||'';$('floorCutBox').hidden=!aerialFloorInfo;
+  }else if(aerial){
+   pitch=savedPitch;floorCut.clear();aerialFloorInfo=null;$('floorCutBox').hidden=true;
+  }
+  aerial=enabled;
+  $('aerial').setAttribute('aria-pressed',String(enabled));
+  $('aerial').textContent=enabled?'返回地面':'空中觀察';
+  $('aerialSettings').hidden=!enabled;
+  $('ride').disabled=enabled;
+  showInfo(enabled?'飛行／空中觀察 · WASD 飛行、Q/E 升降、拖曳環看':'已返回原地');
+ }
+ $('aerial').onclick=()=>setAerial(!aerial);
+ $('aerialHeight').oninput=e=>setAerialHeight(e.target.value);
+ $('floorCut').onchange=e=>{const i=e.target.value;floorCut.apply(aerialFloorInfo,i===''||!aerialFloorInfo?null:aerialFloorInfo.floors[+i].cut);};
+ function refreshDevUI(){$('developerTravel').hidden=!isDeveloper();if(!isDeveloper()&&aerialFloorInfo){floorCut.clear();aerialFloorInfo=null;$('floorCutBox').hidden=true;}}
+ window.addEventListener('campus-developer-auth',refreshDevUI);refreshDevUI();
+
+ // Teleport & destinations
+ function placePlayer(x,y,z,msg,newYaw){
+  if(aerial)setAerial(false);
+  player.position.set(x,y,z);orbit.set(x,y,z);air=false;vy=0;
+  if(Number.isFinite(newYaw))yaw=newYaw;
+  stop();updateIndoorView();if(msg)showInfo(msg);drawMaps();
+ }
+ function travel(id){
+  const place=id==='gate'?{name:'和平一路側入口',position:data.spawn}:data.places.find(p=>p.id===id);
+  if(!place)return;const [x,z]=place.position;
+  if(world.blocked(x,z,riding?.8:.35,0,riding)){showInfo('此處暫無安全落點');return;}
+  placePlayer(x,0,z,'已抵達 '+place.name);
+ }
+ for(const place of [{id:'gate',name:'和平一路側入口'},...data.places]){
+  const button=document.createElement('button');button.type='button';button.textContent=place.name;button.onclick=()=>travel(place.id);
+  (place.id==='gate'||MAJOR_IDS.has(place.id)?$('destinations'):$('developerTravelList')).append(button);
+ }
+
+ function toggleRide(){if(aerial)return;if(!riding&&(world.blocked(player.position.x,player.position.z,.8,player.position.y,true)||player.position.y>.5)){showInfo('請先移至地面寬闊空地再騎車');return;}riding=!riding;avatar.setRiding(riding);scooter.visible=riding;if(riding&&view.first)setFirstPerson(false);stop();$('ride').textContent=riding?'🚶 下車步行':'🛵 騎機車';$('ride').setAttribute('aria-pressed',String(riding));}
  $('ride').onclick=toggleRide;
- $('aerial').onclick=()=>{aerial=!aerial;orbit.copy(player.position);stop();$('aerial').setAttribute('aria-pressed',String(aerial));$('aerial').textContent=aerial?'返回地面':'空中觀察';$('ride').disabled=aerial;showInfo(aerial?'空中觀察 · 搖桿或WASD平移，拖曳環看':'已返回原地');};
- $('play').disabled=false;$('play').textContent='開始探索';$('play').onclick=()=>{active=true;$('start').hidden=true;stop();};
+
+ // Room Search + Guiding Beacon (shared with Yanchao!)
+ const roomIndex=buildRoomIndex(hepingAdapter,hepingTerrain);
+ const roomDialog=$('roomDialog'),roomQuery=$('roomQuery'),roomList=$('roomList'),roomCount=$('roomCount');
+ let guideTarget=null;
+ const beacon=new THREE.Group();beacon.visible=false;
+ const beam=new THREE.Mesh(new THREE.CylinderGeometry(.35,.35,4.2,16,1,true),new THREE.MeshBasicMaterial({color:0xf3cf7a,transparent:true,opacity:.35,side:THREE.DoubleSide,depthWrite:false}));beam.position.y=2.1;
+ const ringMesh=new THREE.Mesh(new THREE.RingGeometry(.45,.7,24),new THREE.MeshBasicMaterial({color:0xf3cf7a,side:THREE.DoubleSide}));ringMesh.rotation.x=-Math.PI/2;ringMesh.position.y=.08;
+ beacon.add(beam,ringMesh);scene.add(beacon);
+ function setGuide(entry){
+  guideTarget=entry;beacon.visible=!!entry;$('guide').hidden=!entry;
+  if(entry){beacon.position.set(entry.x,entry.floorY,entry.z);showToast(`開始導引：${entry.building} ${entry.floor} ${entry.title}`);}
+ }
+ $('guideClear').onclick=()=>setGuide(null);
+ function goToRoom(entry){
+  const spot=roomSpot(entry);
+  if(spot){if(riding)toggleRide();placePlayer(spot.x,spot.y,spot.z,`已前往 ${entry.building} ${entry.floor} ${entry.title}`);setGuide(null);}
+  else{setGuide(entry);}
+ }
+ function shareURL(fragment){return location.origin+location.pathname+location.search+'#c=heping&'+fragment;}
+ async function copyLink(url,what){
+  try{await navigator.clipboard.writeText(url);showToast('已複製'+what+'連結');}
+  catch{window.prompt('複製這個連結：',url);}
+ }
+ function renderRooms(){
+  const hits=searchRooms(roomIndex,roomQuery.value,player.position);
+  roomCount.textContent=`共 ${hits.length} 筆空間（行政／圖書館／教育）`;roomList.innerHTML='';
+  for(const e of hits.slice(0,40)){
+   const row=document.createElement('div');row.className='room-row';
+   row.innerHTML=`<div class="room-meta"><strong>${e.title}</strong><small>${e.building} · ${e.floor}</small></div><div class="room-actions"><button type="button" data-a="go">傳送</button><button type="button" data-a="guide">導引</button><button type="button" data-a="link">連結</button></div>`;
+   row.querySelector('[data-a=go]').onclick=()=>{roomDialog.close();goToRoom(e);};
+   row.querySelector('[data-a=guide]').onclick=()=>{roomDialog.close();setGuide(e);};
+   row.querySelector('[data-a=link]').onclick=()=>copyLink(shareURL('room='+encodeURIComponent(e.id)),`${e.title} 的`);
+   roomList.append(row);
+  }
+ }
+ function openRoomSearch(){if(!active)return;stop();renderRooms();roomDialog.showModal();roomQuery.focus();}
+ $('roomSearchOpen').onclick=openRoomSearch;$('roomClose').onclick=()=>roomDialog.close();roomQuery.oninput=renderRooms;
+ $('shareLink').onclick=()=>{if(!active)return;const p=player.position;copyLink(shareURL(`at=${p.x.toFixed(1)},${p.y.toFixed(2)},${p.z.toFixed(1)},${yaw.toFixed(2)}`),'目前位置的');};
+
+ function applyLinkTarget(){
+  const h=new URLSearchParams(location.hash.slice(1));if(!h.has('at')&&!h.has('room'))return;
+  if(h.get('c')&&h.get('c')!=='heping'){showToast('這個連結屬於其他校區');return;}
+  const id=h.get('room');
+  if(id){const entry=findRoom(roomIndex,id);if(entry)goToRoom(entry);else showToast('連結中的空間已不存在');return;}
+  const [x,y,z,w]=h.get('at').split(',').map(Number);
+  if(![x,y,z].every(Number.isFinite))return;
+  const sup=world.supportAt(x,z,y);
+  placePlayer(x,sup!==null?sup:0,z,'已前往分享的位置',Number.isFinite(w)?w:yaw);
+ }
+ addEventListener('hashchange',()=>{if(active)applyLinkTarget();});
+
+ $('play').disabled=false;$('play').textContent='開始探索';$('play').onclick=()=>{active=true;$('start').hidden=true;audio.start();stop();applyLinkTarget();};
+
+ // Map dialog
  const mapDialog=$('mapDialog');function openMap(){stop();drawMaps();mapDialog.showModal();}$('mapOpen').onclick=openMap;$('mapClose').onclick=()=>mapDialog.close();mapDialog.addEventListener('close',stop);
  $('mapTravel').onclick=()=>{if(selected){travel(selected);mapDialog.close();}};
  for(const b of data.buildings){const button=document.createElement('button');button.type='button';button.textContent=b.name;button.dataset.place=b.id;button.setAttribute('aria-pressed','false');button.onclick=()=>select(b.id);$('buildingList').append(button);}
- function select(id){selected=id;const b=data.buildings.find(b=>b.id===id);$('selection').textContent=`${b.name} · ${visits.has(id)?'已探索':'未探索'}（OSM輪廓；外觀近似）`;$('mapTravel').disabled=false;for(const button of $('buildingList').children)button.setAttribute('aria-pressed',String(button.dataset.place===id));drawMaps();}
+ function select(id){selected=id;const b=data.buildings.find(b=>b.id===id);$('selection').textContent=`${b.name} · ${visits.has(id)?'已探索':'未探索'}${hasInterior.has(String(b.osm??b.id))?'（可進入室內）':'（外部量體）'}`;$('mapTravel').disabled=false;for(const button of $('buildingList').children)button.setAttribute('aria-pressed',String(button.dataset.place===id));drawMaps();}
  const xs=data.boundary.map(p=>p[0]),zs=data.boundary.map(p=>p[1]);const west=Math.min(...xs)-15,east=Math.max(...xs)+15,north=Math.min(...zs)-15,south=Math.max(...zs)+15;
  function drawMap(canvas){const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height,scale=Math.min(w/(east-west),h/(south-north)),ox=(w-(east-west)*scale)/2,oy=(h-(south-north)*scale)/2;
   const point=([x,z])=>[ox+(x-west)*scale,oy+(z-north)*scale];
   function poly(ring,color){ctx.beginPath();ring.forEach((p,i)=>{const [x,y]=point(p);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.closePath();ctx.fillStyle=color;ctx.fill();}
-  ctx.fillStyle='#b6c7a9';ctx.fillRect(0,0,w,h);for(const t of data.campusTriangles)poly(t,'#95b684');for(const t of data.road)poly(t,'#727a79');for(const t of data.paths)poly(t,'#e1dccc');for(const t of data.track)poly(t,'#b36a56');for(const c of data.courts)poly(c.ring,c.sport==='swimming'?'#4cabc4':'#b58169');for(const b of data.buildings){poly(b.ring,b.id===selected?'#f4c75d':visits.has(b.id)?'#297760':'#31596f');if(w>300){const px=b.ring.reduce((s,p)=>s+p[0],0)/b.ring.length,pz=b.ring.reduce((s,p)=>s+p[1],0)/b.ring.length,[x,y]=point([px,pz]);ctx.font='12px sans-serif';ctx.textAlign='center';ctx.fillStyle='#102a38';ctx.fillText(b.name,x,y);}}
+  ctx.fillStyle='#b6c7a9';ctx.fillRect(0,0,w,h);for(const t of data.campusTriangles)poly(t,'#95b684');for(const t of data.road)poly(t,'#727a79');for(const t of data.paths)poly(t,'#e1dccc');for(const t of data.track)poly(t,'#b36a56');for(const c of data.courts)poly(c.ring,c.sport==='swimming'?'#4cabc4':'#b58169');
+  for(const b of data.buildings){poly(b.ring,b.id===selected?'#f4c75d':visits.has(b.id)?'#297760':hasInterior.has(String(b.osm??b.id))?'#3b738f':'#31596f');if(w>300){const px=b.ring.reduce((s,p)=>s+p[0],0)/b.ring.length,pz=b.ring.reduce((s,p)=>s+p[1],0)/b.ring.length,[x,y]=point([px,pz]);ctx.font='12px sans-serif';ctx.textAlign='center';ctx.fillStyle='#102a38';ctx.fillText(b.name,x,y);}}
   const target=aerial?orbit:player.position,[x,y]=point([target.x,target.z]);ctx.save();ctx.translate(x,y);ctx.rotate(-yaw);ctx.fillStyle='#ffdf68';ctx.strokeStyle='#253d43';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(6,6);ctx.lineTo(-6,6);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();ctx.fillStyle='#193941';ctx.font=`bold ${w>300?18:13}px sans-serif`;ctx.textAlign='left';ctx.fillText('N ↑',8,20);
   canvas.mapPoint=point;
  }
  function drawMaps(){drawMap($('map'));if(mapDialog.open)drawMap($('largeMap'));}
  $('largeMap').onclick=event=>{const canvas=$('largeMap'),rect=canvas.getBoundingClientRect();
-  // Canvas is letterboxed by object-fit; account for the actual image rectangle.
   const s=Math.min(rect.width/canvas.width,rect.height/canvas.height),left=rect.left+(rect.width-canvas.width*s)/2,top=rect.top+(rect.height-canvas.height*s)/2;
   const px=(event.clientX-left)/s,py=(event.clientY-top)/s;const candidates=data.buildings.map(b=>{const points=b.ring.map(canvas.mapPoint),x=points.reduce((a,p)=>a+p[0],0)/points.length,y=points.reduce((a,p)=>a+p[1],0)/points.length;return{id:b.id,d:Math.hypot(x-px,y-py)};}).sort((a,b)=>a.d-b.d);if(candidates[0]?.d<55)select(candidates[0].id);
  };
- addEventListener('keydown',event=>{if(['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName))return;if(event.code==='Escape')return;if(!active)return;if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(event.code))event.preventDefault();if(event.repeat)return;
-  if(event.code==='KeyM'){mapDialog.open?mapDialog.close():openMap();return;}if(mapDialog.open)return;if(event.code==='KeyR')toggleRide();keys.add(event.code);
- });addEventListener('keyup',event=>keys.delete(event.code));addEventListener('blur',stop);document.addEventListener('visibilitychange',stop);
- let drag=null;renderer.domElement.addEventListener('pointerdown',event=>{if(!active||mapDialog.open)return;drag={id:event.pointerId,x:event.clientX,y:event.clientY};renderer.domElement.setPointerCapture(event.pointerId);});
- renderer.domElement.addEventListener('pointermove',event=>{if(!drag||drag.id!==event.pointerId)return;yaw-=(event.clientX-drag.x)*.005;pitch=THREE.MathUtils.clamp(pitch+(event.clientY-drag.y)*.004,-.15,1.1);drag.x=event.clientX;drag.y=event.clientY;});
+
+ // Keyboard & pointer controls
+ addEventListener('keydown',event=>{
+  if(['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName))return;
+  if(event.code==='Escape'||roomDialog.open)return;
+  if(!active)return;
+  if(event.code==='KeyF'&&!event.repeat&&!mapDialog.open&&!window.campusDeveloper?.isOpen()){event.preventDefault();openRoomSearch();return;}
+  if(event.code==='KeyM'&&!event.repeat){event.preventDefault();mapDialog.open?mapDialog.close():openMap();return;}
+  if(mapDialog.open)return;
+  if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(event.code))event.preventDefault();
+  if(event.repeat)return;
+  if(event.code==='KeyR'){toggleRide();return;}
+  if(event.code==='KeyV'){toggleView();return;}
+  if(event.code==='Space'&&!aerial&&!riding&&!air){air=true;vy=6.2;}
+  keys.add(event.code);
+ });
+ addEventListener('keyup',event=>keys.delete(event.code));addEventListener('blur',stop);document.addEventListener('visibilitychange',stop);
+ let drag=null;renderer.domElement.addEventListener('pointerdown',event=>{if(!active||mapDialog.open||roomDialog.open)return;drag={id:event.pointerId,x:event.clientX,y:event.clientY};renderer.domElement.setPointerCapture(event.pointerId);});
+ renderer.domElement.addEventListener('pointermove',event=>{if(!drag||drag.id!==event.pointerId)return;yaw-=(event.clientX-drag.x)*.005;pitch=THREE.MathUtils.clamp(pitch+(event.clientY-drag.y)*.004,firstPerson()?-.85:-.15,1.1);drag.x=event.clientX;drag.y=event.clientY;});
  for(const name of ['pointerup','pointercancel','lostpointercapture'])renderer.domElement.addEventListener(name,()=>drag=null);
  let joystickPointer=null;const joystick=$('joystick');
  function updateStick(event){const r=joystick.getBoundingClientRect(),dx=(event.clientX-r.left-r.width/2)/(r.width*.35),dy=(event.clientY-r.top-r.height/2)/(r.height*.35),length=Math.max(1,Math.hypot(dx,dy));stick.x=dx/length;stick.y=-dy/length;$('knob').style.transform=`translate(${stick.x*r.width*.28}px,${-stick.y*r.height*.28}px)`;}
  joystick.onpointerdown=event=>{if(!active||mapDialog.open)return;joystickPointer=event.pointerId;joystick.setPointerCapture(event.pointerId);updateStick(event);};joystick.onpointermove=event=>{if(event.pointerId===joystickPointer)updateStick(event);};for(const name of ['pointerup','pointercancel','lostpointercapture'])joystick.addEventListener(name,()=>{joystickPointer=null;stick.x=stick.y=0;$('knob').style.transform='';});
  for(const [id,key] of [['turnL','ArrowLeft'],['turnR','ArrowRight']]){const button=$(id);button.onpointerdown=event=>{if(!active||mapDialog.open)return;button.setPointerCapture(event.pointerId);keys.add(key);};for(const name of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(name,()=>keys.delete(key));}
  addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+
  const ray=new THREE.Raycaster(),target=new THREE.Vector3(),cameraTarget=new THREE.Vector3();
  function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-previous)/1000,.05);previous=now;
-  if(active&&!mapDialog.open&&!window.campusDeveloper?.isOpen()&&!document.hidden){let forward=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0)+stick.y,side=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0)+stick.x;
+  let walkSpeed=0;
+  if(active&&!mapDialog.open&&!roomDialog.open&&!window.campusDeveloper?.isOpen()&&!document.hidden){
+   let forward=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0)+stick.y,side=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0)+stick.x;
    yaw+=((keys.has('ArrowLeft')?1:0)-(keys.has('ArrowRight')?1:0))*dt*1.6;
-   if(riding&&!aerial){speed=THREE.MathUtils.clamp(speed+forward*dt*5,-3,10);if(Math.abs(forward)<.05)speed*=Math.exp(-dt*2);yaw-=side*dt*1.4*Math.min(1,Math.abs(speed)/2);const dx=-Math.sin(yaw)*speed*dt,dz=-Math.cos(yaw)*speed*dt;if(!world.move(player.position,dx,dz,.8))speed=0;}
-   else{const length=Math.max(1,Math.hypot(forward,side)),v=aerial?45:keys.has('ShiftLeft')||keys.has('ShiftRight')?7:3.5;forward/=length;side/=length;const dx=(-Math.sin(yaw)*forward+Math.cos(yaw)*side)*v*dt,dz=(-Math.cos(yaw)*forward-Math.sin(yaw)*side)*v*dt;if(aerial){orbit.x=THREE.MathUtils.clamp(orbit.x+dx,west,east);orbit.z=THREE.MathUtils.clamp(orbit.z+dz,north,south);}else world.move(player.position,dx,dz);speed=0;avatar.update?.(dt,!aerial&&Math.hypot(forward,side)>.05?v:0);}
-   player.rotation.y=yaw;
-   if(!aerial){const near=data.buildings.find(b=>ringDistance(player.position.x,player.position.z,b.ring)<12);if(near&&!visits.has(near.id)){visits.add(near.id);try{localStorage.setItem('nknu-heping-visited-v1',JSON.stringify([...visits]));}catch{}updateProgress();}if(time<=0)$('info').textContent=near?`${near.name} · 外觀量體初版`:'靠近建築查看名稱';}time-=dt;
+   if(aerial){
+    const length=Math.max(1,Math.hypot(forward,side)),v=40;forward/=length;side/=length;
+    const dx=(-Math.sin(yaw)*forward+Math.cos(yaw)*side)*v*dt,dz=(-Math.cos(yaw)*forward-Math.sin(yaw)*side)*v*dt;
+    orbit.x=THREE.MathUtils.clamp(orbit.x+dx,west,east);orbit.z=THREE.MathUtils.clamp(orbit.z+dz,north,south);
+    if(keys.has('KeyQ')||keys.has('KeyE'))setAerialHeight(aerialHeight+((keys.has('KeyE')?1:0)-(keys.has('KeyQ')?1:0))*35*dt);
+    speed=0;
+   }else if(riding){
+    speed=THREE.MathUtils.clamp(speed+forward*dt*5,-3,10);if(Math.abs(forward)<.05)speed*=Math.exp(-dt*2);yaw-=side*dt*1.4*Math.min(1,Math.abs(speed)/2);
+    const dx=-Math.sin(yaw)*speed*dt,dz=-Math.cos(yaw)*speed*dt;
+    if(!world.move(player.position,dx,dz,.8,true))speed=0;
+    player.rotation.y=yaw;
+   }else{
+    const length=Math.max(1,Math.hypot(forward,side)),v=keys.has('ShiftLeft')||keys.has('ShiftRight')?8:4.2;
+    forward/=length;side/=length;
+    const dx=(-Math.sin(yaw)*forward+Math.cos(yaw)*side)*v*dt,dz=(-Math.cos(yaw)*forward-Math.sin(yaw)*side)*v*dt;
+    if(Math.hypot(dx,dz)>1e-5&&world.move(player.position,dx,dz,.3,false))walkSpeed=v*Math.min(1,Math.hypot(forward,side));
+    if(air){
+     vy-=18*dt;player.position.y+=vy*dt;
+     const floor=world.supportAt(player.position.x,player.position.z,player.position.y)??0;
+     if(player.position.y<=floor){player.position.y=floor;vy=0;air=false;}
+    }
+    speed=0;player.rotation.y=yaw;avatar.update?.(dt,walkSpeed);
+   }
+   updateIndoorView();
+   if(!aerial){
+    const near=data.buildings.find(b=>ringDistance(player.position.x,player.position.z,b.ring)<12);
+    if(near&&!visits.has(near.id)){visits.add(near.id);try{localStorage.setItem('nknu-heping-visited-v1',JSON.stringify([...visits]));}catch{}updateProgress();}
+    if(time<=0)$('info').textContent=near?`${near.name} · ${hasInterior.has(String(near.osm??near.id))?'可步行進入室內':'外部量體'}`:'靠近建築查看名稱';
+   }
+   time-=dt;
   }
-  target.copy(aerial?orbit:player.position);target.y=aerial?0:1.6;
-  if(aerial){const distance=210;cameraTarget.set(target.x+Math.sin(yaw)*distance*.45,target.y+190,target.z+Math.cos(yaw)*distance*.45);}
-  else{const distance=riding?8:5;cameraTarget.set(target.x+Math.sin(yaw)*distance*Math.cos(pitch),target.y+2+Math.sin(pitch)*distance,target.z+Math.cos(yaw)*distance*Math.cos(pitch));const direction=cameraTarget.clone().sub(target),length=direction.length();ray.set(target,direction.normalize());ray.far=length;const hit=ray.intersectObjects(obstacles,false)[0];if(hit)cameraTarget.copy(target).addScaledVector(direction,Math.max(.5,hit.distance-.3));}
-  camera.position.copy(cameraTarget);camera.lookAt(target);$('speed').textContent=aerial?'空中觀察':riding?`${Math.abs(speed*3.6).toFixed(0)} km/h`:'步行';coordinates.update(now);drawMaps();renderer.render(scene,camera);
+
+  // Guiding HUD update
+  if(guideTarget){
+   const dx=guideTarget.x-player.position.x,dz=guideTarget.z-player.position.z,dist=Math.hypot(dx,dz),df=Math.round((guideTarget.floorY-player.position.y)/3.6);
+   if(dist<2.5&&df===0){showToast(`已抵達 ${guideTarget.building} ${guideTarget.floor} ${guideTarget.title}`);setGuide(null);}
+   else{
+    const rel=Math.atan2(-dx,-dz)-yaw;$('guideArrow').style.transform=`rotate(${-rel}rad)`;
+    $('guideText').textContent=`${guideTarget.building} ${guideTarget.floor} ${guideTarget.title} · ${Math.round(dist)} m${df>0?`（上 ${df} 層）`:df<0?`（下 ${-df} 層）`:''}`;
+   }
+  }
+
+  // Camera
+  avatar.group.visible=!firstPerson();scooter.visible=riding&&!firstPerson();
+  if(aerial){
+   target.set(orbit.x,0,orbit.z);
+   const distance=aerialHeight*1.15;
+   cameraTarget.set(orbit.x+Math.sin(yaw)*distance*.55,aerialHeight,orbit.z+Math.cos(yaw)*distance*.55);
+   camera.position.copy(cameraTarget);camera.lookAt(target);
+  }else if(firstPerson()){
+   const eyeY=player.position.y+1.6;
+   camera.position.set(player.position.x,eyeY,player.position.z);
+   camera.lookAt(player.position.x-Math.sin(yaw)*Math.cos(pitch),eyeY-Math.sin(pitch),player.position.z-Math.cos(yaw)*Math.cos(pitch));
+  }else{
+   target.set(player.position.x,player.position.y+1.6,player.position.z);
+   const distance=riding?8:5;
+   cameraTarget.set(target.x+Math.sin(yaw)*distance*Math.cos(pitch),target.y+2+Math.sin(pitch)*distance,target.z+Math.cos(yaw)*distance*Math.cos(pitch));
+   const direction=cameraTarget.clone().sub(target),length=direction.length();ray.set(target,direction.normalize());ray.far=length;
+   const hit=ray.intersectObjects(obstacles,false)[0];if(hit)cameraTarget.copy(target).addScaledVector(direction,Math.max(.5,hit.distance-.3));
+   camera.position.copy(cameraTarget);camera.lookAt(target);
+  }
+
+  const viewCenter=aerial?orbit:player.position;
+  dayNight.update(viewCenter,0);
+  if(active)audio.update({dt,daylight:dayNight.state.daylight,indoor:view.indoor,height:aerial?aerialHeight:0,nearWater:null,walkSpeed,ground:view.indoor?'tile':world.groundKind(player.position.x,player.position.z,player.position.y),vehicle:riding?'scooter':null,speed});
+  if(dayNight.state.mode==='real'&&now>clockAt){clockAt=now+15000;$('timeNow').textContent='目前校園時間 '+formatHour(dayNight.hour())+'（依你的裝置時鐘）';}
+  $('speed').textContent=aerial?`飛行 ${Math.round(aerialHeight)} m`:riding?`${Math.abs(speed*3.6).toFixed(0)} km/h`:firstPerson()?'第一人稱':'步行';
+  coordinates.update(now);drawMaps();renderer.render(scene,camera);
  }
  drawMaps();requestAnimationFrame(animate);
 }

@@ -13,6 +13,9 @@ const ALIASES={
  381732645:['歸燕食巢','歸燕','食巢','餐廳','學餐'],
  [LIBRARY_OSM]:['圖資','圖資大樓','圖書館'],
  [JIYUAN_OSM]:['霽遠','霽遠樓','宿舍'],
+ 179221556:['行政','行政大樓'],
+ 179221553:['圖書館','和平圖書館'],
+ 179221555:['教育','教育大樓'],
 };
 const SKIP_TYPES=new Set(['garage']);
 const norm=s=>String(s??'').toLowerCase().replace(/[\s·・\-_／/]+/g,'');
@@ -21,7 +24,8 @@ export function buildRoomIndex(campus,terrain){
  const entries=[],seen=new Set(),all=[...campus.places,...campus.buildings];
  const nameOf=osm=>all.find(b=>b.osm===osm)?.name??ALIASES[osm]?.[0]??String(osm);
  function add(e){let key=e.osm+':'+e.floor+':'+(e.num||e.name);if(seen.has(key))key+='@'+Math.round(e.x)+','+Math.round(e.z);if(seen.has(key))return;seen.add(key);e.id=key;entries.push(e);}
- for(const osm of PLAN_OSMS){
+ const planOsms=[...new Set([...PLAN_OSMS,...Object.keys(campus.planInteriors||{}).map(Number).filter(n=>Number.isFinite(n)&&n!==LIBRARY_OSM&&n!==JIYUAN_OSM)])];
+ for(const osm of planOsms){
   const data=campus.planInteriors?.[osm],surface=createPlanSurface(campus,terrain,osm);if(!data||!surface)continue;
   for(const fl of surface.floors){
    if(!fl.spaces)continue;

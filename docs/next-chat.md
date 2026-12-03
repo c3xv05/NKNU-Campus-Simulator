@@ -1,5 +1,15 @@
 # 新對話接續摘要
 
+## 2026-12-03 續（和平校區：燕巢介面／飛行／開發者功能＋中央圓環三棟室內與連通空橋）
+
+- **介面與飛行／開發者功能（`heping.html`、`heping.css`、`heping.js`、`room-search.js`）**：補齊第一人稱切換（V 鍵，進出室內自動切換）、🔍 找教室（F 鍵，172 個空間含傳送／光柱導引／分享連結）、🌗 時間與音效（`day-night.js`＋`ambient-audio.js`）、🔗 分享目前位置（`#c=heping&at=...`／`#c=heping&room=...`）、空白鍵跳躍、空中飛行（10–200 m 高度滑桿＋Q/E 升降），以及開發者登入後的即時座標、其他建築傳送與室內樓層剖切（`developer-floorcut.js`）。
+- **中央圓環三棟可步行室內與連通道（`scripts/build-heping-interiors.py`、`heping-world.js`）**：
+  - **行政大樓（`179221556`）**：B1–9F＋R 樓屋突，1F–2F 中央挑高穿堂開放通行，南北雙梯與實名辦公室／會議室／招待所。
+  - **圖書館（`179221553`）**：B1–5F（書庫／閱覽區／研討室／研究小間），東／西／中央三座樓梯。
+  - **教育大樓（`179221555`）**：B1–5F（教室／演講廳／研究室），東／西雙梯，北側突出朝向行政大樓。
+  - **連通空橋**：依三棟平面圖於 2F–4F 建立玻璃採光空橋（行政↔圖書館、行政↔教育大樓）、1F 開放柱廊與 B1 地下連通道。
+- **驗證**：`tests/heping.mjs`、`tests/heping-geometry.py`、`tests/heping-interiors.mjs`、`tests/room-search.mjs`、`tests/day-night.mjs` 與 Playwright 3D 實機（空中飛行、找教室傳送、自動第一人稱、樓層剖切、空橋步行、0 錯誤）全數通過。詳見 `campuses/heping/README.md`。
+
 ## 2026-12-03（和平校區 10 棟建築依官方平面圖調整位置、退縮量體與高度）
 
 - 依使用者提供之高師大營繕組[各大樓平面圖](https://c.nknu.edu.tw/affair/Page.aspx?PN=117&SN=16&Kind=maintain)與國土測繪 2024 正射影像，調整和平校區有平面圖的 10 棟建築位置、外框、分層退縮量體與高度（未建室內）：
