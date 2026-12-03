@@ -1,5 +1,13 @@
 # 新對話接續摘要
 
+## 2026-12-03 續（和平校區：圓環三棟依平面圖建室內、連廊、移植燕巢操作介面與空中觀察）
+
+- 使用者要求：燕巢操作介面與飛行（空中觀察）功能、其他開發者功能加到和平；中央圓環三棟（行政大樓、教育大樓、圖書館）依平面圖蓋完內部，有連接的接起來；先自己做完再問問題。
+- 新增 `scripts/heping_plans.py`、`scripts/build-heping-interiors.py` → `campuses/heping/buildings/<id>/interior.json`、`campuses/heping/connectors.json`；執行端 `heping-interior.js`；`heping-world.js` 改為帶高度的支撐／碰撞（樓梯、樓板開孔、不可掉落、機車不進建築）；`heping.js`／`heping.html`／`heping.css` 移植第一人稱（室內自動）、跑、跳、互動、找樓層、時間與音效、分享位置、空中觀察高度 10–200 m＋Q/E＋樓層剖切；開發者球加「樓層傳送」，座標附 `place`（共用 `developer-coordinates.js` 小幅擴充，燕巢不受影響）。
+- 三棟 `building.json` 的 ring 改為平面圖外框（`beforeInteriorRing`／`beforeInteriorTiers` 保留舊值），重跑 `build-heping.py`。教育／圖書館沿長軸移 1–3 m 以對齊連廊，圖書館角度 −20°。
+- 驗證：`tests/heping.mjs`、新 `tests/heping-interiors.mjs`（每層可由戶外走到、牆擋、機車不能進、連廊柱）、`tests/heping-geometry.py`、`tests/heping-browser.py`（桌機＋手機）、新 `tests/heping-interior-browser.py`（找樓層、自動第一人稱、剖切、Q/E、分享連結、開發者樓層傳送）、`tests/developer-coordinates*.mjs/py`、`tests/day-night.mjs`。
+- 待使用者確認：房間名稱、電梯、樓梯級數、1F 室內外高差、連廊寬度與是否有二樓連通、行政大樓 1F/2F 中央穿堂、圖書館 2F 空橋。詳見 `campuses/heping/README.md`。
+
 ## 2026-12-03（和平校區 10 棟建築依官方平面圖調整位置、退縮量體與高度）
 
 - 依使用者提供之高師大營繕組[各大樓平面圖](https://c.nknu.edu.tw/affair/Page.aspx?PN=117&SN=16&Kind=maintain)與國土測繪 2024 正射影像，調整和平校區有平面圖的 10 棟建築位置、外框、分層退縮量體與高度（未建室內）：

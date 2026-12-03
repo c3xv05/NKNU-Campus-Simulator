@@ -46,3 +46,24 @@ python tests/heping-browser.py
 ```
 
 `campus.json`為生成檔。生成器只寫和平資料，不重建燕巢鋪面。`heping-world.js`共用渲染水平高度與通行基準，步行／騎車採小步碰撞；`heping.js`支援 `tiers` 分層退縮量體與中庭挖空地坪，並重用avatar、scooter、開發者登入／紀錄／座標介面。開發者座標與草稿附 `campus: heping`，便於後續定位。主頁切換器為獨立小模組，不導入和平場景或圖資。
+
+## 2026-12-03 續：圓環三棟可行走室內、連廊與燕巢操作介面移植
+
+使用者要求：把燕巢的操作介面與空中觀察（飛行）功能加到和平校區，其他開發者功能也加進去；中央圓環周圍三棟（行政大樓 `179221556`、教育大樓 `179221555`、圖書館 `179221553`）依平面圖蓋完內部，有連接的地方接起來。
+
+- **來源**：`plans/<admin|education|library>/*.pdf` 為營繕組各層平面圖（向量 PDF），`plans/site/和平配置圖.pdf`。
+- **擷取**：`scripts/heping_plans.py`（PyMuPDF 向量線段 → 5 cm 遮罩；平行線對＝牆、紅色方塊＝柱、行政大樓藍線＝窗；門弧旋轉範圍清空成開口）→ `scripts/build-heping-interiors.py`（各層以 FFT 互相關＋樓梯核心精修對位，牆分解成矩形）。輸出 `buildings/<id>/interior.json`（建築座標 u,v 公尺＋一個剛體 frame）與 `connectors.json`；`building.json` 的 `ring` 改為平面圖外框（原值存 `beforeInteriorRing`、原分層量體存 `beforeInteriorTiers`），之後執行 `scripts/build-heping.py`。`review/` 為人工核對用疊圖（生成檔，不入庫）。
+- **樓層**：一律 3.6 m。B1 −3.6、1F 0、行政大樓到 9F＋R（屋突，32.4 m），教育／圖書館 B1–5F。1F 平面圖沒畫樓板的穿堂（行政大樓兩翼之間、教育／圖書館西側穿廊）為室外地面，可穿越。
+- **樓梯**：每棟兩座雙跑樓梯（圖書館另有 2F–5F 中央圓梯），每層「半層平台＋兩跑」，級數為示意（每跑 12 級）。樓梯井在上層樓板開孔，梯段與平台優先於下層樓板支撐。
+- **連接**：行政－教育、行政－圖書館兩條地面層有頂連廊（依配置圖位置近似，柱距 3.5 m、淨高 3 m）；圖書館 2F 西側穿廊上方的空橋依平面圖接通東西兩段。教育／圖書館的位置因此比上一版外框沿長軸移動 1–3 m，圖書館角度由 −20.6° 改為 −20°。
+- **執行端**：`heping-interior.js`（支撐、碰撞、樓層判定、樓層傳送點、繪製）；`heping-world.js` 位置帶 y，步行可上下樓梯、不能掉進樓梯井，機車不能進入建築外框。
+- **介面（移植自燕巢）**：👁 第一／第三人稱（V，進入室內自動第一人稱）、🏃 跑（Shift）、⤒ 跳（空白鍵）、互動（E，顯示建築與樓層）、🔍 找樓層（F）、🌗 時間與音效（日夜、合成環境音）、🔗 分享位置（`#c=heping&at=x,y,z,yaw`，燕巢連結會提示屬於另一校區）、✈ 空中觀察：離地高度 10–200 m、Q／E 升降、樓層剖切（選建築與樓層，以上隱藏）。空中觀察在和平維持公開。開發者球另有「🚀 樓層傳送」與含樓層的即時座標（`place`）。
+- **待確認／近似**：房間名稱（圖面文字為外框曲線，未擷取）、電梯（未建模）、各層實際樓梯級數、1F 室內外高差（部分圖面有台階未建）、連廊確切寬度與是否有二樓連通、行政大樓 1F/2F 中央是否為穿堂。
+
+```sh
+python scripts/build-heping-interiors.py   # 約 90 秒；需要 PyMuPDF、OpenCV、Shapely 2.1.2
+python scripts/build-heping.py
+node tests/heping.mjs && node tests/heping-interiors.mjs
+python tests/heping-geometry.py
+python tests/heping-browser.py && python tests/heping-interior-browser.py
+```

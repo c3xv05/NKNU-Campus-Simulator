@@ -45,6 +45,10 @@ def update_building(bid, spec):
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         data = json.loads(path.read_text())
+        if data.get("interior"):
+            # Plan interiors (scripts/build-heping-interiors.py) own ring/height/frame; never revert them here.
+            print(f"skip {bid}: walkable plan interior")
+            return data
         if "beforePlanRing" not in data and "ring" in spec:
             data["beforePlanRing"] = data["ring"]
     else:
