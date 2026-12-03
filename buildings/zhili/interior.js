@@ -24,7 +24,7 @@ export function createPlanSurface(campus,terrain,osm){
  if(!data||!building)return null;
  const f=frame(data.transform),base=terrain.platformHeight(building),H=data.floorHeight;
  // Walls, window glass/sills and glazed entrances all block; open entrances and doors do not.
- const floors=[...data.floors,...(data.upperFloors||[])].map(fl=>{const blocking=[...fl.walls,...(fl.furnitureBlocks||[]),...(fl.sills||[]).map(s=>s.rect),...(fl.blockOnly||[]),...(fl.doorLeaves||[]),...(fl.stairs||[]).filter(st=>st.divider).map(st=>st.divider),...fl.exits.filter(e=>!e.open).flatMap(e=>e.rect)];return{...fl,y:base+fl.level,near:grid(blocking),blocking};});
+ const floors=[...data.floors,...(data.upperFloors||[])].map(fl=>{const blocking=[...fl.walls,...(fl.furnitureBlocks||[]),...(fl.sills||[]).map(s=>s.rect),...(fl.blockOnly||[]),...(fl.doorLeaves||[]),...(fl.fireDoors||[]),...(fl.stairs||[]).filter(st=>st.divider).map(st=>st.divider),...fl.exits.filter(e=>!e.open).flatMap(e=>e.rect)];return{...fl,y:base+fl.level,near:grid(blocking),blocking};});
  const stepRects=floors.flatMap(fl=>fl.exits.flatMap(e=>(e.steps||[]).map(t=>t.rect)));
  // Outdoor site pieces outside the outline (Swallow sunken loading yard and ramp, 2026-12): sloped walk triangles
  // [[x,y,h]x3] in the drawing frame with heights above the base, and blocking boxes {r,y:[bottom,top]}.
@@ -157,6 +157,8 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   for(const w of fl.windows||[])pane(w,y,-.12);
   for(const l of fl.lintels)rectBox(l,y+2.25+(l[4]||0),y+H-SLAB,'inner');   // a fifth entry lifts the header with a raised floor (stage-height doors)
   for(const l of fl.doorLeaves||[])rectBox(l,y,y+2.17,'wood');
+  // Normally-closed steel fire doors (常關式逃生門) on emergency stair halls, with a push bar on both faces.
+  for(const l of fl.fireDoors||[]){rectBox(l,y,y+2.1,'steel');const along=l[2]-l[0]>=l[3]-l[1];rectBox(along?[l[0]+.15,l[1]-.05,l[2]-.15,l[3]+.05]:[l[0]-.05,l[1]+.15,l[2]+.05,l[3]-.15],y+.98,y+1.04,'dark');rectBox(along?[l[0]-.04,l[1]-.02,l[2]+.04,l[3]+.02]:[l[0]-.02,l[1]-.04,l[2]+.02,l[3]+.04],y+2.1,y+2.18,'dark');}
   for(const e of fl.exits){for(const r of e.rect){if(e.header!==false)wall(r,y,wRing,y+2.4,y+H-SLAB,false);if(!e.open){rectBox(r,y,y+.15,'outer');rectBox([r[0]+.08,r[1]+.08,r[2]-.08,r[3]-.08],y+.15,y+2.4,'glass');}}}
   // Room furniture (scripts/furnish.py): instanced boxes; toilet fixtures & water dispensers get multi-part 3D geometry.
   const drawDispenser=(r,y0,y1,face)=>{

@@ -1,5 +1,11 @@
 # 新對話接續摘要
 
+## 2026-12-03（歸燕食巢卸貨區加頂、甲梯／丙梯常關逃生門）
+
+- 使用者更正：卸貨區有天花板，不是露天 → 加與地面齊平的混凝土頂板（含吸頂燈），擋土牆高到頂板；斜坡仍露天。
+- 使用者要求：除中間乙梯外，甲梯、丙梯每層出入口都用常關式逃生門關閉，平常不用 → `interior.json` 各樓層 `fireDoors`（鋼門＋推桿），執行端 `buildings/zhili/interior.js` 繪製並阻擋。乙梯只關 B1。
+- 驗證：tests/swallow-interior.mjs（各層逃生門數、乙梯可通、梯間不能走出、頂板存在且可走在上面）及 zhili／gauss／huanyu／library interior 測試通過；截圖檢查卸貨區內外與 1F／2F 逃生門。
+
 ## 2026-12-02（歸燕食巢新版 B1／1F／2F 平面圖、B1 梯間門關閉、下沉卸貨區）
 
 - 使用者提供最新 B1／1F／2F 平面圖（舊版移到 `buildings/swallow-restaurant/source/previous-2026-11/`）。重新抽牆（`extract-swallow-walls.py` 的 `LANDSCAPE` 橫向圖紙對位），單線隔間由 `build-swallow-interior.py` 的 `PARTITIONS` 依圖量測補上；房名、家具依新圖（1F 復文書局與攤位，2F 學輔中心各室、頂好影印店、SR201 撞球室，B1 伙房區）。

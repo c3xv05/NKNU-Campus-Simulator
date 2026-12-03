@@ -242,7 +242,10 @@ PARTITIONS = {
     ],
 }
 
-CLOSED_STAIR_DOORS = {'B'}
+# Stair doors that stay shut (rendered as normally-closed steel fire doors). user 2026-12-02: B1 stairwell doors closed;
+# user 2026-12-03: 甲梯 (west) and 丙梯 (east) are emergency stairs, closed with 常關式逃生門 on every floor -- only the
+# central 乙梯 is used day to day.
+CLOSED_STAIRS = {'甲梯': set(ORDER), '丙梯': set(ORDER), '乙梯': {'B'}}
 # B1 loading-bay door (east wall, drawing steps 上/下 at y -9.9..-8.6): closed, a leaf on each face (user 2026-12).
 DOOR_LEAVES = {'B': [[28.80, -9.85, 28.86, -8.65], [28.52, -9.85, 28.58, -8.65]]}
 
@@ -795,6 +798,7 @@ for k in ORDER:
 
     halls = {sid: cfg['rect'] for sid, cfg in active_stairs.items()}
     door_leaves = list(DOOR_LEAVES.get(k, []))
+    fire_doors = []
     door_list = []
     lintel_mask = np.zeros((H, W), np.uint8)
     stair_door_mask = np.zeros((H, W), np.uint8)
@@ -826,9 +830,9 @@ for k in ORDER:
               'y0': [r[0] - .2, r[1] - 1.3, r[2] + .2, r[1]], 'y1': [r[0] - .2, r[3], r[2] + .2, r[3] + 1.3]}[side]
         walls &= 1 - (rect_mask(ap) & (1 - band) & (1 - ring) & (1 - solid))
         door_list.append({'name': sid, 'label': sid, 'kind': 'stair', 'to': 'corridor', 'line': d_line, 'frame': [.2, 0], 'out': out_n})
-        if k in CLOSED_STAIR_DOORS:
-            # user 2026-12: B1 stairwell doors stay shut (the flights still reach the B1 landing)
-            door_leaves.append([xx + .07, c - width / 2, xx + .13, c + width / 2] if side in ('x0', 'x1') else [c - width / 2, yy + .07, c + width / 2, yy + .13])
+        if k in CLOSED_STAIRS.get(sid, ()):
+            # the flights still reach the landing behind the closed door
+            fire_doors.append([xx + .07, c - width / 2, xx + .13, c + width / 2] if side in ('x0', 'x1') else [c - width / 2, yy + .07, c + width / 2, yy + .13])
     stairs_by_floor[k] = stairs
 
     # Exterior entrances (1F main front, back, west, east doors)
@@ -1068,7 +1072,7 @@ for k in ORDER:
         'walls': rects(walls_final.astype(np.uint8)),
         'lintels': rects(lintel_mask.astype(np.uint8)),
         'sills': sills, 'heads': heads, 'windows': glass,
-        'doors': door_list, 'exits': exits, 'stairs': stairs, 'doorLeaves': [[round(v, 3) for v in r] for r in door_leaves],
+        'doors': door_list, 'exits': exits, 'stairs': stairs, 'doorLeaves': [[round(v, 3) for v in r] for r in door_leaves], 'fireDoors': [[round(v, 3) for v in r] for r in fire_doors],
         'furniture': furniture, 'furnitureBlocks': fblocks,
         'spaces': [{'name': s['name'], 'num': s.get('num'), 'type': s['type'], 'anchor': world(s['anchor'])} for s in spaces]
     })
@@ -1118,7 +1122,8 @@ for a, b in zip(ORDER, ORDER[1:]):
 top = INDOOR_OUTLINE[ORDER[-1]]
 
 # ---- Sunken loading yard (卸貨區) and its ramp, floor-B1.pdf 2026-12 (user 2026-12: "做下沉卸貨區+斜坡", shutter closed) ----
-# The yard floor is at B1 (-4.0 m), open to the sky; a 6 m wide ramp climbs north from the rolling shutter (drawn at
+# The yard floor is at B1 (-4.0 m) under a concrete roof deck flush with the ground (user 2026-12-03: the yard has a
+# ceiling; floor-1F.pdf draws it dashed below the grade); a 6 m wide ramp climbs north from the rolling shutter (drawn at
 # y -15.44..-14.93) to grade.  The drawing ends the ramp at y -27.66, but in the game road 381735518 (OSM position,
 # unchanged) already covers the ramp's north-east corner, so the ramp top follows that road edge there.  The road
 # edge (where the 7 m road ends) and its walk height (= the restaurant-quarter platform, 0.0 m here) were measured
@@ -1146,10 +1151,15 @@ def wall_box(r, y0=FOOT, y1=PARAPET):
     site_boxes.append({'r': [r[0] - .03, r[1] - .03, r[2] + .03, r[3] + .03], 'y': [y1, y1 + .06], 'm': 'trim'})
 wall_box([28.73, RAMP_TOP, 29.03, -10.30])                  # ramp / yard west retaining wall (colonnade side)
 wall_box([35.03, -24.70, 35.33, -14.93])                    # ramp east retaining wall, stops at the road edge
-wall_box([35.03, -15.20, 38.58, -14.93])                    # yard north
-wall_box([38.33, -15.20, 38.58, -3.12])                     # yard east
-wall_box([28.80, -3.38, 38.58, -3.12])                      # yard south
-wall_box([29.03, -15.40, 35.03, -14.93], -.75)              # beam + parapet over the shutter
+wall_box([35.03, -15.20, 38.58, -14.93], FOOT, 0.0)         # yard north (under the roof deck)
+wall_box([38.33, -15.20, 38.58, -3.12], FOOT, 0.0)          # yard east
+wall_box([28.80, -3.38, 38.58, -3.12], FOOT, 0.0)           # yard south
+wall_box([29.03, -15.40, 35.03, -14.93], -.75)              # beam + parapet over the shutter (edge of the deck above the ramp)
+# Roof deck over the yard: 0.3 m concrete slab, top 2 cm above the ground so the ground reads as continuous; lights below.
+site_boxes.append({'r': [28.80, -14.93, 38.33, -3.38], 'y': [-.30, .02], 'm': 'trim'})
+for lx in (31.5, 35.8):
+    for ly in (-11.5, -6.8):
+        site_boxes.append({'r': [lx - .6, ly - .06, lx + .6, ly + .06], 'y': [-.36, -.30], 'm': 'lamp'})
 # Rolling shutter (鐵捲門), closed: steel curtain with slat grooves and guide rails.
 site_boxes.append({'r': [29.03, -15.30, 35.03, -15.08], 'y': [-FLOOR_H, -.75], 'm': 'steel', 'block': True})
 for k in range(1, 13):

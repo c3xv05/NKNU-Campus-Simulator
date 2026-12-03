@@ -96,7 +96,7 @@ for(const fl of d.floors){
  }
  for(const sp of fl.spaces){
   if(!sp.anchor)continue;
-  if(fl.label==='B1'&&sp.type==='stair')continue;   // user 2026-12: B1 stairwell doors are closed (checked below)
+  if(sp.type==='stair'&&(fl.label==='B1'||!/乙梯/.test(sp.name)))continue;   // closed stair doors (checked below): B1 all, 甲梯/丙梯 every floor
   const ad=toD(...sp.anchor);
   let ok=false;
   for(let dx=-6;dx<=6&&!ok;dx++)for(let dy=-6;dy<=6&&!ok;dy++)if(vis.has((Math.round(ad[0]/STEP)+dx)+','+(Math.round(ad[1]/STEP)+dy)))ok=true;
@@ -135,11 +135,14 @@ assert(d.floors[4].doors.some(q=>q.label==='403 女廁'),'4F women toilet door')
  for(const x of[-18,18])assert(vis.has([Math.round(x/STEP),Math.round(-12.5/STEP)].join()),`2F balcony at dx=${x} reachable from the dining hall`);
 }
 
-// 2026-12 sheets: B1 stairwell doors closed, the flights still land in the B1 stair halls; the B1 rooms are sealed off.
-{
- const fl=d.floors[0],y=base+fl.level+ZHILI_CLEARANCE;
- assert(fl.doorLeaves.length>=4,'B1 closed door leaves');
- for(const st of fl.stairs){
+// Closed stair doors (常關式逃生門): B1 all stairwells (user 2026-12-02); 甲梯 and 丙梯 on every floor (user 2026-12-03,
+// only the central 乙梯 is in daily use). The flights still land in the halls, but the doors keep walkers inside them.
+for(const fl of d.floors){
+ const y=base+fl.level+ZHILI_CLEARANCE,closed=fl.label==='B1'?['甲梯','乙梯']:['甲梯','丙梯'];
+ const halls=fl.label==='4F'?d.floors[3].stairs:fl.stairs;   // 4F has no outgoing flight: use the hall rect below
+ assert.equal(fl.fireDoors.length,halls.filter(s=>closed.includes(s.id)).length,fl.label+' fire doors');
+ if(fl.label!=='B1')assert(halls.some(s=>s.id==='乙梯'),fl.label+' 乙梯 stays open');
+ for(const st of halls.filter(s=>closed.includes(s.id))){
   const [wx,wz]=toW((st.rect[0]+st.rect[2])/2,st.rect[1]+.6);
   assert(surf.supportAt(wx,wz,y)!==null,`B1 ${st.id} landing walkable`);
   const ok=(gx,gy)=>{const[ax,az]=toW(gx*STEP,gy*STEP);return surf.supportAt(ax,az,y)!==null&&!surf.blocked(ax,az,R,y);};
@@ -155,7 +158,10 @@ assert(d.floors[4].doors.some(q=>q.label==='403 女廁'),'4F women toilet door')
  assert(Math.abs(y-(base-4+ZHILI_CLEARANCE))<.25,'ramp reaches B1 at the shutter, got '+(y-base));
  {const [wx,wz]=toW(31,-15.2);assert(surf.blocked(wx,wz,R,y),'closed rolling shutter blocks');}
  {const [wx,wz]=toW(31,-27.55);assert(Math.abs(surf.supportAt(wx,wz,base+ZHILI_CLEARANCE)-(base+ZHILI_CLEARANCE))<.05,'ramp top flush with grade');}
- for(const [dx,dy] of [[38.45,-9],[33,-3.25],[37,-15.05],[28.9,-20],[35.2,-20]]){const [wx,wz]=toW(dx,dy);assert(surf.blocked(wx,wz,R,base+ZHILI_CLEARANCE),`yard/ramp parapet at ${dx},${dy}`);}
+ for(const [dx,dy] of [[28.9,-20],[35.2,-20],[32,-15.2]]){const [wx,wz]=toW(dx,dy);assert(surf.blocked(wx,wz,R,base+ZHILI_CLEARANCE),`ramp parapet at ${dx},${dy}`);}
+ // user 2026-12-03: the yard is roofed; the deck is flush with the ground and can be walked over.
+ assert(d.site.boxes.some(b=>b.y[1]>=0&&b.y[1]<.05&&b.r[0]<=29&&b.r[2]>=38.3&&b.r[1]<=-14.9&&b.r[3]>=-3.4),'yard roof deck');
+ for(const [dx,dy] of [[33,-9],[37,-5]]){const [wx,wz]=toW(dx,dy);assert(!surf.blocked(wx,wz,R,base+ZHILI_CLEARANCE),`yard roof deck walkable at ${dx},${dy}`);}
  const fl=d.floors[2];const [bx,bz]=toW(0,11.2);assert(surf.supportAt(bx,bz,base+fl.level+ZHILI_CLEARANCE)===null,'2F back balcony is not walkable');
 }
 
