@@ -4,6 +4,29 @@
   "name": "特教大樓",
   "ring": [
     [
+      -71.725,
+      49.081
+    ],
+    [
+      -35.875,
+      35.319
+    ],
+    [
+      -32.471,
+      44.188
+    ],
+    [
+      -68.32,
+      57.95
+    ]
+  ],
+  "height": 14.4,
+  "levels": 4,
+  "color": "#d7c6b0",
+  "confidence": "依校方綜合館（電算中心及特教大樓）1F–4F 平面圖（37×18m）與 2024 正射影像定位；層高 3.6m 及外觀為模型近似",
+  "source": "https://www.openstreetmap.org/way/179221837",
+  "beforePlanRing": [
+    [
       -73.304,
       48.536
     ],
@@ -20,9 +43,5 @@
       34.198
     ]
   ],
-  "height": 10.8,
-  "levels": 3,
-  "color": "#d7c6b0",
-  "confidence": "OSM輪廓與名稱；未標層數時暫用三層，層高3.6m及外觀為模型近似",
-  "source": "https://www.openstreetmap.org/way/179221837"
+  "planSource": "https://c.nknu.edu.tw/affair/Page.aspx?PN=117&SN=16&Kind=maintain"
 }

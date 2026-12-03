@@ -1,7 +1,7 @@
 {
   "id": "179222427",
   "osm": 179222427,
-  "name": "研究生宿舍",
+  "name": "給水池",
   "ring": [
     [
       -53.586,
@@ -47,6 +47,7 @@
   "height": 10.8,
   "levels": 3,
   "color": "#d7c6b0",
-  "confidence": "OSM輪廓與名稱；未標層數時暫用三層，層高3.6m及外觀為模型近似",
-  "source": "https://www.openstreetmap.org/way/179222427"
+  "confidence": "依校方和平配置圖修正名稱為「給水池」（原 OSM 誤標為研究生宿舍）；位置、輪廓與高度維持原 OSM 近似",
+  "source": "https://www.openstreetmap.org/way/179222427",
+  "planSource": "https://c.nknu.edu.tw/affair/Page.aspx?PN=117&SN=16&Kind=maintain"
 }

@@ -1,0 +1,47 @@
+{
+  "id": "swimming-pool-house",
+  "osm": null,
+  "color": "#d7c6b0",
+  "name": "游泳池更衣室",
+  "levels": 1,
+  "height": 4.0,
+  "ring": [
+    [
+      113.1,
+      92.692
+    ],
+    [
+      121.788,
+      89.667
+    ],
+    [
+      138.1,
+      136.508
+    ],
+    [
+      129.412,
+      139.533
+    ]
+  ],
+  "confidence": "OSM 缺失建物；依校方游泳池 1F 平面圖（更衣室棟約 9.5×50m）與 2024 正射影像補建於泳池東側；高度 4.0m 及外觀為模型近似",
+  "source": "https://c.nknu.edu.tw/affair/Page.aspx?PN=117&SN=16&Kind=maintain",
+  "planSource": "https://c.nknu.edu.tw/affair/Page.aspx?PN=117&SN=16&Kind=maintain",
+  "beforePlanRing": [
+    [
+      107.777,
+      94.549
+    ],
+    [
+      116.475,
+      91.554
+    ],
+    [
+      132.623,
+      138.451
+    ],
+    [
+      123.925,
+      141.446
+    ]
+  ]
+}

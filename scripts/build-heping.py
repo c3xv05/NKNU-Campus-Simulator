@@ -14,6 +14,7 @@ def ring(w): return [xy(n) for n in w['nodes']][:-1]
 boundary=Polygon(ring(ways[113740778])); school=Polygon(ring(ways[179137001])); area=boundary.difference(school)
 def inside(w):return area.covers(Polygon(ring(w)).representative_point())
 profiles=[]
+seen_ids=set()
 for w in ways.values():
  t=w.get('tags',{})
  if not t.get('building') or w['nodes'][0]!=w['nodes'][-1] or not inside(w):continue
@@ -21,6 +22,11 @@ for w in ways.values():
  if not path.exists():
   levels=int(t.get('building:levels',3));d=dict(id=str(w['id']),osm=w['id'],name=t.get('name','未命名附屬建物'),ring=ring(w),height=levels*3.6,levels=levels,color='#d7c6b0',confidence='OSM輪廓與名稱；未標層數時暫用三層，層高3.6m及外觀為模型近似',source=f"https://www.openstreetmap.org/way/{w['id']}")
   path.write_text(json.dumps(d,ensure_ascii=False,indent=2)+'\n')
+ seen_ids.add(str(w['id']))
+ profiles.append(json.loads(path.read_text()))
+for path in sorted((base/'buildings').glob('*/building.json')):
+ bid=path.parent.name
+ if bid in seen_ids:continue
  profiles.append(json.loads(path.read_text()))
 obstacles=unary_union([Polygon(b['ring']) for b in profiles]);roads=[];paths=[];greens=[];courts=[];roadLines=[]
 for w in ways.values():
@@ -49,10 +55,12 @@ gate=xy(1895208616) if 1895208616 in nodes else [-130,0]
 # Western main entrance road endpoints; choose closest road point to west boundary at central campus.
 from shapely.ops import nearest_points
 spawn=list(nearest_points(road,Point(-140,-20))[0].coords)[0]
+swim_obs=unary_union([Polygon(c['ring']) for c in courts if c.get('sport')=='swimming']) if any(c.get('sport')=='swimming' for c in courts) else Polygon()
+safe_surface=road.union(path).difference(obstacles.buffer(1.1)).difference(swim_obs.buffer(1.1))
+if safe_surface.is_empty: safe_surface=area.difference(obstacles.buffer(1.1)).difference(swim_obs.buffer(1.1))
 places=[]
 for b in profiles:
- p=Polygon(b['ring']);spot=nearest_points(road.union(path),p.representative_point())[0]
- if p.distance(spot)<1: spot=nearest_points(road.union(path).difference(p.buffer(1.2)),p.representative_point())[0]
+ p=Polygon(b['ring']);spot=nearest_points(safe_surface,p.representative_point())[0]
  places.append(dict(id=b['id'],name=b['name'],position=[round(spot.x,3),round(spot.y,3)]))
 data=dict(id='heping',name='和平校區',origin=origin,boundary=ring(ways[113740778]),campusTriangles=triangles(area),surrounding=triangles(box(-900,-900,900,900).difference(area)),ground=triangles(ground),track=triangles(track),road=triangles(road),roadLines=roadLines,paths=triangles(path),buildings=profiles,courts=courts,greens=greens,spawn=list(spawn),places=places,sourceDate='2026-11-16',heightNote='初版採共同水平基準，尚未取得可核對的細部高程；非實測平坦度。',excludedSchool=179137001)
 (base/'campus.json').write_text(json.dumps(data,ensure_ascii=False,separators=(',',':'))+'\n')

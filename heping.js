@@ -43,11 +43,18 @@ async function start(){
  for(const court of data.courts){polygon(court.ring,court.sport==='swimming'?'#4cabc4':court.sport==='soccer'?'#649d6d':'#b58169');
   if(court.sport!=='swimming'){const points=court.ring.map(([x,z])=>new THREE.Vector3(x,.018,z));points.push(points[0]);scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:'#e9e5ca'})));}}
  for(const b of data.buildings){
-  const g=new THREE.ExtrudeGeometry(shape(b.ring),{depth:b.height,bevelEnabled:false});g.rotateX(-Math.PI/2);const mesh=new THREE.Mesh(g,material(b.color));mesh.name='heping-building-'+b.id;scene.add(mesh);obstacles.push(mesh);
-  // Simple floor bands; facade details remain unverified approximations.
   const edgeMaterial=new THREE.LineBasicMaterial({color:'#8b9797'});
-  for(let level=1;level<b.levels;level++){const pts=b.ring.map(([x,z])=>new THREE.Vector3(x,level*3.6,z));pts.push(pts[0]);scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),edgeMaterial));}
-  const p=new THREE.Vector3();new THREE.Box3().setFromObject(mesh).getCenter(p);
+  const box=new THREE.Box3();
+  const tiers=b.tiers?.length?b.tiers:[{y0:0,y1:b.height,ring:b.ring,floorYs:Array.from({length:Math.max(0,(b.levels||1)-1)},(_,i)=>(i+1)*(b.height/(b.levels||1)))}];
+  for(let ti=0;ti<tiers.length;ti++){
+   const t=tiers[ti],s=shape(t.ring);
+   if(t.holes?.length)for(const hole of t.holes){const hp=new THREE.Path();hole.forEach(([x,z],i)=>i?hp.lineTo(x,-z):hp.moveTo(x,-z));hp.closePath();s.holes.push(hp);if(t.y0===0)polygon(hole,t.holeColor||'#97b887',0);}
+   const g=new THREE.ExtrudeGeometry(s,{depth:t.y1-t.y0,bevelEnabled:false});g.rotateX(-Math.PI/2);
+   const bm=material(t.color||b.color);bm.side=THREE.DoubleSide;const mesh=new THREE.Mesh(g,bm);mesh.position.y=t.y0;mesh.name=`heping-building-${b.id}${ti?'-t'+ti:''}`;scene.add(mesh);obstacles.push(mesh);box.expandByObject(mesh);
+   const floorYs=t.floorYs||[];
+   for(const fy of floorYs){const pts=t.ring.map(([x,z])=>new THREE.Vector3(x,fy,z));pts.push(pts[0]);scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),edgeMaterial));}
+  }
+  const p=new THREE.Vector3();box.getCenter(p);
   const canvas=document.createElement('canvas');canvas.width=512;canvas.height=80;const ctx=canvas.getContext('2d');ctx.fillStyle='#5f6b66dd';ctx.fillRect(0,0,512,80);ctx.font='32px sans-serif';ctx.textAlign='center';ctx.fillStyle='white';ctx.fillText(b.name,256,52);const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;const label=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:true}));label.position.set(p.x,b.height+4,p.z);label.scale.set(26,4,1);scene.add(label);
  }
  // Deterministic trees only in mapped green areas; excluded from all travel surfaces.
