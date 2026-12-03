@@ -234,6 +234,9 @@
     "accessReference": "facilities/building-access/layout.json",
     "frontRoadIds": [
       218881800
-    ]
+    ],
+    "interiorKind": "plan",
+    "interiorFile": "./buildings/bio-a/interior.json",
+    "customFacade": true
   }
 }

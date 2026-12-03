@@ -1,5 +1,18 @@
 # 新對話接續摘要
 
+## 2026-12-03（生科 A／B 館 1F–3F 依平面圖建立可步行室內）
+
+依使用者確認範圍，完成生科 A 館（生物科技館 `444867696`）與生科 B 館（生物教學大樓 `444867695`）1F–3F 可步行室內，4F–5F 維持實心量體與平面圖窗位（比照高斯／寰宇）：
+- **向量抽牆與編譯**：新增 `scripts/extract-bio-walls.py` → `buildings/bio-{a,b}/walls.json`（以電梯井對角線求得各層精確頁偏移，誤差 < 0.5 cm），以及 `scripts/build-bio-interiors.py` → `buildings/bio-{a,b}/interior.json`（沿用 `facilities/biology-layout/layout.json` 剛體座標系，1F 4.5 m、2F／3F 4.0 m，保留既有 `#8c9699`／`#b3bbb6` 外牆配色與室內磁磚／踢腳板／輕鋼架天花板）。
+- **空間、樓梯、廁所與連通**：
+  - 依使用者選擇為空房間（門洞敞開、無教室／實驗室家具）；B 館依圖面標 `B101`–`B105`、`B201`–`B205`、`B301`–`B306` 門牌與索引，A 館圖面無房號暫不編號。
+  - 兩館 1F–3F 服務翼內男廁、女廁、無障礙廁所皆依圖面建立可步行隔間與基本 3D 衛浴器具（洗手台、小便斗、蹲式／坐式馬桶、拖把槽），全面遵守樓層隔離規則。
+  - 兩館共 8 段樓梯 1F→2F→3F 連續可走（A 館中梯＋東梯；B 館繞電梯三折中梯＋東梯）。
+  - 開啟中間 1F 通廊兩端大門（`scripts/biology_layout.py` `END_DOORS` 改 `door-open`）與 2F 露天平台往兩館入口；遠端 1F 戶外門維持關閉。
+- **共用執行端與找教室**：`buildings/zhili/interior.js` 註冊 `BIO_A_OSM`／`BIO_B_OSM` 至 `PLAN_OSMS`，新增逐層高 `fl.height` 與 `floorLevels` 支援；`room-search.js` 加入生科 A／B 別名；`buildings/bio-{a,b}/building.json` 啟用 `interiorKind: "plan"`、`customFacade: true` 並同步更新 `buildings/catalog.json` 與 `data/campus.json` 連接處端門。
+- **驗證**：新增 `tests/bio-interior.mjs`（1F／2F 連接處進出、8 段樓梯實走、全層 BFS 可達性、樓層隔離、找教室），更新 `tests/biology-drawing-geometry.py`（端門開啟）與 `tests/room-search.mjs`；全套 Node 回歸測試與 `biology-drawing-geometry.py` 通過，並以無頭 Chrome WebGL 實機截圖確認無 JS 錯誤。
+- **待辦**：使用者走查兩館室內動線與細節；日後若有 4F–5F 平面圖、A 館房號或各室用途可再補家具與門牌。
+
 ## 2026-12-03（S02～S04、S12 南側、S13 人行道外移 3.6 m 與路側花圃：草、樹、路燈）
 
 依使用者要求，將 S02～S04、S10、S13、S11、S12 有人行道之路段（S02 師大路一段兩側、S03 師大路二段兩側、S04 師大路三段兩側、S13 環手星月大道教學區南側兩側、S12 環手星月大道科技與致理北側南側；S10／S11 本無配置人行道）的人行道向馬路反方向外移一個人行道寬度（`SIDEWALK_WIDTH = 3.6 m`），在馬路與人行道之間留設 3.6 m 路側花圃（僅含草皮、行道樹與路燈）：

@@ -135,8 +135,8 @@ def derive_biology(c, source):
                   seg(D.SEWAGE_DOOR[1], ry1, rx1, ry1, 'wall'), seg(rx1, ry1, rx1, sy, 'wall'),
                   seg(rx1, sy, D.SOUTH_DOORS[1][0], sy, 'wall'), seg(D.SOUTH_DOORS[1][0], sy, D.SOUTH_DOORS[1][1], sy, 'door-open'),
                   seg(D.SOUTH_DOORS[1][1], sy, D.HALL_B_END, sy, 'glass')]
-    ends = [seg(D.HALL_A_END, D.END_DOORS['a'][0], D.HALL_A_END, D.END_DOORS['a'][1], 'door-closed'),
-            seg(D.HALL_B_END, D.END_DOORS['b'][0], D.HALL_B_END, D.END_DOORS['b'][1], 'door-closed')]
+    ends = [seg(D.HALL_A_END, D.END_DOORS['a'][0], D.HALL_A_END, D.END_DOORS['a'][1], 'door-open'),
+            seg(D.HALL_B_END, D.END_DOORS['b'][0], D.HALL_B_END, D.END_DOORS['b'][1], 'door-open')]
     bio['corridor']['walls'] = north_face + south_face + ends
     bio['corridor']['columns'] = [F.a(x, y) for x in D.HALL_COLUMNS for y in (ny, sy)]
     # Closed sewage room between the inner walls of the two +505 side-stair lanes, minus the hall recess.

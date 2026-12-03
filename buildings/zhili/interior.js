@@ -6,8 +6,8 @@ import {createLibrarySurface} from '../library/interior.js';
 // Geometry is authored in the drawing frame (axis-aligned rectangles) and placed with one rigid transform.
 export const ZHILI_OSM=444867693;
 export const ZHILI_CLEARANCE=.08;
-// Plan-driven interiors share this runtime: Zhili, Gauss, Huanyu, and Swallow Restaurant, keyed by OSM id.
-export const GAUSS_OSM=444867692,HUANYU_OSM=444867694,SWALLOW_OSM=381732645,PLAN_OSMS=[ZHILI_OSM,GAUSS_OSM,HUANYU_OSM,SWALLOW_OSM];
+// Plan-driven interiors share this runtime: Zhili, Gauss, Huanyu, Swallow Restaurant, Bio A and Bio B, keyed by OSM id.
+export const GAUSS_OSM=444867692,HUANYU_OSM=444867694,SWALLOW_OSM=381732645,BIO_A_OSM=444867696,BIO_B_OSM=444867695,PLAN_OSMS=[ZHILI_OSM,GAUSS_OSM,HUANYU_OSM,SWALLOW_OSM,BIO_A_OSM,BIO_B_OSM];
 const prepared=new WeakMap();
 function frame(t){return{toDrawing:(x,z)=>[t.a*(x-t.tx)+t.b*(z-t.tz),-t.b*(x-t.tx)+t.a*(z-t.tz)],toWorld:(x,y)=>[t.a*x-t.b*y+t.tx,t.b*x+t.a*y+t.tz],angle:Math.atan2(-t.b,t.a)};}
 const inRect=(p,r,m=0)=>p[0]>=r[0]-m&&p[0]<=r[2]+m&&p[1]>=r[1]-m&&p[1]<=r[3]+m;
@@ -24,7 +24,7 @@ export function createPlanSurface(campus,terrain,osm){
  if(!data||!building)return null;
  const f=frame(data.transform),base=terrain.platformHeight(building),H=data.floorHeight;
  // Walls, window glass/sills and glazed entrances all block; open entrances and doors do not.
- const floors=[...data.floors,...(data.upperFloors||[])].map(fl=>{const blocking=[...fl.walls,...(fl.furnitureBlocks||[]),...(fl.sills||[]).map(s=>s.rect),...(fl.blockOnly||[]),...(fl.doorLeaves||[]),...(fl.fireDoors||[]),...(fl.stairs||[]).filter(st=>st.divider).map(st=>st.divider),...fl.exits.filter(e=>!e.open).flatMap(e=>e.rect)];return{...fl,y:base+fl.level,near:grid(blocking),blocking};});
+ const floors=[...data.floors,...(data.upperFloors||[])].map(fl=>{const blocking=[...fl.walls,...(fl.furnitureBlocks||[]),...(fl.sills||[]).map(s=>s.rect),...(fl.blockOnly||[]),...(fl.doorLeaves||[]),...(fl.fireDoors||[]),...(fl.stairs||[]).filter(st=>st.divider).map(st=>st.divider),...fl.exits.filter(e=>!e.open).flatMap(e=>e.rect)];return{...fl,y:base+fl.level,h:fl.height??H,near:grid(blocking),blocking};});
  const stepRects=floors.flatMap(fl=>fl.exits.flatMap(e=>(e.steps||[]).map(t=>t.rect)));
  // Outdoor site pieces outside the outline (Swallow sunken loading yard and ramp, 2026-12): sloped walk triangles
  // [[x,y,h]x3] in the drawing frame with heights above the base, and blocking boxes {r,y:[bottom,top]}.
@@ -36,7 +36,7 @@ export function createPlanSurface(campus,terrain,osm){
   if(ringDistance(p[0],p[1],data.outline)!==0&&!stepRects.some(r=>inRect(p,r)))return null;
   // Stairs first: the slab below a flight must never pull a walker down.
   let best=null,error=Infinity;
-  for(const fl of floors){if(y<fl.y-.5||y>fl.y+H+.6)continue;for(const s of fl.stairs){if(!inRect(p,s.rect))continue;for(const t of s.treads)if(inRect(p,t.rect)){const h=fl.y+t.height+ZHILI_CLEARANCE,e=Math.abs(y-h);if(e<.44&&e<error){best=h;error=e;}}}}
+  for(const fl of floors){if(y<fl.y-.5||y>fl.y+fl.h+.6)continue;for(const s of fl.stairs){if(!inRect(p,s.rect))continue;for(const t of s.treads)if(inRect(p,t.rect)){const h=fl.y+t.height+ZHILI_CLEARANCE,e=Math.abs(y-h);if(e<.44&&e<error){best=h;error=e;}}}}
   for(const fl of floors)for(const e of fl.exits)for(const t of e.steps||[])if(inRect(p,t.rect)){const h=fl.y+t.height+ZHILI_CLEARANCE,er=Math.abs(y-h);if(er<.44&&er<error){best=h;error=er;}}
   if(best!==null)return best;
   // Driveway ramp (B1): the floor slopes from the garage mouth down to the sidewalk-tile pad at the road.
@@ -47,7 +47,7 @@ export function createPlanSurface(campus,terrain,osm){
  function blocked(x,z,r,y,riding=false){
   const p=f.toDrawing(x,z);for(const b of siteBlocks)if(y<base+b.y[1]-.3&&y+1.6>base+b.y[0]&&rectDistance(p,b.r)<r+.02)return true;
   if(ringDistance(p[0],p[1],data.outline)>=r+.05)return false;
-  for(const fl of floors){if(y<fl.y-.5||y>fl.y+H-.7)continue;const d=ringDistance(p[0],p[1],fl.outline);if(d>=r+.05)continue;
+  for(const fl of floors){if(y<fl.y-.5||y>fl.y+fl.h-.7)continue;const d=ringDistance(p[0],p[1],fl.outline);if(d>=r+.05)continue;
    // Riding stays out of the building, except on the B1 driveway ramp down to the street (user 2026-11-25: an invisible threshold stopped scooters at the mouth).
    if(riding&&fl.level>0&&!(fl.ramp&&inRect(p,[fl.ramp.rect[0],fl.ramp.rect[1],fl.ramp.rect[2],fl.ramp.rect[3]+1.2])))return true;   // user 2026-11-25: scooters ride on the ground floor and the basement; upper floors stay on foot
    for(const w of fl.near(p,r+.1))if(rectDistance(p,w)<r+.02)return true;
@@ -119,12 +119,12 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   rectBox(r(len,.06),y+w.sill,y+w.head,'glass');rectBox(r(len+.2,.16),y+w.sill-.08,y+w.sill,'trim');rectBox(r(len+.2,.16),y+w.head,y+w.head+.1,'trim');rectBox(r(.07,.1),y+w.sill,y+w.head,'frame');}
  // Walls: interior partitions off-white; exterior walls brick outside with an off-white inner half; black skirting
  // along every indoor face when a finish is given.
- function wall(r,y,ring,y0=y,top=y+H-SLAB,skirt=true){const out=p=>ringDistance(p[0],p[1],ring)>0,cx=(r[0]+r[2])/2,cy=(r[1]+r[3])/2;
+ function wall(r,y,ring,y0=y,top=y+H-SLAB,skirt=true,fh=H){const out=p=>ringDistance(p[0],p[1],ring)>0,cx=(r[0]+r[2])/2,cy=(r[1]+r[3])/2;
   // 2026-11-24 (user: red paint inside Zhili): only the two faces across a long thin wall decide where brick goes; its end caps touching the
   // outline used to paint half the partition brick-red. Faces that look indoors always get the off-white wall paint.
   const all={x0:out([r[0]-.15,cy]),x1:out([r[2]+.15,cy]),y0:out([cx,r[1]-.15]),y1:out([cx,r[3]+.15])},dx=r[2]-r[0],dz=r[3]-r[1],
    sides=dx>=dz*1.5?{y0:all.y0,y1:all.y1}:dz>=dx*1.5?{x0:all.x0,x1:all.x1}:all,n=Object.values(sides).filter(Boolean).length;
-  const outerTop=top>=y+H-SLAB-.01?y+H:top;
+  const outerTop=top>=y+fh-SLAB-.01?y+fh:top;
   if(!fin){rectBox(r,y0,n?outerTop:top,n?'outer':'inner');return;}
   let inner=r;
   if(n===1){const k=Object.keys(sides).find(q=>sides[q]),mx=(r[0]+r[2])/2,my=(r[1]+r[3])/2;
@@ -136,7 +136,7 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
    return;}
   rectBox(inner,y0,top,'inner');const e=.012;if(skirt)rectBox([inner[0]-e,inner[1]-e,inner[2]+e,inner[3]+e],y,y+fin.skirtingHeight,'skirting');}
  let shell=null;
- for(const fl of [...data.floors,...(data.upperFloors||[])]){const y=base+fl.level;
+ for(const fl of [...data.floors,...(data.upperFloors||[])]){const y=base+fl.level,fh=fl.height??H;
   const s=fl.slabTriangles.length?slab(fl.slabTriangles,y,y-SLAB,'floor',key+'-floor-'+fl.label+(fl.hall?'-hall':'')):null;shell??=s;
   if(fin&&fl.garageTriangles){surface(fl.garageTriangles,y+.004,surf.garage,4,key+'-garage-'+fl.label);for(const r of fl.stallLines||[])rectBox(r,y+.004,y+.014,'paint');if(fl.laneTriangles?.length)surface(fl.laneTriangles,y+.012,mats.paint,1,key+'-lanes-'+fl.label);
   if(fl.ramp){const r=fl.ramp.rect,drop=fl.ramp.drop,N=Math.max(2,Math.ceil((r[3]-r[1])/.4)),low=Math.min(...(data.foundationRing||fl.outline).map(([x,yy])=>{const [wx,wz]=f.toWorld(x,yy);return terrain.height(wx,wz);}))-.6;
@@ -147,19 +147,19 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
    {const e=V(r[0],r[3],top(r[3])),e2=V(r[2],r[3],top(r[3])),l1=V(r[0],r[3],low),l2=V(r[2],r[3],low);S(e,e2,l2);S(e,l2,l1);}
    for(const [pos,mat,nm,rep] of [[posT,surf.garage||surf.floor,'ramp',4],[posL,surf.floor||surf.garage,'ramp-tiles',surf.floorRepeat||.6]]){if(!pos.length)continue;const uv=[];for(let k=0;k<pos.length;k+=3){const d=f.toDrawing(pos[k],pos[k+2]);uv.push(d[0]/rep,d[1]/rep);}
     const gT=new THREE.BufferGeometry();gT.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));gT.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));gT.computeVertexNormals();const mT=new THREE.Mesh(gT,mat);mT.name=key+'-'+nm+'-'+fl.label;mT.receiveShadow=true;group.add(mT);blockers.push(mT);}
-   const gS=new THREE.BufferGeometry();gS.setAttribute('position',new THREE.Float32BufferAttribute(posS,3));gS.computeVertexNormals();const mS=new THREE.Mesh(gS,mats.outer);mS.name=key+'-ramp-base-'+fl.label;group.add(mS);}for(const p of fl.garageLights||[])rectBox([p[0]-.6,p[1]-.06,p[0]+.6,p[1]+.06],y+H-SLAB-.1,y+H-SLAB-.04,'lamp');}
-  if(fin){surface(fl.tileTriangles||fl.slabTriangles,y+.004,surf.floor,surf.floorRepeat,key+'-tiles-'+fl.label);if(fl.ceilingTriangles)surface(fl.ceilingTriangles,y+fin.ceilingHeight,surf.ceiling,surf.ceilingRepeat,key+'-ceiling-'+fl.label);}
+   const gS=new THREE.BufferGeometry();gS.setAttribute('position',new THREE.Float32BufferAttribute(posS,3));gS.computeVertexNormals();const mS=new THREE.Mesh(gS,mats.outer);mS.name=key+'-ramp-base-'+fl.label;group.add(mS);}for(const p of fl.garageLights||[])rectBox([p[0]-.6,p[1]-.06,p[0]+.6,p[1]+.06],y+fh-SLAB-.1,y+fh-SLAB-.04,'lamp');}
+  if(fin){surface(fl.tileTriangles||fl.slabTriangles,y+.004,surf.floor,surf.floorRepeat,key+'-tiles-'+fl.label);if(fl.ceilingTriangles)surface(fl.ceilingTriangles,y+(fl.ceilingHeight??fin.ceilingHeight),surf.ceiling,surf.ceilingRepeat,key+'-ceiling-'+fl.label);}
   const wRing=fl.wallOutline||fl.outline;
-  for(const w of fl.walls)wall(w,y,wRing);
-  for(const d of fl.diagWalls||[])oBox(d.a,d.b,2*d.w,y+(d.bottom??0),y+(d.top??H-SLAB),d.m||'inner');   // slanted walls, curbs and bay sills/headers: true rotated boxes
-  for(const w of fl.sills||[])wall(w.rect,y,wRing,w.low?y:y-SLAB,y+w.top);   // exterior sills stop at slab bottom (never poke into floor below); low partitions stand on their own floor
-  for(const w of fl.heads||[])wall(w.rect,y,wRing,y+w.bottom,y+H-SLAB,false);
+  for(const w of fl.walls)wall(w,y,wRing,y,y+fh-SLAB,true,fh);
+  for(const d of fl.diagWalls||[])oBox(d.a,d.b,2*d.w,y+(d.bottom??0),y+(d.top??fh-SLAB),d.m||'inner');   // slanted walls, curbs and bay sills/headers: true rotated boxes
+  for(const w of fl.sills||[])wall(w.rect,y,wRing,w.low?y:y-SLAB,y+w.top,true,fh);   // exterior sills stop at slab bottom (never poke into floor below); low partitions stand on their own floor
+  for(const w of fl.heads||[])wall(w.rect,y,wRing,y+w.bottom,y+fh-SLAB,false,fh);
   for(const w of fl.windows||[])pane(w,y,-.12);
-  for(const l of fl.lintels)rectBox(l,y+2.25+(l[4]||0),y+H-SLAB,'inner');   // a fifth entry lifts the header with a raised floor (stage-height doors)
+  for(const l of fl.lintels)rectBox(l,y+2.25+(l[4]||0),y+fh-SLAB,'inner');   // a fifth entry lifts the header with a raised floor (stage-height doors)
   for(const l of fl.doorLeaves||[])rectBox(l,y,y+2.17,'wood');
   // Normally-closed steel fire doors (常關式逃生門) on emergency stair halls, with a push bar on both faces.
   for(const l of fl.fireDoors||[]){rectBox(l,y,y+2.1,'steel');const along=l[2]-l[0]>=l[3]-l[1];rectBox(along?[l[0]+.15,l[1]-.05,l[2]-.15,l[3]+.05]:[l[0]-.05,l[1]+.15,l[2]+.05,l[3]-.15],y+.98,y+1.04,'dark');rectBox(along?[l[0]-.04,l[1]-.02,l[2]+.04,l[3]+.02]:[l[0]-.02,l[1]-.04,l[2]+.02,l[3]+.04],y+2.1,y+2.18,'dark');}
-  for(const e of fl.exits){for(const r of e.rect){if(e.header!==false)wall(r,y,wRing,y+2.4,y+H-SLAB,false);if(!e.open){rectBox(r,y,y+.15,'outer');rectBox([r[0]+.08,r[1]+.08,r[2]-.08,r[3]-.08],y+.15,y+2.4,'glass');}}}
+  for(const e of fl.exits){for(const r of e.rect){if(e.header!==false)wall(r,y,wRing,y+2.4,y+fh-SLAB,false,fh);if(!e.open){rectBox(r,y,y+.15,'outer');rectBox([r[0]+.08,r[1]+.08,r[2]-.08,r[3]-.08],y+.15,y+2.4,'glass');}}}
   // Room furniture (scripts/furnish.py): instanced boxes; toilet fixtures & water dispensers get multi-part 3D geometry.
   const drawDispenser=(r,y0,y1,face)=>{
    const dx=r[2]-r[0],dy=r[3]-r[1];
@@ -328,7 +328,7 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
  // 3F and above: either solid volume (if solidAbove) or full walkable tower with rooftop parapet and floor bands.
  if(data.solidAbove){const ring=data.towerOutline,solid=data.solidRing||ring,sh=new THREE.Shape();solid.forEach(([x,y],i)=>{const [wx,wz]=f.toWorld(x,y);i?sh.lineTo(wx,-wz):sh.moveTo(wx,-wz);});sh.closePath();const g=new THREE.ExtrudeGeometry(sh,{depth:data.solidAbove.to-data.solidAbove.from,bevelEnabled:false});g.rotateX(-Math.PI/2);const m=new THREE.Mesh(g,mats.outer);m.position.y=base+data.solidAbove.from;m.name=key+'-solid-upper-floors';m.castShadow=true;m.receiveShadow=true;group.add(m);blockers.push(m);
   if(data.hallRoofTriangles?.length){const rt=base+data.solidAbove.to;slab(data.hallRoofTriangles,rt,rt-SLAB,'outer',key+'-hall-roof');}   // the hollowed 乙梯 hall keeps its roof
-  for(const [label,wins] of Object.entries(data.facade||{})){const level=((+label.replace('F','')-1)+(data.facadeFloorOffset||0))*H,y=base+level;for(const w of wins)pane(w,y,.04);}
+  for(const [label,wins] of Object.entries(data.facade||{})){const idx=+label.replace('F','')-1,level=data.floorLevels?data.floorLevels[idx]:(idx+(data.facadeFloorOffset||0))*H,y=base+level;for(const w of wins)pane(w,y,.04);}
   for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];if(slanted(a,b)){for(let lv=data.solidAbove.from;lv<data.solidAbove.to-.1;lv+=H)oBox(a,b,.24,base+lv-.12,base+lv+.06,'trim',[0,0],0,.2);oBox(a,b,.24,base+data.solidAbove.to,base+data.solidAbove.to+.9,'outer',[0,0],0,.2);oBox(a,b,.24,base+data.solidAbove.to+.9,base+data.solidAbove.to+1,'trim',[0,0],0,.2);continue;}const horiz=Math.abs(b[1]-a[1])<Math.abs(b[0]-a[0]),len=Math.hypot(b[0]-a[0],b[1]-a[1]),cx=(a[0]+b[0])/2,cy=(a[1]+b[1])/2,r=horiz?[cx-len/2-.1,cy-.12,cx+len/2+.1,cy+.12]:[cx-.12,cy-len/2-.1,cx+.12,cy+len/2+.1];
    for(let lv=data.solidAbove.from;lv<data.solidAbove.to-.1;lv+=H)rectBox(r,base+lv-.12,base+lv+.06,'trim');rectBox(r,base+data.solidAbove.to,base+data.solidAbove.to+.9,'outer');rectBox(r,base+data.solidAbove.to+.9,base+data.solidAbove.to+1,'trim');}}
  else if(data.towerOutline){const ring=data.towerOutline;for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];if(slanted(a,b)){oBox(a,b,.24,roofY,roofY+.9,'outer',[0,0],0,.2);oBox(a,b,.24,roofY+.9,roofY+1,'trim',[0,0],0,.2);continue;}const horiz=Math.abs(b[1]-a[1])<Math.abs(b[0]-a[0]),len=Math.hypot(b[0]-a[0],b[1]-a[1]),cx=(a[0]+b[0])/2,cy=(a[1]+b[1])/2,r=horiz?[cx-len/2-.1,cy-.12,cx+len/2+.1,cy+.12]:[cx-.12,cy-len/2-.1,cx+.12,cy+len/2+.1];rectBox(r,roofY,roofY+.9,'outer');rectBox(r,roofY+.9,roofY+1,'trim');}}

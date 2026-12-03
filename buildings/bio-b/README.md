@@ -12,3 +12,10 @@
 - 名稱與說明依使用者確認對調：A＝生物科技館（生物科技系），B＝生物教學大樓（生命科學系）。
 - 只有1F、2F與連接處相通（使用者確認）。室內、立面依照片細節尚未建置。
 - 連接處說明見 `facilities/biology-link/README.md`。重建順序見 `facilities/campus-corridors/README.md` 最上方。
+
+## 2026-12-03：1F–3F 依平面圖建立可步行室內
+
+- 來源與編譯：`scripts/extract-bio-walls.py` → `buildings/bio-b/walls.json`（以電梯井 X 對角線對齊 1F／2F／3F 頁偏移，誤差 < 0.5 cm），再由 `scripts/build-bio-interiors.py` 編譯至 `buildings/bio-b/interior.json`（5 cm 格點，1F 4.5 m、2F／3F 4.0 m，4F–5F 維持實心量體並沿用 3F 窗位）。
+- 依使用者確認：1F–3F 房間為空房間（門洞敞開、無家具），依平面圖標示房號與走廊門牌（`B101`–`B105`、`B201`–`B205`、`B301`–`B306`）；服務翼 1F–3F 男女廁與無障礙廁所建有可步行隔間與基本衛浴器具（嚴格遵守樓層隔離規則）；中梯依圖建置繞電梯三折梯、東梯為雙跑轉折梯，1F→2F→3F 連續可走；中間 1F 通廊端門與 2F 露天平台端門開啟，遠端 1F 戶外門關閉。
+- 共用執行端：`buildings/zhili/interior.js` 註冊 `BIO_B_OSM = 444867695` 並支援逐層高 `fl.height` 與 `floorLevels`；`room-search.js` 加入別名與 `B101`–`B306` 搜尋；驗證見 `tests/bio-interior.mjs`。
+

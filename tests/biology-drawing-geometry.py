@@ -15,9 +15,9 @@ assert walk.union(planters).difference(ring.buffer(.3)).area < .01, 'only the 0.
 # Pieces and planters stay clear of both buildings and the motor road footprint of S01.
 buildings = unary_union([Polygon(b['ring']) for b in c['places'] + c['buildings'] if b.get('height')])
 assert ring.intersection(buildings).area < 1e-6 and Polygon(bio['eastLanding']['ring']).intersection(buildings).area < 1e-6
-# Hall walls follow the drawing: glazing, open double doors to the plaza and to both +505 side stairs, closed end and sewage-room doors, solid sewage-room front.
+# Hall walls follow the drawing: glazing, open double doors to the plaza, +505 side stairs and Bio A/B 1F interiors, closed sewage-room door, solid sewage-room front.
 kinds = [w['kind'] for w in bio['corridor']['walls']]
-assert kinds.count('door-open') == 4 and kinds.count('door-closed') == 3 and kinds.count('glass') == 5 and kinds.count('wall') == 6, kinds
+assert kinds.count('door-open') == 6 and kinds.count('door-closed') == 1 and kinds.count('glass') == 5 and kinds.count('wall') == 6, kinds
 assert len(bio['corridor']['columns']) == 8
 # Sewage room is a closed solid; its triangulation (ground cut) matches the outline exactly.
 under = Polygon(bio['sewageRoom']['undercroft'])

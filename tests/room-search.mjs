@@ -2,14 +2,14 @@
 // and each result has a walkable spot on its own floor (used by teleport and the guide marker).
 import assert from 'node:assert/strict';import fs from 'node:fs';
 import {createTerrain} from '../terrain.js';
-import {PLAN_OSMS,ZHILI_OSM,GAUSS_OSM,HUANYU_OSM,SWALLOW_OSM} from '../buildings/zhili/interior.js';
+import {PLAN_OSMS,ZHILI_OSM,GAUSS_OSM,HUANYU_OSM,SWALLOW_OSM,BIO_A_OSM,BIO_B_OSM} from '../buildings/zhili/interior.js';
 import {LIBRARY_OSM} from '../buildings/library/interior.js';
 import {JIYUAN_OSM} from '../buildings/foresight/surface.js';
 import {buildRoomIndex,prepareIndex,searchRooms,roomSpot,findRoom} from '../room-search.js';
 
 const read=p=>JSON.parse(fs.readFileSync(new URL('../'+p,import.meta.url))),c=read('data/campus.json'),elev=read('data/elevation.json');
 const terrain=createTerrain(elev,[...c.places,...c.buildings,...c.courts,...c.water],{levelLink:c.levelLink,courtyard:c.courtyard,bioConnection:c.bioConnection});
-const files={[ZHILI_OSM]:'zhili',[GAUSS_OSM]:'gauss',[HUANYU_OSM]:'huanyu',[SWALLOW_OSM]:'swallow-restaurant'};
+const files={[ZHILI_OSM]:'zhili',[GAUSS_OSM]:'gauss',[HUANYU_OSM]:'huanyu',[SWALLOW_OSM]:'swallow-restaurant',[BIO_A_OSM]:'bio-a',[BIO_B_OSM]:'bio-b'};
 c.planInteriors={};
 for(const osm of PLAN_OSMS){const d=read(`buildings/${files[osm]}/interior.json`);for(const fl of d.floors)for(const e of fl.exits)e.open=Boolean(e.forceOpen);c.planInteriors[osm]=d;}
 c.libraryInterior=read('buildings/library/interior.json');c.planInteriors[LIBRARY_OSM]=c.libraryInterior;
