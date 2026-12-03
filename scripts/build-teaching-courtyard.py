@@ -58,17 +58,15 @@ zplan=json.loads((root/'buildings/zhili/plan.json').read_text())['site']
 # the 2F walkway, the 化學系廣場 and the Huanyu 2F deck; the earlier game-only L arm is replaced.
 upper=unary_union([*[Polygon(r).buffer(0) for r in zsite['plaza']],zw(zplan['walkway2F']['ring']),zw(hplan['chemPlaza']['ring']),affinity.translate(zw(hplan['deck2F']['ring']),*hplan['deck2F'].get('gameOffset',[0,0]))]).buffer(.6,join_style=2).buffer(-.6,join_style=2)
 upper=upper.difference(buildings).difference(gauss1F.buffer(.3,join_style=2)).difference(gaussOld)
-# Huanyu's 2F through-passage (user 2026-11-13) must still land on the upper plaza: a passage-width link from its
-# plaza end to the nearest drawn upper piece (user confirmed 2026-11-18).
-# The drawn Huanyu 2F balcony strip along its east face (the long arm of the L) lies inside the game's Huanyu outline,
-# so it is laid just outside that face with the existing Huanyu walk width, joining the 化學系廣場 / podium roof.
-huanyuArm=shape.intersection(world_polygon(box(-1000,-1000,inner_u,1000))).difference(buildings).difference(gauss1F.buffer(.3,join_style=2)).difference(gaussOld)
-upper=unary_union([upper,huanyuArm]).buffer(.3,join_style=2).buffer(-.3,join_style=2)
-hpass=lookup[444867694].get('passage')
-if hpass:
- from shapely.ops import nearest_points
- end=Point(hpass['line'][1]);q=nearest_points(upper,end)[0]
- if end.distance(q)>.05:upper=unary_union([upper,LineString([hpass['line'][1],(q.x,q.y)]).buffer(hpass['width']/2,cap_style=2,join_style=2)]).difference(buildings)
+# 2026-12-03 (user): Huanyu 1F–3F now has its own drawn 2F balcony; remove the legacy huanyuArm corridor so old & new plazas never overlap.
+if not (root/'buildings/huanyu/interior.json').exists():
+ huanyuArm=shape.intersection(world_polygon(box(-1000,-1000,inner_u,1000))).difference(buildings).difference(gauss1F.buffer(.3,join_style=2)).difference(gaussOld)
+ upper=unary_union([upper,huanyuArm]).buffer(.3,join_style=2).buffer(-.3,join_style=2)
+ hpass=lookup[444867694].get('passage')
+ if hpass:
+  from shapely.ops import nearest_points
+  end=Point(hpass['line'][1]);q=nearest_points(upper,end)[0]
+  if end.distance(q)>.05:upper=unary_union([upper,LineString([hpass['line'][1],(q.x,q.y)]).buffer(hpass['width']/2,cap_style=2,join_style=2)]).difference(buildings)
 # User 2026-11-23: the 2F plaza's S06-side (west) edge is the near-right-angle polyline P1 (-164.59,-241.73) -> C (-159.46,-225.47) -> P2 (-167.05,-222.77)
 # on Huanyu's wall; any upper floor protruding beyond it toward S06 is removed.
 _C=(-159.46,-225.47);_P2=(-167.05,-222.77);_Q=(_P2[0]+(_P2[0]-_C[0])*3,_P2[1]+(_P2[1]-_C[1])*3)
