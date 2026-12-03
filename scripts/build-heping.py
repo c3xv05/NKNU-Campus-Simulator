@@ -22,13 +22,18 @@ for w in ways.values():
   levels=int(t.get('building:levels',3));d=dict(id=str(w['id']),osm=w['id'],name=t.get('name','未命名附屬建物'),ring=ring(w),height=levels*3.6,levels=levels,color='#d7c6b0',confidence='OSM輪廓與名稱；未標層數時暫用三層，層高3.6m及外觀為模型近似',source=f"https://www.openstreetmap.org/way/{w['id']}")
   path.write_text(json.dumps(d,ensure_ascii=False,indent=2)+'\n')
  profiles.append(json.loads(path.read_text()))
-obstacles=unary_union([Polygon(b['ring']) for b in profiles]);roads=[];paths=[];greens=[];courts=[]
+obstacles=unary_union([Polygon(b['ring']) for b in profiles]);roads=[];paths=[];greens=[];courts=[];roadLines=[]
 for w in ways.values():
  t=w.get('tags',{});pts=[xy(n) for n in w['nodes']]
  if t.get('highway') in ['service','path','footway','steps'] and not t.get('tunnel') and LineString(pts).intersects(area):
   kind=t['highway'];width=5 if kind=='service' else 2.4
   shape=LineString(pts).buffer(width/2,quad_segs=6).intersection(area).difference(obstacles)
   (roads if kind=='service' else paths).append(shape)
+  if kind=='service':
+   clipped=LineString(pts).intersection(area.difference(obstacles.buffer(1.0)))
+   for seg in (list(clipped.geoms) if hasattr(clipped,'geoms') else [clipped]):
+    if seg.geom_type=='LineString' and seg.length>=4:
+     roadLines.append([[round(x,3),round(y,3)] for x,y in seg.coords])
  if w['nodes'][0]==w['nodes'][-1] and t.get('leisure') and inside(w):
   record=dict(osm=w['id'],name=t.get('name',t['leisure']),sport=t.get('sport'),ring=ring(w))
   (courts if t['leisure'] in ['pitch','swimming_pool'] else greens).append(record)
@@ -49,6 +54,6 @@ for b in profiles:
  p=Polygon(b['ring']);spot=nearest_points(road.union(path),p.representative_point())[0]
  if p.distance(spot)<1: spot=nearest_points(road.union(path).difference(p.buffer(1.2)),p.representative_point())[0]
  places.append(dict(id=b['id'],name=b['name'],position=[round(spot.x,3),round(spot.y,3)]))
-data=dict(id='heping',name='和平校區',origin=origin,boundary=ring(ways[113740778]),campusTriangles=triangles(area),surrounding=triangles(box(-900,-900,900,900).difference(area)),ground=triangles(ground),track=triangles(track),road=triangles(road),paths=triangles(path),buildings=profiles,courts=courts,greens=greens,spawn=list(spawn),places=places,sourceDate='2026-11-16',heightNote='初版採共同水平基準，尚未取得可核對的細部高程；非實測平坦度。',excludedSchool=179137001)
+data=dict(id='heping',name='和平校區',origin=origin,boundary=ring(ways[113740778]),campusTriangles=triangles(area),surrounding=triangles(box(-900,-900,900,900).difference(area)),ground=triangles(ground),track=triangles(track),road=triangles(road),roadLines=roadLines,paths=triangles(path),buildings=profiles,courts=courts,greens=greens,spawn=list(spawn),places=places,sourceDate='2026-11-16',heightNote='初版採共同水平基準，尚未取得可核對的細部高程；非實測平坦度。',excludedSchool=179137001)
 (base/'campus.json').write_text(json.dumps(data,ensure_ascii=False,separators=(',',':'))+'\n')
-print(f"Heping: {len(profiles)} buildings, {len(courts)} sports areas; road {road.area:.1f}m², path {path.area:.1f}m²; spawn {spawn}")
+print(f"Heping: {len(profiles)} buildings, {len(courts)} sports areas; road {road.area:.1f}m², path {path.area:.1f}m²; {len(roadLines)} road lines; spawn {spawn}")

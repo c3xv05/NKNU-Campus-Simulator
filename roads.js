@@ -143,7 +143,7 @@ export function createRoadNetwork(roads,height,tags={},options={}) {
   const surfaceCache=new Map();
   const entranceLevel=height(-267.5,525.5),northEntrance=height(-267.5,475),southEntrance=height(-267.5,555);
   function sharedEntrance(x,z,h){
-    const wx=ease(-306,-285,x)*(1-ease(-250,-229,x)),wz=ease(458,480,z)*(1-ease(545,565,z)),weight=wx*wz;
+    const wx=ease(-326,-285,x)*(1-ease(-250,-175,x)),wz=ease(432,480,z)*(1-ease(545,575,z)),weight=wx*wz;
     if(weight<=0)return h;
     const level=z<519?northEntrance+(entranceLevel-northEntrance)*ease(475,519,z):z>534?entranceLevel+(southEntrance-entranceLevel)*ease(534,555,z):entranceLevel;
     return h+(level-h)*weight;
