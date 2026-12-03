@@ -164,6 +164,18 @@ for(const fl of d.floors){
  for(const [dx,dy] of [[33,-9],[37,-5]]){const [wx,wz]=toW(dx,dy);assert(!surf.blocked(wx,wz,R,base+ZHILI_CLEARANCE),`yard roof deck walkable at ${dx},${dy}`);}
  const fl=d.floors[2];const [bx,bz]=toW(0,11.2);assert(surf.supportAt(bx,bz,base+fl.level+ZHILI_CLEARANCE)===null,'2F back balcony is not walkable');
 }
+// user 2026-12-03: 3F = 健身房 west of the toilet line (door just left of the 男廁 door) + north-south ping-pong tables.
+{
+ const f3=d.floors[3],y3=base+f3.level+ZHILI_CLEARANCE;
+ assert(f3.spaces.some(s=>s.name==='健身房')&&f3.doors.some(x=>x.label==='健身房'),'3F gym room and door');
+ for(const dy of [-8,-4,0]){const [wx,wz]=toW(-10.85,dy);assert(surf.blocked(wx,wz,R,y3),`gym partition at dy ${dy}`);}
+ {const [wx,wz]=toW(-10.85,2.15);assert(!surf.blocked(wx,wz,.3,y3),'gym doorway open beside the 男廁 door');}
+ const tables=f3.furniture.filter(i=>i.room==='301 桌球區'&&i.m==='fabric');
+ assert(tables.length>=12,`ping-pong tables ${tables.length}`);
+ for(const t of tables)assert(Math.abs((t.r[3]-t.r[1])-2.74)<.01&&Math.abs((t.r[2]-t.r[0])-1.525)<.01&&t.r[0]>-10.75,'ping-pong table north-south (long side front-back), outside the gym');
+ assert(!f3.furniture.some(i=>/圖書館/.test(i.room)),'library furniture removed');
+ assert(f3.furniture.filter(i=>i.room==='健身房').length>40,'gym equipment');
+}
 
 // Walk all 11 stair flights (B1->1F: 2, 1F->2F: 3, 2F->3F: 3, 3F->4F: 3)
 let flights=0;

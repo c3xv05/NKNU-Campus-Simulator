@@ -181,7 +181,8 @@ SPACES_DEF = {
         ('丙梯', None, 'stair', [26.7, 3.6]),
     ],
     '3': [
-        ('301 圖書館', '301', 'corridor', [0.0, -4.5]),
+        ('301 桌球區', '301', 'corridor', [0.0, -4.5]),
+        ('健身房', None, 'recreation', [-18.0, -4.5]),
         ('304 梯廳', '304', 'corridor', [1.3, 5.8]),
         ('303 男廁', '303', 'toilet', [-9.5, 6.5]),
         ('303 行動不便者廁所', '303', 'toilet', [-7.2, 4.1]),
@@ -240,6 +241,11 @@ PARTITIONS = {
         [6.13, -10.10, 6.28, -5.00], [6.13, -3.25, 6.28, 2.70],                                             # SR201 west wall, double door
         [-6.20, -10.38, -0.90, -10.22], [0.90, -10.38, 6.20, -10.22],                                       # 頂好影印店 front, double door
     ],
+    # user 2026-12-03: the toilet block's west wall runs on to the front wall; everything west of it is the 健身房,
+    # entered by a 1.4 m doorway at the wall's south end, just left of the 男廁 door.
+    '3': [
+        [-10.95, -10.30, -10.75, 1.45],
+    ],
 }
 
 # Stair doors that stay shut (rendered as normally-closed steel fire doors). user 2026-12-02: B1 stairwell doors closed;
@@ -252,7 +258,7 @@ DOOR_LEAVES = {'B': [[28.80, -9.85, 28.86, -8.65], [28.52, -9.85, 28.58, -8.65]]
 # Furniture kinds for the 2026-12 room names that scripts/furnish.py's keywords do not know (passed as 'kind').
 FURNISH_KIND = {'學生輔導中心主任室': 'principal', '研究小間(西)': 'office', '研究小間(東)': 'office', '學輔中心測驗室': 'office',
                 '個別諮商室(乙)': 'lounge', '個別諮商室(甲)': 'lounge', '團體諮商室': 'conference', '休息間': 'lounge',
-                '復文書局': 'library', '南北貨存放區': 'storage', '瓦斯桶放置區': 'storage', '水塔': None}
+                '復文書局': 'library', '健身房': None, '南北貨存放區': 'storage', '瓦斯桶放置區': 'storage', '水塔': None}
 
 WALL_BAND = .22
 OPEN_TO = {'corridor'}
@@ -555,26 +561,109 @@ def add_canteen_and_hall_furniture(k, keep, walls_final):
         add_box([-2.6, -13.2, 2.6, -12.55], 1.00, 1.05, 'white', '頂好影印店', block=False)
 
     elif k == '3':
-        # 3F 圖書館 (301): symmetrical wooden bookshelves in west & east stacks + reading tables near windows & front bay!
-        for bx in (-22.0, -19.2, -16.4, -13.6, 13.6, 16.4, 19.2, 22.0):
-            for by0, by1 in ((-4.8, -1.6), (-0.4, 2.2)):
-                sr = [bx - .32, by0, bx + .32, by1]
-                a = to_px([sr[0] - .15, sr[1] - .15]); b = to_px([sr[2] + .15, sr[3] + .15])
-                if not walls_final[max(0, a[1]):b[1] + 1, max(0, a[0]):b[0] + 1].any():
-                    add_box(sr, 0.0, 2.00, 'wood', '301 圖書館', block=True)
-        # Window-side library reading tables along north windows (y=-8.2) & south bays (y=5.5, 8.2)
-        for cx in (-25.0, -20.5, -16.0, -11.5, -7.0, 7.0, 11.5, 16.0, 20.5, 25.0):
-            add_dining_set(cx, -8.2, w=2.1, d=1.0, room='301 圖書館', top_m='wood')
-        for cx in (-21.5, -16.0, 13.0, 17.5, 22.0):
-            for cy in (5.6, 8.3):
-                add_dining_set(cx, cy, w=2.0, d=0.95, room='301 圖書館', top_m='wood')
-        # Central Front Window Bay study tables
-        for cy in (-13.3, -10.8):
-            add_dining_set(0.0, cy, w=2.4, d=1.0, room='301 圖書館', top_m='wood')
-        # Library circulation desk facing the 梯廳 entry
-        cd = [-5.0, -1.5, -1.8, -0.7]
-        if rect_clear(cd, pad=.1):
-            add_box(cd, 0.0, 0.95, 'wood', '301 圖書館', block=True)
+        # user 2026-12-03: 3F = 健身房 (west of the toilet line) + 301 桌球區 (east-west ping-pong tables everywhere else).
+        G = '健身房'
+        # Treadmills facing the front windows, then exercise bikes.
+        for cx in (-27.3, -26.0, -24.7, -23.4, -22.1, -20.8):
+            r = [cx - .42, -9.70, cx + .42, -7.75]
+            if not rect_clear(r, pad=.05): continue
+            add_box([r[0], r[1] + .25, r[2], r[3]], 0.0, 0.22, 'dark', G)                                # belt deck
+            add_box([r[0], r[1] + .25, r[0] + .06, r[3] - .3], 0.22, 0.32, 'metal', G, block=False)         # side rails
+            add_box([r[2] - .06, r[1] + .25, r[2], r[3] - .3], 0.22, 0.32, 'metal', G, block=False)
+            add_box([r[0] + .02, r[1] + .25, r[0] + .08, r[1] + .35], 0.0, 1.30, 'metal', G, block=False)   # uprights
+            add_box([r[2] - .08, r[1] + .25, r[2] - .02, r[1] + .35], 0.0, 1.30, 'metal', G, block=False)
+            add_box([r[0], r[1] + .10, r[2], r[1] + .40], 1.20, 1.42, 'screen', G, block=False)            # console
+        for cx in (-18.6, -17.3, -16.0, -14.7, -13.4):
+            r = [cx - .28, -9.60, cx + .28, -8.30]
+            if not rect_clear(r, pad=.05): continue
+            add_box([r[0], r[1], r[2], r[3]], 0.0, 0.10, 'dark', G)                                         # base
+            add_box([cx - .05, r[1] + .25, cx + .05, r[1] + .40], 0.10, 1.05, 'metal', G, block=False)      # handlebar post
+            add_box([r[0] + .04, r[1] + .12, r[2] - .04, r[1] + .32], 1.05, 1.12, 'dark', G, block=False)
+            add_box([cx - .07, r[3] - .55, cx + .07, r[3] - .40], 0.10, 0.80, 'metal', G, block=False)      # seat post
+            add_box([cx - .14, r[3] - .62, cx + .14, r[3] - .30], 0.80, 0.88, 'fabric', G, block=False)
+            add_box([cx - .20, r[1] + .45, cx + .20, r[1] + .80], 0.25, 0.60, 'steel', G, block=False)     # flywheel
+        # Dumbbell rack along the new partition, with a rubber-floored free-weight zone in front of it.
+        add_box([-14.6, -7.0, -11.0, -1.0], 0.0, 0.02, 'dark', G, block=False)
+        dr = [-11.65, -6.6, -11.0, -2.2]
+        if rect_clear(dr, pad=.02, walls_only=True):
+            add_box(dr, 0.0, 0.08, 'metal', G)
+            for (y0, y1) in ((0.08, 0.12), (0.52, 0.56)):
+                add_box(dr, y0 + .3, y1 + .3, 'metal', G, block=False)
+            for i in range(10):
+                yy = -6.4 + i * .42
+                for z in (0.42, 0.86):
+                    add_box([-11.55, yy - .09, -11.10, yy + .09], z, z + .14, 'dark', G, block=False)
+        for (bx, by) in ((-13.4, -5.6), (-13.4, -3.0)):                                                 # flat benches
+            add_box([bx - .6, by - .16, bx + .6, by + .16], 0.36, 0.46, 'fabric', G)
+            add_box([bx - .5, by - .05, bx - .4, by + .05], 0.0, 0.36, 'metal', G, block=False)
+            add_box([bx + .4, by - .05, bx + .5, by + .05], 0.0, 0.36, 'metal', G, block=False)
+        # Two power racks with barbells and a bench inside.
+        for cx in (-25.4, -21.2):
+            cy = -3.6
+            r = [cx - .7, cy - 1.0, cx + .7, cy + 1.0]
+            add_box(r, 0.0, 0.03, 'dark', G, block=False)
+            for px in (r[0], r[2] - .08):
+                for py in (r[1], r[3] - .08):
+                    add_box([px, py, px + .08, py + .08], 0.0, 2.15, 'steel', G)
+            add_box([r[0], r[1], r[2], r[1] + .08], 2.07, 2.15, 'steel', G, block=False)
+            add_box([r[0], r[3] - .08, r[2], r[3]], 2.07, 2.15, 'steel', G, block=False)
+            add_box([cx - 1.1, r[1] + .2, cx + 1.1, r[1] + .25], 1.30, 1.35, 'metal', G, block=False)      # bar on hooks
+            for sx in (-1.0, .9):
+                add_box([cx + sx, r[1] + .02, cx + sx + .08, r[1] + .43], 1.12, 1.53, 'dark', G, block=False)  # plates
+            add_box([cx - .16, cy - .6, cx + .16, cy + .6], 0.36, 0.46, 'fabric', G)
+        # Plate tree and kettlebells beside the racks.
+        add_box([-23.5, -1.2, -23.1, -0.8], 0.0, 1.30, 'metal', G)
+        for i, z in enumerate((0.25, 0.65, 1.05)):
+            add_box([-23.75, -1.25, -22.85, -0.75], z, z + .05, 'dark', G, block=False)
+        for i in range(6):
+            kx = -27.9 + i * .45
+            add_box([kx - .14, -0.6, kx + .14, -0.32], 0.0, 0.30, 'dark', G)
+        # Multi-station cable machine and leg press in the back bay (between 甲梯 and the toilets).
+        cm = [-23.6, 7.6, -19.2, 9.7]
+        if rect_clear(cm, pad=.02, walls_only=True):
+            add_box([cm[0], cm[1], cm[2], cm[1] + .12], 0.0, 0.10, 'steel', G)
+            for px in (cm[0], (cm[0] + cm[2]) / 2 - .06, cm[2] - .12):
+                add_box([px, cm[3] - .5, px + .12, cm[3] - .38], 0.0, 2.10, 'steel', G)
+            add_box([cm[0], cm[3] - .5, cm[2], cm[3] - .38], 1.98, 2.10, 'steel', G, block=False)
+            add_box([cm[0] + .3, cm[3] - .45, cm[0] + .7, cm[3] - .1], 0.10, 1.10, 'dark', G)           # weight stacks
+            add_box([cm[2] - .7, cm[3] - .45, cm[2] - .3, cm[3] - .1], 0.10, 1.10, 'dark', G)
+            add_box([cm[0], cm[1], cm[2], cm[3]], 0.0, 0.02, 'dark', G, block=False)
+            add_box([-22.0, 7.9, -20.8, 8.4], 0.40, 0.50, 'fabric', G)                                    # seat
+        lp = [-16.2, 5.0, -14.4, 7.4]
+        if rect_clear(lp, pad=.05):
+            add_box([lp[0], lp[1], lp[2], lp[3]], 0.0, 0.12, 'steel', G)
+            add_box([lp[0] + .45, lp[1] + .2, lp[2] - .45, lp[1] + 1.0], 0.30, 0.55, 'fabric', G, block=False)  # reclined seat
+            add_box([lp[0] + .3, lp[3] - .7, lp[2] - .3, lp[3] - .55], 0.40, 1.10, 'metal', G, block=False)     # foot sled
+            add_box([lp[0], lp[3] - .2, lp[0] + .1, lp[3]], 0.12, 1.40, 'steel', G, block=False)
+            add_box([lp[2] - .1, lp[3] - .2, lp[2], lp[3]], 0.12, 1.40, 'steel', G, block=False)
+        # Stretching mats and a mirror strip on the back wall of the bay.
+        for mx in (-17.0, -15.6, -14.2, -12.8):
+            add_box([mx - .3, 8.0, mx + .3, 9.75], 0.0, 0.02, 'fabric', G, block=False)
+        add_box([-16.9, 9.80, -11.2, 9.84], 0.30, 2.00, 'glass', G, block=False)
+        # 301 桌球區: ping-pong tables (2.74 x 1.525 m, 0.76 m high) laid north-south -- long side along the drawing's
+        # front-back axis (user 2026-12-03) -- with room to play at each end.
+        T_L, T_W = 2.74, 1.525
+        def add_pingpong(cx, cy, end=1.1):
+            play = [cx - T_W / 2 - .45, cy - T_L / 2 - end, cx + T_W / 2 + .45, cy + T_L / 2 + end]
+            if not rect_clear(play, pad=.0): return False
+            tr = [cx - T_W / 2, cy - T_L / 2, cx + T_W / 2, cy + T_L / 2]
+            add_box(tr, 0.71, 0.76, 'fabric', '301 桌球區')
+            add_box([cx - .012, tr[1], cx + .012, tr[3]], 0.76, 0.762, 'white', '301 桌球區', block=False)   # centre line
+            for e in ((tr[0], tr[1], tr[2], tr[1] + .02), (tr[0], tr[3] - .02, tr[2], tr[3]),
+                      (tr[0], tr[1], tr[0] + .02, tr[3]), (tr[2] - .02, tr[1], tr[2], tr[3])):
+                add_box(list(e), 0.76, 0.762, 'white', '301 桌球區', block=False)
+            add_box([tr[0] - .15, cy - .01, tr[2] + .15, cy + .01], 0.76, 0.9125, 'white', '301 桌球區', block=False)  # net
+            for lx in (tr[0] + .2, tr[2] - .25):
+                for ly in (tr[1] + .25, tr[3] - .3):
+                    add_box([lx, ly, lx + .05, ly + .05], 0.0, 0.71, 'dark', '301 桌球區', block=False)
+            return True
+        for cy in (-7.0, -1.9):
+            for i in range(11):
+                add_pingpong(-8.6 + i * 3.4, cy)
+        for i in range(5):
+            add_pingpong(10.6 + i * 3.1, 6.7)
+        for cx in (-1.6, 1.6):
+            add_pingpong(cx, -12.4, end=.65)
 
     elif k == '4':
         # 4F East Open Activity Hall (411): ping-pong / recreation tables + study/activity tables
