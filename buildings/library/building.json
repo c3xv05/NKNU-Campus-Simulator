@@ -351,9 +351,15 @@
       "s04Sidewalk": 16.012
     },
     "arrival": [
-      -15.27,
-      -54.34
-    ]
+      11.34,
+      -56.92
+    ],
+    "arrivalFacing": [
+      19.03,
+      -56.65
+    ],
+    "arrivalNote": "西側扇形廣場 204 平台，面向 1F 大廳 218 入口",
+    "arrivalHeight": 14.71
   },
   "appearance": {
     "id": "library",

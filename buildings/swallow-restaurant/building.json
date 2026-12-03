@@ -57,7 +57,16 @@
         -229.049266,
         -35.704498
       ]
-    ]
+    ],
+    "arrival": [
+      -223.52,
+      -31.04
+    ],
+    "arrivalFacing": [
+      -219.63,
+      -26.6
+    ],
+    "arrivalNote": "1F 正門門廊（兩側門廊柱之間），面向四扇主入口雙開門"
   },
   "appearance": {
     "id": "swallow-restaurant",

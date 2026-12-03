@@ -328,7 +328,8 @@ function teleport(id){
  let facing=destination.yaw;
  if(motion.riding&&id!=='gate'){const nearest=roadNetwork.nearest(destination.x,destination.z);if(nearest){const sign=nearest.segment.route.style.reverse?-1:1;facing=Math.atan2(-nearest.segment.dx*sign,-nearest.segment.dz*sign);}}
  motion.heading=facing;yaw=facing;
- player.position.set(destination.x,walkHeight(destination.x,destination.z),destination.z);player.rotation.y=motion.heading;
+ // An entrance on a building deck (plan surface) gives its height; snap to the surface found there.
+ if(Number.isFinite(destination.y)){player.position.set(destination.x,destination.y,destination.z);const g=groundAt(destination.x,destination.z);player.position.y=Math.abs(g-destination.y)<1?g:destination.y;}else player.position.set(destination.x,walkHeight(destination.x,destination.z),destination.z);player.rotation.y=motion.heading;
  cam.position.copy(player.position).add(new THREE.Vector3(Math.sin(yaw)*9,6.5,Math.cos(yaw)*9));
  near=null;interactMsgUntil=0;document.getElementById('travelMenu').open=false;showToast('已抵達 '+destination.label);
 }
