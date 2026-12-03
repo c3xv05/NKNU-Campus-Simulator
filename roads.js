@@ -6,6 +6,7 @@ import {createSiteLevels} from './site-levels.js';
 import {widthAtDistance} from './road-width.js';
 import {gradeGrid} from './grade-grid.js';
 import {SIDEWALK_WIDTH} from './sidewalk-layout.js';
+import {hasRoadsidePlanter} from './facilities/roadside-planters/layout.js';
 import {ringDistance} from './terrain.js';
 import {prepareRingContains} from './planar.js';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -200,7 +201,9 @@ export function createRoadNetwork(roads,height,tags={},options={}) {
   function gradeTerrain(mesh,protectedAreas=[]) {
     for(let r=0;r<mesh.rows;r++)for(let c=0;c<mesh.columns;c++){
       const x=mesh.west+c*mesh.step,z=mesh.north+r*mesh.step,road=nearest(x,z);if(!road&&!paved.some(a=>pavedWeight(a,x,z)>0))continue;
-      const inner=(road?.width||0)/2+mesh.step*1.5,outer=inner+14;if((road?.d??Infinity)>=outer&&!paved.some(a=>pavedWeight(a,x,z)>0))continue;
+      const side=road?Math.sign((x-road.segment.a.x)*(-road.segment.dz)+(z-road.segment.a.z)*road.segment.dx):0;
+      const shift=road&&hasRoadsidePlanter(road.segment.route.osm,side)?SIDEWALK_WIDTH:0;
+      const inner=(road?.width||0)/2+shift+mesh.step*1.5,outer=inner+14;if((road?.d??Infinity)>=outer&&!paved.some(a=>pavedWeight(a,x,z)>0))continue;
       if(siteLevels.levelAt(x,z)!==null)continue;
       if(protectedAreas.some(a=>x>=a.west&&x<=a.east&&z>=a.north&&z<=a.south&&a.contains(x,z)))continue;
       let weight=Math.max(1-ease(inner,outer,road?.d??Infinity),...paved.map(a=>pavedWeight(a,x,z)));if(gradedAt(x,z)||junctionOffset(x,z)!==0)for(const pad of gradePads)if(x>=pad.west&&x<=pad.east&&z>=pad.north&&z<=pad.south)weight*=ease(0,roadGrade?.config.buildingBlend??2,ringDistance(x,z,pad.ring));const index=r*mesh.columns+c;

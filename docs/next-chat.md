@@ -1,5 +1,15 @@
 # 新對話接續摘要
 
+## 2026-12-03（S02～S04、S12 南側、S13 人行道外移 3.6 m 與路側花圃：草、樹、路燈）
+
+依使用者要求，將 S02～S04、S10、S13、S11、S12 有人行道之路段（S02 師大路一段兩側、S03 師大路二段兩側、S04 師大路三段兩側、S13 環手星月大道教學區南側兩側、S12 環手星月大道科技與致理北側南側；S10／S11 本無配置人行道）的人行道向馬路反方向外移一個人行道寬度（`SIDEWALK_WIDTH = 3.6 m`），在馬路與人行道之間留設 3.6 m 路側花圃（僅含草皮、行道樹與路燈）：
+- **路側花圃模組（`facilities/roadside-planters/{layout,surface,renderer}.js`、`site-physics.js`、`site-details.js`、`index.html`）**：
+  - `roadsideSetback()` 將 S02～S04、S12 南側、S13 人行道外推 `3.6 m`（既有 `s06-planter` 1 m 退縮維持不變），並於正射影像核對斑馬線處切出 12 處穿越花圃的鋪面通道（`crosswalkPassagePolygons`），讓 22 處無障礙斜坡道與導盲警示磚直接銜接至外移人行道。
+  - 花圃草皮高程與道路曲面連續（`roadBase + 0.11 m`，人行道路緣高出草皮 4 cm），附馬路側水泥緣石，並納入 `cutRoadsFromGround` 地形挖除與 2D 總覽地圖繪製；S04 東側與圖資大樓扇形廣場 `approach` 依 `site.cuts`／`groundOutline` 切齊無重疊破圖。
+  - 花圃內沿距路緣 1.95 m 每 14 m 種植行道樹（共 108 棵，共用 `tree-models.js` 樹種與視線遮蔽淡出、具樹幹碰撞，避開斑馬線與路口人行道）；既有人行道旁 0.75 m 處的 25 盞路燈自然落於花圃內且與行道樹零衝突。
+- **植栽過濾（`landscape.js`）**：保留凍結種子序列不變（全校其餘樹木不位移），於後過濾階段以 `inRoadsideCorridor` 排除所有落入花圃與外移人行道的隨機森林樹、雜草與 R02 花叢，確保花圃只有草、樹、路燈。
+- **資料與測試**：重建 `data/sidewalk-plan.js`（25 區、22 斜坡道、33,578 三角形）與 `data/sidewalk-sections.js`；新增 `tests/roadside-planters.mjs`，並更新 `tests/sidewalk-level.mjs`、`tests/frontage-alignment.mjs`；全數相關 Node 測試與無頭瀏覽器 3D 畫面查核通過。
+
 ## 2026-12-03 續（和平校區：燕巢介面／飛行／開發者功能＋中央圓環三棟室內與連通空橋）
 
 - **介面與飛行／開發者功能（`heping.html`、`heping.css`、`heping.js`、`room-search.js`）**：補齊第一人稱切換（V 鍵，進出室內自動切換）、🔍 找教室（F 鍵，182 個空間含傳送／光柱導引／分享連結）、🌗 時間與音效（`day-night.js`＋`ambient-audio.js`）、🔗 分享目前位置（`#c=heping&at=...`／`#c=heping&room=...`）、空白鍵跳躍、空中飛行（10–200 m 高度滑桿＋Q/E 升降），以及開發者登入後的即時座標、其他建築傳送與室內樓層剖切（`developer-floorcut.js`）。

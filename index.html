@@ -220,6 +220,7 @@ const waterMaterial = mat(0x56a8c4);
 const labelMeshes = [];
 
 await loadingStage('準備校園設施…');
+campus.libraryInterior=buildingProfiles[LIBRARY_OSM]?.interiorData;
 siteDetails=addSiteDetails(THREE,scene,campus,terrain,roadNetwork);cameraObstacles.push(...siteDetails.blockers);
 await loadingStage('準備路面…');
 // Footpaths are not drawn inside buildings with walkable interiors or on the central plaza floors (user 2026-11-19).
@@ -543,6 +544,7 @@ for(const f of campus.sportsAccess?.fences||[]){overviewCtx.beginPath();trace(ov
 
 campus.roads.filter(r=>r.width<=2.5).forEach(({line,width})=>{overviewCtx.beginPath();trace(overviewCtx,line,false);overviewCtx.lineWidth=width;overviewCtx.strokeStyle=width<=2.5?'#c8c3b4':'#52595a';overviewCtx.lineCap='round';overviewCtx.lineJoin='round';overviewCtx.stroke();});
 for(const rings of sidewalkPlan.regions)fillArea(overviewCtx,{ring:rings[0],holes:rings.slice(1)},'#e5e5dd');
+for(const ring of siteDetails.roadsidePlanters?.pieces||[])fillArea(overviewCtx,{ring},'#6f9a4f');
 for(const rings of motorPavementPlan.regions)fillArea(overviewCtx,{ring:rings[0],holes:rings.slice(1)},'#52595a');
 for(const a of [...(campus.campusTransitions||[]),campus.bioConnection.corridor].filter(Boolean))for(const [ring,...holes] of a.regions)fillArea(overviewCtx,{ring,holes},'#ecebe0');
 if(campus.courtyard)fillArea(overviewCtx,campus.courtyard,'#d5cebc');
@@ -813,7 +815,7 @@ function frame(now){
   cam.lookAt(aerial.center.x,base,aerial.center.z);
  }else if(eye){}else if(pitch<0)cam.lookAt(player.position.x,player.position.y+1.1-pitch*20,player.position.z);
  else cam.lookAt(player.position.x,player.position.y+1.1,player.position.z);
- coordinateDisplay.update(now);siteDetails.update(now,cam.position);buildingRendering.update(viewCenter.x,viewCenter.z,now);landscapeGroup.userData.updateView?.(cam.position,focus);minimap();campusMap.update();renderer.render(scene,cam);
+ coordinateDisplay.update(now);siteDetails.update(now,cam.position,focus);buildingRendering.update(viewCenter.x,viewCenter.z,now);landscapeGroup.userData.updateView?.(cam.position,focus);minimap();campusMap.update();renderer.render(scene,cam);
 }
 requestAnimationFrame(frame);
 performance.measure('campus-load-ready');

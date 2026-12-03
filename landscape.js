@@ -3,6 +3,7 @@ import {r04RegionAt,r04Vegetation} from './r04-vegetation.js';
 import {perimeterWallRings} from './facilities/s24-sidegate/west-wall.js';
 import {sidegateWalls} from './facilities/s24-sidegate/renderer.js';
 import {sidewalkSides,SIDEWALK_WIDTH} from './sidewalk-layout.js';
+import {roadsidePlanters,roadsideSetback} from './facilities/roadside-planters/layout.js';
 import {offsetRing} from './building-layout.js';
 import {ringDistance} from './terrain.js';
 import {coverAt} from './landcover.js';
@@ -22,6 +23,26 @@ export function landscapeAreas(campus){return [...(campus.campusTransitions||[])
 export function createLandscapeLayout(campus,network,height){
  let seed=170491;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
  const bed=entranceBed(),areas=landscapeSeedAreas,currentAreas=landscapeAreas(campus),removedPaths=(campus.removeFootpaths||[]).map(r=>r.line);
+ const planterRoadMap=new Map(roadsidePlanters.map(p=>[p.road,p]));
+ const planterSegs=new Map(),pCell=24;
+ for(const s of network.segments){
+  const cfg=planterRoadMap.get(s.route.osm);if(!cfg)continue;
+  const pad=s.width/2+SIDEWALK_WIDTH+cfg.width+4;
+  for(let cz=Math.floor((Math.min(s.a.z,s.b.z)-pad)/pCell);cz<=Math.floor((Math.max(s.a.z,s.b.z)+pad)/pCell);cz++)
+   for(let cx=Math.floor((Math.min(s.a.x,s.b.x)-pad)/pCell);cx<=Math.floor((Math.max(s.a.x,s.b.x)+pad)/pCell);cx++){
+    const k=cx+','+cz;if(!planterSegs.has(k))planterSegs.set(k,[]);planterSegs.get(k).push({s,cfg});
+   }
+ }
+ function inRoadsideCorridor(x,z,margin){
+  for(const {s,cfg} of planterSegs.get(Math.floor(x/pCell)+','+Math.floor(z/pCell))||[]){
+   const q=s.dx*s.dx+s.dz*s.dz;if(q<1e-6)continue;
+   const u=Math.max(0,Math.min(1,((x-s.a.x)*s.dx+(z-s.a.z)*s.dz)/q));
+   const d=Math.hypot(x-s.a.x-s.dx*u,z-s.a.z-s.dz*u);
+   const side=Math.sign((x-s.a.x)*(-s.dz)+(z-s.a.z)*s.dx);
+   if(cfg.sides.includes(side)&&d<s.width/2+SIDEWALK_WIDTH+cfg.width+margin)return true;
+  }
+  return false;
+ }
  function eligible(x,z,margin=0,list=areas){
   if(ringDistance(x,z,campus.boundary)!==0)return false;
   // Footpaths removed later (campus.removeFootpaths) still take part in the SEEDED sequence as the nearest 'road' (width 2, no sidewalk),
@@ -34,7 +55,8 @@ export function createLandscapeLayout(campus,network,height){
     const dx=b[0]-a[0],dz=b[1]-a[1],q=dx*dx+dz*dz;if(q<1e-6)continue;const u=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/q)),d=Math.hypot(x-a[0]-dx*u,z-a[1]-dz*u),score=Math.max(0,d-1)+d*.001;if(!best||score<best.score)best={d,score};}
    if(best&&best.score<own){if(best.d<1+margin)return false;road=null;}   // a removed footpath was the nearest 'road': width 2, no sidewalk
   }
-  if(road){const s=road.segment,side=Math.sign((x-s.a.x)*(-s.dz)+(z-s.a.z)*s.dx),walk=(campus.sidewalkRoadIds||[]).includes(s.route.osm)&&sidewalkSides(campus,s.route.osm).includes(side)?SIDEWALK_WIDTH:0;if(road.d<road.width/2+walk+margin)return false;}
+  if(road){const s=road.segment,side=Math.sign((x-s.a.x)*(-s.dz)+(z-s.a.z)*s.dx),hasWalk=(campus.sidewalkRoadIds||[]).includes(s.route.osm)&&sidewalkSides(campus,s.route.osm).includes(side),setback=list===areas||!hasWalk?0:roadsideSetback(s.route.osm,side,s.distance+road.t*s.length)[0],walk=hasWalk?SIDEWALK_WIDTH+setback:0;if(road.d<road.width/2+walk+margin)return false;}
+  if(list!==areas&&inRoadsideCorridor(x,z,margin))return false;
   if(ringDistance(x,z,bed)<1+margin)return false;
   return !list.some(a=>x>=a.west-margin&&x<=a.east+margin&&z>=a.north-margin&&z<=a.south+margin&&ringDistance(x,z,a.ring)<margin+.01);
  }
@@ -57,9 +79,10 @@ export function createLandscapeLayout(campus,network,height){
  // Outdoor pits of plan buildings (Swallow sunken loading yard and ramp, 2026-12: campus.plantCuts) are cleared the same way.
  const interiorRings=[...(campus.jiyuanInterior?.floors[0].regions||[]).map(r=>r[0]),...(campus.plantCuts||[])];
  if(interiorRings.length)for(const [items,margin]of [[trees,t=>3.6*t.size],[flowers,()=>.35],[weeds,()=>.35]])for(let i=items.length-1;i>=0;i--)if(interiorRings.some(r=>ringDistance(items[i].x,items[i].z,r)<margin(items[i])))items.splice(i,1);
- // Remove seeded plants that conflict with the current (relocated) buildings, walkways and cover.
+ // Remove seeded plants that conflict with the current (relocated) buildings, walkways, roadside planters and cover.
  for(let i=trees.length-1;i>=0;i--)if(coverAt(trees[i].x,trees[i].z)!=='forest'||!eligible(trees[i].x,trees[i].z,3,currentAreas))trees.splice(i,1);
  for(let i=weeds.length-1;i>=0;i--)if(coverAt(weeds[i].x,weeds[i].z)!=='weeds'||!eligible(weeds[i].x,weeds[i].z,.5,currentAreas))weeds.splice(i,1);
+ for(let i=flowers.length-1;i>=0;i--)if(ringDistance(flowers[i].x,flowers[i].z,bed)>0&&!eligible(flowers[i].x,flowers[i].z,.65,currentAreas))flowers.splice(i,1);
  const treeCells=new Map();for(const tree of trees){const key=`${Math.floor(tree.x/15)},${Math.floor(tree.z/15)}`;if(!treeCells.has(key))treeCells.set(key,[]);treeCells.get(key).push(tree);}
  function blocked(x,z,radius=.5){
   if(ringDistance(x,z,bed)<radius)return true;

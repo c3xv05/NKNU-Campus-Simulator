@@ -8,6 +8,7 @@ import {huanyuSupportAt} from './facilities/huanyu-platform/surface.js';
 import {subtract} from './road-ground.js';
 import {sidewalkSides,SIDEWALK_WIDTH} from './sidewalk-layout.js';
 import {s06Planter,setbackPair} from './facilities/s06-planter/layout.js';
+import {hasRoadsidePlanter,roadsideSetback,crosswalkPassagePolygons} from './facilities/roadside-planters/layout.js';
 import {routeSections,pavementIndex} from './pavement.js';
 import {ringDistance} from './terrain.js';
 export function inLake(x,z,area){return ringDistance(x,z,area.ring)===0&&!(area.holes||[]).some(r=>ringDistance(x,z,r)===0);}
@@ -17,19 +18,31 @@ export function bridgeHeight(x,z,currentY,link,level){if(!link)return null;const
 export function sidewalkSections(campus,network,band='sidewalk'){
  const buildings=(campus.walkObstacles||[...campus.places,...campus.buildings].filter(b=>b.height)).map(b=>({ring:b.ring,west:Math.min(...b.ring.map(p=>p[0])),east:Math.max(...b.ring.map(p=>p[0])),north:Math.min(...b.ring.map(p=>p[1])),south:Math.max(...b.ring.map(p=>p[1]))}));
  const ids=new Set(campus.sidewalkRoadIds||[]),sections=[],pavement=pavementIndex(network);
+ const isPlanterBand=band==='planter'||band==='roadside-planter';
  for(const route of network.routes){if(!ids.has(route.osm))continue;const nodes=routeSections(route);
   for(let i=1;i<nodes.length;i++){const a=nodes[i-1],b=nodes[i];
    for(const side of sidewalkSides(campus,route.osm)){
-    // S06 planter (facilities/s06-planter): the walkway moves away from the road by the setback; the planter fills the strip left behind.
-    const planter=route.osm===s06Planter.road&&side===s06Planter.side,[sa,sb]=planter?setbackPair(route.osm,a.distance,b.distance):[0,0];
-    if(band==='planter'&&!(planter&&(sa>0||sb>0)))continue;
-    const at=(p,offset)=>[p.x+p.nx*offset,p.z+p.nz*offset],inner=side*(a.width/2+(band==='planter'?0:sa)),outer=side*(a.width/2+(band==='planter'?sa:sa+SIDEWALK_WIDTH)),points=[at(a,inner),at(a,outer),at(b,side*(b.width/2+(band==='planter'?sb:sb+SIDEWALK_WIDTH))),at(b,side*(b.width/2+(band==='planter'?0:sb)))];
+    // S06 planter (1 m) and S02–S04/S12/S13 roadside planters (3.6 m): the walkway moves away from the road by the setback; the planter fills the strip left behind.
+    const isS06=route.osm===s06Planter.road&&side===s06Planter.side;
+    const isRoadside=hasRoadsidePlanter(route.osm,side);
+    if(band==='planter'&&!isS06)continue;
+    if(band==='roadside-planter'&&!isRoadside)continue;
+    const [sa,sb]=isS06?setbackPair(route.osm,a.distance,b.distance):roadsideSetback(route.osm,side,a.distance,b.distance);
+    if(isPlanterBand&&!(sa>0||sb>0))continue;
+    const pad=band==='roadside-planter'?.25:0;
+    const at=(p,offset)=>[p.x+p.nx*offset,p.z+p.nz*offset],inner=side*(a.width/2+(isPlanterBand?0:sa)),outer=side*(a.width/2+(isPlanterBand?sa+pad:sa+SIDEWALK_WIDTH)),points=[at(a,inner),at(a,outer),at(b,side*(b.width/2+(isPlanterBand?sb+pad:sb+SIDEWALK_WIDTH))),at(b,side*(b.width/2+(isPlanterBand?0:sb)))];
     const mid=points.reduce((s,p)=>[s[0]+p[0]/4,s[1]+p[1]/4],[0,0]);if(route.entrance&&campus.flowerbed&&ringDistance(...mid,campus.flowerbed.ring)<1)continue;
-    let pieces=pavement.clip(points);const xs=points.map(p=>p[0]),zs=points.map(p=>p[1]),w=Math.min(...xs),e=Math.max(...xs),n=Math.min(...zs),s=Math.max(...zs);for(const b of buildings)if(b.west<=e&&b.east>=w&&b.north<=s&&b.south>=n)pieces=pieces.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),b.ring).map(q=>q.map(([x,,z])=>[x,z])));for(const polygon of pieces)sections.push({road:route.osm,points:polygon,across:{x:a.x,z:a.z,nx:a.nx*side,nz:a.nz*side,inner:a.width/2}});
+    let pieces=band==='roadside-planter'?pavement.clip(points,route.osm,true):pavement.clip(points);const xs=points.map(p=>p[0]),zs=points.map(p=>p[1]),w=Math.min(...xs),e=Math.max(...xs),n=Math.min(...zs),s=Math.max(...zs);for(const b of buildings)if(b.west<=e&&b.east>=w&&b.north<=s&&b.south>=n)pieces=pieces.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),b.ring).map(q=>q.map(([x,,z])=>[x,z])));for(const polygon of pieces)sections.push({road:route.osm,points:polygon,across:{x:a.x,z:a.z,nx:a.nx*side,nz:a.nz*side,inner:a.width/2}});
    }
   }
  }
- if(band==='planter')return sections;
+ if(isPlanterBand)return sections;
+ // Paved crosswalk cut-throughs across the 3.6 m roadside planting strips so crosswalk curb ramps connect straight to the shifted sidewalks.
+ for(const passage of crosswalkPassagePolygons(network)){
+  let pieces=pavement.clip(passage.points,undefined,true);
+  for(const b of buildings)pieces=pieces.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),b.ring).map(q=>q.map(([x,,z])=>[x,z])));
+  for(const points of pieces)sections.push({road:passage.road,points,across:{x:0,z:0,nx:1,nz:0,inner:0}});
+ }
  for(const f of campus.sidewalkFrontages||[]){let pieces=pavement.clip(f.ring);for(const b of buildings)pieces=pieces.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),b.ring).map(q=>q.map(([x,,z])=>[x,z])));for(const points of pieces)sections.push({road:f.road,points,across:{x:0,z:0,nx:1,nz:0,inner:0}});}
  for(const p of campus.pedestrianPatches||[])sections.push({points:p.ring,road:p.id,across:{x:0,z:0,nx:1,nz:0,inner:0}});
  return sections;
