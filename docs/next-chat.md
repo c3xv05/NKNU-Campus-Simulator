@@ -1,5 +1,13 @@
 # 新對話接續摘要
 
+## 2026-12-03（多人連線第一階段：Cloudflare Durable Objects）
+
+使用者要求做成多人遊戲（預估最多約 10 人同時在線、希望免費），採 Cloudflare Workers + SQLite 型 Durable Objects（免費方案可用）：
+- **伺服器（`server/multiplayer/`）**：`src/worker.js`（`/room/yanchao`、`/room/heping` 各一個 Durable Object，WebSocket Hibernation，`ping`/`pong` 自動回應）、`src/room.js`（純邏輯：hello／welcome／join／s／name／leave、每房 24 人、每連線每秒 12 則、`ALLOWED_ORIGINS` 來源限制）。部署步驟與免費額度估算見 `server/multiplayer/README.md`。**尚未部署**：使用者需自行 `npx wrangler login && npx wrangler deploy`，再把 `wss://…workers.dev` 填入根目錄 `multiplayer-config.js`（公開網址，非密鑰）；`?mp=ws://…` 可暫時覆寫。
+- **前端（`multiplayer.js`、`multiplayer-protocol.js` 前後端共用欄位檢查）**：工具列「👥 多人連線」（暱稱、8 色莫蘭迪衣服、連線／中斷、在線名單與「前往」傳送到該玩家位置），他人以同款角色＋名牌顯示，騎車顯示機車、開車顯示簡易車體，200 ms 間隔傳送並以 260 ms 延遲內插；小地圖畫出他人色點。燕巢 `index.html` 與和平 `heping.js` 各自一房，互不可見。只同步暱稱／位置／朝向／移動方式，無聊天、無玩家碰撞。
+- **驗證**：`node tests/multiplayer.mjs`（協定與房間邏輯）；本機 `wrangler dev`（workerd）實測來源限制 403、加入／狀態／離開廣播；`tests/multiplayer-browser.cjs` 兩個無頭瀏覽器在燕巢與和平互相看見、騎車同步、「前往」傳送、離線移除皆通過。
+- **後續可做**：表情／簡短預設訊息、大地圖顯示玩家、約在教室集合（接找教室）、更多外觀。
+
 ## 2026-12-03（S02～S04、S12 南側、S13 人行道外移 3.6 m 與路側花圃：草、樹、路燈）
 
 依使用者要求，將 S02～S04、S10、S13、S11、S12 有人行道之路段（S02 師大路一段兩側、S03 師大路二段兩側、S04 師大路三段兩側、S13 環手星月大道教學區南側兩側、S12 環手星月大道科技與致理北側南側；S10／S11 本無配置人行道）的人行道向馬路反方向外移一個人行道寬度（`SIDEWALK_WIDTH = 3.6 m`），在馬路與人行道之間留設 3.6 m 路側花圃（僅含草皮、行道樹與路燈）：

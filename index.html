@@ -65,6 +65,7 @@ import {mountMobileHud} from './mobile-hud.js';
 import {createScooter} from './scooter.js';
 import {createGarageCars} from './vehicles/garage-cars.js';
 import {createAvatar} from './avatar.js';
+import {createMultiplayer,drawPlayerDots} from './multiplayer.js';
 import {addSiteDetails} from './site-details.js';
 import {addBuildings,loadBuildingProfiles} from './buildings/renderer.js';
 import {stairHeightAt} from './connections.js';
@@ -586,6 +587,7 @@ function minimap() {
   places.forEach(place => {
     if (visited.has(place.name)) fillArea(ctx, place, '#14b8a6');
   });
+  drawPlayerDots(ctx,multiplayer.players(),1/(mapScale*zoom));
   ctx.translate(player.position.x, player.position.z);
   ctx.rotate(-yaw);
   ctx.scale(1 / (mapScale*zoom), 1 / (mapScale*zoom));
@@ -606,6 +608,11 @@ function minimap() {
 
 
 window.addEventListener('campus-developer-dialog',clearInput);
+// Multiplayer: Yanchao is its own room; the ground position is shared even while flying.
+const multiplayer=createMultiplayer({campus:'yanchao',THREE,scene,container:document.getElementById('tools'),
+ getState:()=>({x:player.position.x,y:player.position.y,z:player.position.z,yaw:player.rotation.y,mode:aerial.enabled?'fly':drivingCar?'car':motion.riding?'ride':'walk',speed:motion.speed}),
+ teleport:(x,y,z,facing,name)=>{if(!active)return;const ground=groundAt(x,z);placePlayer({x,y:Math.abs(ground-y)<2.5?ground:y,z},'已前往 '+name+' 旁邊',facing);},
+ toast:text=>showToast(text)});
 window.campusDeveloperContext=()=>({position:{x:+player.position.x.toFixed(2),y:+player.position.y.toFixed(2),z:+player.position.z.toFixed(2)},mode:aerial.enabled?'空中觀察':motion.riding?'騎車':'步行',speedKmh:+(motion.speed*3.6).toFixed(1),aerial:aerial.enabled?{height:+aerial.height.toFixed(1),center:{x:+aerial.center.x.toFixed(2),z:+aerial.center.z.toFixed(2),y:+walkHeight(aerial.center.x,aerial.center.z).toFixed(2)}}:null,view:{yaw:+yaw.toFixed(3),pitch:+pitch.toFixed(3),camera:{x:+cam.position.x.toFixed(2),y:+cam.position.y.toFixed(2),z:+cam.position.z.toFixed(2)}}});
 const campusMap=setupCampusMap({campus,places,player,visited,bounds,terrainHeight:walkHeight,datum:terrain.datum,clearInput,getYaw:()=>yaw,isActive:()=>active});
 const coordinateDisplay=mountDeveloperCoordinates({container:document.getElementById('tools'),isDeveloper,getContext:()=>window.campusDeveloperContext()});
@@ -815,11 +822,11 @@ function frame(now){
   cam.lookAt(aerial.center.x,base,aerial.center.z);
  }else if(eye){}else if(pitch<0)cam.lookAt(player.position.x,player.position.y+1.1-pitch*20,player.position.z);
  else cam.lookAt(player.position.x,player.position.y+1.1,player.position.z);
- coordinateDisplay.update(now);siteDetails.update(now,cam.position,focus);buildingRendering.update(viewCenter.x,viewCenter.z,now);landscapeGroup.userData.updateView?.(cam.position,focus);minimap();campusMap.update();renderer.render(scene,cam);
+ multiplayer.update(dt,now);coordinateDisplay.update(now);siteDetails.update(now,cam.position,focus);buildingRendering.update(viewCenter.x,viewCenter.z,now);landscapeGroup.userData.updateView?.(cam.position,focus);minimap();campusMap.update();renderer.render(scene,cam);
 }
 requestAnimationFrame(frame);
 performance.measure('campus-load-ready');
 document.getElementById('play').disabled=false;document.getElementById('play').textContent='開始探索';
-document.getElementById('play').onclick=()=>{document.getElementById('start').style.display='none';clearInput();active=true;if(audio.state.enabled)audio.start();applyLinkTarget();};
+document.getElementById('play').onclick=()=>{document.getElementById('start').style.display='none';clearInput();active=true;if(audio.state.enabled)audio.start();applyLinkTarget();multiplayer.startAuto();};
 addEventListener('resize',()=>{clearInput();cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
 </script></body></html>

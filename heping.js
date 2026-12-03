@@ -1,6 +1,7 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
 import {createAvatar} from './avatar.js';
 import {createScooter} from './scooter.js';
+import {createMultiplayer} from './multiplayer.js';
 import {mountCampusSwitcher} from './campus-switcher.js';
 import {createHepingWorld} from './heping-world.js';
 import {addZhiliInterior,createPlanSurface} from './buildings/zhili/interior.js';
@@ -199,6 +200,12 @@ async function start(){
   (place.id==='gate'||MAJOR_IDS.has(place.id)?$('destinations'):$('developerTravelList')).append(button);
  }
 
+ // Multiplayer: Heping is a separate room from Yanchao.
+ const multiplayer=createMultiplayer({campus:'heping',THREE,scene,container:$('tools'),
+  getState:()=>({x:player.position.x,y:player.position.y,z:player.position.z,yaw:player.rotation.y,mode:aerial?'fly':riding?'ride':'walk',speed}),
+  teleport:(x,y,z,facing,name)=>{if(!active)return;placePlayer(x,y,z,'已前往 '+name+' 旁邊',facing);},
+  toast:text=>showToast(text)});
+
  function toggleRide(){if(aerial)return;if(!riding&&(world.blocked(player.position.x,player.position.z,.8,player.position.y,true)||player.position.y>.5)){showInfo('請先移至地面寬闊空地再騎車');return;}riding=!riding;avatar.setRiding(riding);scooter.visible=riding;if(riding&&view.first)setFirstPerson(false);stop();$('ride').textContent=riding?'🚶 下車步行':'🛵 騎機車';$('ride').setAttribute('aria-pressed',String(riding));}
  $('ride').onclick=toggleRide;
 
@@ -253,7 +260,7 @@ async function start(){
  }
  addEventListener('hashchange',()=>{if(active)applyLinkTarget();});
 
- $('play').disabled=false;$('play').textContent='開始探索';$('play').onclick=()=>{active=true;$('start').hidden=true;audio.start();stop();applyLinkTarget();};
+ $('play').disabled=false;$('play').textContent='開始探索';$('play').onclick=()=>{active=true;$('start').hidden=true;audio.start();stop();applyLinkTarget();multiplayer.startAuto();};
 
  // Map dialog
  const mapDialog=$('mapDialog');function openMap(){stop();drawMaps();mapDialog.showModal();}$('mapOpen').onclick=openMap;$('mapClose').onclick=()=>mapDialog.close();mapDialog.addEventListener('close',stop);
@@ -266,7 +273,7 @@ async function start(){
   function poly(ring,color){ctx.beginPath();ring.forEach((p,i)=>{const [x,y]=point(p);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.closePath();ctx.fillStyle=color;ctx.fill();}
   ctx.fillStyle='#b6c7a9';ctx.fillRect(0,0,w,h);for(const t of data.campusTriangles)poly(t,'#95b684');for(const t of data.road)poly(t,'#727a79');for(const t of data.paths)poly(t,'#e1dccc');for(const t of data.track)poly(t,'#b36a56');for(const c of data.courts)poly(c.ring,c.sport==='swimming'?'#4cabc4':'#b58169');
   for(const b of data.buildings){poly(b.ring,b.id===selected?'#f4c75d':visits.has(b.id)?'#297760':hasInterior.has(String(b.osm??b.id))?'#3b738f':'#31596f');if(w>300){const px=b.ring.reduce((s,p)=>s+p[0],0)/b.ring.length,pz=b.ring.reduce((s,p)=>s+p[1],0)/b.ring.length,[x,y]=point([px,pz]);ctx.font='12px sans-serif';ctx.textAlign='center';ctx.fillStyle='#102a38';ctx.fillText(b.name,x,y);}}
-  const target=aerial?orbit:player.position,[x,y]=point([target.x,target.z]);ctx.save();ctx.translate(x,y);ctx.rotate(-yaw);ctx.fillStyle='#ffdf68';ctx.strokeStyle='#253d43';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(6,6);ctx.lineTo(-6,6);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();ctx.fillStyle='#193941';ctx.font=`bold ${w>300?18:13}px sans-serif`;ctx.textAlign='left';ctx.fillText('N ↑',8,20);
+  const target=aerial?orbit:player.position,[x,y]=point([target.x,target.z]);ctx.save();ctx.translate(x,y);ctx.rotate(-yaw);ctx.fillStyle='#ffdf68';ctx.strokeStyle='#253d43';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(6,6);ctx.lineTo(-6,6);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();for(const o of multiplayer?.players()??[]){const [mx,my]=point([o.x,o.z]);ctx.beginPath();ctx.arc(mx,my,w>300?6:4.5,0,Math.PI*2);ctx.fillStyle=o.color;ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='#f4f1ea';ctx.stroke();}ctx.fillStyle='#193941';ctx.font=`bold ${w>300?18:13}px sans-serif`;ctx.textAlign='left';ctx.fillText('N ↑',8,20);
   canvas.mapPoint=point;
  }
  function drawMaps(){drawMap($('map'));if(mapDialog.open)drawMap($('largeMap'));}
@@ -373,7 +380,7 @@ async function start(){
   if(active)audio.update({dt,daylight:dayNight.state.daylight,indoor:view.indoor,height:aerial?aerialHeight:0,nearWater:null,walkSpeed,ground:view.indoor?'tile':world.groundKind(player.position.x,player.position.z,player.position.y),vehicle:riding?'scooter':null,speed});
   if(dayNight.state.mode==='real'&&now>clockAt){clockAt=now+15000;$('timeNow').textContent='目前校園時間 '+formatHour(dayNight.hour())+'（依你的裝置時鐘）';}
   $('speed').textContent=aerial?`飛行 ${Math.round(aerialHeight)} m`:riding?`${Math.abs(speed*3.6).toFixed(0)} km/h`:firstPerson()?'第一人稱':'步行';
-  coordinates.update(now);drawMaps();renderer.render(scene,camera);
+  multiplayer.update(dt,now);coordinates.update(now);drawMaps();renderer.render(scene,camera);
  }
  drawMaps();requestAnimationFrame(animate);
 }
