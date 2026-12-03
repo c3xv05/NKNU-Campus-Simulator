@@ -4,7 +4,7 @@ import {createHepingWorld} from '../heping-world.js';
 const d=JSON.parse(readFileSync(new URL('../campuses/heping/campus.json',import.meta.url))),world=createHepingWorld(d);
 assert.equal(d.id,'heping');assert(d.buildings.length>=21);assert.equal(d.excludedSchool,179137001);
 const byId=Object.fromEntries(d.buildings.map(b=>[b.id,b]));
-assert.equal(byId['179221556'].levels,9);assert.equal(byId['179221556'].height,36);assert.equal(byId['179221556'].tiers.length,3);
+assert.equal(byId['179221556'].levels,10);assert.equal(byId['179221556'].height,39.6);assert.equal(byId['179221556'].tiers.length,4);
 assert.equal(byId['179221838'].levels,9);assert.equal(byId['179221838'].tiers.length,4);
 assert.equal(byId['179221553'].levels,5);assert.equal(byId['179221555'].levels,5);assert.equal(byId['179221946'].levels,5);
 assert.equal(byId['179221841'].levels,4);assert.equal(byId['179221837'].levels,4);

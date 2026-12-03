@@ -61,8 +61,8 @@ def update_building(bid, spec):
 def build_specs():
     specs = {}
 
-    # 1. 行政大樓 (179221556): 9F (9 * 3.6 = 32.4m) + R樓屋突 (+3.6m -> 36.0m)
-    # Exact CAD dims: 41.30m (N-S) x 18.12m (E-W), plus two 3.59m stair/toilet projections on west side.
+    # 1. 行政大樓 (179221556): 10F (10 * 3.6 = 36.0m, 10F wider to west) + R樓屋突 (+3.6m -> 39.6m)
+    # Exact CAD dims: 41.30m (N-S) x 18.12m (E-W), plus two 3.59m stair/toilet projections on west side (10F full 21.71m).
     admin_cx, admin_cz, admin_deg = -47.8, -45.5, -20.0
     admin_ring_local = [
         (-9.06, -20.65),
@@ -78,12 +78,13 @@ def build_specs():
         (-12.65, -11.30),
         (-9.06, -11.30),
     ]
+    admin_10f_local = rect(-12.65, -20.65, 9.06, 20.65)
     admin_pent_n = rect(-5.0, -11.3, 4.5, -6.3)
     admin_pent_s = rect(-5.0, 6.3, 4.5, 11.3)
     specs["179221556"] = {
         "name": "行政大樓",
-        "levels": 9,
-        "height": 36.0,
+        "levels": 10,
+        "height": 39.6,
         "ring": to_world(admin_ring_local, admin_cx, admin_cz, admin_deg),
         "tiers": [
             {
@@ -95,17 +96,23 @@ def build_specs():
             {
                 "y0": 32.4,
                 "y1": 36.0,
+                "ring": to_world(admin_10f_local, admin_cx, admin_cz, admin_deg),
+                "floorYs": [],
+            },
+            {
+                "y0": 36.0,
+                "y1": 39.6,
                 "ring": to_world(admin_pent_n, admin_cx, admin_cz, admin_deg),
                 "floorYs": [],
             },
             {
-                "y0": 32.4,
-                "y1": 36.0,
+                "y0": 36.0,
+                "y1": 39.6,
                 "ring": to_world(admin_pent_s, admin_cx, admin_cz, admin_deg),
                 "floorYs": [],
             },
         ],
-        "confidence": "依校方行政大樓 1F–9F 與 R 樓平面圖外框（41.3×18.12m 含西側梯廁突出）與 2024 正射影像定位；層高 3.6m 及外觀為模型近似",
+        "confidence": "依校方行政大樓 1F–10F（含 109–112 學年新版 2F/5F/6F/7F/9F/10F）與 R 樓平面圖外框與 2024 正射影像定位；層高 3.6m 及外觀為模型近似",
         "planSource": PLAN_PAGE,
     }
 

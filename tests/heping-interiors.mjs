@@ -75,14 +75,18 @@ assert(Math.abs(pLibUp.y-3.68)<.35,`Library stair 1F->2F failed, y=${pLibUp.y}`)
 const pEduUp=walkPath([eduW(-28.5,-5.5),eduW(-28.5,1.3),eduW(-31.0,1.3),eduW(-31.0,-5.5)],0.08);
 assert(Math.abs(pEduUp.y-3.68)<.35,`Education stair 1F->2F failed, y=${pEduUp.y}`);
 
+// Admin north stair: 9F -> 10F
+const pAdm10=walkPath([admW(0,-7.8),admW(-8.0,-7.8),admW(-8.0,-10.0),admW(0,-10.0)],28.88);
+assert(Math.abs(pAdm10.y-32.48)<.35,`Admin stair 9F->10F failed, y=${pAdm10.y}`);
+
 // 6. Room search index covers all 3 buildings & finds key rooms with valid walkable spots!
 const rooms=buildRoomIndex(adapter,terrain);
-assert(rooms.length>=120,`Expected >=120 Heping rooms, got ${rooms.length}`);
-for(const q of ['校長室','總務長室','第三會議室','圖書館 3F','教育 1105','1401']){
+assert(rooms.length>=170,`Expected >=170 Heping rooms, got ${rooms.length}`);
+for(const q of ['校長室','總務長室','0603','0701','01001','國際會議廳','圖書館 3F','教育 1105','1401']){
  const hits=searchRooms(rooms,q,{x:-48,z:-45});
  assert(hits.length>0,`Room search failed for "${q}"`);
  const spot=roomSpot(hits[0]);
  assert(spot,`No walkable spot for "${q}" (${hits[0].title})`);
 }
 
-console.log(`PASS: Heping 3 roundabout interiors (${rooms.length} searchable rooms), 1F breezeway, B1 & 2F–4F skybridges, staircases, floor containment`);
+console.log(`PASS: Heping 3 roundabout interiors (${rooms.length} searchable rooms, Admin B1–10F), 1F breezeway, B1 & 2F–4F skybridges, staircases, floor containment`);

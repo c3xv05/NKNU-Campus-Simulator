@@ -452,15 +452,12 @@ def build_admin():
     wc_n = box(-12.65, -11.30, -9.06, -4.90)
     wc_s = box(-12.65, 4.90, -9.06, 11.30)
     base_outline = unary_union([main_box, wc_n, wc_s]).buffer(0)
+    top10_outline = box(-12.65, -20.65, 9.06, 20.65)
     n_bridge_box = box(-BW, NORTH_BRIDGE_Y, BW, -20.65)
     s_bridge_box = box(-BW, 20.65, BW, SOUTH_BRIDGE_Y)
-    full_outline = unary_union([base_outline, n_bridge_box, s_bridge_box]).buffer(0)
+    full_outline = unary_union([base_outline, top10_outline, n_bridge_box, s_bridge_box]).buffer(0)
 
-    # Room specs per floor: (name, type, [x0, y0, x1, y1], [(door_side, dpos, dw), ...])
-    # Central corridor: x in [-1.42, +1.42], West wing: x in [-9.06, -1.42], East wing: x in [+1.42, +9.06]
-    # North stair: [-9.06, -11.30, -1.42, -6.40] (entrance E -> corridor)
-    # South stair: [-9.06, +6.40, -1.42, +11.30] (entrance E -> corridor)
-    # Elevators: [+1.42, -11.30, +4.4, -6.40] & [+1.42, +6.40, +4.4, +11.30] (solid shaft)
+    # Room specs per floor (updated with newer 109–112 學年 2F/5F/6F/7F/9F/10F plans!):
     FLOOR_ROOMS = {
         "B1": [
             ("清潔工休息室", "office", [-9.06, -20.65, -1.42, -11.30], [("E", -13.0, 1.4)]),
@@ -481,14 +478,15 @@ def build_admin():
             ("教官室（東）", "office", [1.42, 11.30, 9.06, 20.65], [("W", 15.5, 1.6)]),
         ],
         "2F": [
-            ("保管組", "office", [-9.06, -20.65, -1.42, -15.80], [("E", -18.2, 1.4)]),
-            ("總機房", "office", [-9.06, -15.80, -1.42, -11.30], [("E", -13.5, 1.4)]),
-            ("物品室", "storage", [1.42, -20.65, 9.06, -15.80], [("W", -18.2, 1.4)]),
-            ("出納組", "office", [1.42, -15.80, 9.06, -11.30], [("W", -13.5, 1.4)]),
-            ("生輔組", "office", [-9.06, 11.30, -1.42, 20.65], [("E", 15.5, 1.6)]),
-            ("值班室", "office", [4.40, 6.40, 9.06, 11.30], [("S", 6.5, 1.2)]),
-            ("二樓教官室", "office", [1.42, 11.30, 9.06, 17.50], [("W", 14.5, 1.4)]),
-            ("軍訓主任室", "office", [1.42, 17.50, 9.06, 20.65], [("W", 19.0, 1.2)]),
+            ("0201 保管組辦公室", "office", [-9.06, -20.65, -1.42, -14.60], [("E", -16.0, 1.4)]),
+            ("0203 事務組總機房", "office", [-9.06, -14.60, -1.42, -11.30], [("E", -13.0, 1.2)]),
+            ("0202 保管組辦公室資料室", "storage", [1.42, -20.65, 9.06, -16.00], [("W", -17.5, 1.4)]),
+            ("0204 出納組辦公室", "office", [1.42, -16.00, 9.06, -11.30], [("W", -13.0, 1.4)]),
+            ("軍訓教官值勤室", "office", [4.40, 6.40, 9.06, 11.30], [("S", 6.5, 1.2)]),
+            ("文書組檔案工作室", "storage", [-9.06, 11.30, -1.42, 14.40], [("E", 12.8, 1.2)]),
+            ("0206 和平教務組教師休息室", "office", [-9.06, 14.40, -1.42, 20.65], [("E", 16.5, 1.4)]),
+            ("0205 生輔組辦公室(二)", "office", [1.42, 11.30, 9.06, 17.60], [("W", 13.5, 1.4)]),
+            ("生輔組學生宿舍服務中心", "office", [1.42, 17.60, 9.06, 20.65], [("W", 19.0, 1.2)]),
         ],
         "3F": [
             ("會計室", "office", [-9.06, -20.65, -1.42, -11.30], [("E", -13.5, 1.4), ("E", -18.5, 1.4)]),
@@ -512,30 +510,33 @@ def build_admin():
             ("出版組", "office", [1.42, 11.30, 9.06, 20.65], [("W", 13.5, 1.4)]),
         ],
         "5F": [
-            ("副校長室", "office", [-9.06, -20.65, -1.42, -15.80], [("E", -18.2, 1.4)]),
-            ("副校長秘書室", "office", [-9.06, -15.80, -1.42, -11.30], [("E", -13.5, 1.4)]),
-            ("五樓辦公室", "office", [1.42, -20.65, 9.06, -11.30], [("W", -13.5, 1.4)]),
-            ("簡報室", "conference", [-9.06, -6.40, -1.42, 6.40], [("E", -4.5, 1.6), ("E", 4.5, 1.6)]),
-            ("校長室", "office", [1.42, -6.40, 9.06, 6.40], [("W", -4.5, 1.6), ("W", 4.5, 1.6)]),
-            ("校史室", "conference", [-9.06, 11.30, -1.42, 20.65], [("E", 13.5, 1.4)]),
-            ("秘書室", "office", [1.42, 11.30, 9.06, 15.80], [("W", 13.5, 1.4)]),
-            ("主任秘書室", "office", [1.42, 15.80, 9.06, 20.65], [("W", 18.2, 1.4)]),
+            ("0502 副校長室", "office", [-9.06, -20.65, -1.42, -11.30], [("E", -13.5, 1.4)]),
+            ("0501 資料室", "storage", [1.42, -20.65, 9.06, -17.40], [("W", -19.0, 1.2)]),
+            ("0501 副校長室", "office", [1.42, -17.40, 9.06, -11.30], [("W", -13.5, 1.4)]),
+            ("0504 簡報室", "conference", [-9.06, -6.40, -1.42, 6.40], [("E", -4.5, 1.6), ("E", 4.5, 1.6)]),
+            ("0503 校長室", "office", [1.42, -6.40, 9.06, 6.40], [("W", -4.5, 1.6), ("W", 4.5, 1.6)]),
+            ("0506 校史室", "conference", [-9.06, 11.30, -1.42, 20.65], [("E", 13.5, 1.4)]),
+            ("0505 秘書室", "office", [1.42, 11.30, 9.06, 16.00], [("W", 13.5, 1.4)]),
+            ("主任秘書室", "office", [1.42, 16.00, 9.06, 20.65], [("W", 18.2, 1.4)]),
         ],
         "6F": [
-            ("第一研討室", "conference", [-9.06, -20.65, -1.42, -11.30], [("E", -13.5, 1.6)]),
-            ("第二研討室", "conference", [1.42, -20.65, 9.06, -11.30], [("W", -13.5, 1.6)]),
-            ("第三會議室", "conference", [-9.06, -6.40, 9.06, 6.40], [("N", 0.0, 2.2), ("S", 0.0, 2.2)]),
-            ("第四會議室", "conference", [-9.06, 11.30, -1.42, 20.65], [("E", 13.5, 1.6)]),
-            ("第五會議室", "conference", [1.42, 11.30, 9.06, 20.65], [("W", 13.5, 1.6)]),
+            ("教發中心主任辦公室", "office", [-9.06, -20.65, -1.42, -17.50], [("E", -19.0, 1.2)]),
+            ("0601 教發中心辦公室", "office", [-9.06, -17.50, -1.42, -11.30], [("E", -13.5, 1.4)]),
+            ("教發中心教師增能空間", "office", [1.42, -20.65, 9.06, -18.00], [("W", -19.2, 1.2)]),
+            ("0602 教發中心會議室", "conference", [1.42, -18.00, 9.06, -11.30], [("W", -13.5, 1.4)]),
+            ("0603 事務組第三會議室", "conference", [-9.06, -6.40, 9.06, 6.40], [("N", 0.0, 2.2), ("S", 0.0, 2.2)]),
+            ("0604 事務組第四會議室", "conference", [-9.06, 11.30, -1.42, 20.65], [("E", 13.5, 1.6)]),
+            ("0605 事務組第五會議室", "conference", [1.42, 11.30, 9.06, 20.65], [("W", 13.5, 1.6)]),
         ],
         "7F": [
-            ("實習處（北）", "office", [-9.06, -20.65, -1.42, -11.30], [("E", -13.5, 1.4)]),
-            ("研發處長室", "office", [1.42, -20.65, 9.06, -15.80], [("W", -18.2, 1.4)]),
-            ("研發處（北）", "office", [1.42, -15.80, 9.06, -11.30], [("W", -13.5, 1.4)]),
-            ("實習處（中）", "office", [-9.06, -6.40, -1.42, 6.40], [("E", -4.5, 1.4), ("E", 4.5, 1.4)]),
-            ("研發處（中）", "office", [1.42, -6.40, 9.06, 6.40], [("W", -4.5, 1.4), ("W", 4.5, 1.4)]),
-            ("七樓研究室（西）", "office", [-9.06, 11.30, -1.42, 20.65], [("E", 13.5, 1.4)]),
-            ("七樓研究室（東）", "office", [1.42, 11.30, 9.06, 20.65], [("W", 13.5, 1.4)]),
+            ("0704 師就處檢定與實習組", "office", [-9.06, -20.65, -1.42, -11.30], [("E", -13.5, 1.4)]),
+            ("0701 師就處地方教育輔導組", "office", [1.42, -20.65, 9.06, -15.80], [("W", -18.0, 1.4)]),
+            ("師就處教育書房", "library", [1.42, -15.80, 9.06, -11.30], [("W", -13.5, 1.4)]),
+            ("0703 師就處課程組辦公室", "office", [-9.06, -6.40, -1.42, 6.40], [("E", -4.5, 1.4), ("E", 4.5, 1.4)]),
+            ("0702 師就處課程組專業教室", "classroom", [1.42, -6.40, 9.06, 6.40], [("W", -4.5, 1.4), ("W", 4.5, 1.4)]),
+            ("0705B 原住民族知識體系研究中心", "office", [-9.06, 11.30, -1.42, 17.40], [("E", 13.5, 1.4)]),
+            ("0705A 原民中心研究室", "office", [-9.06, 17.40, -1.42, 20.65], [("E", 19.0, 1.2)]),
+            ("0706 師就處課程組專業教室", "classroom", [1.42, 11.30, 9.06, 20.65], [("W", 13.5, 1.4)]),
         ],
         "8F": [
             ("801 研究室", "office", [-9.06, -20.65, -1.42, -15.80], [("E", -18.2, 1.2)]),
@@ -551,32 +552,40 @@ def build_admin():
             ("811 研究室", "office", [1.42, 15.80, 9.06, 20.65], [("W", 18.2, 1.2)]),
         ],
         "9F": [
-            ("901 招待所", "office", [-9.06, -20.65, -1.42, -15.80], [("E", -18.2, 1.2)]),
-            ("902 招待所", "office", [-9.06, -15.80, -1.42, -11.30], [("E", -13.5, 1.2)]),
-            ("903 招待所", "office", [1.42, -20.65, 9.06, -15.80], [("W", -18.2, 1.2)]),
-            ("904 招待所", "office", [1.42, -15.80, 9.06, -11.30], [("W", -13.5, 1.2)]),
-            ("九樓專業教室", "classroom", [-9.06, -6.40, -1.42, 6.40], [("E", -4.5, 1.6), ("E", 4.5, 1.6)]),
-            ("九樓服務台", "office", [1.42, -6.40, 9.06, 6.40], [("W", 0.0, 1.8)]),
-            ("905 招待所", "office", [-9.06, 11.30, -1.42, 15.80], [("E", 13.5, 1.2)]),
-            ("906 招待所", "office", [-9.06, 15.80, -1.42, 20.65], [("E", 18.2, 1.2)]),
-            ("907 招待所", "office", [1.42, 11.30, 9.06, 15.80], [("W", 13.5, 1.2)]),
-            ("908 招待所", "office", [1.42, 15.80, 9.06, 20.65], [("W", 18.2, 1.2)]),
+            ("0902 事務組招待所", "office", [-9.06, -20.65, -1.42, -16.00], [("E", -18.2, 1.2)]),
+            ("0904 事務組招待所", "office", [-9.06, -16.00, -1.42, -11.30], [("E", -13.5, 1.2)]),
+            ("0901 事務組招待所", "office", [1.42, -20.65, 9.06, -16.00], [("W", -18.2, 1.2)]),
+            ("0903 事務組招待所", "office", [1.42, -16.00, 9.06, -11.30], [("W", -13.5, 1.2)]),
+            ("0908 和平教務組專業教室", "classroom", [-9.06, -6.40, -1.42, 6.40], [("E", -4.5, 1.6), ("E", 4.5, 1.6)]),
+            ("0907 事務組招待所", "office", [1.42, -6.40, 9.06, 0.0], [("W", -3.2, 1.2)]),
+            ("0911 事務組招待所", "office", [1.42, 0.0, 9.06, 6.40], [("W", 3.2, 1.2)]),
+            ("0914 事務組招待所", "office", [-9.06, 11.30, -1.42, 16.00], [("E", 13.5, 1.2)]),
+            ("0916 事務組招待所", "office", [-9.06, 16.00, -1.42, 20.65], [("E", 18.2, 1.2)]),
+            ("0915 事務組招待所", "office", [1.42, 11.30, 9.06, 16.00], [("W", 13.5, 1.2)]),
+            ("0917 事務組招待所", "office", [1.42, 16.00, 9.06, 20.65], [("W", 18.2, 1.2)]),
+        ],
+        "10F": [
+            ("01002 國際處辦公室", "office", [-12.65, -20.65, -1.42, -11.30], [("E", -14.5, 1.6)]),
+            ("01001 國際處處長室、會議室", "conference", [1.42, -20.65, 9.06, -11.30], [("W", -14.5, 1.6)]),
+            ("01003 事務組國際會議廳", "hall", [-12.65, -6.40, 9.06, 6.40], [("N", 0.0, 2.4), ("S", 0.0, 2.4)]),
+            ("01004 事務組接待室", "conference", [-12.65, 11.30, 9.06, 20.65], [("N", 0.0, 2.4)]),
         ],
     }
 
     ORDER = [("B1", -FLOOR_H), ("1F", 0.0), ("2F", FLOOR_H), ("3F", 2 * FLOOR_H),
              ("4F", 3 * FLOOR_H), ("5F", 4 * FLOOR_H), ("6F", 5 * FLOOR_H),
-             ("7F", 6 * FLOOR_H), ("8F", 7 * FLOOR_H), ("9F", 8 * FLOOR_H)]
+             ("7F", 6 * FLOOR_H), ("8F", 7 * FLOOR_H), ("9F", 8 * FLOOR_H), ("10F", 9 * FLOOR_H)]
 
     floors_out = []
     for idx, (fkey, level) in enumerate(ORDER):
         has_bridges = fkey in ("B1", "2F", "3F", "4F")
         is_breezeway = fkey in ("1F", "2F")
-        fl_outline = full_outline if has_bridges else base_outline
+        is_10f = fkey == "10F"
+        fl_outline = top10_outline if is_10f else (full_outline if has_bridges else base_outline)
 
-        # Stairs go up from every floor except 9F (top floor)
+        # Stairs go up from every floor except 10F (top floor)
         stairs = []
-        if fkey != "9F":
+        if not is_10f:
             stairs.append(make_stair("north-stair", [-8.80, -11.10, -1.60, -6.60], "E"))
             stairs.append(make_stair("south-stair", [-8.80, 6.60, -1.60, 11.10], "E"))
 
@@ -589,53 +598,54 @@ def build_admin():
             slab_cuts.append(box(-9.06, -6.30, 9.06, 6.30))
 
         # Exterior wall segments
-        ext_segs = [
-            ("h", -20.65, -9.06, 9.06),  # 0: North end
-            ("h", 20.65, -9.06, 9.06),   # 1: South end
-            ("v", 9.06, -20.65, -6.40),  # 2: East north half
-            ("v", 9.06, 6.40, 20.65),    # 3: East south half
-            ("v", -9.06, -20.65, -11.30),# 4: West north
-            ("v", -9.06, 11.30, 20.65),  # 5: West south
-            # West toilet bump-outs (solid exterior)
-            ("h", -11.30, -12.65, -9.06),# 6
-            ("v", -12.65, -11.30, -4.90),# 7
-            ("h", -4.90, -12.65, -9.06), # 8
-            ("h", 4.90, -12.65, -9.06),  # 9
-            ("v", -12.65, 4.90, 11.30),  # 10
-            ("h", 11.30, -12.65, -9.06), # 11
-        ]
-        if not is_breezeway:
-            ext_segs.append(("v", 9.06, -6.40, 6.40))   # 12: East center
-            ext_segs.append(("v", -9.06, -4.90, 4.90))  # 13: West center
+        if is_10f:
+            ext_segs = [
+                ("h", -20.65, -12.65, 9.06),  # 0: North end
+                ("h", 20.65, -12.65, 9.06),   # 1: South end
+                ("v", 9.06, -20.65, 20.65),   # 2: East full
+                ("v", -12.65, -20.65, 20.65), # 3: West full (wider 10F!)
+            ]
         else:
-            # Breezeway north/south walls closing the wings at y=-6.40 and y=+6.40
-            ext_segs.append(("h", -6.40, -9.06, 9.06))  # 12: North side of breezeway
-            ext_segs.append(("h", 6.40, -9.06, 9.06))   # 13: South side of breezeway
+            ext_segs = [
+                ("h", -20.65, -9.06, 9.06),   # 0: North end
+                ("h", 20.65, -9.06, 9.06),    # 1: South end
+                ("v", 9.06, -20.65, -6.40),   # 2: East north half
+                ("v", 9.06, 6.40, 20.65),     # 3: East south half
+                ("v", -9.06, -20.65, -11.30), # 4: West north
+                ("v", -9.06, 11.30, 20.65),   # 5: West south
+                ("h", -11.30, -12.65, -9.06), # 6
+                ("v", -12.65, -11.30, -4.90), # 7
+                ("h", -4.90, -12.65, -9.06),  # 8
+                ("h", 4.90, -12.65, -9.06),   # 9
+                ("v", -12.65, 4.90, 11.30),   # 10
+                ("h", 11.30, -12.65, -9.06),  # 11
+            ]
+            if not is_breezeway:
+                ext_segs.append(("v", 9.06, -6.40, 6.40))   # 12: East center
+                ext_segs.append(("v", -9.06, -4.90, 4.90))  # 13: West center
+            else:
+                ext_segs.append(("h", -6.40, -9.06, 9.06))  # 12: North side of breezeway
+                ext_segs.append(("h", 6.40, -9.06, 9.06))   # 13: South side of breezeway
 
         ops = {}
         exits = []
-        # North & South end doorways (1F open to outside; B1/2F/3F/4F open to bridges!)
         if fkey in ("B1", "1F", "2F", "3F", "4F"):
             ops[0] = [(-1.3, 1.3)]
             ops[1] = [(-1.3, 1.3)]
             if fkey == "1F":
                 exits.append(make_exit(T, "h", -20.65, -1.3, 1.3, [0, -1], force_open=True))
                 exits.append(make_exit(T, "h", 20.65, -1.3, 1.3, [0, 1], force_open=True))
-                # Breezeway corridor doors on 1F
                 ops[12] = [(-1.3, 1.3)]
                 ops[13] = [(-1.3, 1.3)]
                 exits.append(make_exit(T, "h", -6.40, -1.3, 1.3, [0, 1], force_open=True))
                 exits.append(make_exit(T, "h", 6.40, -1.3, 1.3, [0, -1], force_open=True))
-                # Open east & west breezeway entrances (full 12.6m span)
                 exits.append(make_exit(T, "v", -9.06, -6.0, 6.0, [-1, 0], force_open=True))
                 exits.append(make_exit(T, "v", 9.06, -6.0, 6.0, [1, 0], force_open=True))
             if has_bridges:
-                # Bridge side walls (left/right of north & south bridges)
                 ext_segs.append(("v", -BW, NORTH_BRIDGE_Y, -20.65))
                 ext_segs.append(("v", BW, NORTH_BRIDGE_Y, -20.65))
                 ext_segs.append(("v", -BW, 20.65, SOUTH_BRIDGE_Y))
                 ext_segs.append(("v", BW, 20.65, SOUTH_BRIDGE_Y))
-                # Open bridge end exits connecting to Library & Education!
                 exits.append(make_exit(T, "h", NORTH_BRIDGE_Y, -1.3, 1.3, [0, -1], force_open=True))
                 exits.append(make_exit(T, "h", SOUTH_BRIDGE_Y, -1.3, 1.3, [0, 1], force_open=True))
 
@@ -643,29 +653,34 @@ def build_admin():
 
         # Solid elevator shafts & stair north/south walls
         extra_walls.extend([
-            [1.42, -11.30, 4.40, -6.40],   # North elevator shaft
-            [1.42, 6.40, 4.40, 11.30],     # South elevator shaft
-            [-9.06, -11.40, -1.42, -11.20],# North stair north wall
-            [-9.06, -6.50, -1.42, -6.30],  # North stair south wall
-            [-9.06, 6.30, -1.42, 6.50],    # South stair north wall
-            [-9.06, 11.20, -1.42, 11.40],  # South stair south wall
+            [1.42, -11.30, 4.40, -6.40],
+            [1.42, 6.40, 4.40, 11.30],
+            [-9.06, -11.40, -1.42, -11.20],
+            [-9.06, -6.50, -1.42, -6.30],
+            [-9.06, 6.30, -1.42, 6.50],
+            [-9.06, 11.20, -1.42, 11.40],
         ])
 
-        win_specs = [
-            ("v", 9.06, -20.65, -6.40, [1, 0]),
-            ("v", 9.06, 6.40, 20.65, [1, 0]),
-            ("v", -9.06, -20.65, -11.30, [-1, 0]),
-            ("v", -9.06, 11.30, 20.65, [-1, 0]),
-        ]
-        if not is_breezeway:
-            win_specs.append(("v", 9.06, -6.40, 6.40, [1, 0]))
-            win_specs.append(("v", -9.06, -4.90, 4.90, [-1, 0]))
-        if has_bridges and fkey != "B1":
-            # Panoramic glass windows along skybridge sides!
-            win_specs.append(("v", -BW, NORTH_BRIDGE_Y + 0.5, -21.0, [-1, 0], (), 1.0, 2.5, 2.8))
-            win_specs.append(("v", BW, NORTH_BRIDGE_Y + 0.5, -21.0, [1, 0], (), 1.0, 2.5, 2.8))
-            win_specs.append(("v", -BW, 21.0, SOUTH_BRIDGE_Y - 0.5, [-1, 0], (), 1.0, 2.5, 2.8))
-            win_specs.append(("v", BW, 21.0, SOUTH_BRIDGE_Y - 0.5, [1, 0], (), 1.0, 2.5, 2.8))
+        if is_10f:
+            win_specs = [
+                ("v", 9.06, -20.65, 20.65, [1, 0]),
+                ("v", -12.65, -20.65, 20.65, [-1, 0]),
+            ]
+        else:
+            win_specs = [
+                ("v", 9.06, -20.65, -6.40, [1, 0]),
+                ("v", 9.06, 6.40, 20.65, [1, 0]),
+                ("v", -9.06, -20.65, -11.30, [-1, 0]),
+                ("v", -9.06, 11.30, 20.65, [-1, 0]),
+            ]
+            if not is_breezeway:
+                win_specs.append(("v", 9.06, -6.40, 6.40, [1, 0]))
+                win_specs.append(("v", -9.06, -4.90, 4.90, [-1, 0]))
+            if has_bridges and fkey != "B1":
+                win_specs.append(("v", -BW, NORTH_BRIDGE_Y + 0.5, -21.0, [-1, 0], (), 1.0, 2.5, 2.8))
+                win_specs.append(("v", BW, NORTH_BRIDGE_Y + 0.5, -21.0, [1, 0], (), 1.0, 2.5, 2.8))
+                win_specs.append(("v", -BW, 21.0, SOUTH_BRIDGE_Y - 0.5, [-1, 0], (), 1.0, 2.5, 2.8))
+                win_specs.append(("v", BW, 21.0, SOUTH_BRIDGE_Y - 0.5, [1, 0], (), 1.0, 2.5, 2.8))
 
         rooms = list(FLOOR_ROOMS[fkey])
         open_areas = [[-9.06, -6.30, 9.06, 6.30]] if fkey == "2F" else []
@@ -675,7 +690,6 @@ def build_admin():
             open_slab_cuts=slab_cuts, windows_spec=win_specs,
         )
         fl_obj["lintels"].extend(ext_lintels)
-        # Add corridor & bridge spaces for room search
         fl_obj["spaces"].append({"name": f"行政大樓 {fkey} 走廊", "num": None, "type": "corridor", "anchor": to_world(T, 0.0, -14.0)})
         if fkey == "1F":
             fl_obj["spaces"].append({"name": "行政大樓穿堂", "num": None, "type": "corridor", "anchor": to_world(T, 0.0, 0.0)})
@@ -684,10 +698,10 @@ def build_admin():
             fl_obj["spaces"].append({"name": f"南空橋（往教育大樓 {fkey}）", "num": None, "type": "corridor", "anchor": to_world(T, 0.0, (SOUTH_BRIDGE_Y + 20.65) / 2)})
         floors_out.append(fl_obj)
 
-    # Site boxes: R樓雙屋突 (32.4..36.0m) + 1F skybridge support columns (0..3.6m)
+    # Site boxes: R樓雙屋突 (36.0..39.6m above 10F) + 1F skybridge support columns (0..3.6m)
     site_boxes = [
-        {"r": [-5.0, -11.3, 4.5, -6.3], "y": [32.4, 36.0], "mat": "outer", "block": False},
-        {"r": [-5.0, 6.3, 4.5, 11.3], "y": [32.4, 36.0], "mat": "outer", "block": False},
+        {"r": [-5.0, -11.3, 4.5, -6.3], "y": [36.0, 39.6], "mat": "outer", "block": False},
+        {"r": [-5.0, 6.3, 4.5, 11.3], "y": [36.0, 39.6], "mat": "outer", "block": False},
     ]
     for cy in (-25.0, -31.0, -37.0, 25.0, 31.0, 37.0):
         for cx_col in (-1.4, 1.4):
@@ -707,13 +721,13 @@ def build_admin():
         "source": PLAN_PAGE,
         "floors": floors_out,
         "facade": [],
-        "roofTriangles": poly_to_world_tris(base_outline, T),
-        "roofLevel": 9 * FLOOR_H,
+        "roofTriangles": poly_to_world_tris(top10_outline, T),
+        "roofLevel": 10 * FLOOR_H,
         "site": {"boxes": site_boxes},
     }
     dest = HP_BLDG / "179221556/interior.json"
     dest.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")) + "\n")
-    print(f"Built 行政大樓 interior: {len(floors_out)} floors, bridges N={NORTH_BRIDGE_Y} S={SOUTH_BRIDGE_Y}")
+    print(f"Built 行政大樓 interior: {len(floors_out)} floors (B1–10F), bridges N={NORTH_BRIDGE_Y} S={SOUTH_BRIDGE_Y}")
 
 
 # ==============================================================================
