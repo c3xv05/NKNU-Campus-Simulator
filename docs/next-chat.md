@@ -1,5 +1,22 @@
 # 新對話接續摘要
 
+## 2026-12-04（生科 A／B 館周邊土坡整平、向陽路擋土牆、埋土窗改實牆）
+
+依使用者四點要求（埋土窗改實牆、地基不外露、無其他出入口、土坡平均向向陽路下降），並選擇「沿路擋土牆」方案：
+- 新增 `facilities/biology-site/`（README 說明參數與取捨）。
+  - 建築外 3.5 m 平台，1:1.5 坡面向 S01 下降。
+  - S01 路肩擋土牆吸收模型中 S01 偏低約 6 m 的高差，S01 本身不動。
+  - 牆高：A 前約 7.1 m、B 前約 6.0 m，兩端收 0。
+  - 地形調整在 `gradeCampusCorridors` 開頭進行，渲染與步行共用同一高度。
+- `buildings/zhili/interior.js`：生科 A／B 窗外 0.6 m 處地面高於窗台時，改繪實牆。
+- `site-details.js`、`index.html`、`road-renderer.js`：地面帶挖除、`skirtCuts`、`plantCuts`、步行高度與牆體碰撞。
+- 新增 `tests/biology-site.mjs`。
+  - 既有失敗未變：`jiyuan-interior`、`zones`、`photo-buildings`、`campus-corridors-geometry.py`。後者在淺層 clone 缺少舊 commit。
+- 待辦：
+  - 使用者走查牆高與坡面觀感，如需要可改陡坡度以降低牆高。
+  - 步道 `444867702` 現止於牆頂。
+  - 中庭 S01 前緣既有小縫隙。
+
 ## 2026-12-03（生科 A／B 館 1F–3F 依平面圖建立可步行室內）
 
 依使用者確認範圍，完成生科 A 館（生物科技館 `444867696`）與生科 B 館（生物教學大樓 `444867695`）1F–3F 可步行室內，4F–5F 維持實心量體與平面圖窗位（比照高斯／寰宇）：
