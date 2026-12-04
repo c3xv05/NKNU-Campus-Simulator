@@ -27,9 +27,10 @@ root = Path(__file__).resolve().parents[1]
 walls_vec_data = json.loads((root / 'buildings/huanyu/walls.json').read_text())
 geom = json.loads((root / 'buildings/huanyu/building.json').read_text())['geometry']
 _Tz = json.loads((root / 'buildings/zhili/building.json').read_text())['geometry']['drawingFootprint']['transform']
-# User-verified rigid shift in Zhili drawing metres (2026-12-03 interactive alignment tool):
-# Huanyu 2F 接未來廣場 docks cleanly to Zhili 2F 化學系廣場; old huanyuArm corridor removed.
-DX, DY = 9.22, -1.27
+# User-verified rigid shift in Zhili drawing metres (2026-12-04 1F/2F dual-floor alignment tool):
+# Huanyu 1F 101 south wall sits flush against Zhili 1F north wall (eliminating the (-156.4,-229.0) gap),
+# while 2F 接未來廣場 docks cleanly to Zhili 2F 化學系廣場.
+DX, DY = 8.92, 0.52
 T = {
     'a': _Tz['a'], 'b': _Tz['b'],
     'tx': round(_Tz['tx'] + _Tz['a'] * DX - _Tz['b'] * DY, 6),
