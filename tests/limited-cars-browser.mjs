@@ -1,5 +1,6 @@
-// Developer-only limited vehicle 超級卡車 (user 2026-12-04): hidden from visitors, spawned from the
-// developer orb menu, top speed 95 km/h on roads, removed on developer logout.
+// Developer-only limited vehicles (user 2026-12-04): 超級卡車 and the seven named supercars are hidden
+// from visitors, spawned from the developer orb menu (one at a time), capped at their listed top
+// speed on roads (86–100 km/h), and removed on developer logout. SHOTS=1 saves views of each.
 // Needs a static server on 127.0.0.1:8000 and THREE_MODULE_PATH pointing at three@0.160.1's build.
 import {createRequire} from 'node:module';
 const {chromium}=createRequire(import.meta.url)('playwright');   // run with NODE_PATH=$(npm root -g) if not installed locally
@@ -10,7 +11,7 @@ const browser=await chromium.launch({args:['--no-sandbox','--use-angle=swiftshad
 const context=await browser.newContext({viewport:{width:1100,height:844}});
 await context.route('https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js',r=>r.fulfill({path:three,contentType:'text/javascript'}));
 await context.route('https://api.github.com/**',r=>r.fulfill({json:[]}));
-const hook="window.__truck={state:()=>({driving:drivingCar?.spec.id??null,label:drivingCar?.label??null,speed:motion.speed*3.6,trucks:garageCars.cars.filter(c=>c.spec.limited).length,inScene:!!scene.getObjectByName('super-truck')}),teleport:id=>teleport(id),spawn:()=>spawnSuperTruck(),look:(y,p)=>{yaw=y;pitch=p;},facing:()=>player.rotation.y,cap:()=>{const car=drivingCar,run=onRoad=>{const m={speed:0,heading:0};let top=0;for(let i=0;i<2000;i++){garageCars.stepCar(m,.02,1,0,car,onRoad,false);top=Math.max(top,m.speed*3.6);}return top;};const r={top:run(true),off:run(false)};car.mesh.position.set(car.x,car.y,car.z);return r;}};let previous=performance.now();";
+const hook="window.__truck={state:()=>({driving:drivingCar?.spec.id??null,label:drivingCar?.label??null,speed:motion.speed*3.6,trucks:garageCars.cars.filter(c=>c.spec.limited).length,inScene:garageCars.group.children.some(o=>o.name==='super-truck'||o.name.startsWith('limited-'))}),teleport:id=>teleport(id),spawn:()=>spawnSuperTruck(),look:(y,p)=>{yaw=y;pitch=p;},facing:()=>player.rotation.y,cap:()=>{const car=drivingCar,run=onRoad=>{const m={speed:0,heading:0};let top=0;for(let i=0;i<2000;i++){garageCars.stepCar(m,.02,1,0,car,onRoad,false);top=Math.max(top,m.speed*3.6);}return top;};const r={top:run(true),off:run(false),max:car.spec.maxKmh};car.mesh.position.set(car.x,car.y,car.z);return r;}};let previous=performance.now();";
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8').replace('let previous=performance.now();',hook);
 await context.route(base,r=>r.fulfill({body:html,contentType:'text/html'}));
 const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(String(e)));
@@ -25,18 +26,23 @@ let s=await page.evaluate('window.__truck.state()');assert(s.driving==='super-tr
 await page.locator('#devOrb').click();await page.waitForTimeout(300);
 await page.screenshot({path:'/tmp/nknu-super-truck.png'});
 const facing=await page.evaluate('window.__truck.facing()');
-for(const [name,turn] of [['front',Math.PI*.8],['side',Math.PI*.5]]){await page.evaluate(([y])=>window.__truck.look(y,.18),[facing+turn]);await page.waitForTimeout(400);await page.screenshot({path:`/tmp/nknu-super-truck-${name}.png`});}
-await page.evaluate(([y])=>window.__truck.look(y,.31),[facing]);
-// Pure cap check with the same stepCar the frame loop uses (independent of browser frame rate).
-const cap=await page.evaluate('window.__truck.cap()');
-assert(Math.abs(cap.top-95)<.01,'road cap '+cap.top);assert(cap.off<95,'off-road cap '+cap.off);
+const expected={'big-bull':94,'benben-gt':88,'baobao-ma':86,'weimeng-long':100,'old-mac':95,'bao-jie':90,'lawan-fa':98,'super-truck':95};
+const caps={};
+for(const id of Object.keys(expected)){
+ await page.locator('#devOrb').click();if(!await page.locator('#devVehicleDock').evaluate(e=>e.open))await page.locator('#devVehicleDock summary').click();
+ await page.locator(`[data-limited="${id}"]`).click();await page.locator('#devOrb').click();
+ s=await page.evaluate('window.__truck.state()');assert(s.driving===id&&s.trucks===1&&s.inScene,JSON.stringify(s));
+ const c=await page.evaluate('window.__truck.cap()');assert(Math.abs(c.top-expected[id])<.01&&c.max===expected[id]&&c.off<c.top,id+' cap '+JSON.stringify(c));caps[id]=+c.top.toFixed(2);
+ if(process.env.SHOTS)for(const [name,turn] of [['side',Math.PI*.5],['front',Math.PI*.8],['rear',Math.PI*.2]]){await page.evaluate(([y])=>window.__truck.look(y,.12),[facing+turn]);await page.waitForTimeout(300);await page.screenshot({path:`/tmp/nknu-limited-${id}-${name}.png`,clip:{x:250,y:200,width:650,height:450}});}
+ await page.evaluate(([y])=>window.__truck.look(y,.31),[facing]);
+}
 await page.keyboard.down('w');let top=0;
 for(let i=0;i<60&&top<94.5;i++){await page.waitForTimeout(250);top=Math.max(top,(await page.evaluate('window.__truck.state()')).speed);}
 await page.keyboard.up('w');
-await page.screenshot({path:'/tmp/nknu-super-truck-driving.png'});
+await page.screenshot({path:'/tmp/nknu-limited-driving.png'});
 assert(top>20&&top<=95.01,'live acceleration '+top);
 await page.evaluate("import('./developer-auth.js').then(a=>a.logoutDeveloper())");
 s=await page.evaluate('window.__truck.state()');assert(s.driving===null&&s.trucks===0&&!s.inScene,JSON.stringify(s));
 assert(!errors.length,errors.join('\n'));
-console.log(JSON.stringify({result:'PASS',roadCapKmh:+cap.top.toFixed(2),offRoadCapKmh:+cap.off.toFixed(1),liveKmh:+top.toFixed(1),checks:['hidden from visitors','developer spawn and board','95 km/h cap','removed on logout','no JS errors']}));
+console.log(JSON.stringify({result:'PASS',caps,liveKmh:+top.toFixed(1),checks:['hidden from visitors','developer spawn and board','every model spawns one at a time','listed top speeds 86–100 km/h','removed on logout','no JS errors']}));
 await browser.close();

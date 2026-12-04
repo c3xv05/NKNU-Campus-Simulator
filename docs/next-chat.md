@@ -1,11 +1,18 @@
 # 新對話接續摘要
 
+## 2026-12-04（開發者限定車種：七台超跑）
+
+- 使用者：加入七台外型對應真實車款的車，遊戲內用化名：Lamborghini Aventador→「大牛」、Mercedes-AMG GT Coupé→「賓賓哥跑車」、BMW 4 Coupé M Racing Edition→「寶寶馬」、Bugatti Veyron→「威孟龍」、McLaren 720S→「老麥」、Porsche 911 GT3→「寶傑」、LaFerrari→「拉完了法」。使用者選擇：與超級卡車同放在開發者「🚚 限定車種」選單（只燕巢）；極速依真實排名分布：寶寶馬 86、賓賓哥 88、寶傑 90、大牛 94、老麥 95、拉完了法 98、威孟龍 100 km/h。車上不做任何品牌標誌或文字。
+- `vehicles/limited-cars.js`：`LIMITED_MODELS`（實車長寬高、軸距位置、站點表 `[zf, top, belt, beltHalf, roofHalf, glass]` 放樣車身，大牛用稜面）＋各車特徵部件（大牛 Y 形尾燈／側進氣／引擎蓋百葉；賓賓哥直條水箱罩／長車頭／鴨尾；寶寶馬大型直立雙腎水箱罩／L 尾燈／碳纖車頂；威孟龍馬蹄形水箱罩／雙色車身／車頂進氣；老麥眼窩頭燈／車門進氣／氣動尾翼；寶傑圓頭燈／全寬尾燈／鵝頸大尾翼；拉完了法黑色車頂／鼻翼／圓形四尾燈）。
+- `vehicles/garage-cars.js`：`spawnLimited(id,…)`／`removeLimited()`／`limitedModels`；地圖上同時只有一台限定車，召喚另一台會移除前一台。`index.html` 選單依 `limitedModels` 產生按鈕（`data-limited`）。
+- 測試：`tests/super-truck-browser.mjs` 改名為 `tests/limited-cars-browser.mjs`，逐台召喚檢查上車與極速；`SHOTS=1` 另存每台側／前／後截圖。
+
 ## 2026-12-04（開發者限定車種「超級卡車」）
 
 - 使用者：開發者可額外開出限定車種，新增一台以電動皮卡楔形（不鏽鋼稜面車身）為外型的車，最高時速 95 km/h，名稱「超級卡車」。不加任何品牌標誌或文字。
 - `vehicles/garage-cars.js`：新增 `SUPER_TRUCK`（長 5.68、寬 2.03、高 1.79 m，`limited:true`）與 `buildSuperTruckMesh()`（六角斷面稜面車身、低車鼻→前座上方屋脊→長斜面到尾門、沿車身取樣的玻璃罩、六角輪拱板、前後全寬燈條）；`createGarageCars()` 回傳 `spawnSuperTruck(x,y,z,yaw)`（全場只一台，重複召喚會移到玩家位置）與 `removeSuperTruck()`。沿用同一個 `stepCar`：馬路 95 km/h、非馬路上限 48.6 km/h、室內 34 km/h。
 - `index.html`：開發者懸浮選單新增「🚚 限定車種 → 召喚並駕駛『超級卡車』」，在玩家位置生成並直接上車；訪客看不到按鈕、呼叫也無效；登出開發者時自動下車並移除卡車。
-- 測試：新增 `tests/super-truck-browser.mjs`（Node Playwright；需本機 8000 埠靜態伺服器、`THREE_MODULE_PATH`，`NODE_PATH=$(npm root -g)`）：訪客隱藏、開發者召喚上車、馬路上限 95 km/h、登出移除、無 JS 錯誤。
+- 測試：新增 `tests/super-truck-browser.mjs`（已改名 `tests/limited-cars-browser.mjs`；Node Playwright；需本機 8000 埠靜態伺服器、`THREE_MODULE_PATH`，`NODE_PATH=$(npm root -g)`）：訪客隱藏、開發者召喚上車、馬路上限 95 km/h、登出移除、無 JS 錯誤。
 - 待辦：是否也要在和平校區提供（目前只有燕巢）；外觀細節（車斗蓋、後視鏡）待使用者看過再調。
 
 ## 2026-12-04（圖資大樓前 Y 字路口依正射影像放大、扇形廣場收邊）

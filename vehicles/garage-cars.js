@@ -3,6 +3,8 @@
 // crossovers, hybrid sedans) and 2-3 sports cars / supercars with per-model speed caps (<=75 km/h
 // for regular cars, up to 85 km/h for sports cars).
 
+import { LIMITED_MODELS, buildLimitedCarMesh } from './limited-cars.js';
+
 const KMH = 1 / 3.6;
 
 const POPULAR_MODELS = [
@@ -331,7 +333,7 @@ export function createGarageCars(THREE, parent, campus, terrain) {
   parent.add(group);
   const cars = [];
   if (!data || !building) {
-    return { group, cars, nearest: () => null, blocked: () => false, stepCar: () => ({ dx: 0, dz: 0 }), spawnSuperTruck, removeSuperTruck };
+    return { group, cars, nearest, blocked, stepCar, spawnLimited, removeLimited, spawnSuperTruck, removeSuperTruck: removeLimited, limitedModels: [SUPER_TRUCK, ...LIMITED_MODELS] };
   }
   const b1Y = terrain.platformHeight(building) + (data.floors[0]?.level ?? -3.6) + 0.08;
   const stalls = extractB1Stalls(data);
@@ -393,7 +395,7 @@ export function createGarageCars(THREE, parent, campus, terrain) {
   }
 
   function stepCar(motion, dt, throttle, steerInput, car, onRoad, indoor) {
-    const cap = car.spec.topSpeed; // <= 75 km/h regular, <= 85 km/h sports, 95 km/h developer-only 超級卡車
+    const cap = car.spec.topSpeed; // <= 75 km/h regular, <= 85 km/h sports, 86–100 km/h developer-only limited models
     const maxF = indoor ? Math.min(9.5, cap) : (onRoad ? cap : Math.min(13.5, cap * 0.72));
     const maxR = -5.5;
     if (throttle > 0.05) {
@@ -421,26 +423,28 @@ export function createGarageCars(THREE, parent, campus, terrain) {
     };
   }
 
-  // Developer-only: place the single 超級卡車 at (x,y,z) facing yaw, reusing it if already spawned.
-  function spawnSuperTruck(x, y, z, yaw) {
-    let truck = cars.find(c => c.spec.limited);
-    if (!truck) {
-      const mesh = buildSuperTruckMesh(THREE, SUPER_TRUCK);
+  // Developer-only limited models (超級卡車 and the named supercars). At most one is on the map:
+  // summoning another removes the previous one; summoning the same one moves it to (x,y,z).
+  function spawnLimited(id, x, y, z, yaw) {
+    const spec = [SUPER_TRUCK, ...LIMITED_MODELS].find(s => s.id === id);
+    if (!spec) return null;
+    let car = cars.find(c => c.spec === spec);
+    if (!car) {
+      removeLimited();
+      const mesh = spec === SUPER_TRUCK ? buildSuperTruckMesh(THREE, spec) : buildLimitedCarMesh(THREE, spec);
       group.add(mesh);
-      truck = { id: 'super-truck', label: `${SUPER_TRUCK.label}（開發者限定 · 極速 ${SUPER_TRUCK.maxKmh} km/h）`, spec: SUPER_TRUCK, mesh, x, y, z, yaw, steer: 0 };
-      cars.push(truck);
+      car = { id: spec.id, label: `${spec.label}（開發者限定 · 極速 ${spec.maxKmh} km/h）`, spec, mesh, x, y, z, yaw, steer: 0 };
+      cars.push(car);
     }
-    Object.assign(truck, { x, y, z, yaw, steer: 0 });
-    truck.mesh.position.set(x, y, z);
-    truck.mesh.rotation.set(0, yaw, 0);
-    return truck;
+    Object.assign(car, { x, y, z, yaw, steer: 0 });
+    car.mesh.position.set(x, y, z);
+    car.mesh.rotation.set(0, yaw, 0);
+    return car;
   }
-  function removeSuperTruck() {
-    const i = cars.findIndex(c => c.spec.limited);
-    if (i < 0) return;
-    group.remove(cars[i].mesh);
-    cars.splice(i, 1);
+  function removeLimited() {
+    for (let i = cars.length - 1; i >= 0; i--) if (cars[i].spec.limited) { group.remove(cars[i].mesh); cars.splice(i, 1); }
   }
+  function spawnSuperTruck(x, y, z, yaw) { return spawnLimited(SUPER_TRUCK.id, x, y, z, yaw); }
 
-  return { group, cars, nearest, blocked, stepCar, spawnSuperTruck, removeSuperTruck };
+  return { group, cars, nearest, blocked, stepCar, spawnLimited, removeLimited, spawnSuperTruck, removeSuperTruck: removeLimited, limitedModels: [SUPER_TRUCK, ...LIMITED_MODELS] };
 }
