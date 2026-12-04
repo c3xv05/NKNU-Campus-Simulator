@@ -53,4 +53,11 @@ const ramps=Object.fromEntries(sidewalkPlan.curbRamps.map(r=>[r.id,r.origin]));
 assert(Math.hypot(ramps['s03-library-fan-l'][0]+11.3,ramps['s03-library-fan-l'][1]+75.6)<.6,'east kerb ramp of the S04 band at the bay kerb');
 const ne=[ramps['xingyue-library-ne-l'],ramps['xingyue-library-ne-r']],mid=[(ne[0][0]+ne[1][0])/2,(ne[0][1]+ne[1][1])/2];assert(Math.hypot(mid[0]-4.2,mid[1]+111.2)<1.2,`S13 zebra centre ${mid.map(v=>v.toFixed(1))}`);
 assert(roadMarkings.stopLines.some(s=>s.id==='xingyue-library-mouth'),'S13 mouth stop line');
+
+// Library pavers (user 2026-12-04): only the frontage in front of the library uses the fan-plaza pavers.
+const front=c.libraryJunction.frontPaving;assert(front&&front.length>=3,'frontPaving polygon');
+const inRing=(x,z,r)=>{let k=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const [xi,zi]=r[i],[xj,zj]=r[j];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)k=!k;}return k;};
+assert(inRing(ax,az,front),'arrival on the library pavers');for(const [x,z] of [[-25,-60],[-20,-106],[-30,-95]])assert(!inRing(x,z,front),`pavers only in front of the library, not at (${x},${z})`);
+// Rounded kerbs (user 2026-12-04): no hairline grass slits in the new asphalt east of S04's west kerb.
+for(let z=-100;z<=-36;z+=.25)for(let x=-24;x<=2;x+=.25){if(n.onMotorRoad(x,z)||surface.heightAt(x,z)!==null)continue;const on=(dx,dz)=>n.onMotorRoad(x+dx,z+dz);assert(!((on(.15,0)&&on(-.15,0))||(on(0,.15)&&on(0,-.15))),`slit in the junction asphalt at (${x},${z})`);}
 console.log(JSON.stringify({result:'PASS',fillets:c.junctionFillets.filter(f=>f.id.startsWith('library-y-')).length,approachRimChecked:checked,slitProbes:probes}));
