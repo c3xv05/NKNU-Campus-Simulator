@@ -71,9 +71,9 @@ Library west hillside (2026-11-26): the hill west of 圖資大樓 is a level are
 
 Developer-only editor pages floorplan-editor.html (Jiyuan plan.json) and zhili-editor.html (Zhili overrides.json) export adjustment files that scripts/apply-plan-edits.py / scripts/apply-zhili-edits.py merge into the data; read docs/floorplan-editor.md. Never add credentials or remote-write code to these pages; the developer gate is an interface convenience only. Zhili walls come from the PDF line art plus overrides.json, not from plan.json room polygons. Zhili 1F west face beside 己梯 (y55.2–66.7) follows the user's editor wall at x26.17 (2026-11-29); hand-drawn doors always open (processed last, swing area cleared) and hand-drawn walls replace drawn doors they cross. build-teaching-courtyard.py is not idempotent: run it once starting from the committed data/campus.json.
 
-## Bio hillside and S01 retaining wall (2026-12-04)
+## Bio hillside down to S01 (2026-12-04)
 
-User: the hillside around Bio A/B falls evenly toward S01 (218881795), and no foundation below 1F may show. Buried 1F windows are drawn as solid walls. No new entrances. The user chose a retaining wall along the S01 shoulder; S01 itself is unchanged. Read facilities/biology-site/README.md. gradeBiologySite runs first in gradeCampusCorridors. Walls and strips share heights with walking (siteDetails.corridorGroundAt). tests/biology-site.mjs guards the wall taper, the foundation exposure and the strip seam.
+User: the hillside around Bio A/B falls evenly toward S01 (218881795), and no foundation below 1F may show. Buried 1F windows are drawn as solid walls. No new entrances. The first retaining wall along S01 (PR #165) was rejected as ugly. The ground now runs straight down from the 1F apron edge to a road-level grass shoulder, however steep (user 2026-12-04 follow-up). Never restore the wall. S01 itself is unchanged. Read facilities/biology-site/README.md. gradeBiologySite runs first in gradeCampusCorridors. The strips share heights with walking (siteDetails.corridorGroundAt). tests/biology-site.mjs guards: no wall, the foundation exposure, the slope foot and the strip seam.
 
 ## Library Y junction (2026-12-04)
 
