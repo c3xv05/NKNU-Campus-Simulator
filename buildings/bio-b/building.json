@@ -45,8 +45,8 @@
     ],
     "name": "生科 B 館（生物教學大樓）",
     "desc": "生命科學系教學與研究空間。",
-    "height": 20.5,
-    "floors": 5,
+    "height": 12.5,
+    "floors": 3,
     "floorHeight": 4.0,
     "platformAnchor": [
       -46.9,
@@ -221,9 +221,7 @@
       0,
       4.5,
       8.5,
-      12.5,
-      16.5,
-      20.5
+      12.5
     ],
     "platformOffset": -0.9,
     "drawingReference": "buildings/bio-b/source/floor-1.pdf"

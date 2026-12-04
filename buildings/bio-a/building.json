@@ -45,8 +45,8 @@
     ],
     "name": "生科 A 館（生物科技館）",
     "desc": "生物科技系教學與研究空間。",
-    "height": 20.5,
-    "floors": 5,
+    "height": 12.5,
+    "floors": 3,
     "floorHeight": 4.0,
     "platformAnchor": [
       -69.55000000000001,
@@ -205,9 +205,7 @@
       0,
       4.5,
       8.5,
-      12.5,
-      16.5,
-      20.5
+      12.5
     ],
     "platformOffset": -0.9,
     "drawingReference": "buildings/bio-a/source/floor-1.pdf"

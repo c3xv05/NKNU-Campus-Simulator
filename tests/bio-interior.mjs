@@ -33,9 +33,10 @@ function combinedSupport(surf,x,z,y){
 
 // 1. Floor containment check: every fixture and low partition stays strictly inside [0, fl.height - SLAB].
 for(const [name,d] of [['bio-a',bioA],['bio-b',bioB]]){
- assert.equal(d.floors.length,3,name+' has 1F–3F');
- assert.deepEqual(d.floors.map(f=>f.level),[0,4.5,8.5],name+' levels');
- assert.deepEqual(d.floors.map(f=>f.height),[4.5,4.0,4.0],name+' per-floor heights');
+ assert.equal(d.floors.length,4,name+' has 1F–3F + RF');
+ assert(!d.solidAbove,name+' has no fake 4F-5F solidAbove');
+ assert.deepEqual(d.floors.map(f=>f.level),[0,4.5,8.5,12.5],name+' levels');
+ assert.deepEqual(d.floors.map(f=>f.height),[4.5,4.0,4.0,3.2],name+' per-floor heights');
  for(const fl of d.floors){
   const maxTop=fl.height-d.slab;
   for(const it of fl.furniture||[]){
@@ -71,7 +72,7 @@ walkSegment(surfB,bioB.transform,+8.0,-0.4,+12.0,-0.4,baseB+ZHILI_CLEARANCE,'Hal
 walkSegment(surfA,bioA.transform,-8.0,-0.4,-12.0,-0.4,baseA+4.5+ZHILI_CLEARANCE,'Deck 2F -> Bio A 2F');
 walkSegment(surfB,bioB.transform,+8.0,-0.4,+12.0,-0.4,baseB+4.5+ZHILI_CLEARANCE,'Deck 2F -> Bio B 2F');
 
-// 3. Climb every stair flight 1F -> 2F -> 3F in both Bio A and Bio B!
+// 3. Climb every stair flight 1F -> 2F -> 3F -> RF in both Bio A and Bio B!
 function walkPath(surf,t,pts,y0,label){
  let y=y0;
  for(let p=0;p<pts.length-1;p++){
@@ -79,25 +80,27 @@ function walkPath(surf,t,pts,y0,label){
  }
  return y;
 }
-// Bio A 中梯 (1F->2F and 2F->3F): enter west flight (u=-18.55), go south to landing (v=4.75), turn east (u=-16.90), go north onto next floor (v=0.1)
-for(const [flIdx,y0,y1] of [[0,baseA,baseA+4.5],[1,baseA+4.5,baseA+8.5]]){
- const yf=walkPath(surfA,bioA.transform,[[-18.55,0.2],[-18.55,4.75],[-16.90,4.75],[-16.90,0.1]],y0+ZHILI_CLEARANCE,`Bio A 中梯 ${flIdx+1}F->${flIdx+2}F`);
- assert(Math.abs(yf-(y1+ZHILI_CLEARANCE))<.05,`Bio A 中梯 reached ${yf.toFixed(2)} vs ${(y1+ZHILI_CLEARANCE).toFixed(2)}`);
+const climbPairsA=[[0,baseA,baseA+4.5,'1F->2F'],[1,baseA+4.5,baseA+8.5,'2F->3F'],[2,baseA+8.5,baseA+12.5,'3F->RF']];
+const climbPairsB=[[0,baseB,baseB+4.5,'1F->2F'],[1,baseB+4.5,baseB+8.5,'2F->3F'],[2,baseB+8.5,baseB+12.5,'3F->RF']];
+// Bio A 中梯 (1F->2F->3F->RF)
+for(const [,y0,y1,tag] of climbPairsA){
+ const yf=walkPath(surfA,bioA.transform,[[-18.55,0.2],[-18.55,4.75],[-16.90,4.75],[-16.90,0.0]],y0+ZHILI_CLEARANCE,`Bio A 中梯 ${tag}`);
+ assert(Math.abs(yf-(y1+ZHILI_CLEARANCE))<.05,`Bio A 中梯 ${tag} reached ${yf.toFixed(2)} vs ${(y1+ZHILI_CLEARANCE).toFixed(2)}`);
 }
-// Bio A 東梯 (1F->2F and 2F->3F): enter south flight (v=-28.80), go west to landing (u=-32.35), turn north (v=-30.55), go east onto next floor (u=-27.8)
-for(const [flIdx,y0,y1] of [[0,baseA,baseA+4.5],[1,baseA+4.5,baseA+8.5]]){
- const yf=walkPath(surfA,bioA.transform,[[-27.8,-28.80],[-32.35,-28.80],[-32.35,-30.55],[-27.8,-30.55]],y0+ZHILI_CLEARANCE,`Bio A 東梯 ${flIdx+1}F->${flIdx+2}F`);
- assert(Math.abs(yf-(y1+ZHILI_CLEARANCE))<.05,`Bio A 東梯 reached ${yf.toFixed(2)} vs ${(y1+ZHILI_CLEARANCE).toFixed(2)}`);
+// Bio A 東梯 (1F->2F->3F->RF)
+for(const [,y0,y1,tag] of climbPairsA){
+ const yf=walkPath(surfA,bioA.transform,[[-27.8,-28.80],[-32.35,-28.80],[-32.35,-30.55],[-27.6,-30.55]],y0+ZHILI_CLEARANCE,`Bio A 東梯 ${tag}`);
+ assert(Math.abs(yf-(y1+ZHILI_CLEARANCE))<.05,`Bio A 東梯 ${tag} reached ${yf.toFixed(2)} vs ${(y1+ZHILI_CLEARANCE).toFixed(2)}`);
 }
-// Bio B 中梯 3-flight wrap around elevator (1F->2F and 2F->3F): west (u=21.20) south -> south (v=4.85) east -> east (u=25.95) north
-for(const [flIdx,y0,y1] of [[0,baseB,baseB+4.5],[1,baseB+4.5,baseB+8.5]]){
- const yf=walkPath(surfB,bioB.transform,[[21.20,1.60],[21.20,4.85],[25.95,4.85],[25.95,1.50]],y0+ZHILI_CLEARANCE,`Bio B 中梯 ${flIdx+1}F->${flIdx+2}F`);
- assert(Math.abs(yf-(y1+ZHILI_CLEARANCE))<.05,`Bio B 中梯 reached ${yf.toFixed(2)} vs ${(y1+ZHILI_CLEARANCE).toFixed(2)}`);
+// Bio B 中梯 3-flight wrap around elevator (1F->2F->3F->RF)
+for(const [,y0,y1,tag] of climbPairsB){
+ const yf=walkPath(surfB,bioB.transform,[[21.20,1.60],[21.20,4.85],[25.95,4.85],[25.95,0.10]],y0+ZHILI_CLEARANCE,`Bio B 中梯 ${tag}`);
+ assert(Math.abs(yf-(y1+ZHILI_CLEARANCE))<.05,`Bio B 中梯 ${tag} reached ${yf.toFixed(2)} vs ${(y1+ZHILI_CLEARANCE).toFixed(2)}`);
 }
-// Bio B 東梯 (1F->2F and 2F->3F): enter south flight (v=-28.85), go east to landing (u=42.30), turn north (v=-30.80), go west onto next floor (u=37.1)
-for(const [flIdx,y0,y1] of [[0,baseB,baseB+4.5],[1,baseB+4.5,baseB+8.5]]){
- const yf=walkPath(surfB,bioB.transform,[[37.1,-28.85],[42.30,-28.85],[42.30,-30.80],[37.1,-30.80]],y0+ZHILI_CLEARANCE,`Bio B 東梯 ${flIdx+1}F->${flIdx+2}F`);
- assert(Math.abs(yf-(y1+ZHILI_CLEARANCE))<.05,`Bio B 東梯 reached ${yf.toFixed(2)} vs ${(y1+ZHILI_CLEARANCE).toFixed(2)}`);
+// Bio B 東梯 (1F->2F->3F->RF)
+for(const [,y0,y1,tag] of climbPairsB){
+ const yf=walkPath(surfB,bioB.transform,[[37.1,-28.85],[42.30,-28.85],[42.30,-30.80],[36.9,-30.80]],y0+ZHILI_CLEARANCE,`Bio B 東梯 ${tag}`);
+ assert(Math.abs(yf-(y1+ZHILI_CLEARANCE))<.05,`Bio B 東梯 ${tag} reached ${yf.toFixed(2)} vs ${(y1+ZHILI_CLEARANCE).toFixed(2)}`);
 }
 
 // 4. 2D BFS reachability on every floor (0.35 m grid, player radius 0.28 m)

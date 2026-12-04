@@ -36,7 +36,7 @@ TRANSFORM = {
 
 CELL = 0.05
 SLAB = 0.20
-FLOOR_LEVELS = [0.0, 4.5, 8.5, 12.5, 16.5, 20.5]
+FLOOR_LEVELS = [0.0, 4.5, 8.5, 12.5]
 FLOOR_HEIGHTS = {'1F': 4.5, '2F': 4.0, '3F': 4.0}
 FLOOR_Z = {'1F': 0.0, '2F': 4.5, '3F': 8.5}
 CEIL_H = {'1F': 3.5, '2F': 3.2, '3F': 3.2}
@@ -566,10 +566,62 @@ def build_one(cfg):
             'spaces': spaces,
         }
         floors_out.append(fl_obj)
-        if fl == '3F':
-            # Reuse 3F exterior window pattern for solid 4F and 5F facade
-            facade['4F'] = windows
-            facade['5F'] = windows
+
+    # ------------------------------------------------------------------
+    # RF (4F rooftop, level = 12.5 m, user 2026-12-04):
+    # Actual Bio A/B buildings have 3 storeys; RF is an open rooftop with
+    # enclosed stair/elevator penthouses (樓梯間屋突) and small raised
+    # architectural ornaments/parapets.
+    # ------------------------------------------------------------------
+    rf_cfg = cfg['rooftop']
+    rf_h = 3.2
+    rf_slab_poly = tower_poly
+    for hole in cfg['slab_holes']('RF'):
+        rf_slab_poly = rf_slab_poly.difference(hole).buffer(0)
+
+    # Perimeter parapet (1.10 m tall, 22 cm thick inward) so players cannot fall off the roof.
+    rf_sills = []
+    t_ring = ccw_ring(tower_poly)
+    for i in range(len(t_ring)):
+        a, b = t_ring[i], t_ring[(i + 1) % len(t_ring)]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        L = math.hypot(dx, dy)
+        if L < 0.2:
+            continue
+        nx, ny = dy / L, -dx / L
+        mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+        if tower_poly.contains(Point(mx + nx * 0.25, my + ny * 0.25)):
+            nx, ny = -nx, -ny
+        xs = [a[0], b[0], a[0] - nx * 0.22, b[0] - nx * 0.22]
+        ys = [a[1], b[1], a[1] - ny * 0.22, b[1] - ny * 0.22]
+        rf_sills.append({'rect': [round(min(xs), 3), round(min(ys), 3), round(max(xs), 3), round(max(ys), 3)],
+                         'top': 1.10, 'low': True})
+
+    rf_walls = list(cfg['elevators']) + list(rf_cfg['walls'])
+    rf_lintels = list(rf_cfg.get('lintels', []))
+    rf_spaces = [{'name': '頂樓（RF）', 'type': 'rooftop', 'anchor': to_world(*rf_cfg['anchor'])}]
+
+    floors_out.append({
+        'label': 'RF',
+        'level': 12.5,
+        'height': rf_h,
+        'outline': t_ring,
+        'slab': poly_to_regions(rf_slab_poly),
+        'slabTriangles': triangulate_world(rf_slab_poly),
+        'tileTriangles': [],
+        'ceilingTriangles': [],
+        'walls': rf_walls,
+        'sills': rf_sills,
+        'heads': [],
+        'windows': [],
+        'lintels': rf_lintels,
+        'doors': [],
+        'exits': [],
+        'stairs': [],
+        'furniture': [],
+        'furnitureBlocks': [],
+        'spaces': rf_spaces,
+    })
 
     data = {
         'building': osm,
@@ -583,12 +635,10 @@ def build_one(cfg):
         'sign': cfg['sign'],
         'transform': TRANSFORM,
         'outline': ccw_ring(overall_poly),
-        'towerOutline': ccw_ring(tower_poly),
         'foundationRing': ccw_ring(outlines['1F']),
         'roofLevel': 12.5,
-        'roofTriangles': triangulate_world(tower_poly),
-        'solidAbove': {'from': 12.5, 'to': 20.5},
-        'facade': facade,
+        'roofTriangles': [],
+        'site': {'boxes': rf_cfg['boxes']},
         'floors': floors_out,
     }
     out_path = root / f'buildings/{bname}/interior.json'
@@ -639,12 +689,10 @@ BIO_A_CFG = {
         [-19.50, 0.45, -16.00, 5.55],     # 中梯
         [-33.15, -31.50, -28.15, -27.85], # 東梯
     ],
-    'stairs': lambda fl, fh: (
-        [
-            make_u_stair('中梯', [-19.35, 0.60, -16.10, 5.45], 'y0', fh),
-            make_u_stair('東梯', [-33.00, -31.35, -28.25, -28.00], 'x1', fh),
-        ] if fl in ('1F', '2F') else []
-    ),
+    'stairs': lambda fl, fh: [
+        make_u_stair('中梯', [-19.35, 0.60, -16.10, 5.45], 'y0', fh),
+        make_u_stair('東梯', [-33.00, -31.35, -28.25, -28.00], 'x1', fh),
+    ],
     'slab_holes': lambda fl: [
         box(-19.35, 0.60, -16.10, 5.45),
         box(-33.00, -31.35, -28.25, -28.00),
@@ -674,9 +722,45 @@ BIO_A_CFG = {
         '3F': [
             [-19.55, 0.50, -19.35, 5.75],
             [-16.10, 0.50, -15.95, 5.75],
-            # Guard rail / wall along 3F stair wells (keep entrance open)
-            [-19.35, 0.45, -17.70, 0.60],
             [-33.15, -31.45, -33.00, -27.95],
+        ],
+    },
+    'rooftop': {
+        'anchor': (-27.0, -10.0),
+        'walls': [
+            # 中梯＋電梯屋突 (open rooftop doorway on north u=-17.60..-16.10)
+            [-19.55, 0.40, -19.35, 5.75],
+            [-16.10, 0.40, -15.90, 5.75],
+            [-19.55, 5.55, -15.90, 5.75],
+            [-19.55, 0.40, -17.65, 0.60],
+            # 東梯屋突 (open rooftop doorway on east v=-31.35..-29.80)
+            [-33.20, -31.65, -33.00, -27.85],
+            [-33.20, -31.65, -28.05, -31.45],
+            [-33.20, -28.05, -28.05, -27.85],
+            [-28.25, -29.75, -28.05, -27.85],
+        ],
+        'lintels': [
+            [-17.65, 0.40, -16.10, 0.60],
+            [-28.25, -31.45, -28.05, -29.75],
+        ],
+        'boxes': [
+            # 中梯＋電梯屋突 roof slab & trim
+            {'r': [-22.55, 0.30, -15.80, 5.85], 'y': [15.50, 15.82], 'm': 'outer', 'block': False},
+            {'r': [-22.65, 0.20, -15.70, 5.95], 'y': [15.82, 15.94], 'm': 'trim', 'block': False},
+            # 東梯屋突 roof slab & trim
+            {'r': [-33.30, -31.75, -27.95, -27.75], 'y': [15.50, 15.82], 'm': 'outer', 'block': False},
+            {'r': [-33.40, -31.85, -27.85, -27.65], 'y': [15.82, 15.94], 'm': 'trim', 'block': False},
+            # Small raised rooftop architectural accents / mechanical curbs (凸起小裝飾)
+            {'r': [-36.90, -25.0, -35.80, -22.2], 'y': [12.50, 13.45], 'm': 'outer', 'block': True},
+            {'r': [-36.95, -25.05, -35.75, -22.15], 'y': [13.45, 13.55], 'm': 'trim', 'block': False},
+            {'r': [-36.90, -11.5, -35.80, -8.5], 'y': [12.50, 13.45], 'm': 'outer', 'block': True},
+            {'r': [-36.95, -11.55, -35.75, -8.45], 'y': [13.45, 13.55], 'm': 'trim', 'block': False},
+            {'r': [-36.90, 4.0, -35.80, 7.0], 'y': [12.50, 13.45], 'm': 'outer', 'block': True},
+            {'r': [-36.95, 3.95, -35.75, 7.05], 'y': [13.45, 13.55], 'm': 'trim', 'block': False},
+            {'r': [-21.8, -12.5, -19.4, -10.5], 'y': [12.50, 13.30], 'm': 'outer', 'block': True},
+            {'r': [-21.85, -12.55, -19.35, -10.45], 'y': [13.30, 13.40], 'm': 'trim', 'block': False},
+            {'r': [-14.2, 2.2, -11.0, 4.6], 'y': [12.50, 13.35], 'm': 'outer', 'block': True},
+            {'r': [-14.25, 2.15, -10.95, 4.65], 'y': [13.35, 13.45], 'm': 'trim', 'block': False},
         ],
     },
     'door_cuts': {
@@ -781,12 +865,10 @@ BIO_B_CFG = {
         [20.25, 1.85, 26.85, 5.75],    # 中梯 (3-flight wrap around elevator)
         [37.45, -31.80, 43.15, -27.85], # 東梯
     ],
-    'stairs': lambda fl, fh: (
-        [
-            make_bio_b_wrap_stair(fh),
-            make_u_stair('東梯', [37.55, -31.65, 43.05, -27.95], 'x0', fh),
-        ] if fl in ('1F', '2F') else []
-    ),
+    'stairs': lambda fl, fh: [
+        make_bio_b_wrap_stair(fh),
+        make_u_stair('東梯', [37.55, -31.65, 43.05, -27.95], 'x0', fh),
+    ],
     'slab_holes': lambda fl: [
         box(20.35, 2.00, 26.80, 5.65).difference(box(22.10, 0.75, 25.10, 4.10)),
         box(37.55, -31.65, 43.05, -27.95),
@@ -817,6 +899,44 @@ BIO_B_CFG = {
             [20.20, 0.45, 20.35, 5.80],
             [26.80, 1.85, 26.95, 5.80],
             [43.05, -31.80, 43.20, -27.90],
+        ],
+    },
+    'rooftop': {
+        'anchor': (37.0, -10.0),
+        'walls': [
+            # 中梯＋電梯屋突 (open rooftop doorway on north-east u=25.15..26.80)
+            [20.20, 0.65, 20.38, 5.85],
+            [26.78, 0.65, 26.96, 5.85],
+            [20.20, 5.65, 26.96, 5.85],
+            [20.20, 0.65, 22.10, 0.85],
+            # 東梯屋突 (open rooftop doorway on west v=-31.60..-30.00)
+            [43.02, -31.80, 43.22, -27.85],
+            [37.45, -31.80, 43.22, -31.60],
+            [37.45, -28.05, 43.22, -27.85],
+            [37.45, -29.95, 37.65, -27.85],
+        ],
+        'lintels': [
+            [25.10, 0.65, 26.78, 0.85],
+            [37.45, -31.60, 37.65, -29.95],
+        ],
+        'boxes': [
+            # 中梯＋電梯屋突 roof slab & trim
+            {'r': [20.10, 0.55, 27.06, 5.95], 'y': [15.50, 15.82], 'm': 'outer', 'block': False},
+            {'r': [20.00, 0.45, 27.16, 6.05], 'y': [15.82, 15.94], 'm': 'trim', 'block': False},
+            # 東梯屋突 roof slab & trim
+            {'r': [37.35, -31.90, 43.32, -27.75], 'y': [15.50, 15.82], 'm': 'outer', 'block': False},
+            {'r': [37.25, -32.00, 43.42, -27.65], 'y': [15.82, 15.94], 'm': 'trim', 'block': False},
+            # Small raised rooftop architectural accents / mechanical curbs (凸起小裝飾)
+            {'r': [46.55, -24.5, 47.65, -21.5], 'y': [12.50, 13.45], 'm': 'outer', 'block': True},
+            {'r': [46.50, -24.55, 47.70, -21.45], 'y': [13.45, 13.55], 'm': 'trim', 'block': False},
+            {'r': [46.55, -10.5, 47.65, -7.5], 'y': [12.50, 13.45], 'm': 'outer', 'block': True},
+            {'r': [46.50, -10.55, 47.70, -7.45], 'y': [13.45, 13.55], 'm': 'trim', 'block': False},
+            {'r': [46.55, 4.0, 47.65, 7.0], 'y': [12.50, 13.45], 'm': 'outer', 'block': True},
+            {'r': [46.50, 3.95, 47.70, 7.05], 'y': [13.45, 13.55], 'm': 'trim', 'block': False},
+            {'r': [28.0, -12.0, 30.8, -9.8], 'y': [12.50, 13.30], 'm': 'outer', 'block': True},
+            {'r': [27.95, -12.05, 30.85, -9.75], 'y': [13.30, 13.40], 'm': 'trim', 'block': False},
+            {'r': [11.2, 2.2, 14.5, 4.6], 'y': [12.50, 13.35], 'm': 'outer', 'block': True},
+            {'r': [11.15, 2.15, 14.55, 4.65], 'y': [13.35, 13.45], 'm': 'trim', 'block': False},
         ],
     },
     'door_cuts': {

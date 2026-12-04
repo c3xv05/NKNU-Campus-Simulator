@@ -27,7 +27,8 @@
 - **共用執行端與找教室**：`buildings/zhili/interior.js` 註冊 `BIO_A_OSM`／`BIO_B_OSM` 至 `PLAN_OSMS`，新增逐層高 `fl.height` 與 `floorLevels` 支援；`room-search.js` 加入生科 A／B 別名；`buildings/bio-{a,b}/building.json` 啟用 `interiorKind: "plan"`、`customFacade: true` 並同步更新 `buildings/catalog.json` 與 `data/campus.json` 連接處端門。
 - **驗證**：新增 `tests/bio-interior.mjs`（1F／2F 連接處進出、8 段樓梯實走、全層 BFS 可達性、樓層隔離、找教室），更新 `tests/biology-drawing-geometry.py`（端門開啟）與 `tests/room-search.mjs`；全套 Node 回歸測試與 `biology-drawing-geometry.py` 通過，並以無頭 Chrome WebGL 實機截圖確認無 JS 錯誤。
 - **舊 OSM 步道清理（2026-12-04）**：移除生科東側廣場與坡道階梯北方殘留的三條舊 OSM 步道／階梯線（`444867697`、`444867701`、`444867702`），以 `removeFootpaths` 保留原始路徑點供 `landscape.js` 重播植栽種子序列，不影響全校其餘植栽；更新 `tests/selected-road-widths.mjs`（路寬 ≤ 2.5 m 道路 `30 → 27`）。
-- **待辦**：使用者走查兩館室內動線與細節；日後若有 4F–5F 平面圖、A 館房號或各室用途可再補家具與門牌。
+- **樓層更正（2026-12-04）**：依使用者確認，生科 A／B 館實際只有三樓（`floors: 3`、`height: 12.5 m`、`floorLevels: [0, 4.5, 8.5, 12.5]`），四樓為露天頂樓（`RF`），僅樓梯間／電梯間有屋突室內，其餘為女兒牆與凸起小裝飾；移除假設的 4F–5F 實心量體，3F 中梯／東梯續接至 `RF` 屋突並開放頂樓步行（12 段樓梯全數實走通過 `tests/bio-interior.mjs`）。
+- **待辦**：使用者走查兩館室內與頂樓動線；日後若有 A 館房號或各室用途可再補家具與門牌。
 
 ## 2026-12-03（S02～S04、S12 南側、S13 人行道外移 3.6 m 與路側花圃：草、樹、路燈）
 
