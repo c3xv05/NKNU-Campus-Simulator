@@ -4,7 +4,9 @@ export function triangleContains(x,z,t){
  const cross=(a,b)=>(b[0]-a[0])*(z-a[1])-(b[1]-a[1])*(x-a[0]);
  const c=t.map((a,i)=>cross(a,t[(i+1)%3]));return c.every(v=>v>=-.0001)||c.every(v=>v<=.0001);
 }
-export function createHepingWorld(data,planSurfaces=[]){
+// opts.outsideOk(x,z): the opened main gate lets a car leave the campus boundary (campus-link.js);
+// opts.extraBlocked(x,z,r): e.g. a parked car.
+export function createHepingWorld(data,planSurfaces=[],opts={}){
  const trees=[];
  const interiorIds=new Set(planSurfaces.map(s=>String(s.osm)));
  const solidBuildings=data.buildings.filter(b=>!interiorIds.has(String(b.osm??b.id)));
@@ -21,7 +23,8 @@ export function createHepingWorld(data,planSurfaces=[]){
   return Math.abs(y)<1.5?0:null;
  }
  function blocked(x,z,r=.35,y=0,riding=false){
-  if(!inCampus(x,z))return true;
+  if(!inCampus(x,z)&&!opts.outsideOk?.(x,z))return true;
+  if(opts.extraBlocked?.(x,z,r))return true;
   if(y>-1.5&&y<2.5){
    if(trees.some(t=>Math.hypot(x-t.x,z-t.z)<r+.28))return true;
    if(data.courts.some(c=>c.sport==='swimming'&&ringDistance(x,z,c.ring)<r))return true;

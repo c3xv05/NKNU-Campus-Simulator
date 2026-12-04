@@ -1,6 +1,7 @@
 // Pure checks for the 燕巢 → 和平 highway route (routes/highway/route.json, drive-world.js).
 import {readFileSync} from 'node:fs';
 import {createRoute,signalPhase} from '../drive-world.js';
+import {CAMPUSES,gateSide,toCampus} from '../campus-link.js';
 const assert=(ok,msg)=>{if(!ok)throw new Error(msg);};
 const data=JSON.parse(readFileSync(new URL('../routes/highway/route.json',import.meta.url),'utf8'));
 const route=createRoute(data);
@@ -61,4 +62,20 @@ for(const j of route.signals){assert(j.stopS<j.s&&j.oppStopS>j.s&&j.legsGeo.leng
 assert(route.junctions.some(j=>j.kind==='interchange'),'no interchange stubs');
 const ph=new Set();for(let t=0;t<70;t++)ph.add(signalPhase(route.signals[0],t).state);
 assert(ph.size===3,'signal phases '+[...ph]);
+// Real speed limits (user 2026-12-04: 校外速限比照現實) from OSM maxspeed along the route.
+const L=data.samples.limit;assert(L&&L.length===route.n,'no per-sample limits');
+const limitAt=s=>route.frame(s).limit;
+assert(limitAt(10000)===100&&limitAt(12000)===80&&limitAt(19000)===100&&limitAt(23000)===50&&limitAt(2000)===60,'limits '+[10000,12000,19000,23000,2000].map(limitAt));
+assert(L.every(v=>[30,40,50,60,70,80,100,110].includes(v)),'unexpected limit');
+// Campus links: route ends sit on the gate lines; campus-link.js offsets match the build.
+for(const [campus,c] of Object.entries(CAMPUSES)){
+  const link=data.campusLinks[campus];assert(link&&link.end===c.end,'link '+campus);
+  assert(Math.hypot(link.offset[0]-c.offset[0],link.offset[1]-c.offset[1])<0.05,'offset mismatch '+campus);
+  const i=c.end==='start'?0:route.n-1,[x,z]=toCampus(campus,route.x[i],route.z[i]),g=gateSide(campus,x,z);
+  assert(Math.abs(g.out)<1.5&&g.along>0&&g.along<1,'route end off the gate '+campus+' '+JSON.stringify(g));
+  const k=c.end==='start'?10:route.n-11,[x2,z2]=toCampus(campus,route.x[k],route.z[k]);
+  assert(gateSide(campus,x2,z2).out>3,'route does not leave through the gate '+campus);
+}
+// project() inverts point(): free positions map back onto s / u.
+for(const s of [500,9000,17000,23000]){const i=route.indexAt(s),[px,pz]=route.point(i,2.5),p=route.project(px,pz,s);assert(Math.abs(p.s-route.s[i])<0.5&&Math.abs(p.u-2.5)<0.3,'project at '+s+' '+JSON.stringify(p));}
 console.log('drive-route: ok',Math.round(route.length),'m',route.n,'samples');

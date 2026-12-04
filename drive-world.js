@@ -243,11 +243,28 @@ export function createRoute(data) {
       i, t, x: x[i] + (x[i + 1] - x[i]) * t, z: z[i] + (z[i + 1] - z[i]) * t, y: lerp(y), tx: fx / l, tz: fz / l,
       grade: (y[i + 1] - y[i]) / ((s[i + 1] - s[i]) || 1),
       curv: lerp(curv), ownA: lerp(cs.ownA), ownB: lerp(cs.ownB), outer: lerp(cs.outer), left: lerp(cs.left),
-      opp: lerp(cs.opp), laneW: lerp(cs.laneW), lanes: lanes[t < 0.5 ? i : i + 1],
+      opp: lerp(cs.opp), median: lerp(cs.median), rail: lerp(cs.rail), sidewalk: lerp(cs.sidewalk), laneW: lerp(cs.laneW), lanes: lanes[t < 0.5 ? i : i + 1],
       name: data.names[S.name[t < 0.5 ? i : i + 1]], env: S.env[i],
+      limit: S.limit ? S.limit[t < 0.5 ? i : i + 1] : data.names[S.name[t < 0.5 ? i : i + 1]].limit,
     };
   }
-  return { data, n, step, length: s[n - 1], x, z, y, s, tx, tz, curv, kind, lanes, cs, env: S.env, flags: fl, junctions, signals, ghosts, clearance, indexAt, point, clampU, frame };
+  // Nearest route position (s along, u lateral, + = right) of a free point; `hint` is a nearby s
+  // (searched ±100 m), or null for a whole-route search. Beyond either end the end segment is
+  // extended, so s can be slightly < 0 or > length near the campus gates.
+  function project(px, pz, hint = null) {
+    let a = 0, b = n - 2;
+    if (hint !== null) { const c = indexAt(hint); a = Math.max(0, c - 25); b = Math.min(n - 2, c + 25); }
+    let best = Infinity, out = { s: 0, u: 0, i: 0 };
+    for (let i = a; i <= b; i++) {
+      const dx = x[i + 1] - x[i], dz = z[i + 1] - z[i], L2 = dx * dx + dz * dz || 1;
+      let f = ((px - x[i]) * dx + (pz - z[i]) * dz) / L2;
+      f = Math.max(i === 0 ? -20 : 0, Math.min(i === n - 2 ? 20 : 1, f));
+      const qx = x[i] + dx * f, qz = z[i] + dz * f, d = (px - qx) ** 2 + (pz - qz) ** 2;
+      if (d < best) { best = d; const L = Math.sqrt(L2); out = { s: s[i] + f * L, u: ((px - qx) * -dz + (pz - qz) * dx) / L, i }; }
+    }
+    return out;
+  }
+  return { data, n, step, length: s[n - 1], x, z, y, s, tx, tz, curv, kind, lanes, cs, env: S.env, flags: fl, junctions, signals, ghosts, clearance, indexAt, point, clampU, frame, project };
 }
 
 // ---------------------------------------------------------------------------------------------

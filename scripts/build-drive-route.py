@@ -50,6 +50,15 @@ GRADE = 0.045
 GHOST_LENGTH = 700.0   # mainline drawn beyond our diverge / before our merge
 GORE = 300.0           # ramp distance near a diverge / merge without the inner guardrail
 SIGNAL_SPACING = 120.0
+# Real speed limits (user 2026-12-04: 校外速限比照現實): OSM maxspeed tags of the ways the route
+# follows (routes/source/<id>-osm-maxspeed.json). Untagged roads use the legal default for roads
+# without a limit sign (道路交通安全規則 §93: 50 km/h); untagged freeway ramps use a model value.
+LEGAL_DEFAULT = 50
+UNTAGGED_RAMP = {'鼎金系統交流道': 60}
+UNTAGGED_RAMP_DEFAULT = 40
+# Campus frames joined at the route ends (user 2026-12-04: drive straight out of / into the
+# campus gates). campus = route + offset near that end (both are local east/south planes).
+CAMPUS_FRAMES = {'highway': {'yanchao': ('start', [120.407, 22.7865]), 'heping': ('end', [120.3213, 22.6255])}}
 ROUTE_TITLE = {'highway': '國道路線：燕巢 → 國10 → 國1 → 和平'}
 
 R = 6371008.8
@@ -59,6 +68,66 @@ def project(lon, lat, lon0, lat0):
     x = math.radians(lon - lon0) * R * math.cos(math.radians(lat0))
     z = -math.radians(lat - lat0) * R
     return x, z
+
+
+def real_limits(route_id, out, out_attr, lon0, lat0):
+    path = ROOT / f'routes/source/{route_id}-osm-maxspeed.json'
+    if not path.exists():
+        return None, None
+    src = json.loads(path.read_text())
+    pts = [project(lon, lat, lon0, lat0) for lon, lat in src['coordinates']]
+    seg_limit, seg_osm = [None] * (len(pts) - 1), [0] * (len(pts) - 1)
+    prev = None
+    for run in src['runs']:
+        val, osm = None, 0
+        ms = run.get('maxspeed')
+        if ms and ms.split()[0].isdigit():
+            val, osm = int(ms.split()[0]), 1
+        elif run.get('way') is None:
+            val = prev            # node not looked up: continue the previous way's value
+        elif run.get('highway') == 'motorway_link':
+            val = UNTAGGED_RAMP.get(run.get('name'), UNTAGGED_RAMP_DEFAULT)
+        else:
+            val = LEGAL_DEFAULT
+        val = val or LEGAL_DEFAULT
+        for k in range(run['from'], run['to']):
+            seg_limit[k], seg_osm[k] = val, osm
+        prev = val
+    limits, osm_flags, cur = [], [], 0
+    for (x, z) in out:
+        best, bk = 1e18, cur
+        for k in range(max(0, cur - 3), min(len(seg_limit), cur + 40)):
+            (ax, az), (bx, bz) = pts[k], pts[k + 1]
+            dx, dz = bx - ax, bz - az
+            L = dx * dx + dz * dz or 1.0
+            f = max(0.0, min(1.0, ((x - ax) * dx + (z - az) * dz) / L))
+            d = (ax + dx * f - x) ** 2 + (az + dz * f - z) ** 2
+            if d < best:
+                best, bk = d, k
+        cur = bk
+        limits.append(seg_limit[bk]); osm_flags.append(seg_osm[bk])
+    # a limit that changes for less than 150 m (tagging seams) keeps the previous value
+    i, n = 0, len(limits)
+    while i < n:
+        j = i
+        while j < n and limits[j] == limits[i]:
+            j += 1
+        if i > 0 and j < n and (j - i) * STEP < 150:
+            for k in range(i, j):
+                limits[k] = limits[i - 1]
+        i = j
+    return limits, osm_flags
+
+
+def campus_links(route_id, out, lon0, lat0):
+    links = {}
+    for campus, (end, origin) in CAMPUS_FRAMES.get(route_id, {}).items():
+        x, z = out[0] if end == 'start' else out[-1]
+        lon = lon0 + math.degrees(x / (R * math.cos(math.radians(lat0))))
+        lat = lat0 - math.degrees(z / R)
+        cx, cz = project(lon, lat, origin[0], origin[1])
+        links[campus] = {'end': end, 'offset': [round(cx - x, 2), round(cz - z, 2)]}
+    return links
 
 
 def rule_for(route_id, name):
@@ -174,6 +243,8 @@ def build(route_id):
             names.append({'name': label, 'ref': REF_LABEL.get(a['ref'], a['ref']), 'kind': a['kind'], 'limit': a['limit']})
         return name_idx[key]
 
+    limits, limit_src = real_limits(route_id, out, out_attr, lon0, lat0)
+
     envs = ['rural', 'suburban', 'urban']
     samples = {
         'x': [round(p[0], 2) for p in out],
@@ -183,6 +254,9 @@ def build(route_id):
         'name': [nid(a) for a in out_attr],
         'env': [envs.index(env_at(i)) for i in range(n)],
     }
+    if limits:
+        samples['limit'] = limits
+        samples['limitOsm'] = limit_src
 
     # --- vertical profile ------------------------------------------------------------------
     level = ELEVATION.get(route_id, {})
@@ -322,6 +396,7 @@ def build(route_id):
         'ghosts': ghosts,
         'gore': GORE,
         'elevation': 'MODEL APPROXIMATION: freeway viaducts %s, ramp peaks %s, max grade %.1f%%' % (ELEVATION.get(route_id), ELEVATION_PEAK.get(route_id), GRADE * 100),
+        'campusLinks': campus_links(route_id, out, lon0, lat0),
         'samples': samples,
     }
     out_dir = ROOT / 'routes' / route_id
