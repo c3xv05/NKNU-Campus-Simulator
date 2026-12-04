@@ -1,0 +1,45 @@
+// Pure checks for the 燕巢 → 和平 highway route (routes/highway/route.json, drive-world.js).
+import {readFileSync} from 'node:fs';
+import {createRoute} from '../drive-world.js';
+const assert=(ok,msg)=>{if(!ok)throw new Error(msg);};
+const data=JSON.parse(readFileSync(new URL('../routes/highway/route.json',import.meta.url),'utf8'));
+const route=createRoute(data);
+
+// Length and end points (Yanchao gate → Heping 和平一路 entrance, model approximations).
+assert(route.length>23500&&route.length<25500,'length '+route.length);
+const R=6371008.8,[lon0,lat0]=data.origin;
+const ll=(x,z)=>[lon0+x/(R*Math.cos(lat0*Math.PI/180))*180/Math.PI,lat0-z/R*180/Math.PI];
+const dist=([a,b],[c,d])=>Math.hypot((a-c)*Math.cos(lat0*Math.PI/180),b-d)*Math.PI/180*R;
+assert(dist([lon0,lat0],[120.40432,22.78178])<30,'start is not the Yanchao gate');
+assert(dist(ll(route.x[route.n-1],route.z[route.n-1]),[120.31995,22.62564])<40,'end is not the Heping entrance');
+
+// Continuous line, sensible sample spacing.
+for(let i=1;i<route.n;i++){const d=route.s[i]-route.s[i-1];assert(d>0.5&&d<data.step*1.6,'gap at '+i+': '+d);}
+
+// Road order: urban start → ramp → 國10 → system ramp → 國1 → off ramp → city streets → Heping.
+const kinds=data.sections.map(s=>data.names[s.name].kind).filter((k,i,a)=>k!==a[i-1]);
+assert(kinds.join()==='urban,ramp,freeway,ramp,freeway,ramp,urban','kinds '+kinds);
+const refs=new Set(data.sections.map(s=>data.names[s.name].ref).filter(Boolean));
+for(const r of ['國道10號','國道1號','台22線'])assert(refs.has(r),'missing '+r);
+assert(data.names[data.sections.at(-1).name].name==='和平校區入口','last section '+data.names[data.sections.at(-1).name].name);
+
+// Road edges never fold over (inner-side clamp keeps every edge moving forward).
+let folds=0;
+// (the last 3 samples are the 90° turn into the Heping entrance, beyond the arrival trigger)
+for(let i=1;i<route.n-3;i++){
+  for(const u of [route.cs.outer[i]+route.cs.sidewalk[i],route.cs.left[i]-route.cs.sidewalk[i]]){
+    const [ax,az]=route.point(i-1,u),[bx,bz]=route.point(i,u);
+    if((bx-ax)*route.tx[i]+(bz-az)*route.tz[i]<=0)folds++;
+  }
+}
+assert(folds===0,'folded edge samples '+folds);
+
+// Cross-section continuity (no abrupt edge jumps between road kinds).
+for(let i=1;i<route.n;i++)for(const k of ['ownA','ownB','outer','left'])
+  assert(Math.abs(route.cs[k][i]-route.cs[k][i-1])<0.6,`${k} jumps at ${i}`);
+
+// Signs lie on the route and gantries come before their exits.
+for(const s of data.signs)assert(s.s>=0&&s.s<=route.length+1,'sign off route '+s.s);
+for(const exit of data.signs.filter(s=>s.kind==='exit'))
+  assert(data.signs.some(g=>g.kind==='gantry'&&g.lines[0]===exit.lines[0]&&g.s<exit.s),'no gantry before '+exit.lines[0]);
+console.log('drive-route: ok',Math.round(route.length),'m',route.n,'samples');
