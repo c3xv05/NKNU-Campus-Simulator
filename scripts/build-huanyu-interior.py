@@ -287,7 +287,9 @@ def rects(mask):
         for (s, e), y0 in active.items(): out.append(cell_rect(s, y0, e, y - 1))
         active = nxt
     return out
-def ring_coords(P): return [[round(x, 3), round(y, 3)] for x, y in list(P.exterior.coords)[:-1]]
+def ring_coords(P):
+    if P.geom_type != 'Polygon': P = max(P.geoms, key=lambda g: g.area)
+    return [[round(x, 3), round(y, 3)] for x, y in list(P.exterior.coords)[:-1]]
 def tris(P):
     return [[world(q) for q in list(t.exterior.coords)[:-1]]
             for g in ([P] if P.geom_type == 'Polygon' else list(P.geoms))
