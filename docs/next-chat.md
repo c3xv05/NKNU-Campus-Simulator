@@ -1,5 +1,12 @@
 # 新對話接續摘要
 
+## 2026-12-04（致理 1F 演講廳空調機房西側矩形改露天銜接下層廣場）
+
+- 依使用者更正：致理 1F 演講廳空調機房西側矩形區（圖面 `x = 1.2–11.25, y = 15.5–20.6`，南／西側為單線非牆面）實為露天而非室內，無高差處直接銜接下層廣場，2F 上方依圖面保留花台 C 區（`x = 8.2–11.25`）懸挑、僅 `x = 1.2–8.2` 露天。
+- `scripts/build-zhili-interior.py`：自 `OUTLINE_1F` 扣除 `AC_TERRACE_1F`、保留下方 `B1_OUTLINE`（西北廁所／門廳與 B1 天花完整）、`NO_WINDOWS['1']` 避免新外牆生窗、`site.plaza` 依 2F 圖保留 `x = 8.2–11.25`；重建 `buildings/zhili/interior.json`。
+- `data/campus.json`：保留 `2ff8ce9` 廣場裁切與 `a3b2d86` 步道清理成果，將該區併入 `courtyard` 下層廣場與 `footprints`（`+51.25 m²`，與致理 1F 重疊 `0.0002 m²`），上層廣場扣除 `x = 1.2–8.2` 露天部（`-35.7 m²`）。
+- 驗證：`zhili-interior`、`campus-plazas`、`gauss-interior`、`huanyu-interior`、`two-level-plaza`、`room-search`、`photo-access`、`selected-road-widths` 全部通過；節點物理驗證南／西兩側暢通無阻擋、東／北牆與兩組關閉門扇維持阻擋、B1 天花與地坪完整。
+
 ## 2026-12-03（生科 A／B 館 1F–3F 依平面圖建立可步行室內）
 
 依使用者確認範圍，完成生科 A 館（生物科技館 `444867696`）與生科 B 館（生物教學大樓 `444867695`）1F–3F 可步行室內，4F–5F 維持實心量體與平面圖窗位（比照高斯／寰宇）：

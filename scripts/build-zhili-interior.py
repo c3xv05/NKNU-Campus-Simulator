@@ -26,7 +26,7 @@ T = geom['drawingFootprint']['transform']
 TOWER = Polygon(geom['drawingFootprint']['drawingRing']).buffer(0)
 # User 2026-11-24: the triangular bay east of 乙梯 is glazing from 1F to 8F (every sheet draws it), and the SE toilet
 # block reaches the drawn east wall x64.79 and south wall y64.35 (the ring stopped at x63.8 / y63.9).
-NO_WINDOWS = {'1': [box(21.2, 48.0, 21.7, 55.4), box(16.2, 47.9, 21.5, 48.4)]}   # user 2026-11-24: 己梯 side / top walls have no windows
+NO_WINDOWS = {'1': [box(21.2, 48.0, 21.7, 55.4), box(16.2, 47.9, 21.5, 48.4), box(1.1, 20.3, 11.4, 21.0), box(11.0, 15.4, 11.6, 20.8)]}   # user 2026-11-24: 己梯 side/top walls; user 2026-12-04: open-air corner beside 演講廳空調機房 has solid walls (no windows)
 BUILT_TOILETS = {
     '1': unary_union([box(58.6, 58.2, 64.8, 64.4), box(21.4, 46.2, 26.4, 55.3), box(35.5, 4.5, 42.1, 10.9)]),
     **{k_: unary_union([box(58.6, 58.2, 64.8, 64.4), box(35.5, 4.5, 42.1, 10.9)]) for k_ in ('2', '3', '4', '5', '6', '7', '8')},
@@ -75,10 +75,12 @@ LABEL = {'B': 'B1', **{k: k + 'F' for k in ALL_FLOORS[1:]}}
 # The covered area under 2F at the south end (x<26.7, y>55.2) and the 己梯 corner stay outdoors.
 # User 2026-11-24: the 1F wall beside 己梯 is the drawn toilet wall x21.35–21.5 (no windows), and the wall above it is
 # the drawn y48.1 line (the strip x16.25–21.35, y46.3–48.15 is indoors).
-OUTLINE_1F = Polygon([(1.2, 15.5), (33.1, 15.5), (33.1, 10.8), (35.4, 10.8), (35.4, 4.3), (48.4, 4.3), (48.4, 10.8), (53.2, 10.8),
+# User 2026-12-04: the rectangle west of 演講廳空調機房 (x=1.2..11.25, y=15.5..20.6) is open-air 1F terrace over B1 (south/west edges are single lines, not walls), connecting directly to the lower plaza at the same level.
+AC_TERRACE_1F = box(1.2, 15.5, 11.25, 20.6)
+OUTLINE_1F = Polygon([(11.25, 15.5), (33.1, 15.5), (33.1, 10.8), (35.4, 10.8), (35.4, 4.3), (48.4, 4.3), (48.4, 10.8), (53.2, 10.8),
                       (53.2, 20.3), (61.3, 20.3), (61.3, 25.8), (64.4, 25.8), (64.4, 54.9), (65.8, 54.9), (65.8, 58.8), (63.8, 58.8),
                       (63.8, 63.9), (58.6, 63.9), (58.6, 66.6), (26.7, 66.6), (26.7, 55.2), (21.35, 55.2), (21.35, 48.15), (16.25, 48.15), (16.25, 46.3), (6.3, 46.3),
-                      (6.3, 43.9), (1.2, 43.9)]).buffer(0)
+                      (6.3, 43.9), (1.2, 43.9), (1.2, 20.6), (11.25, 20.6)]).buffer(0)
 # B1 garage: only the part under the 1F building for now (parts under outdoor paving are pending).
 B1_PLAN = unary_union([Polygon(p).buffer(0) for f in plan['floors'] if f['key'] == 'B' for p in f['footprint']])
 # B1 (user 2026-11-18: build B1 too): the drawing's B1 wherever a 1F floor or the paved lower plaza / connection covers it.
@@ -104,7 +106,7 @@ OUTLINE_1F = unary_union([OUTLINE_1F, box(8.5, 46.2, 16.25, 50.25)]).buffer(.05,
 OUTLINE_1F = unary_union([OUTLINE_1F.difference(box(64.4, 54.8, 66.0, 58.85)), BAY, TOILET_SE, box(58.6, 63.8, 64.79, 64.35),
                           box(16.26, 55.18, 21.4, 55.3), box(16.26, 54.89, 16.7, 55.59)])   # user 2026-11-24: drawn wall + column south of 己梯.buffer(.01, join_style=2).buffer(-.01, join_style=2)
 OUTLINE_1F = OUTLINE_1F.difference(STAIR_KEEP.difference(box(21.35, 46.0, 22.5, 56.0)).difference(box(16.0, 55.15, 21.5, 55.33))).buffer(0)   # the 1F toilet wall stays on its drawn line x21.35 beside 己梯
-B1_OUTLINE = B1_PLAN.intersection(unary_union([OUTLINE_1F, *covered, B1_SW]).buffer(.3).buffer(-.3)).intersection(box(-50, -50, 200, 66.6)).buffer(0)
+B1_OUTLINE = B1_PLAN.intersection(unary_union([OUTLINE_1F, AC_TERRACE_1F, *covered, B1_SW]).buffer(.3).buffer(-.3)).intersection(box(-50, -50, 200, 66.6)).buffer(0)
 # User 2026-11-29 (zhili-editor): the west face beside 己梯 stands on the hand-drawn wall line x26.25 (drawn wall
 # x26.2–26.4), not 0.5 m inside it; the strip joins the 1F floor (it was lower-plaza paving at the same level).
 # Added after B1_OUTLINE so the basement is unchanged.
@@ -1294,7 +1296,7 @@ out = {'version': 2, 'building': 444867693, 'floorHeight': FLOOR_H, 'slab': SLAB
                   'scope': '使用者2026-11-29：B1–8F 全棟開放行走，3F–8F 先做結構牆、門窗、四座樓梯、電梯廳與飲水機、廁所、空房間。'},
        'floors': floors_out, 'facade': facade, 'roofTriangles': [[world(q) for q in list(t.exterior.coords)[:-1]] for t in constrained_delaunay_triangles(top).geoms if t.area > 1e-6],
        'roofLevel': LEVEL[ORDER[-1]] + FLOOR_H, 'solidAbove': solid_above}
-p2 = plans['2']; plaza = unary_union([Polygon(q).buffer(0) for sp in p2['spaces'] if sp['type'] == 'plaza' for q in sp['polys']] + [OUTLINE_1F.difference(TOWER)]).buffer(.05).buffer(-.05)
+p2 = plans['2']; plaza = unary_union([Polygon(q).buffer(0) for sp in p2['spaces'] if sp['type'] == 'plaza' for q in sp['polys']] + [OUTLINE_1F.difference(TOWER), box(8.2, 15.5, 11.25, 20.6)]).buffer(.05).buffer(-.05)
 def wrings(P): return [[world(q) for q in list(g.exterior.coords)[:-1]] for g in ([P] if P.geom_type == 'Polygon' else P.geoms) if g.area > 1]
 out['site'] = {'groundOutline': [world(q) for q in list(OUTLINE_1F.exterior.coords)[:-1]], 'tower': [world(q) for q in list(TOWER.exterior.coords)[:-1]], 'plaza': wrings(plaza.difference(TOWER)),
                'reference': '1F外框（含裙樓）作中央廣場下層的建物範圍；2F中央廣場＝致理2F圖面廣場＋裙樓屋頂，扣塔樓。'}
