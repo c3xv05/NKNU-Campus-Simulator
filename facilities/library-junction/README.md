@@ -45,3 +45,8 @@ node tests/library-junction.mjs
 - 地形挖除範圍是鋪面外擴 5 cm，外緣那圈沒有東西蓋住而露出天空：`build-library-interior.py` 的 `_rim_fill()` 找出外緣 0.3 m 內未覆蓋的碎片，各補一條頂面等於相鄰最低步行面的薄緣石（共 14 片）。
 - approach 南尖端外側草地比鋪面高 0.48 m（`library-heights.mjs` 的備援高度沒套用道路整地），斜看時從地形底下看到天空：`sidewalk` 查詢改用與 `index.html` 相同的 `gradeTerrain` 後地形高度（只影響沒有鄰接磚面的 4 個頂點；`walk`／`raw`／`terrain` 查詢與 B1 不變）。
 
+## 2026-12-04 續 2：路緣圓弧過渡、圖資門前地磚
+
+- 使用者：道路邊緣要用圓弧過渡。`build-library-junction.py` 在 `roundZone` 內對柏油做半徑 `kerbRadius`（6 m）的閉運算，新路緣離開／接回原路緣處的凹角補成相切圓弧，並以 `tipRadius`（1.5 m）開運算去掉新補片的尖角；東緣末端（`eastCurb` x>−6）改為漸近 S13 東南路緣的切線收尾。路緣白磚改由最終柏油邊外擴取得（隨圓弧走，不再有尖細磚條），東側只做到 `frontWalkEndZ`（原量測終點）。
+- 使用者：圖資大樓門口部分的人行道改成與樓梯廣場相同的地磚（只有圖資前面）。`frontPaving` 多邊形（S04 東側、z −83～−43.5）內的人行道三角形與斜坡改用與扇形廣場 `paving` 相同的地磚貼圖（`site-details.js` 材質群組），其餘人行道維持白磚。
+

@@ -59,6 +59,22 @@ base = unary_union([motor_shape(), *[Polygon(a['ring']).buffer(0) for a in c['ju
 # onMotorRoad along the shared kerb line (the rendered pavement is a union and is unaffected; the
 # Python motor_shape edge differs from the runtime segment test by a few cm).
 patch = target.difference(base.buffer(-.15, join_style=2)).difference(buildings).difference(library)
+# Round the kerb where the measured curbs leave / rejoin the model road edge (user 2026-12-04: road edges need arc
+# transitions): a closing with kerbRadius fills the concave corners with tangent arcs, a small opening rounds any
+# sharp asphalt tips of the new pieces. Limited to roundZone so other junctions are untouched.
+from shapely.geometry import box as _box
+R, r = cfg.get('kerbRadius', 6.0), cfg.get('tipRadius', 1.5)
+zone = _box(*cfg['roundZone']) if cfg.get('roundZone') else target.buffer(R)
+merged = unary_union([base, patch])
+closed = merged.buffer(R, quad_segs=32).buffer(-R, quad_segs=32)
+fill = closed.difference(merged).intersection(zone).difference(buildings).difference(library)
+fill = unary_union([q for q in parts(fill) if q.intersects(target.buffer(1.0))]) if parts(fill) else fill
+patch = unary_union([patch, fill])
+opened = unary_union([base, patch]).buffer(-r, quad_segs=16).buffer(r, quad_segs=16)
+patch = patch.difference(unary_union([base, patch]).difference(opened).intersection(patch).difference(base.buffer(.2)))
+# close hairline slivers between the new pieces and the model road (they would be dropped as sub-2-dm² pieces)
+patch = unary_union([base, patch]).buffer(.05, join_style=2).buffer(-.05, join_style=2).difference(base.buffer(-.15, join_style=2)).intersection(unary_union([patch, zone.intersection(patch.buffer(.1))]))
+print('kerb rounding: +', round(fill.area, 2), 'm² fill')
 added = 0
 for i, p in enumerate(parts(patch)):
     if p.area < .02:
@@ -69,12 +85,12 @@ for i, p in enumerate(parts(patch)):
 full = unary_union([base, patch])
 
 # White tiles along the new kerbs: a band on the island side and the strip between the S04 kerb and the fan plaza.
-island_walk = LineString(island).buffer(cfg['islandWalkWidth'], single_sided=True, cap_style=2, join_style=1)
-front_walk = LineString(east).buffer(-cfg['frontageWalkWidth'], single_sided=True, cap_style=2, join_style=1)
-if island_walk.intersection(full).area > island_walk.area * .5:   # single-sided side depends on the line direction
-    island_walk = LineString(island).buffer(-cfg['islandWalkWidth'], single_sided=True, cap_style=2, join_style=1)
-if front_walk.intersection(full).area > front_walk.area * .5:
-    front_walk = LineString(east).buffer(cfg['frontageWalkWidth'], single_sided=True, cap_style=2, join_style=1)
+def kerb_walk(line, width):
+    """Tiles of the given width behind the final (rounded) asphalt edge along a measured kerb line."""
+    band = full.buffer(width, quad_segs=32).difference(full)
+    return band.intersection(LineString(line).buffer(width + .6))
+island_walk = kerb_walk(island, cfg['islandWalkWidth'])
+front_walk = kerb_walk([q for q in east if q[1] >= cfg.get('frontWalkEndZ', -1e9)], cfg['frontageWalkWidth'])
 walk = unary_union([island_walk, front_walk]).difference(full).difference(buildings).difference(library)
 
 layout_path = root / 'facilities/campus-plazas/layout.json'

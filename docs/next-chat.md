@@ -15,6 +15,7 @@
 - 標線：`s03-library-fan` 斑馬線加 `span` 跨過停車帶（建置腳本、`road-renderer.js`、`roadside-planters/layout.js` 支援），S13 斑馬線／停止線移到影像位置，路口導引線重畫，`markingCut` 內不畫路口邊線。
 - 扇形 approach 外緣改取實際磚面高度（`library-heights.mjs` `sidewalk`），消除藍色細縫與落差；訪客傳送點改到扇形旁磚面 (−14.75, −44.25)。B1 高度、`groundOutline`、`cuts` 不變。
 - 測試：新增 `tests/library-junction.mjs`；`library-interior`、`roadside-planters`、`roads`、`road-markings`、`sidewalk-level`、`travel-landscape`、`developer-travel` 通過（`jiyuan-interior`、`photo-buildings`、`zones` 在修改前 HEAD 即失敗）。
+- 路緣圓弧過渡與門前地磚（續 2）：柏油在 `roundZone` 內做 6 m 閉運算／1.5 m 開運算，東緣末端切線併入 S13 東南路緣；`frontPaving`（S04 東側 z −83～−43.5）人行道改用扇形廣場地磚（`site-details.js` 材質群組），其餘維持白磚。
 - 淺藍細縫（續）：地形挖除外擴 5 cm 的外緣補薄緣石（`_rim_fill`，14 片）；approach 南尖端高度改取整地後地形（`library-heights.mjs` `sidewalk` 備援套用 `gradeTerrain`），消除斜看露出的天空。
 - 待辦：停車格線、北側停車場範圍、行道樹與屋頂外觀。
 ## 2026-12-04（歸燕食巢前詠霽路對齊電子地圖、門口步道／傳送點／禁停網格、人行道接縫）
