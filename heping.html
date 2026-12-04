@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-Hant">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>NKNU 和平校園探索</title><link rel="stylesheet" href="./campus-switcher.css"><link rel="stylesheet" href="./developer.css"><link rel="stylesheet" href="./heping.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>NKNU 和平校園探索</title><link rel="stylesheet" href="./campus-switcher.css"><link rel="stylesheet" href="./developer.css"><link rel="stylesheet" href="./heping.css"></head>
 <body>
 <div id="scene"></div>
 <header id="top"><h1>🏫 NKNU 和平校園探索</h1><small>城市校園・行政／圖書館／教育可入內</small><div id="progress" role="status"></div></header>
@@ -36,7 +36,7 @@
 <div id="touch"><div id="joystick" aria-label="移動搖桿"><span id="knob"></span></div><div id="touchright"><button id="turnL" aria-label="向左轉">↶</button><button id="turnR" aria-label="向右轉">↷</button></div></div>
 <dialog id="mapDialog" aria-labelledby="mapTitle"><header><div><h2 id="mapTitle">和平校園地圖</h2><p>北方朝上 · 點選地標可定位與傳送</p></div><button id="mapClose" aria-label="關閉地圖">✕</button></header><div class="map-layout"><canvas id="largeMap" width="720" height="900" aria-label="和平校區校界、建築、道路及目前位置"></canvas><div><div id="selection" role="status">選擇地標</div><button id="mapTravel" disabled>傳送至此處</button><div id="buildingList"></div></div></div><p class="source">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · ODbL。行政大樓、圖書館與教育大樓依校方平面圖建立可步行室內與連通空橋；其餘建物為外部量體近似。<a href="./campuses/heping/README.md">來源與待辦</a></p></dialog>
 <dialog id="roomDialog" aria-labelledby="roomTitle"><header><div><h2 id="roomTitle">找教室與空間</h2><p>輸入房號、單位或大樓名稱（例：校長室、1105、第三會議室、圖書館 3F）</p></div><button id="roomClose" type="button" aria-label="關閉搜尋">✕</button></header><input id="roomQuery" type="search" placeholder="搜尋教室、辦公室或會議室…" autocomplete="off"><div id="roomCount" role="status"></div><div id="roomList"></div></dialog>
-<div id="start"><section id="panel"><div class="icon">🏫</div><h2>和平校園模擬器</h2><p>從和平一路側走進校園，探索行政大樓、圖書館與教育大樓室內及連通空橋。<br>WASD 移動 · 拖曳環看 · Shift 奔跑 · Space 跳躍<br>R 騎車 · V 第一人稱 · F 找教室 · M 地圖 · 空中觀察可自由飛行（Q/E 升降）<br>手機：左手搖桿移動，右手拖曳調整視角。</p><button id="play" disabled>載入校園…</button><p id="notice">行政大樓、圖書館與教育大樓已依官方平面圖建立可步行室內與 2F–4F／B1 連通道。和平探索進度獨立保存；切換校區會重設位置。</p></section></div>
+<div id="start"><section id="panel"><div class="icon">🏫</div><h2>和平校園模擬器</h2><p>從和平一路側走進校園，探索行政大樓、圖書館與教育大樓室內及連通空橋。<br>WASD 移動 · 拖曳環看 · Shift 奔跑 · Space 跳躍<br>R 騎車 · V 第一人稱 · F 找教室 · M 地圖 · 空中觀察可自由飛行（Q/E 升降）<br>手機：左手搖桿移動，右手拖曳調整視角。</p><div id="loadBox"><div class="load-head"><span id="loadLabel">載入校園…</span><span id="loadPct">5%</span></div><div id="loadBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="5" aria-label="校園載入進度"><span id="loadFill"></span></div></div><button id="play" disabled>載入校園…</button><p id="notice">行政大樓、圖書館與教育大樓已依官方平面圖建立可步行室內與 2F–4F／B1 連通道。和平探索進度獨立保存；切換校區會重設位置。</p></section></div>
 <script type="module" src="./developer.js"></script>
 <script type="module" src="./heping.js"></script>
 </body></html>

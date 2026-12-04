@@ -1,5 +1,12 @@
 # 新對話接續摘要
 
+## 2026-12-04（手機版提示面板移至畫面底部＋載入進度條）
+
+- **手機版提示面板移至底部**：原本直向手機上 `body.phone-hud #info` 為了避開右下按鈕區（`--thumb-h + 10px`）被推到離底 ~274 px，在小螢幕上會擋在畫面中央。燕巢（`index.html`）與和平（`heping.css`）直向手機改為將 `#info` 固定在最底部（`bottom: max(8px, env(safe-area-inset-bottom))`、精簡字級與行高），並將 `#touch` 上移 54 px（移除燕巢 `#touchright` 多餘的 `padding-bottom: 18px`）保留清楚間距、不隨提示出現跳動；橫向（`max-height: 500px`）與平板（`min-width: 601px`）`#info` 維持在底部中央的搖桿與按鈕之間。燕巢手機版 `#travelToast` 亦改置於頂部標題列下方，避免遮擋中央；`#start` 加上 `z-index: 10` 完整蓋住載入時的底部提示與選單鈕。
+- **載入進度條**：燕巢（`index.html`、`buildings/renderer.js` `loadBuildingProfiles(onProgress)`）、和平（`heping.html`／`heping.css`／`heping.js`）與國道路程（`drive.html`／`drive.css`／`drive.js`）於啟動面板加入莫蘭迪配色進度條（`#loadBox`／`#loadBar`／`#loadFill`、`role="progressbar"`），依各 JSON 檔案下載完成與幾何建置階段單調遞增至 100%，失敗時標示錯誤狀態；燕巢 `#play` 按鈕文字維持既有 8 個載入階段（相容 `tests/loading-browser.py`）。
+- **手機防誤選與防雙擊縮放**：三頁（`index.html`、`heping.html`／`heping.css`、`drive.html`／`drive.css`）加上 `maximum-scale=1,user-scalable=no`、全域 `user-select: none`／`-webkit-touch-callout: none`／`touch-action: manipulation`（輸入框 `input, textarea, select` 保留 `user-select: text`）、觸控按鈕與 3D 畫布維持 `touch-action: none`，並在 `mobile-hud.js` 與 `drive.js` 攔截非輸入區的 `selectstart`、手機 `contextmenu` 與 iOS `gesturestart`。
+- **驗證**：Playwright（iPhone 13 390×844、iPhone SE 375×667、橫向 844×390、平板 768×1024）實測燕巢、和平與國道路程進度條單調至 100%、`#info` 位於畫面底部且與搖桿／按鈕零重疊、按鈕禁選／防雙擊縮放且輸入框仍可選取、0 錯誤；`tests/heping.mjs`、`tests/drive-route.mjs`、`tests/day-night.mjs` 通過。
+
 ## 2026-12-04 續（生科館擋土牆移除，改直接斜坡接向陽路）
 
 使用者：擋土牆太醜，改成順著高度做斜坡下來銜接向陽路，太斜沒關係。

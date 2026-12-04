@@ -35,9 +35,14 @@ export function mountMobileHud({tools,touchRight,mobileControls=[],sheetItems=[]
   addEventListener('keydown',event=>{if(event.key==='Escape'&&isOpen())setOpen(false);});
   query.addEventListener('change',apply);
   apply();
-  // Phone prompts (#info) sit above the right-thumb column; its height changes (e.g. the speed readout while riding).
+  // Keep --thumb-h up to date for any responsive layout hooks.
   const measure=()=>document.documentElement.style.setProperty('--thumb-h',Math.ceil(touchRight.getBoundingClientRect().height)+'px');
   if(typeof ResizeObserver==='function')new ResizeObserver(measure).observe(touchRight);
   query.addEventListener('change',measure);measure();
+  // Prevent mobile long-press text selection / callout menu and iOS Safari page zoom gestures outside form inputs.
+  const isEditable=el=>!!(el&&el.closest&&el.closest('input,textarea,select,[contenteditable]'));
+  document.addEventListener('selectstart',event=>{if(!isEditable(event.target))event.preventDefault();});
+  document.addEventListener('contextmenu',event=>{if(query.matches&&!isEditable(event.target))event.preventDefault();});
+  document.addEventListener('gesturestart',event=>event.preventDefault(),{passive:false});
   return{setOpen,isOpen};
 }
