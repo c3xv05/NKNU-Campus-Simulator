@@ -1,5 +1,6 @@
-// Pure geometry for the Bio A/B hillside (no THREE): the graded height field, the S01 retaining wall and the exact
-// ground strips on both sides of it. Shared by terrain grading, rendering, walking and tests. See README.md.
+// Pure geometry for the Bio A/B hillside (no THREE): the graded height field and the exact ground strips along S01
+// (user 2026-12-04 follow-up: no retaining wall; the slope runs straight down to the road edge, steep is fine).
+// Shared by terrain grading, rendering, walking and tests. See README.md.
 import {biologySite as config} from './layout.js';
 import {ringDistance} from '../../planar.js';
 export {config as biologySiteConfig};
@@ -33,21 +34,20 @@ function build(campus,network,terrain,source){
  const terrace=campus.bioConnection?.stairs,tl=terrace?.line,tLen=tl?Math.hypot(tl[1][0]-tl[0][0],tl[1][1]-tl[0][1]):0,tFoot=tl?network.surfaceHeight(...tl[1]):0;
  const terraceLine=(x,z)=>{const u=Math.max(0,Math.min(1,((x-tl[0][0])*(tl[1][0]-tl[0][0])+(z-tl[0][1])*(tl[1][1]-tl[0][1]))/(tLen*tLen)));return base+(tFoot-base)*u;};
  const terraceEdge=(x,z)=>!tl||!terrace.ring?-Infinity:terraceLine(x,z)-source.slope*ringDistance(x,z,terrace.ring);
- // Target height: an even fall from the S05 band to the wall line, never below the 1F apron cone around the buildings
- // nor below the terrace edge (so the hillside meets the terrace sides instead of exposing them).
+ // Target height: an even fall from the S05 band to the S01 edge, never below the slope that runs straight from the
+ // 1F apron edge down to the S01 shoulder (however steep), nor below the terrace edge (so its sides stay covered).
  function target(x,z){const p=project(x,z);if(p.s<ext[0]||p.s>ext[1]||p.w<OFF-1e-9)return null;const q=at(p.s);if(!q||p.w>q.w5)return null;
   const d=Math.min(...rings.map(r=>ringDistance(x,z,r)));if(d===0)return null;
-  const hLin=q.H1+(q.H5-q.H1)*(p.w-OFF)/(q.w5-OFF),hB=base+source.lift-source.slope*Math.max(0,d-source.apron);
+  const hLin=q.H1+(q.H5-q.H1)*(p.w-OFF)/(q.w5-OFF),top=base+source.lift,run=p.w-OFF,hB=d<=source.apron?top:q.H1+(top-q.H1)*run/(run+d-source.apron);
   return{h:Math.max(hLin,hB,terraceEdge(x,z)),weight:1-ease(Math.max(core[0]-p.s,p.s-core[1],0)/source.blend),s:p.s,w:p.w,H1:q.H1};}
- // Retaining wall: wherever the upper ground at the wall line stays above the S01 edge.
- const wallStations=[];for(let s=core[0];s<=core[1]+1e-9;s+=source.step){const q=at(s);if(!q)continue;const t=target(...point(s,OFF+.01));const top=t?t.h:q.H1;wallStations.push({s,H1:q.H1,top,height:top-q.H1});}
- const runs=[];let run=null;for(const w of wallStations){if(w.height>.02){if(!run)runs.push(run=[]);run.push(w);}else run=null;}
- const walls=runs.map(r=>{const first=r[0].s-source.step,last=r.at(-1).s+source.step,list=wallStations.filter(w=>w.s>=first-1e-9&&w.s<=last+1e-9);
-  return list.map(w=>{const cap=Math.min(source.parapet,Math.max(0,w.height));return{...w,inner:point(w.s,OFF-source.wallThickness),outer:point(w.s,OFF),bottom:w.H1-source.footing,parapetTop:w.top+cap};});});
- // Exact ground strips: S01 edge -> wall face at road height, wall line -> strip end blending into the graded mesh.
+ // No retaining wall (user): kept as an empty list for callers. Where the slope rises steeply off the shoulder the 4 m
+ // mesh cannot follow it, so exact strips carry the slope foot: S01 edge -> shoulder at road height, then the slope.
+ const walls=[],rises=[];for(let s=core[0];s<=core[1]+1e-9;s+=source.step){const q=at(s);if(!q)continue;const t=target(...point(s,OFF+source.strip));rises.push({s,rise:(t?t.h:q.H1)-q.H1});}
+ const runs=[];let run=null;for(const w of rises){if(w.rise>source.minRise){if(!run)runs.push(run=[]);run.push(w);}else run=null;}
+ // Exact ground strips: S01 edge -> shoulder at road height, shoulder -> strip end blending into the graded mesh.
  const strips=[];
  for(const r of runs){const from=r[0].s-source.stripExtend,to=r.at(-1).s+source.stripExtend;for(let s=Math.max(core[0],from);s<to-1e-9;s+=source.step){const e=Math.min(to,s+source.step);strips.push([s,e]);}}
- // Strips stop short of the terrace and its S01 apron (their own surfaces own that ground; the wall is ~0 m tall there).
+ // Strips stop short of the terrace and its S01 apron (their own surfaces own that ground).
  const avoid=[terrace?.ring,...(campus.campusTransitions||[]).filter(a=>a.id.startsWith('biology')).flatMap(a=>[...(a.regions||[]).map(r=>r[0]),...(a.footprints||[])])].filter(r=>r?.length>2);
  const clear=pts=>!pts.some(p=>avoid.some(r=>ringDistance(p[0],p[1],r)<.3));
  const lower=[],upper=[],footprints=[];
@@ -58,9 +58,7 @@ function build(campus,network,terrain,source){
  // Built on first use: the upper strip blends into the *graded* mesh, so it must not be sampled during gradeBiologySite.
  let surfaces=null;const getSurfaces=()=>surfaces??=[{id:'biology-s01-shoulder',triangles:lower,profile:lowerHeight},{id:'biology-s01-upper',triangles:upper,profile:upperHeight}].map(s=>({...s,...triangleIndex(s.triangles,s.profile)}));
  function heightAt(x,z){for(const s of getSurfaces()){const h=s.heightAt(x,z);if(h!==null)return h;}return null;}
- // Wall body blocks below its parapet top (a step of up to 0.25 m can be climbed).
- function blocked(x,z,r,y=-Infinity){for(const list of walls){if(list.length<2)continue;const p=project(x,z);if(p.s<list[0].s||p.s>list.at(-1).s)continue;const mid=OFF-source.wallThickness/2;if(Math.abs(p.w-mid)>=source.wallThickness/2+r)continue;
-   const k=Math.max(0,Math.min(list.length-1.000001,(p.s-list[0].s)/source.step)),i=Math.floor(k),t=k-i,top=list[i].parapetTop*(1-t)+list[i+1].parapetTop*t,h=list[i].height*(1-t)+list[i+1].height*t;if(h>.05&&y<top-.25)return true;}return false;}
+ const blocked=()=>false;
  return{config:source,base,offset:OFF,terraceLine,half,core,ext,stations,walls,get surfaces(){return getSurfaces();},footprints,project,point,target,heightAt,blocked};
 }
 // Triangle list with a barycentric lookup; vertex heights come from the profile (render and walk share them).
