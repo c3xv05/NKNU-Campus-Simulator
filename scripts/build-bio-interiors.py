@@ -40,7 +40,9 @@ FLOOR_LEVELS = [0.0, 4.5, 8.5, 12.5]
 FLOOR_HEIGHTS = {'1F': 4.5, '2F': 4.0, '3F': 4.0}
 FLOOR_Z = {'1F': 0.0, '2F': 4.5, '3F': 8.5}
 CEIL_H = {'1F': 3.5, '2F': 3.2, '3F': 3.2}
-PALETTE = {'outer': '#8c9699', 'trim': '#b3bbb6'}
+# Verified from official NKNU 97-99 engineering report photos (pages 3 & 7):
+# terracotta red-orange brick main facade + light grey washed-stone concrete bands/frames/parapet.
+PALETTE = {'outer': '#a65b44', 'trim': '#adb1af'}
 FINISH = {'tile': 0.6, 'wall': '#f2ede2', 'skirting': '#2c2f33', 'skirtingHeight': 0.10, 'ceilingPanel': 0.6, 'ceilingHeight': 3.2}
 
 
@@ -579,9 +581,17 @@ def build_one(cfg):
     for hole in cfg['slab_holes']('RF'):
         rf_slab_poly = rf_slab_poly.difference(hole).buffer(0)
 
-    # Perimeter parapet (1.10 m tall, 22 cm thick inward) so players cannot fall off the roof.
+    # Perimeter parapet (1.10 m tall, 22 cm thick inward) + exterior architectural trim verified from NKNU photos:
+    # - Horizontal light-grey concrete slab bands at 2F (4.5 m), 3F (8.5 m), and RF cornice (12.5 m)
+    # - Roof parapet coping cap (13.60..13.72 m) and raised corner/bay parapet pilasters
+    # - 1F dark-grey washed-stone plinth (0.0..0.90 m, steel material) along exterior walls (skipping exits)
     rf_sills = []
+    facade_boxes = []
     t_ring = ccw_ring(tower_poly)
+    exits_1f = cfg['exits'].get('1F', [])
+    exit_1f_boxes = [box(min(e['line'][0][0], e['line'][1][0]) - 0.5, min(e['line'][0][1], e['line'][1][1]) - 0.5,
+                         max(e['line'][0][0], e['line'][1][0]) + 0.5, max(e['line'][0][1], e['line'][1][1]) + 0.5)
+                     for e in exits_1f]
     for i in range(len(t_ring)):
         a, b = t_ring[i], t_ring[(i + 1) % len(t_ring)]
         dx, dy = b[0] - a[0], b[1] - a[1]
@@ -594,8 +604,29 @@ def build_one(cfg):
             nx, ny = -nx, -ny
         xs = [a[0], b[0], a[0] - nx * 0.22, b[0] - nx * 0.22]
         ys = [a[1], b[1], a[1] - ny * 0.22, b[1] - ny * 0.22]
-        rf_sills.append({'rect': [round(min(xs), 3), round(min(ys), 3), round(max(xs), 3), round(max(ys), 3)],
-                         'top': 1.10, 'low': True})
+        parapet_r = [round(min(xs), 3), round(min(ys), 3), round(max(xs), 3), round(max(ys), 3)]
+        rf_sills.append({'rect': parapet_r, 'top': 1.10, 'low': True})
+        # Light-grey concrete parapet coping & horizontal floor-slab bands protruding 8 cm outside facade
+        oxs = [a[0] + nx * 0.08, b[0] + nx * 0.08, a[0] - nx * 0.24, b[0] - nx * 0.24]
+        oys = [a[1] + ny * 0.08, b[1] + ny * 0.08, a[1] - ny * 0.24, b[1] - ny * 0.24]
+        band_r = [round(min(oxs), 3), round(min(oys), 3), round(max(oxs), 3), round(max(oys), 3)]
+        facade_boxes.append({'r': band_r, 'y': [13.58, 13.72], 'm': 'trim', 'block': False})
+        for y0, y1 in [(4.30, 4.58), (8.30, 8.58), (12.25, 12.60)]:
+            facade_boxes.append({'r': band_r, 'y': [y0, y1], 'm': 'trim', 'block': False})
+        # 1F washed-stone grey base plinth along non-exit walls
+        if not any(eb.contains(Point(mx, my)) for eb in exit_1f_boxes):
+            pxs = [a[0] + nx * 0.05, b[0] + nx * 0.05, a[0] - nx * 0.04, b[0] - nx * 0.04]
+            pys = [a[1] + ny * 0.05, b[1] + ny * 0.05, a[1] - ny * 0.04, b[1] - ny * 0.04]
+            facade_boxes.append({'r': [round(min(pxs), 3), round(min(pys), 3), round(max(pxs), 3), round(max(pys), 3)],
+                                 'y': [0.0, 0.88], 'm': 'steel', 'block': False})
+        # Small raised concrete parapet pilasters along long roof edges (~6.5 m bay spacing, matching NKNU photos)
+        if L >= 6.0:
+            n_bays = max(1, int(round(L / 6.5)))
+            for k in range(n_bays + 1):
+                u_p = a[0] + dx * k / n_bays - nx * 0.08
+                v_p = a[1] + dy * k / n_bays - ny * 0.08
+                facade_boxes.append({'r': [round(u_p - 0.22, 3), round(v_p - 0.22, 3), round(u_p + 0.22, 3), round(v_p + 0.22, 3)],
+                                     'y': [12.50, 13.95], 'm': 'trim', 'block': False})
 
     rf_walls = list(cfg['elevators']) + list(rf_cfg['walls'])
     rf_lintels = list(rf_cfg.get('lintels', []))
@@ -638,7 +669,7 @@ def build_one(cfg):
         'foundationRing': ccw_ring(outlines['1F']),
         'roofLevel': 12.5,
         'roofTriangles': [],
-        'site': {'boxes': rf_cfg['boxes']},
+        'site': {'boxes': rf_cfg['boxes'] + facade_boxes},
         'floors': floors_out,
     }
     out_path = root / f'buildings/{bname}/interior.json'
