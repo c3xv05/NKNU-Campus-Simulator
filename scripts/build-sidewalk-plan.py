@@ -62,7 +62,7 @@ for name,pad in cc['pads'].items():
   curbCuts.append(dict(id=name,ring=[[round(x,7),round(z,7)] for x,z in list(q.exterior.coords)[:-1]],triangles=[[[round(x,7),round(z,7)] for x,z in list(t.exterior.coords)[:-1]] for t in constrained_delaunay_triangles(q).geoms if t.area>1e-7]))
 shape=shape.difference(unary_union([*cc['pads'].values(),*cc['ramps'].values()])).buffer(0)
 # Crosswalk curb ramps (無障礙斜坡道): flush 1.5 m ramps where orthophoto-verified crosswalks meet raised sidewalks.
-cw_js="""import fs from 'node:fs';import{createRoadNetwork}from'./roads.js';import{roadMarkings}from'./data/road-markings.js';const c=JSON.parse(fs.readFileSync('data/campus.json')),n=createRoadNetwork(c.roads,()=>0,JSON.parse(fs.readFileSync('data/road-tags.json')),{apron:c.entranceApron,pavedAreas:c.pavedAreas,junctionFillets:c.junctionFillets});const out=[];for(const cw of roadMarkings.crosswalks){if(!cw.curbRamps)continue;const r=n.routes.find(x=>x.osm===cw.osm);if(!r||r.entrance||r.style.path)continue;let trav=0;for(let i=1;i<r.points.length;i++){const a=r.points[i-1],b=r.points[i],len=Math.hypot(b.x-a.x,b.z-a.z);if(trav+len>=cw.distance||i===r.points.length-1){const t=Math.max(0,Math.min(1,(cw.distance-trav)/(len||1)));out.push({id:cw.id,x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,dx:(b.x-a.x)/(len||1),dz:(b.z-a.z)/(len||1),half:r.width/2,width:cw.width||3.0});break;}trav+=len;}}process.stdout.write(JSON.stringify(out));"""
+cw_js="""import fs from 'node:fs';import{createRoadNetwork}from'./roads.js';import{roadMarkings}from'./data/road-markings.js';const c=JSON.parse(fs.readFileSync('data/campus.json')),n=createRoadNetwork(c.roads,()=>0,JSON.parse(fs.readFileSync('data/road-tags.json')),{apron:c.entranceApron,pavedAreas:c.pavedAreas,junctionFillets:c.junctionFillets});const out=[];for(const cw of roadMarkings.crosswalks){if(!cw.curbRamps)continue;const r=n.routes.find(x=>x.osm===cw.osm);if(!r||r.entrance||r.style.path)continue;let trav=0;for(let i=1;i<r.points.length;i++){const a=r.points[i-1],b=r.points[i],len=Math.hypot(b.x-a.x,b.z-a.z);if(trav+len>=cw.distance||i===r.points.length-1){const t=Math.max(0,Math.min(1,(cw.distance-trav)/(len||1)));out.push({id:cw.id,x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,dx:(b.x-a.x)/(len||1),dz:(b.z-a.z)/(len||1),half:r.width/2,width:cw.width||3.0,span:cw.span||null});break;}trav+=len;}}process.stdout.write(JSON.stringify(out));"""
 cw_list=json.loads(subprocess.check_output(['node','--input-type=module','-e',cw_js],cwd=root))
 curbRamps=[];ramp_depth=1.5;ramp_cuts=[]
 for cw in cw_list:
@@ -70,6 +70,8 @@ for cw in cw_list:
  hw=min(w/2.0,1.6)+.05
  for side in (-1,1):
   nx,nz=-dz*side,dx*side
+  # cw.span = [right, left] lateral kerb offsets when the kerb is not at the carriageway edge (roadside bays).
+  half=(-cw['span'][0] if side<0 else cw['span'][1]) if cw.get('span') else cw['half']
   rx,rz=x0+nx*half,z0+nz*half
   # Box from slightly inside road edge (half-0.15) to ramp_depth into sidewalk
   box_pts=[
@@ -94,6 +96,16 @@ if ramp_cuts:
  shape=shape.difference(unary_union(ramp_cuts)).buffer(0)
 regions=[p for p in (list(shape.geoms) if hasattr(shape,'geoms') else [shape]) if p.area>=.002]
 shape=unary_union(regions)
+# Optional local rebuild (scripts/rebuild_window.py): keep the committed walkway outside REBUILD_WINDOW.
+from rebuild_window import window,merge,inside,regions_shape
+WIN=window()
+if WIN is not None:
+ OLD=json.loads((root/'data/sidewalk-plan.js').read_text().split('=',1)[1].rstrip(';\n'))
+ shape=merge(shape,regions_shape(OLD['regions']),WIN)
+ regions=[p for p in (list(shape.geoms) if hasattr(shape,'geoms') else [shape]) if p.geom_type=='Polygon' and p.area>=.002]
+ shape=unary_union(regions)
+ curbRamps=[r for r in curbRamps if inside(r['ring'],WIN)]+[r for r in OLD.get('curbRamps',[]) if not inside(r['ring'],WIN)]
+ curbCuts=[r for r in curbCuts if inside(r['ring'],WIN)]+[r for r in OLD.get('curbCuts',[]) if not inside(r['ring'],WIN)]
 step=1.25;triangles=[];rings=[]
 def coords(r):return [[round(x,7),round(z,7)] for x,z in list(r.coords)[:-1]]
 for p in regions:
@@ -118,6 +130,7 @@ if lib_path.exists():
  lib_outline=json.loads(lib_path.read_text()).get('site',{}).get('groundOutline')
  if lib_outline:rp_exclude.append(Polygon(lib_outline))
 rp_shape=rp_shape.difference(unary_union(rp_exclude)).buffer(0).simplify(.0005,preserve_topology=True)
+if WIN is not None:rp_shape=merge(rp_shape,unary_union([Polygon(t) for t in OLD.get('roadsidePlanters',[])]).buffer(0),WIN)
 rp_parts=[p for p in (list(rp_shape.geoms) if hasattr(rp_shape,'geoms') else [rp_shape]) if p.geom_type=='Polygon' and p.area>=.05]
 rp_shape=unary_union(rp_parts)
 rp_tris=[coords(t.exterior) for t in constrained_delaunay_triangles(rp_shape).geoms if t.area>1e-5]

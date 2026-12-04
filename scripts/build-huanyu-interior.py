@@ -27,9 +27,10 @@ root = Path(__file__).resolve().parents[1]
 walls_vec_data = json.loads((root / 'buildings/huanyu/walls.json').read_text())
 geom = json.loads((root / 'buildings/huanyu/building.json').read_text())['geometry']
 _Tz = json.loads((root / 'buildings/zhili/building.json').read_text())['geometry']['drawingFootprint']['transform']
-# User-verified rigid shift in Zhili drawing metres (2026-12-03 interactive alignment tool):
-# Huanyu 2F 接未來廣場 docks cleanly to Zhili 2F 化學系廣場; old huanyuArm corridor removed.
-DX, DY = 9.22, -1.27
+# User-verified rigid shift in Zhili drawing metres (2026-12-04 1F/2F dual-floor alignment tool):
+# Huanyu 1F 101 south wall sits flush against Zhili 1F north wall (eliminating the (-156.4,-229.0) gap),
+# while 2F 接未來廣場 docks cleanly to Zhili 2F 化學系廣場.
+DX, DY = 8.92, 0.52
 T = {
     'a': _Tz['a'], 'b': _Tz['b'],
     'tx': round(_Tz['tx'] + _Tz['a'] * DX - _Tz['b'] * DY, 6),
@@ -153,9 +154,10 @@ MANUAL_EXITS = {
         {'line': [[-48.60, 19.35], [-46.40, 19.35]], 'forceOpen': True},                 # South-wing 平台 -> Lower Plaza
     ],
     '2': [
-        {'line': [[-22.40, -15.45], [-19.00, -15.45]], 'forceOpen': True},               # West main entrance <- 露台 <- huanyuAccess T-plaza
+        {'line': [[-21.79, -15.45], [-17.95, -15.45]], 'forceOpen': True},               # West main entrance (exact 4-door PDF span) <- 露台 <- huanyuAccess T-plaza
         {'line': [[-20.85, -1.20], [-18.60, -1.20]], 'forceOpen': True},                 # East central passage -> 陽台 -> Upper Plaza
         {'line': [[6.50, -7.75], [12.80, -7.75]], 'forceOpen': True, 'header': False},   # North-east corridor -> 接未來廣場 -> Upper Plaza
+        {'line': [[-45.95, 2.00], [-45.95, 4.00]], 'forceOpen': True},                   # South-wing corridor double-door -> 2F middle terrace (between 216 & 214)
         {'line': [[-48.60, 19.35], [-46.40, 19.35]], 'forceOpen': True},                 # South-wing south 陽台
     ],
     '3': [],
@@ -194,7 +196,7 @@ SPACES_DEF = {
     '2': [
         ('走廊', None, 'corridor', [-20.0, -9.7]),
         ('南翼走廊', None, 'corridor', [-47.6, 5.0]),
-        ('201 物理化學實驗室', '201', 'classroom', [-1.0, -16.0]),
+        ('201 物理化學實驗室', '201', 'classroom', [4.2, -12.5]),
         ('202 副室', '202', 'office', [-10.0, -14.5]),
         ('203 系學會室', '203', 'office', [2.5, -4.5]),
         ('204 小型教室', '204', 'classroom', [-4.8, -4.5]),
@@ -286,7 +288,9 @@ def rects(mask):
         for (s, e), y0 in active.items(): out.append(cell_rect(s, y0, e, y - 1))
         active = nxt
     return out
-def ring_coords(P): return [[round(x, 3), round(y, 3)] for x, y in list(P.exterior.coords)[:-1]]
+def ring_coords(P):
+    if P.geom_type != 'Polygon': P = max(P.geoms, key=lambda g: g.area)
+    return [[round(x, 3), round(y, 3)] for x, y in list(P.exterior.coords)[:-1]]
 def tris(P):
     return [[world(q) for q in list(t.exterior.coords)[:-1]]
             for g in ([P] if P.geom_type == 'Polygon' else list(P.geoms))
@@ -403,27 +407,48 @@ for k in ALL_FLOORS:
     ]:
         walls &= 1 - (rect_mask(clr) & (1 - band) & (1 - solid))
 
-    # Floor-specific cleanups for PDF door-leaf/threshold lines & narrow service entries:
+    # Floor-specific cleanups & PDF double-line partition walls missed by repeating_lines filter (2026-12-04):
     if k == '1':
+        # Restore 102 控制／放映室 east wall (y=-0.95..-0.82) and 105/107 solid walls flanking 玄關 from floor-1.pdf
+        for ew in [
+            [3.10, -0.95, 5.48, -0.82],
+            [6.91, -0.95, 9.45, -0.82],
+            [-15.05, -20.50, -14.80, -18.30],   # 105 south wall facing 玄關
+            [-24.95, -20.50, -24.70, -18.30],   # 107 north wall facing 玄關
+        ]:
+            walls |= rect_mask(ew) & O
         # Clear 1F 玄關 interior glass/door line at y=-17.95 (actual exit is on exterior wall)
         walls &= 1 - (rect_mask([-24.2, -18.5, -15.5, -17.3]) & (1 - band))
         # Clear 1F 102 控制／放映室 & 101 視聽階梯教室 corridor double-doors
         walls &= 1 - (rect_mask([0.5, -6.2, 2.8, -4.0]) & (1 - band))
         walls &= 1 - (rect_mask([10.5, -6.2, 12.6, -4.0]) & (1 - band))
-        walls &= 1 - (rect_mask([5.5, -4.8, 7.5, -3.2]) & (1 - band))   # 102 north door
-        walls &= 1 - (rect_mask([5.5, -1.6, 7.5, 0.2]) & (1 - band))    # 102 -> 101 door
+        walls &= 1 - (rect_mask([8.38, -5.05, 9.35, -4.65]) & (1 - band))  # 102 north door
+        walls &= 1 - (rect_mask([5.48, -1.10, 6.91, -0.65]) & (1 - band))  # 102 -> 101 east opening
         # Clear 115 儲藏室 door to south corridor & 114 水處理室 door to south corridor
         walls &= 1 - (rect_mask([-46.4, -1.2, -45.2, 0.2]) & (1 - band))
         walls &= 1 - (rect_mask([-46.4, 16.5, -45.2, 18.2]) & (1 - band))
     elif k == '2':
+        # Restore 202 副室, 206 副室, 211/213 副室, and 210 west wall from floor-2.pdf (exact PDF double-line coords)
+        for ew in [
+            [-11.60, -18.22, -11.47, -11.21],   # 202 south wall
+            [-8.07, -18.09, -7.94, -11.64],     # 202 / 201 dividing wall
+            [-11.42, -11.33, -9.85, -11.21],    # 202 corridor wall (door at x=-9.85..-8.07)
+            [-31.79, -18.09, -31.67, -11.64],   # 206 / 207 dividing wall
+            [-28.26, -18.22, -28.14, -11.21],   # 206 north wall
+            [-29.94, -11.33, -28.37, -11.21],   # 206 corridor wall (door at x=-31.67..-29.94)
+            [-59.05, 11.98, -49.22, 12.11],     # 211 / 213 dividing wall
+            [-56.10, 12.80, -55.98, 15.74],     # 213 west wall (balcony recess)
+            [-49.22, 13.30, -49.09, 15.74],     # 213 corridor wall (door at y=12.11..13.30)
+            [-42.75, -7.60, -42.50, -4.60],     # 210 south/west solid wall
+        ]:
+            walls |= rect_mask(ew) & O
         # Clear 2F 210 瓦斯存放室 & 216 儲藏室 & 214 副室 & 213 副室 doorways to corridor
         walls &= 1 - (rect_mask([-46.4, -1.2, -45.2, 0.2]) & (1 - band))   # 216 door
         walls &= 1 - (rect_mask([-46.4, 5.6, -45.2, 7.6]) & (1 - band))    # 214 door
-        walls &= 1 - (rect_mask([-49.6, 12.2, -48.6, 14.0]) & (1 - band))  # 213 door
+        walls &= 1 - (rect_mask([-49.35, 12.15, -48.95, 13.28]) & (1 - band))  # 213 door
         walls &= 1 - (rect_mask([-42.0, -8.5, -40.2, -7.4]) & (1 - band))  # 210 door
         # Clear 2F north-east corridor opening onto 接未來廣場 (east of 203)
         walls &= 1 - (rect_mask([6.6, -8.2, 13.4, -7.2]) & (1 - solid))
-        # Clear 2F lobby columns? Keep the 2 columns cleanly or let vector walls stay!
     elif k == '3':
         # Clear 3F 314 儲藏室 & 313 元素分析 & 302 系主任辦公室 doorways
         walls &= 1 - (rect_mask([-46.4, -1.2, -45.2, 0.2]) & (1 - band))   # 314 door
@@ -497,58 +522,70 @@ for k in ALL_FLOORS:
     for e in exits:
         for r in e['rect']: walls_final &= 1 - rect_mask(r)
 
-    # Flood-fill space labels from each space anchor inside non-wall interior (Voronoi by BFS inside free space)
+    # Detect REAL doorway openings directly from walls_final BEFORE space BFS, then seal them during BFS
+    # so neither corridors nor rooms can ever leak across a doorway into each other!
+    h_gap_mask = np.zeros((H, W), np.uint8)
+    for y_i in range(2, H - 2):
+        row = walls_final[y_i]
+        tr = np.flatnonzero(row[:-1] != row[1:])
+        for a, b in zip(tr, tr[1:]):
+            if row[a] and not row[a + 1] and row[b + 1]:
+                s_x, e_x = a + 1, b; gap_w = (e_x - s_x + 1) * CELL
+                if 0.65 <= gap_w <= 2.65 and row[max(0, s_x - 6):s_x].sum() >= 2 and row[e_x + 1:min(W, e_x + 7)].sum() >= 2:
+                    h_gap_mask[y_i, s_x:e_x + 1] = 1
+
+    v_gap_mask = np.zeros((H, W), np.uint8)
+    for x_i in range(2, W - 2):
+        col = walls_final[:, x_i]
+        tr = np.flatnonzero(col[:-1] != col[1:])
+        for a, b in zip(tr, tr[1:]):
+            if col[a] and not col[a + 1] and col[b + 1]:
+                s_y, e_y = a + 1, b; gap_h = (e_y - s_y + 1) * CELL
+                if 0.65 <= gap_h <= 2.65 and col[max(0, s_y - 6):s_y].sum() >= 2 and col[e_y + 1:min(H, e_y + 7)].sum() >= 2:
+                    v_gap_mask[s_y:e_y + 1, x_i] = 1
+
+    # Flood-fill space labels from each space anchor inside non-wall interior with doorways sealed
     spaces = [{'name': nm, 'num': num, 'type': tp, 'anchor': anc} for nm, num, tp, anc in SPACES_DEF[k]]
     free_mask = (inner > 0) & (walls_final == 0)
+    sealed_free = free_mask & (h_gap_mask == 0) & (v_gap_mask == 0)
     lab = np.zeros((H, W), np.int32)
-    # Seed each space at its anchor (or nearest free pixel within 0.8 m)
     from collections import deque
     q_bfs = deque()
-    for i, sp in enumerate(spaces, 1):
-        ax, ay = to_px(sp['anchor'])
-        seeded = False
+    def seed_at(pt, sid_i):
+        ax, ay = to_px(pt)
         for rad in range(0, 18):
             for dy in range(-rad, rad + 1):
                 for dx in range(-rad, rad + 1):
                     qx, qy = ax + dx, ay + dy
-                    if 0 <= qx < W and 0 <= qy < H and free_mask[qy, qx] and lab[qy, qx] == 0:
-                        lab[qy, qx] = i; q_bfs.append((qx, qy, i)); seeded = True; break
-                if seeded: break
-            if seeded: break
-    # Multi-source BFS limited by walls_final (stops cleanly at every room wall & doorway!)
-    # Use a 2-pass approach: first stop at narrow gaps (<= 2.2m) by dilating walls slightly? No:
-    # A simple distance-bounded flood fill from room anchors works cleanly if we seed corridors LAST or use
-    # wall-constrained Voronoi! Standard multi-source BFS labels each room cleanly up to its doorway!
+                    if 0 <= qx < W and 0 <= qy < H and sealed_free[qy, qx] and lab[qy, qx] == 0:
+                        lab[qy, qx] = sid_i; q_bfs.append((qx, qy, sid_i)); return True
+        return False
+    for i, sp in enumerate(spaces, 1):
+        if sp['name'] == '走廊':
+            for cx_s in np.arange(-46.0, 14.5, 1.5):
+                seed_at([float(cx_s), -9.7], i)
+        elif sp['name'] == '南翼走廊':
+            for cy_s in np.arange(-7.0, 18.5, 1.5):
+                seed_at([-47.6, float(cy_s)], i)
+        else:
+            seed_at(sp['anchor'], i)
     while q_bfs:
         cx_i, cy_i, sid_i = q_bfs.popleft()
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             nx_i, ny_i = cx_i + dx, cy_i + dy
-            if 0 <= nx_i < W and 0 <= ny_i < H and free_mask[ny_i, nx_i] and lab[ny_i, nx_i] == 0:
+            if 0 <= nx_i < W and 0 <= ny_i < H and sealed_free[ny_i, nx_i] and lab[ny_i, nx_i] == 0:
                 lab[ny_i, nx_i] = sid_i
                 q_bfs.append((nx_i, ny_i, sid_i))
-
-    # Detect REAL doorway openings directly from walls_final (same proven algorithm as Gauss)
-    h_gap_mask = np.zeros((H, W), np.uint8)
-    w_flank_h = cv2.dilate(walls_final, np.ones((9, 1), np.uint8))
-    for y_i in range(2, H - 2):
-        row = walls_final[y_i]; rf = w_flank_h[y_i]
-        tr = np.flatnonzero(rf[:-1] != rf[1:])
-        for a, b in zip(tr, tr[1:]):
-            if rf[a] and not rf[a + 1] and rf[b + 1]:
-                s_x, e_x = a + 1, b; gap_w = (e_x - s_x + 1) * CELL
-                if 0.60 <= gap_w <= 2.65 and row[s_x:e_x + 1].sum() == 0 and (row[max(0, s_x - 8):s_x].sum() >= 2 or row[e_x + 1:min(W, e_x + 9)].sum() >= 2):
-                    h_gap_mask[y_i, s_x:e_x + 1] = 1
-
-    v_gap_mask = np.zeros((H, W), np.uint8)
-    w_flank_v = cv2.dilate(walls_final, np.ones((1, 9), np.uint8))
-    for x_i in range(2, W - 2):
-        col = walls_final[:, x_i]; cf = w_flank_v[:, x_i]
-        tr = np.flatnonzero(cf[:-1] != cf[1:])
-        for a, b in zip(tr, tr[1:]):
-            if cf[a] and not cf[a + 1] and cf[b + 1]:
-                s_y, e_y = a + 1, b; gap_h = (e_y - s_y + 1) * CELL
-                if 0.60 <= gap_h <= 2.65 and col[s_y:e_y + 1].sum() == 0 and (col[max(0, s_y - 8):s_y].sum() >= 2 or col[e_y + 1:min(H, e_y + 9)].sum() >= 2):
-                    v_gap_mask[s_y:e_y + 1, x_i] = 1
+    # Fill any remaining unsealed free pixels (e.g. inside doorways / vestibules) from adjacent labeled pixels
+    q2 = deque((x_i, y_i, int(lab[y_i, x_i])) for y_i, x_i in zip(*np.nonzero(lab > 0))
+               if any(0 <= x_i+dx < W and 0 <= y_i+dy < H and free_mask[y_i+dy, x_i+dx] and lab[y_i+dy, x_i+dx] == 0 for dx, dy in ((1,0),(-1,0),(0,1),(0,-1))))
+    while q2:
+        cx_i, cy_i, sid_i = q2.popleft()
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            nx_i, ny_i = cx_i + dx, cy_i + dy
+            if 0 <= nx_i < W and 0 <= ny_i < H and free_mask[ny_i, nx_i] and lab[ny_i, nx_i] == 0:
+                lab[ny_i, nx_i] = sid_i
+                q2.append((nx_i, ny_i, sid_i))
 
     stair_boxes = [box(r[0] - .25, r[1] - .25, r[2] + .25, r[3] + .25) for r in halls.values()]
     exit_lines = [LineString(e['line']) for e in exits]
@@ -559,7 +596,7 @@ for k in ALL_FLOORS:
             ys, xs = np.nonzero(cl_c == i)
             w_m = (xs.max() - xs.min() + 1) * CELL; h_m = (ys.max() - ys.min() + 1) * CELL
             length = w_m if horiz else h_m; thick = h_m if horiz else w_m
-            if not (0.60 <= length <= 2.65 and 0.05 <= thick <= 0.75): continue
+            if not (0.65 <= length <= 2.65 and 0.05 <= thick <= 0.95): continue
             cx = ox + (xs.min() + xs.max()) / 2 * CELL; cy = oy + (ys.min() + ys.max()) / 2 * CELL
             if any(sb.contains(Point(cx, cy)) for sb in stair_boxes): continue
             if any(el.distance(Point(world([cx, cy]))) < 1.1 for el in exit_lines): continue

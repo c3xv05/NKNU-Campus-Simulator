@@ -8,4 +8,14 @@ const q=JSON.parse(process.argv[2]),out={};
 for(const [k,[x,z]] of Object.entries(q.walk||{}))out[k]=+n.walkHeight(x,z,t.height(x,z)).toFixed(3);
 for(const [k,[x,z]] of Object.entries(q.raw||{}))out[k]=+t.rawHeight(x,z).toFixed(3);
 for(const [k,[x,z]] of Object.entries(q.terrain||{}))out[k]=+t.height(x,z).toFixed(3);
+// Kerb-side tile top where the rendered sidewalk tiles (data/sidewalk-plan.js) adjoin the point (within 0.35 m),
+// otherwise the walking height over the terrain as rendered: graded by the road network exactly as index.html does
+// (edge pavement, obstacles, protected platforms), so the paved rim neither floats above nor sinks below the lawn.
+// Runs last because grading mutates the terrain mesh used by the other queries.
+if(q.sidewalk){const {createSidewalkSurface}=await import('../sidewalk-surface.js');const {sidewalkPlan}=await import('../data/sidewalk-plan.js');const {motorPavementPlan}=await import('../data/motor-pavement-plan.js');const {ringDistance:distanceToRing}=await import('../terrain.js');
+ const g=createRoadNetwork(c.roads,t.rawHeight,read('data/road-tags.json'),{apron:c.entranceApron,pavedAreas:c.pavedAreas,junctionFillets:c.junctionFillets,sharedGradeGrid:true,edgePavement:motorPavementPlan.infillTriangles,gradeObstacles:[...c.places,...c.buildings].filter(a=>a.height)});
+ const prot=[...c.places.filter(a=>!a.height),...c.water,...c.courts].map(a=>{const xs=a.ring.map(p=>p[0]),zs=a.ring.map(p=>p[1]);return{west:Math.min(...xs),east:Math.max(...xs),north:Math.min(...zs),south:Math.max(...zs),contains:(x,z)=>distanceToRing(x,z,a.ring)===0};});
+ g.gradeTerrain(t.mesh,prot);const sw=createSidewalkSurface(g,sidewalkPlan,(x,z)=>t.height(x,z));
+ for(const [k,[x,z]] of Object.entries(q.sidewalk)){let best=null;for(const r of [0,.1,.2,.35])for(let i=0;i<16&&best===null;i++){const h=sw.heightAt(x+Math.cos(i*Math.PI/8)*r,z+Math.sin(i*Math.PI/8)*r);if(h!==null)best=h;}
+  out[k]=+(best??t.height(x,z)).toFixed(3);}}
 console.log(JSON.stringify(out));

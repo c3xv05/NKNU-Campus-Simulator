@@ -17,6 +17,93 @@
   - 步道 `444867702` 現止於牆頂。
   - 中庭 S01 前緣既有小縫隙。
 
+## 2026-12-04（開發者限定車種 8 台 3D 造型依實車原型重製）
+
+- 使用者反映原版限定車種造型不夠貼近實車原型，要求依實車重做並附圖審核通過後再合併上線：Tesla Cybertruck（超級卡車）、Lamborghini Aventador（大牛）、Mercedes-AMG GT Coupé（賓賓哥跑車）、BMW 4 Coupé M Racing Edition（寶寶馬）、Bugatti Veyron（威孟龍）、McLaren 720S（老麥）、Porsche 911 GT3（寶傑）、LaFerrari（拉完了法）。全車維持無品牌標誌／文字。
+- `vehicles/limited-cars.js`：重寫 7 台超跑幾何引擎，改為 16 點斷面雕塑車身（分離引擎蓋與隆起葉子板、真實輪拱內凹切口與內襯）、獨立玻璃座艙與 A 柱、立體多輻輪圈＋煞車碟盤＋獨立固定卡鉗、清漆烤漆材質，並修正各車原型特徵（大牛稜面楔形／三箭頭 Y 尾燈／中置六角四出；賓賓哥長車頭／貼合 Panamericana 直瀑水箱罩／四出；寶寶馬三廂比例／貼合碳纖車頂／直立雙腎橫柵／L 尾燈；威孟龍正立馬蹄水箱罩／C-line／雙 W16 進氣／四圓尾燈／中置矩形排氣；老麥眼窩頭燈槽／內縮蝶翼門氣道／高位雙圓排氣；寶傑 911 斜背車頂線／貼合斜橢圓頭燈／前蓋雙鼻孔／上掛式鵝頸尾翼／貫穿尾燈；拉完了法 F1 鼻翼／單圓雙尾燈／雙邊四出排氣＋F1 雨霧燈）。
+- `vehicles/garage-cars.js`：重寫 `buildSuperTruckMesh`（亮面不鏽鋼稜面外骨骼、單峰三角形車頂、後車斗黑色橫條電動捲簾蓋、貼齊離地高度之梯形輪拱、三角形後視鏡、前後全寬燈條、7 輻幾何空力輪蓋）。
+- 驗證：8 台車四視角審核圖獲使用者確認核准；實機無頭 Chrome 驗證訪客隱藏、開發者逐台召喚與上車、極速上限 86–100 km/h、登出移除、0 JS 錯誤。
+
+## 2026-12-04（燕巢 → 和平 路程：國道原型）
+
+- 使用者：想做從燕巢開到和平的功能，挑平面道路與國道兩條路線、只做沿路街景。決定：平面道路可騎機車或開汽車、國道限汽車或校車（校車未來新增）；汽車與校車要從學校開出來、不能召喚（開發者限定車種除外）；外觀先簡單、校門口之後再修；時間用倍數。平面路線改走民族路，先做國道。
+- 路線：OSRM 公開服務規劃（`routes/source/*-osrm.json`，`routes/overview.jpg`）。國道 24.3 km：台22 → 燕巢交流道 → 國10 → 鼎金系統 → 國1 → 高雄交流道 → 中正一路 → 四維路 → 和平一路。平面 23.8 km：台22 → 旗楠路 → 德民路 → 台1 高楠公路 → 民族一路 → 建國一路 → 和平一路（場景未做）。
+- 新增 `drive.html`／`drive.css`／`drive.js`／`drive-world.js`、`scripts/build-drive-route.py` → `routes/highway/route.json`，詳見 `routes/README.md`。路程自成座標系、平坦、程序化街景；400 m 分段串流、浮動原點；預設 5 倍速（1／2／5／10／20）。
+- 燕巢 `index.html`：開車或騎車到大門（30 m 內）出現「🛣 走國道前往和平校區」；機車顯示停用（國道不能騎機車）；開車點擊後寫入 `sessionStorage` 交接（車款、顏色）並前往 `drive.html`。`vehicles/garage-cars.js` 匯出 `DRIVE_MODELS`／`buildVehicleMesh`，車庫車輛記錄 `color`。
+- `drive.html` 無交接時無法開始（不能召喚）；開發者可「直接選車測試」，`[`／`]` 跳 1 km。
+- 測試：`tests/drive-route.mjs`（端點、連續、路段順序、路緣不反折、斷面連續、門架在出口前）、`tests/drive-route-browser.mjs`（步行無按鈕、機車拒絕、車庫內無按鈕、大門開車出發、交接保留車款、全線串流、抵達）。
+- 網路：環境白名單新增 `router.project-osrm.org`、`overpass-api.de`（連線被對方重設）、`overpass.kumi.systems`（查詢被自動權限檢查擋下，尚未取得 OSM 沿路建物）。
+- 2026-12-04 續：合併 main（#160、#161）；使用者同意七台限定超跑也可開上國道（`DRIVE_MODELS` 加入 `LIMITED_MODELS`，`buildVehicleMesh` 用 `buildLimitedCarMesh`），`drive-route-browser` 加測大牛與超級卡車交接。
+- 待辦：平面道路（民族路）場景與機車上路；校車；路口橫向道路／紅綠燈；國道出口主線延續與高架坡度；OSM 沿路建物；和平端抵達時保留車輛；燕巢大門與和平入口外觀。
+
+## 2026-12-04（開發者限定車種：七台超跑）
+
+- 使用者：加入七台外型對應真實車款的車，遊戲內用化名：Lamborghini Aventador→「大牛」、Mercedes-AMG GT Coupé→「賓賓哥跑車」、BMW 4 Coupé M Racing Edition→「寶寶馬」、Bugatti Veyron→「威孟龍」、McLaren 720S→「老麥」、Porsche 911 GT3→「寶傑」、LaFerrari→「拉完了法」。使用者選擇：與超級卡車同放在開發者「🚚 限定車種」選單（只燕巢）；極速依真實排名分布：寶寶馬 86、賓賓哥 88、寶傑 90、大牛 94、老麥 95、拉完了法 98、威孟龍 100 km/h。車上不做任何品牌標誌或文字。
+- `vehicles/limited-cars.js`：`LIMITED_MODELS`（實車長寬高、軸距位置、站點表 `[zf, top, belt, beltHalf, roofHalf, glass]` 放樣車身，大牛用稜面）＋各車特徵部件（大牛 Y 形尾燈／側進氣／引擎蓋百葉；賓賓哥直條水箱罩／長車頭／鴨尾；寶寶馬大型直立雙腎水箱罩／L 尾燈／碳纖車頂；威孟龍馬蹄形水箱罩／雙色車身／車頂進氣；老麥眼窩頭燈／車門進氣／氣動尾翼；寶傑圓頭燈／全寬尾燈／鵝頸大尾翼；拉完了法黑色車頂／鼻翼／圓形四尾燈）。
+- `vehicles/garage-cars.js`：`spawnLimited(id,…)`／`removeLimited()`／`limitedModels`；地圖上同時只有一台限定車，召喚另一台會移除前一台。`index.html` 選單依 `limitedModels` 產生按鈕（`data-limited`）。
+- 測試：`tests/super-truck-browser.mjs` 改名為 `tests/limited-cars-browser.mjs`，逐台召喚檢查上車與極速；`SHOTS=1` 另存每台側／前／後截圖。
+
+## 2026-12-04（開發者限定車種「超級卡車」）
+
+- 使用者：開發者可額外開出限定車種，新增一台以電動皮卡楔形（不鏽鋼稜面車身）為外型的車，最高時速 95 km/h，名稱「超級卡車」。不加任何品牌標誌或文字。
+- `vehicles/garage-cars.js`：新增 `SUPER_TRUCK`（長 5.68、寬 2.03、高 1.79 m，`limited:true`）與 `buildSuperTruckMesh()`（六角斷面稜面車身、低車鼻→前座上方屋脊→長斜面到尾門、沿車身取樣的玻璃罩、六角輪拱板、前後全寬燈條）；`createGarageCars()` 回傳 `spawnSuperTruck(x,y,z,yaw)`（全場只一台，重複召喚會移到玩家位置）與 `removeSuperTruck()`。沿用同一個 `stepCar`：馬路 95 km/h、非馬路上限 48.6 km/h、室內 34 km/h。
+- `index.html`：開發者懸浮選單新增「🚚 限定車種 → 召喚並駕駛『超級卡車』」，在玩家位置生成並直接上車；訪客看不到按鈕、呼叫也無效；登出開發者時自動下車並移除卡車。
+- 測試：新增 `tests/super-truck-browser.mjs`（已改名 `tests/limited-cars-browser.mjs`；Node Playwright；需本機 8000 埠靜態伺服器、`THREE_MODULE_PATH`，`NODE_PATH=$(npm root -g)`）：訪客隱藏、開發者召喚上車、馬路上限 95 km/h、登出移除、無 JS 錯誤。
+- 待辦：是否也要在和平校區提供（目前只有燕巢）；外觀細節（車斗蓋、後視鏡）待使用者看過再調。
+
+## 2026-12-04（圖資大樓前 Y 字路口依正射影像放大、扇形廣場收邊）
+
+- 使用者：圖資大樓與門口步道對比真實，問題是路口太小。依 NLSC 2023 正射影像量測：分隔島南緣比原 V 形尖端偏北 2～11 m，S04 東側扇形廣場前有路邊停車帶並以大圓弧接 S13。新增 `facilities/library-junction/`（`layout.json` 量測路緣、README 說明依據與重建順序）與 `scripts/build-library-junction.py`：只加 `library-y-*` 柏油補片與沿新路緣的白磚，道路中心線／路寬／坡度不動。
+- 為避免非逐位元可重現的生成器改到遠處，新增 `scripts/rebuild_window.py`，`build-sidewalk-plan.py`／`build-motor-pavement-plan.py`／`build-pedestrian-patches.py` 支援 `REBUILD_WINDOW` 只更新視窗內（本次 `-60,-130,12,-32`）。
+- 標線：`s03-library-fan` 斑馬線加 `span` 跨過停車帶（建置腳本、`road-renderer.js`、`roadside-planters/layout.js` 支援），S13 斑馬線／停止線移到影像位置，路口導引線重畫，`markingCut` 內不畫路口邊線。
+- 扇形 approach 外緣改取實際磚面高度（`library-heights.mjs` `sidewalk`），消除藍色細縫與落差；訪客傳送點改到扇形旁磚面 (−14.75, −44.25)。B1 高度、`groundOutline`、`cuts` 不變。
+- 測試：新增 `tests/library-junction.mjs`；`library-interior`、`roadside-planters`、`roads`、`road-markings`、`sidewalk-level`、`travel-landscape`、`developer-travel` 通過（`jiyuan-interior`、`photo-buildings`、`zones` 在修改前 HEAD 即失敗）。
+- 路緣圓弧過渡與門前地磚（續 2）：柏油在 `roundZone` 內做 6 m 閉運算／1.5 m 開運算，東緣末端切線併入 S13 東南路緣；`frontPaving`（S04 東側 z −83～−43.5）人行道改用扇形廣場地磚（`site-details.js` 材質群組），其餘維持白磚。
+- 淺藍細縫（續）：地形挖除外擴 5 cm 的外緣補薄緣石（`_rim_fill`，14 片）；approach 南尖端高度改取整地後地形（`library-heights.mjs` `sidewalk` 備援套用 `gradeTerrain`），消除斜看露出的天空。
+- 待辦：停車格線、北側停車場範圍、行道樹與屋頂外觀。
+## 2026-12-04（歸燕食巢前詠霽路對齊電子地圖、門口步道／傳送點／禁停網格、人行道接縫）
+
+- 使用者核准：合併前一版、把靠 S21 那半段整條移到地圖位置、禁停網格移到食巢門口前、P06 步道移到門口前、傳送點改到門口、食巢前人行道斷開處接起來。
+- `scripts/widen-swallow-frontage.py` 改為依電子地圖重新置中（取代下面「對側路緣原地不動」）：S06 末段（S21 節點之後，S21 節點不動）加密 ≤2 m，中心線往食巢側位移 0 →（10 m 內）3.8 m → 維持到 24 m →（節點）2.5 m；S07 位移 2.5 m 隨 10.5→7 m 收束在 20 m 內歸零（S22 節點不動）。寬度 10.5 m 兩側路緣都跟著中心線走。正門牆面到瀝青（20/35/50/65/80%）：17.8/15.3/15.4/16.2/18.1 m（電子地圖約 15.8/15.2/15.2/15.2/18.2 m）。
+- P06（`facilities/campus-plazas/layout.json`）改從門廊前緣中心 `[-224.505,-32.164]` 沿正門軸線直走到路緣（寬 3 m，舊線存 `beforeDoorAlignment`）。
+- 傳送點：`buildings/swallow-restaurant/building.json` `geometry.arrival = [-225.76,-33.59]`（門廊外、P06 上）；`travel.js` 有 `arrival` 時騎車仍用路上的 `roadArrival`。
+- 禁停網格 `yongji-swallow`：distance 316.6、`offset -2.55`（負值＝往食巢側）、長 7 m、寬 4.5 m，整塊在食巢側車道、正門前；`road-renderer.js` `drawYellowGrid` 支援 `offset`，有 offset 的網格不再遮掉中心黃線。
+- 人行道接縫：S06 與 S07 人行道在節點處留有約 1 m 寬楔形草縫，新增 pedestrianArea `swallow-front-sidewalk-join` 補齊（不伸入車道）。
+- 衍生資料同樣只拼接窗口 x −264～−198、z −82～−12；`tests/swallow-frontage-width.mjs` 改為檢查新中心線位移、兩側路緣、P06／傳送點／網格對準正門與人行道接縫。
+
+## 2026-12-04（歸燕食巢前詠霽路往食巢側加寬：第一版，已由上方取代部分內容）
+
+- 使用者：「歸燕現實中離 S06 好像沒有這麼遠」，判斷是遊戲道路不夠寬。疊圖查核：食巢位置與 2023 正射影像屋頂吻合（不移樓）；國土測繪中心 2023 通用電子地圖（WMTS `EMAP`）道路面與照片上的黃色禁停網格顯示，食巢側路緣約在原中心線外 7 m，遊戲只到 3.5 m（S06 末 35 m 由 10.5 m 收束成 7 m、S07 起點 7 m）；對側路緣兩者相符。正門牆面到路緣：電子地圖約 15 m，加寬前遊戲約 19 m。
+- `scripts/widen-swallow-frontage.py`（冪等，原值存 `beforeSwallowWidening`）：S06（`293423729`）取消末端收束，10.5 m 一路到 S06×S07 節點；S07（`382869349`）起點 10.5 m、20 m 內收回 7 m（S22 岔口節點 `[-254.5,-29.5]` 不動）。中心線往食巢側移「加寬量的一半」（S06 末段依舊收束曲線逐點計算、S07 依新收束），**對側路緣原地不動**；兩段都加密到 ≤2 m 一點並寫入 `preservedLine`（避免 `prepareRoadCurves` 從 `sourceLine` 重新圓角）。S21 路口與其他道路節點不動。
+- 衍生資料：重建流程（build-junction-fillets → build-campus-plazas → build-zhili-curbcuts → build-walk-obstacles → build-pedestrian-patches → build-sidewalk-plan → build-motor-pavement-plan → build-court-access → build-road-regions → build-sidewalk-sections → build-r04-vegetation）在**未改任何輸入**時也會讓全校別處資料漂移（main 上已提交的資料不是這串流程的定點），所以這次**只把窗口 x −264～−198、z −82～−12 內的重建結果拼回**已提交資料：路面三角網、人行道三角形／區域、junctionFillets（5 個換 7 個）、R04 植被與道路分區外框（窗口外頂點逐一相同），sidewalk-sections 只有 S06／S07 兩筆變；roadRegionRevision 依原公式重算。窗口外沒有任何幾何改變。
+- 正門牆面沿法線到瀝青（牆的 20/35/50/65/80% 處）：加寬前 19.2/19.1/19.9/21.4/22.7 m → 現在 18.1/16.0/16.4/18.8/21.4 m；電子地圖約 15.8/15.2/15.2/15.2/18.2 m。靠 S21 那半段電子地圖道路整條偏東南（對側路緣也比模型靠食巢約 3 m），若要更貼近需移動對側路緣，等使用者決定。
+- 黃色禁停網格（`data/road-markings.js` `yongji-swallow`）仍畫在 S06 中心線上（已隨中心線往食巢側移約 1 m）；照片上實際網格在靠食巢那半邊，尚未改。
+- 驗證：新增 `tests/swallow-frontage-width.mjs`（對側路緣不動、食巢側加寬、10.5→7 m 收束、人行道不壓路／不進樓、牆前 3 m 無瀝青、跨路到門口行走面無 >0.2 m 高差）；全部 Node 測試通過，僅 `jiyuan-interior`、`photo-buildings`、`zones` 與 main 相同的既有失敗；Python 幾何測試 `court-yongxu-r04-geometry`、`spatial-corrections-geometry` 於 main 亦失敗，其餘需要舊提交歷史者在淺層 clone 無法執行。空拍與地面截圖確認路面、人行道、草地連續。
+- 待辦：飛燕東側舊 OSM 步道（383447312、444988441／444988442 穿過飛燕舊位置）尚未整理；禁停網格橫向位置；食巢正門前（P06 以外）是否鋪門前廣場由使用者決定。
+
+## 2026-12-04（寰宇 1F–3F 依平面圖嚴謹校核：缺牆補齊、全棟門框門牌與 2F 出入口）
+
+- 對照 `buildings/huanyu/source/floor-{1,2,3}.pdf` 逐層疊圖排查並修正 `scripts/build-huanyu-interior.py`：
+  - **補齊缺牆**：補回原被 `repeating_lines` 誤刪的 PDF 雙線隔牆：1F `102 控制／放映室` 東牆、`105`/`107` 靠玄關側實牆；2F `202 副室`、`206 副室`、`211`/`213 副室` 隔牆與 `210` 西實牆。
+  - **全棟門框與走廊門牌**：移除門洞偵測 7 px 膨脹（原本導致緊鄰 0.65 m 柱子的教室門全被過濾），改於空間 BFS 前先偵測並暫封門洞，配合雙走廊密集種子防止走廊與房間互相滲透；1F／2F／3F 門物件由 `13 / 12 / 9` 提升至 `37 / 26 / 25`。
+  - **2F 出入口**：西側主入口對齊 PDF 四扇對開門（`x = -21.79..-17.95`），補開南翼走廊通 2F 中庭露台（`216`/`214` 間）雙開門；`201` 錨點移至門口淨空區 `[4.2, -12.5]`。
+- **驗證**：`tests/huanyu-interior.mjs`（100% 空間可達、8 段樓梯）與 `tests/room-search.mjs` 通過。
+
+## 2026-12-04（致理 1F 演講廳空調機房西側矩形改露天銜接下層廣場）
+
+- 依使用者更正：致理 1F 演講廳空調機房西側矩形區（圖面 `x = 1.2–11.25, y = 15.5–20.6`，南／西側為單線非牆面）實為露天而非室內，無高差處直接銜接下層廣場，2F 上方依圖面保留花台 C 區（`x = 8.2–11.25`）懸挑、僅 `x = 1.2–8.2` 露天。
+- `scripts/build-zhili-interior.py`：自 `OUTLINE_1F` 扣除 `AC_TERRACE_1F`、保留下方 `B1_OUTLINE`（西北廁所／門廳與 B1 天花完整）、`NO_WINDOWS['1']` 避免新外牆生窗、`site.plaza` 依 2F 圖保留 `x = 8.2–11.25`；重建 `buildings/zhili/interior.json`。
+- `data/campus.json`：保留 `2ff8ce9` 廣場裁切、`a3b2d86` 步道清理與 `8101904` 寰宇移位成果，將該區併入 `courtyard` 下層廣場與 `footprints`（`+51.25 m²`，與致理 1F 重疊 `0.0002 m²`），上層廣場扣除 `x = 0–8.2, y = 14.7–20.6`（清掉花台 C 以南殘留的浮空 2F 樓板條帶與舊欄杆）。
+- **2F 花台 C 與欄杆暫緩（`scripts/zhili_curbcuts.py`、`build-zhili-curbcuts.py`）**：依 2F 平面圖補建花台 C（C 字形磁磚花圃、內外磁磚座椅與中央樹穴花台，全數落於上層廣場內 `outside_upper = 0.0000`）；新舊廣場重疊部分以新廣場（寰宇／致理 2F）為準（裁切至 `0.0 m²` 重疊）；依使用者要求，2F 上層廣場欄杆暫不加入（`zhiliCurbCuts.railings.lines = []`），待廣場調整完成後再補回。
+- 驗證：`zhili-interior`、`campus-plazas`、`gauss-interior`、`huanyu-interior`、`two-level-plaza`、`room-search`、`photo-access`、`frontage-alignment`、`selected-road-widths`、`s06-frontage-grade` 全部通過；節點物理驗證南／西兩側暢通無阻擋、東／北牆與兩組關閉門扇維持阻擋、B1 天花與地坪完整。
+
+## 2026-12-02（S06 詠絮樓～歸燕食巢前方緩坡校正）
+
+使用者確認：歸燕食巢、飛燕與詠絮樓確實維持在同一共同平面（`restaurant-quarter`，約 `50.10 m`、建築地台 `50.286 m`），但前方 S06 從詠絮樓入口（S21 路口 `z=-68.7`）往歸燕食巢前（S06×S07 路口 `z=-40.8`）這段約 35 m 原先被共同平台拉平（僅 `+0.23 m`），實地體感仍有約 1.5–2 m（約 4%–6%）的一路上行緩坡，且共同平面大約與 S06×S07 同高、S21 路口較低（S21 進詠絮樓微上坡）。
+- **實作**：比照 S05 前方縱坡（`data/s05-frontage-grade.js`），新增 `data/s06-frontage-grade.js`（`road: 293423729`、`knotsZ: [-170, -68.7, -45.5]`、`knotOffsets: [0, -1.65, 0]`、`smoothing: 4`、`rampNorth: 15`、`rampSouth: 1`、`core: 14`、`fade: 23`），`local-road-grade.js` 擴充選用 `knotOffsets`（S05 無此欄故逐位元不變），`roads.js` 接入 `s06Grade` 疊加至共用高度場，並在 `gradeTerrain` 與 `walkHeight` 針對 S06 影響區內的 `restaurant-quarter` 邊緣（`s06w > 0`）依同一側向權重平順銜接地形、S21 與行走面（`fade` 23 m 以外之共同平台與三棟建築完全不動）。
+- **成果**：S06 自 S21 路口（`48.24 m`）連續緩坡上行至 S06×S07（`50.10 m`），高差 **`+1.86 m`**（約 `5.4%`）；S06×S07、歸燕食巢正前路點（`50.10 m`）、詠絮樓前庭（`50.10 m`）與三棟建築共同平面完全保留；S21 由 S06 平順爬升 `+1.86 m` 進詠絮樓前庭。
+- **測試**：新增 `tests/s06-frontage-grade.mjs`；更新 `tests/spatial-corrections.mjs` 的 S21 爬升上限（`< 1.5` → `< 2.2`）；`yongji-slope`、`campus-plazas`、`yongxu-forecourt`、`s06-planter`、`s05-frontage-grade`、`campus-refinements`、`campus-realism`、`swallow-interior`、`huanyu-interior`、`travel-landscape`、`developer-travel`、`photo-access`、`court-yongxu-r04`、`teaching-quarter`、`campus-corridors`、`two-level-plaza`、`room-search`、`day-night`、`roads`、`selected-road-widths`、`frontage-alignment`、`zhili-interior`、`gauss-interior`、`library-interior`、`biology-drawing` 全數通過。
+
 ## 2026-12-03（生科 A／B 館 1F–3F 依平面圖建立可步行室內）
 
 依使用者確認範圍，完成生科 A 館（生物科技館 `444867696`）與生科 B 館（生物教學大樓 `444867695`）1F–3F 可步行室內，4F–5F 維持實心量體與平面圖窗位（比照高斯／寰宇）：
@@ -28,7 +115,10 @@
   - 開啟中間 1F 通廊兩端大門（`scripts/biology_layout.py` `END_DOORS` 改 `door-open`）與 2F 露天平台往兩館入口；遠端 1F 戶外門維持關閉。
 - **共用執行端與找教室**：`buildings/zhili/interior.js` 註冊 `BIO_A_OSM`／`BIO_B_OSM` 至 `PLAN_OSMS`，新增逐層高 `fl.height` 與 `floorLevels` 支援；`room-search.js` 加入生科 A／B 別名；`buildings/bio-{a,b}/building.json` 啟用 `interiorKind: "plan"`、`customFacade: true` 並同步更新 `buildings/catalog.json` 與 `data/campus.json` 連接處端門。
 - **驗證**：新增 `tests/bio-interior.mjs`（1F／2F 連接處進出、8 段樓梯實走、全層 BFS 可達性、樓層隔離、找教室），更新 `tests/biology-drawing-geometry.py`（端門開啟）與 `tests/room-search.mjs`；全套 Node 回歸測試與 `biology-drawing-geometry.py` 通過，並以無頭 Chrome WebGL 實機截圖確認無 JS 錯誤。
-- **待辦**：使用者走查兩館室內動線與細節；日後若有 4F–5F 平面圖、A 館房號或各室用途可再補家具與門牌。
+- **舊 OSM 步道清理（2026-12-04）**：移除生科東側廣場與坡道階梯北方殘留的三條舊 OSM 步道／階梯線（`444867697`、`444867701`、`444867702`），以 `removeFootpaths` 保留原始路徑點供 `landscape.js` 重播植栽種子序列，不影響全校其餘植栽；更新 `tests/selected-road-widths.mjs`（路寬 ≤ 2.5 m 道路 `30 → 27`）。
+- **樓層更正（2026-12-04）**：依使用者確認，生科 A／B 館實際只有三樓（`floors: 3`、`height: 12.5 m`、`floorLevels: [0, 4.5, 8.5, 12.5]`），四樓為露天頂樓（`RF`），僅樓梯間／電梯間有屋突室內，其餘為女兒牆與凸起小裝飾；移除假設的 4F–5F 實心量體，3F 中梯／東梯續接至 `RF` 屋突並開放頂樓步行（12 段樓梯全數實走通過 `tests/bio-interior.mjs`）。
+- **外觀依官方照片更新（2026-12-04）**：依高師大營繕組 97–99 年工程統計 PDF（第 3／7 頁生物科技館與生物教學大樓完工照），兩館外觀改為實景**橘紅磚主牆（`#a65b44`）＋淺灰混凝土樓層飾帶／屋頂壓頂／女兒牆凸起柱頭（`#adb1af`）＋1F 深灰抿石子基座**，詳見 `docs/research/buildings.md`。
+- **待辦**：使用者走查兩館室內與頂樓動線；日後若有 A 館房號或各室用途可再補家具與門牌。
 
 ## 2026-12-03（S02～S04、S12 南側、S13 人行道外移 3.6 m 與路側花圃：草、樹、路燈）
 

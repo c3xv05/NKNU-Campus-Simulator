@@ -461,14 +461,19 @@ for k in range(nst):
 # the G/H stair heads land on it.
 H_N = ((26.76, 73.14), (15.95, 64.93)); G_S = ((23.65, 92.94), (10.51, 97.13))
 approach = annulus(37.35, 41.4).intersection(half(*H_N, (15, 82)).buffer(1.2)).intersection(half(*G_S, (15, 82)).buffer(1.2))
+# The site outline / terrain cuts use the raw approach buffered by 0.05 m (see `ground`); pave that rim too so the
+# S04 kerb-side tiles meet the approach with no see-through slit (2026-12-04, facilities/library-junction).
+approach_raw = approach
+approach = approach.buffer(.05, join_style=2).difference(fanC.buffer(37.35, 128))
 # Sloped: the inner edge meets the fan top, the outer edge the live S04 roadside walking height.
 _at = tris(approach); _pts = {f'p{i}': [_at[2 * i], _at[2 * i + 1]] for i in range(len(_at) // 2)}
-_hw = json.loads(subprocess.run(['node', str(root / 'scripts/library-heights.mjs'), json.dumps({'walk': _pts})], capture_output=True, text=True, check=True).stdout)
+# outer rim at the kerb-side tile top (road + 0.185), not the lower ground walking height, so the tiles meet it flush
+_hw = json.loads(subprocess.run(['node', str(root / 'scripts/library-heights.mjs'), json.dumps({'sidewalk': _pts})], capture_output=True, text=True, check=True).stdout)
 def _inv(w):   # world -> drawing
     c, s = math.cos(LD.THETA), math.sin(LD.THETA); x, z = w[0] - LD.T[0], w[1] - LD.T[1]; return (c * x + s * z, -s * x + c * z)
 _yv = []
 for i in range(len(_at) // 2):
-    d = _inv(_pts[f'p{i}']); r = math.dist(d, FAN_C); k = min(1, max(0, (r - 37.35) / 3.0))
+    d = _inv(_pts[f'p{i}']); r = math.dist(d, FAN_C); k = min(1, max(0, (r - 37.35) / 4.05))   # linear across the whole 4.05 m approach width
     _yv.append(round(top_rel * (1 - k) + (_hw[f'p{i}'] - BASE) * k, 3))
 walks.append({'t': _at, 'y': round(top_rel, 4), 'yv': _yv, 'm': 'paving', 'k': 'approach'})
 def approach_height(w):
@@ -567,9 +572,36 @@ paint.append(LineString([(66.4, 45.5), (88.9, 45.5)]).buffer(.06))
 prism(unary_union(paint).intersection(PARK), .0, .03, 'paint', False)
 
 # ------------------------------------------------------------------ terrain / ground cut
-ground = unary_union([E1, deck, fan, p203, apron, PARK, approach, EAST_OUT_1F.intersection(E2)]).buffer(.05)
+ground = unary_union([E1, deck, fan, p203, apron, PARK, approach_raw, EAST_OUT_1F.intersection(E2)]).buffer(.05)
 site_ring = unary_union([E1.buffer(2.4), deck.buffer(1.0), box(41, 41, 86.0, 48), box(64, 37.5, 90, 48), box(85.6, 55, 89, 72)]).buffer(0)
 site_ring = max(parts(site_ring), key=lambda p: p.area).simplify(.3)
+
+# The terrain cut is the paved site grown by 5 cm; along the outer edge that rim had nothing over it, so the sky showed
+# through as thin light-blue slivers (north stair head, west edge). Close each uncovered rim piece with a thin edge
+# strip whose top is the lowest neighbouring walk surface (2026-12-04).
+def _rim_fill():
+    from shapely.geometry import Polygon as _P
+    wtris = []
+    for w in walks:
+        t = w['t']
+        for o in range(0, len(t), 6):
+            ys = [w['yv'][o // 2 + j] for j in range(3)] if w.get('yv') else [w['y']] * 3
+            wtris.append((_P([(t[o], t[o + 1]), (t[o + 2], t[o + 3]), (t[o + 4], t[o + 5])]), ys))
+    cover = unary_union([p for p, _ in wtris if p.area > 1e-9] + [_P(p['p'][0], p['p'][1:]).buffer(0) for p in prisms])
+    gw = unary_union([_P([W(q) for q in list(p.simplify(.05).exterior.coords)]).buffer(0) for p in parts(ground)])
+    rim = gw.difference(gw.buffer(-.3, join_style=2)).difference(cover)
+    n = 0
+    for piece in parts(rim):
+        if piece.area < 2e-4: continue
+        near = piece.buffer(.2)
+        hs = [y for p, ys in wtris if p.intersects(near) for y in ys]
+        if not hs: continue
+        top = min(hs)
+        prisms.append({'p': [[[round(x, 4), round(z, 4)] for x, z in list(piece.buffer(.02, join_style=2).exterior.coords)[:-1]]],
+                       'y0': round(top - .6, 3), 'y1': round(top, 3), 'm': 'trim', 'b': 0})
+        n += 1
+    return n
+print('rim fill pieces', _rim_fill())
 
 out = {'version': 1, 'building': 381963953, 'key': 'library', 'signText': '圖資大樓', 'base': BASE, 'floorHeight': H, 'slab': SLAB,
        'transform': LD.transform(),
@@ -590,7 +622,7 @@ g['terrainRing'] = [[round(v, 3) for v in q] for q in out['site']['terrainRing']
 g['platformAnchor'] = [round(v, 3) for v in out['site']['anchor']]
 g['platformOffset'] = round(BASE - SH['anchor'], 3)
 g.update(height=2 * H, floors=2, floorHeight=H, basementFloors=0)
-g['arrival'] = [round(v, 2) for v in W((4.5, 89.0))]    # visitor teleport: S04 sidewalk beside the fan plaza, ~25 m from the building ring (the S04 footways that used to serve it were removed 2026-11-26)
+g['arrival'] = [round(v, 2) for v in W((5.37, 99.07))]  # visitor teleport: kerb-side tiles at the fan plaza's SW corner (2026-12-04: the former spot (4.5, 89.0) is now the S04 roadside bay, facilities/library-junction)
 g['drawingPlacement'] = {'source': 'buildings/library/source/floor-1F.pdf, floor-2F.pdf', 'metresPerPoint': LD.S, 'rotationDeg': math.degrees(LD.THETA), 'translation': list(LD.T),
                          'levels': '圖面1F＝遊戲B1（B1地面＝base），圖面2F＝遊戲1F（+4.5m，西側扇形廣場204入口）；使用者2026-11-25確認無其他樓層',
                          'base': BASE, 's04Sidewalk': SIDEWALK}
