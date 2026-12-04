@@ -54,6 +54,18 @@ for(const s of [3000,8000,14000,17000,21000,22500,24000]){
   const c=await page.evaluate('({chunks:driveDebug.chunks.size,s:driveDebug.car.s})');
   assert(c.chunks>=2&&c.s>s-40&&c.s<s+800,'stream at '+s+' '+JSON.stringify(c));
 }
+// 3b. 國道細節: the car rides on the 鼎金 flyover; cruise stops at a red light; running one warns.
+await page.evaluate('driveDebug.jumpTo(17000)');await page.waitForTimeout(500);
+const fly=await page.evaluate('driveDebug.car.mesh.position.y');assert(fly>14,'not on the flyover: '+fly);
+const red=`(()=>{const j=driveDebug.route.signals.find(j=>j.s>2000&&j.s<5000);const c=driveDebug.car;c.simTime=((42-j.s*0.37)%70+70)%70+70;return j;})()`;
+const sig=await page.evaluate(`(()=>{driveDebug.setMultiplier(1);const j=${red};driveDebug.jumpTo(j.stopS-60);for(const t of driveDebug.traffic)t.mesh.parent&&t.mesh.parent.remove(t.mesh);driveDebug.traffic.length=0;const c=driveDebug.car;c.v=0;c.cruise=true;return {stopS:j.stopS};})()`);
+await page.waitForTimeout(9000);
+const stopped=await page.evaluate('({front:driveDebug.car.s+driveDebug.car.spec.len/2,v:driveDebug.car.v})');
+assert(stopped.front<=sig.stopS+0.2&&stopped.front>sig.stopS-25&&stopped.v<0.6,'cruise did not stop at red '+JSON.stringify(stopped)+' '+sig.stopS);
+assert(await page.locator('#signalHint').isVisible()&&(await page.locator('#signalHint').innerText()).includes('紅燈'),'no red-light hint');
+await page.evaluate(`(()=>{const j=${red};const c=driveDebug.car;c.cruise=false;driveDebug.jumpTo(j.stopS-c.spec.len/2-3);c.v=14;})()`);
+await page.waitForTimeout(700);
+assert((await page.locator('#toast').innerText()).includes('闖紅燈'),'no red-light warning');
 await page.evaluate('driveDebug.jumpTo(driveDebug.route.length-30)');
 await page.waitForSelector('#arrive:not([hidden])',{timeout:60000});
 assert(await page.evaluate("sessionStorage.getItem('nknu-drive-handoff')")===null,'handoff not consumed on arrival');

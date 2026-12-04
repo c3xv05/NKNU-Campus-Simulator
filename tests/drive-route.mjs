@@ -1,6 +1,6 @@
 // Pure checks for the 燕巢 → 和平 highway route (routes/highway/route.json, drive-world.js).
 import {readFileSync} from 'node:fs';
-import {createRoute} from '../drive-world.js';
+import {createRoute,signalPhase} from '../drive-world.js';
 const assert=(ok,msg)=>{if(!ok)throw new Error(msg);};
 const data=JSON.parse(readFileSync(new URL('../routes/highway/route.json',import.meta.url),'utf8'));
 const route=createRoute(data);
@@ -42,4 +42,23 @@ for(let i=1;i<route.n;i++)for(const k of ['ownA','ownB','outer','left'])
 for(const s of data.signs)assert(s.s>=0&&s.s<=route.length+1,'sign off route '+s.s);
 for(const exit of data.signs.filter(s=>s.kind==='exit'))
   assert(data.signs.some(g=>g.kind==='gantry'&&g.lines[0]===exit.lines[0]&&g.s<exit.s),'no gantry before '+exit.lines[0]);
+// Elevation (user 2026-12-04 國道細節): 國10/國1 on viaducts, 鼎金 system ramp as the high flyover,
+// grades within 4.5 %, city streets and both ends at ground level.
+const Y=route.y;let maxGrade=0;
+for(let i=1;i<route.n;i++)maxGrade=Math.max(maxGrade,Math.abs(Y[i]-Y[i-1])/(route.s[i]-route.s[i-1]));
+assert(maxGrade<=0.046,'grade '+maxGrade);
+assert(Y[0]===0&&Y[route.n-1]===0,'ends not at grade');
+for(let i=0;i<route.n;i++)if(route.kind[i]===0&&route.cs.sidewalk[i]>3.4)assert(Y[i]<0.01,'urban sample elevated at '+i);
+const peak=Math.max(...Y),peakName=route.frame(route.s[Y.indexOf(peak)]).name.name;
+assert(peak>=14&&peakName==='鼎金系統交流道','flyover peak '+peak+' '+peakName);
+for(const [s,name] of [[10000,'高雄支線'],[19000,'中山高速公路']]){const f=route.frame(s);assert(f.name.name===name&&f.y>4,'not elevated at '+s);}
+// Mainline continues past our diverge / arrives before our merge on both freeways.
+const modes=route.ghosts.map(g=>g.mode).join();
+assert(modes==='approach,continue,approach,continue','ghosts '+modes);
+// Urban junctions from OSRM intersections; signals have stop lines before their box.
+assert(route.signals.length>=12,'signals '+route.signals.length);
+for(const j of route.signals){assert(j.stopS<j.s&&j.oppStopS>j.s&&j.legsGeo.length,'signal geometry at '+j.s);assert(route.y[j.i]===0,'signal elevated '+j.s);}
+assert(route.junctions.some(j=>j.kind==='interchange'),'no interchange stubs');
+const ph=new Set();for(let t=0;t<70;t++)ph.add(signalPhase(route.signals[0],t).state);
+assert(ph.size===3,'signal phases '+[...ph]);
 console.log('drive-route: ok',Math.round(route.length),'m',route.n,'samples');

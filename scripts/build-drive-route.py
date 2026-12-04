@@ -42,6 +42,14 @@ EXIT_SIGNS = {
     ],
 }
 ARRIVAL_NAME = '和平校區入口'
+# Vertical profile (MODEL APPROXIMATION, not surveyed): freeway mainlines on viaducts, the
+# system interchange ramp flies over at a higher level, ramps climb at <= GRADE.
+ELEVATION = {'highway': {'高雄支線': 6.0, '中山高速公路': 8.0}}
+ELEVATION_PEAK = {'highway': {'鼎金系統交流道': 16.0}}
+GRADE = 0.045
+GHOST_LENGTH = 700.0   # mainline drawn beyond our diverge / before our merge
+GORE = 300.0           # ramp distance near a diverge / merge without the inner guardrail
+SIGNAL_SPACING = 120.0
 ROUTE_TITLE = {'highway': '國道路線：燕巢 → 國10 → 國1 → 和平'}
 
 R = 6371008.8
@@ -176,6 +184,106 @@ def build(route_id):
         'env': [envs.index(env_at(i)) for i in range(n)],
     }
 
+    # --- vertical profile ------------------------------------------------------------------
+    level = ELEVATION.get(route_id, {})
+    peaks = ELEVATION_PEAK.get(route_id, {})
+    target = [0.0] * n
+    for i, a in enumerate(out_attr):
+        if a['kind'] == 'freeway':
+            target[i] = level.get(a['name'], 6.0)
+    i = 0
+    while i < n:  # ramps: interpolate between the levels on either side (+ optional peak)
+        if out_attr[i]['kind'] != 'ramp':
+            i += 1; continue
+        j = i
+        while j < n and out_attr[j]['kind'] == 'ramp':
+            j += 1
+        y0 = target[i - 1] if i > 0 else 0.0
+        y1 = target[j] if j < n else 0.0
+        for k in range(i, j):
+            f = (k - i) / max(1, j - 1 - i)
+            target[k] = y0 + (y1 - y0) * f
+            pk = peaks.get(out_attr[k]['name'])
+            if pk is not None:
+                target[k] = max(target[k], pk)
+        i = j
+    elev = list(target)
+    for i in range(1, n):          # pull-down envelope: never steeper than GRADE
+        elev[i] = min(elev[i], elev[i - 1] + GRADE * STEP)
+    for i in range(n - 2, -1, -1):
+        elev[i] = min(elev[i], elev[i + 1] + GRADE * STEP)
+    elev = blend(elev, 6)          # ~50 m vertical curves
+    elev = [0.0 if target[i] == 0 and out_attr[i]['kind'] == 'urban' and v < 0.05 else max(0.0, v) for i, v in enumerate(elev)]
+    samples['y'] = [round(v, 3) for v in elev]
+
+    # --- junctions from OSRM intersections (real locations and leg bearings) --------------
+    def bearing_at(i):
+        a, b = max(0, i - 2), min(n - 1, i + 2)
+        dx, dz = out[b][0] - out[a][0], out[b][1] - out[a][1]
+        return math.degrees(math.atan2(dx, -dz)) % 360
+
+    transitions = [i for i in range(1, n) if out_attr[i]['kind'] != out_attr[i - 1]['kind']]
+    junctions = []
+    for si, st in enumerate(steps):
+        for x in st.get('intersections', []):
+            if len(x['bearings']) < 3:
+                continue
+            px, pz = project(*x['location'], lon0, lat0)
+            best, bd = None, 25.0
+            for i in range(n):
+                d = math.hypot(out[i][0] - px, out[i][1] - pz)
+                if d < bd:
+                    best, bd = i, d
+            if best is None or best < 3 or best > n - 4:
+                continue
+            kind = out_attr[best]['kind']
+            fwd = bearing_at(best)
+            legs = []
+            for k, b in enumerate(x['bearings']):
+                if k == x.get('in') or k == x.get('out'):
+                    continue
+                rel = (b - fwd + 180) % 360 - 180
+                legs.append(round(rel, 1))
+            if not legs:
+                continue
+            if kind == 'urban':
+                if any(abs(s[best] - j['s']) < 14 for j in junctions):
+                    continue
+                junctions.append({'s': round(s[best], 1), 'kind': 'urban', 'legs': legs, 'turn': st['maneuver']['location'] == x['location'] and st['maneuver']['type'] in ('turn', 'end of road'), 'size': len(x['bearings'])})
+            elif kind == 'freeway' and min((abs(s[best] - s[t]) for t in transitions), default=1e9) > 120:
+                junctions.append({'s': round(s[best], 1), 'kind': 'interchange', 'legs': legs, 'size': len(x['bearings'])})
+    junctions.sort(key=lambda j: j['s'])
+    last_signal = -1e9
+    for j in junctions:
+        if j['kind'] != 'urban':
+            continue
+        want = j['size'] >= 4 or j.pop('turn', False)
+        j.pop('turn', None)
+        j['signal'] = bool(want and j['s'] - last_signal >= SIGNAL_SPACING)
+        if j['signal']:
+            last_signal = j['s']
+    for j in junctions:
+        j.pop('turn', None)
+
+    # --- mainline continuing past our diverge / arriving before our merge ------------------
+    def tangent_at(i):
+        a, b = max(0, i - 3), min(n - 1, i + 3)
+        dx, dz = out[b][0] - out[a][0], out[b][1] - out[a][1]
+        l = math.hypot(dx, dz) or 1
+        return dx / l, dz / l
+    ghosts = []
+    for i in transitions:
+        a, b = out_attr[i - 1], out_attr[i]
+        if a['kind'] == 'freeway' and b['kind'] == 'ramp':
+            mode, k, src = 'continue', max(0, i - 10), a
+        elif a['kind'] == 'ramp' and b['kind'] == 'freeway':
+            mode, k, src = 'approach', min(n - 1, i + 10), b
+        else:
+            continue
+        tx, tz = tangent_at(k)
+        ghosts.append({'s': round(s[i], 1), 'mode': mode, 'x': round(out[i][0], 2), 'z': round(out[i][1], 2), 'tx': round(tx, 5), 'tz': round(tz, 5),
+                       'y': round(elev[i], 2), 'lanes': src['lanes'], 'length': GHOST_LENGTH, 'name': src['name']})
+
     # Sections (first sample of each new road name) for HUD and street signs.
     sections = []
     for i, a in enumerate(out_attr):
@@ -198,11 +306,11 @@ def build(route_id):
     signs.sort(key=lambda g: g['s'])
 
     result = {
-        'version': 1,
+        'version': 2,
         'id': route_id,
         'title': ROUTE_TITLE.get(route_id, route_id),
         'origin': [lon0, lat0],
-        'frame': 'local tangent plane at origin; x east, z south, metres; flat y=0 (no elevation yet)',
+        'frame': 'local tangent plane at origin; x east, z south, metres; ground y=0, road height samples.y (model)',
         'step': STEP,
         'length': round(s[-1], 1),
         'source': 'routes/source/%s-osrm.json (OSRM, © OpenStreetMap contributors, ODbL 1.0)' % route_id,
@@ -210,12 +318,16 @@ def build(route_id):
         'names': names,
         'sections': sections,
         'signs': signs,
+        'junctions': junctions,
+        'ghosts': ghosts,
+        'gore': GORE,
+        'elevation': 'MODEL APPROXIMATION: freeway viaducts %s, ramp peaks %s, max grade %.1f%%' % (ELEVATION.get(route_id), ELEVATION_PEAK.get(route_id), GRADE * 100),
         'samples': samples,
     }
     out_dir = ROOT / 'routes' / route_id
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / 'route.json').write_text(json.dumps(result, ensure_ascii=False, separators=(',', ':')) + '\n')
-    print(f'{route_id}: {n} samples, {s[-1]/1000:.2f} km, {len(names)} names, {len(signs)} signs')
+    print(f'{route_id}: {n} samples, {s[-1]/1000:.2f} km, {len(names)} names, {len(signs)} signs, {len(junctions)} junctions ({sum(1 for j in junctions if j.get("signal"))} signals), {len(ghosts)} ghosts, max y {max(elev):.1f} m')
 
 
 if __name__ == '__main__':

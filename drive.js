@@ -3,7 +3,7 @@
 // (drive-world.js). Cars and the school bus cannot be summoned here: without a handoff only a
 // developer may pick a model for testing. Time runs at a selectable multiplier.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
-import { createRoute, createMaterials, createChunkBuilder, disposeGroup, CHUNK_SAMPLES } from './drive-world.js';
+import { createRoute, createMaterials, createChunkBuilder, disposeGroup, updateSignals, signalPhase, CHUNK_SAMPLES } from './drive-world.js';
 import { DRIVE_MODELS, buildVehicleMesh } from './vehicles/garage-cars.js';
 import { isDeveloper } from './developer-auth.js';
 
@@ -170,6 +170,29 @@ function laneCentres(f) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Traffic signals (urban junctions; the phase is shared by both directions of our road)
+// ---------------------------------------------------------------------------------------------
+const STOP_DECEL = 3.2;
+// First signal whose stop line (in direction dir) is still ahead of a front bumper at `front`.
+function nextSignal(front, dir = 1) {
+  if (dir > 0) return route.signals.find(j => j.stopS > front - 0.5) || null;
+  for (let k = route.signals.length - 1; k >= 0; k--) if (route.signals[k].oppStopS < front + 0.5) return route.signals[k];
+  return null;
+}
+// Highest speed that still stops before the stop line of a red (or late yellow) signal.
+function signalLimit(front, v, dir = 1) {
+  const j = nextSignal(front, dir);
+  if (!j) return Infinity;
+  const dist = dir > 0 ? j.stopS - front : front - j.oppStopS;
+  if (dist > 160) return Infinity;
+  const ph = signalPhase(j, car.simTime);
+  if (ph.state === 'green') return Infinity;
+  // a yellow that cannot be stopped for comfortably is driven through
+  if (ph.state === 'yellow' && v * v / (2 * STOP_DECEL * 1.6) > dist) return Infinity;
+  return Math.sqrt(2 * STOP_DECEL * Math.max(0, dist - 1));
+}
+
+// ---------------------------------------------------------------------------------------------
 // Traffic (simple boxes, same and opposite direction)
 // ---------------------------------------------------------------------------------------------
 const trafficColours = [0xf1f1ef, 0x2b2f33, 0x8e969e, 0x5d6870, 0x9b2d30, 0x3f6478, 0xc9b99b, 0xdfe3e8];
@@ -207,6 +230,8 @@ function stepTraffic(dt) {
     const t = own[k], f = route.frame(Math.min(route.length - 1, t.s));
     let v = f.name.limit * KMH * t.want;
     v = Math.min(v, curveLimit(t.s, 40));
+    const tFront = t.s + t.mesh.userData.len / 2, tLim = signalLimit(tFront, t.v, 1);
+    v = Math.min(v, tLim);
     const lead = own.slice(k + 1).find(o => o.lane === t.lane);
     if (lead && lead.s - t.s < 30) v = Math.min(v, lead.v * (lead.s - t.s < 12 ? 0.7 : 1));
     // yield to the player when right behind it in the same lane
@@ -214,13 +239,25 @@ function stepTraffic(dt) {
     if (du < 2 && gap > 0 && gap < 22) v = Math.min(v, car.v);
     t.v += Math.max(-6, Math.min(2.5, v - t.v)) * Math.min(1, dt);
     t.s += t.v * dt;
+    if (tLim < 0.5) { const j = nextSignal(tFront, 1); if (j && t.s + t.mesh.userData.len / 2 > j.stopS) { t.s = j.stopS - t.mesh.userData.len / 2; t.v = 0; } }
     // never drive into the car (or player) ahead in the same lane
     const needLead = lead ? (lead.mesh.userData.len + t.mesh.userData.len) / 2 + 1.5 : Infinity;
     if (lead && t.s > lead.s - needLead) { t.s = lead.s - needLead; t.v = Math.min(t.v, lead.v); }
     const needCar = (car.spec.len + t.mesh.userData.len) / 2 + 1.5;
     if (du < 2 && gap > -needCar && t.s > car.s - needCar && t.s < car.s) { t.s = car.s - needCar; t.v = Math.min(t.v, car.v); }
   }
-  for (const t of traffic) if (t.dir < 0) { t.v = route.frame(Math.max(0, t.s)).name.limit * KMH * t.want; t.s -= t.v * dt; }
+  const opp = traffic.filter(t => t.dir < 0).sort((a, b) => b.s - a.s);
+  for (let k = 0; k < opp.length; k++) {
+    const t = opp[k], half = t.mesh.userData.len / 2, front = t.s - half;
+    let v = route.frame(Math.max(0, t.s)).name.limit * KMH * t.want;
+    const lim = signalLimit(front, t.v, -1);
+    v = Math.min(v, lim);
+    const lead = opp.slice(k + 1).find(o => o.lane === t.lane);
+    t.v += Math.max(-6, Math.min(2.5, v - t.v)) * Math.min(1, dt);
+    t.s -= t.v * dt;
+    if (lim < 0.5) { const j = nextSignal(front, -1); if (j && t.s - half < j.oppStopS) { t.s = j.oppStopS + half; t.v = 0; } }
+    if (lead) { const need = (lead.mesh.userData.len + t.mesh.userData.len) / 2 + 1.5; if (t.s < lead.s + need) { t.s = lead.s + need; t.v = Math.min(t.v, lead.v); } }
+  }
   // recycle
   for (let k = traffic.length - 1; k >= 0; k--) {
     const t = traffic[k], d = t.s - car.s;
@@ -317,7 +354,7 @@ function step(realDt) {
   if (brake && car.cruise) { car.cruise = false; toast('定速巡航：關'); }
   const accel = Math.min(car.spec.accel, 9) * 0.55;
   if (car.cruise && !gas) {
-    const target = Math.min(limit, curveLimit(car.s, 70));
+    const target = Math.min(limit, curveLimit(car.s, 70), signalLimit(car.s + car.spec.len / 2, car.v, 1));
     car.v += Math.max(-7, Math.min(accel, (target - car.v) * 1.5)) * dt;
   } else if (gas) car.v += accel * dt;
   else if (brake) car.v -= 8 * dt;
@@ -333,7 +370,13 @@ function step(realDt) {
       if (car.cruise) { /* stay behind */ } else if (car.v > 2 && gap < need + 0.5 && now() - lastBump > 1500) { toast('注意車距'); lastBump = now(); }
     }
   }
+  const frontBefore = car.s + car.spec.len / 2, jAhead = nextSignal(frontBefore, 1);
   car.s = Math.min(route.length - 2, car.s + car.v * dt);
+  if (car.cruise && jAhead && jAhead.stopS - (car.s + car.spec.len / 2) < 1.5 && signalPhase(jAhead, car.simTime).state === 'red' && car.v < 0.3) car.v = 0;
+  if (jAhead && frontBefore <= jAhead.stopS && car.s + car.spec.len / 2 > jAhead.stopS) {
+    const ph = signalPhase(jAhead, car.simTime);
+    if (ph.state === 'red') { if (car.cruise) { car.s = jAhead.stopS - car.spec.len / 2; car.v = 0; } else { toast('⚠️ 闖紅燈！請在停止線前停車', 2400); car.redRuns = (car.redRuns || 0) + 1; } }
+  }
 
   // lateral: steering moves across lanes; lane assist when idle (real time, not multiplied)
   const g = route.frame(car.s);
@@ -356,8 +399,9 @@ function placeOnRoute(mesh, s, u, extraYaw = 0) {
   const f = route.frame(s);
   const uc = route.clampU(f.i, u);
   const x = f.x - f.tz * uc, z = f.z + f.tx * uc;
-  mesh.position.set(x - world.ox, 0.03, z - world.oz);
-  mesh.rotation.set(0, Math.atan2(-f.tx, -f.tz) + extraYaw, 0);
+  mesh.position.set(x - world.ox, f.y + 0.03, z - world.oz);
+  mesh.rotation.order = 'YXZ';
+  mesh.rotation.set(Math.atan(f.grade) * (extraYaw > 3 ? -1 : 1), Math.atan2(-f.tx, -f.tz) + extraYaw, 0);
   return { x, z, f };
 }
 
@@ -375,6 +419,7 @@ function render(realDt) {
     placeOnRoute(t.mesh, t.s, u, t.dir < 0 ? Math.PI : 0);
   }
   updateChunks(car.s);
+  for (const g of chunks.values()) updateSignals(g, car.simTime);
 
   // ground & backdrop follow the camera
   const env = p.f.env;
@@ -398,6 +443,7 @@ function render(realDt) {
     camera.position.copy(camPos);
     camLook.copy(car.mesh.position).addScaledVector(fwd, 6).add(new THREE.Vector3(0, 1.2, 0));
   }
+  if (debugView.cam) { camera.position.copy(car.mesh.position).add(new THREE.Vector3(...debugView.cam)); camLook.copy(car.mesh.position); }
   if (debugView.top) { camera.position.copy(car.mesh.position).add(new THREE.Vector3(0.01, debugView.top, 0)); camLook.copy(car.mesh.position); }
   camera.lookAt(camLook);
   renderer.render(scene, camera);
@@ -417,6 +463,14 @@ function updateHud(f) {
   $('progressText').textContent = `剩 ${(left / 1000).toFixed(1)} km · 依速限約 ${formatDuration(eta)}（${car.mult}×）${car.cruise ? ' · 定速' : ''}`;
   const next = data.signs.find(sg => sg.s > car.s + 2 && sg.kind !== 'gantry');
   $('nextSign').textContent = next ? `前方 ${formatDistance(next.s - car.s)} · ${next.kind === 'exit' ? '出口 ' : ''}${next.lines[0]}` : '前方 和平校區';
+  const j = nextSignal(car.s + car.spec.len / 2, 1), hint = $('signalHint');
+  const dj = j ? j.stopS - (car.s + car.spec.len / 2) : Infinity;
+  hint.hidden = !(dj < 220);
+  if (!hint.hidden) {
+    const ph = signalPhase(j, car.simTime), label = { red: '紅燈', yellow: '黃燈', green: '綠燈' }[ph.state];
+    hint.className = 'hud-signal ' + ph.state;
+    hint.textContent = `路口 ${Math.max(0, Math.round(dj))} m · ${label} ${Math.ceil(ph.left)} s`;
+  }
   const passed = data.signs.findIndex(sg => sg.s > car.s) - 1;
   if (passed !== lastSign && passed >= 0) { lastSign = passed; const sg = data.signs[passed]; if (sg.kind === 'street') toast(`進入 ${sg.lines[0]}`, 1600); else if (sg.kind === 'exit') toast(`駛出 ${sg.lines[0]}`, 1800); }
 }

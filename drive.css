@@ -16,6 +16,7 @@ small{font-size:12px;color:#d8d2c6}
 .hud-time{display:grid;gap:5px}#multipliers{display:flex;gap:5px}
 #multipliers button{flex:1;min-height:32px;padding:4px 0;font-size:13px;background:#6d7a74}
 #multipliers button[aria-pressed=true]{background:#e8cfc2;color:#3a3f3d}
+.hud-signal{font-size:13px;font-weight:700;border-radius:8px;padding:4px 8px;background:#47514d}.hud-signal.red{background:#8c5a52}.hud-signal.yellow{background:#9a8656}.hud-signal.green{background:#5d7a68}
 .hud-next{font-size:13px;color:#e6dfd3;min-height:18px}
 #hint{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#5f6b66dd;border-radius:10px;padding:8px 14px;font-size:13px;white-space:nowrap}
 #toast{position:absolute;top:38%;left:50%;transform:translate(-50%,-50%);background:#5f6b66f0;border:1px solid #d9d2c588;border-radius:12px;padding:12px 18px;font-weight:700;opacity:0;transition:opacity .3s;pointer-events:none;text-align:center}
