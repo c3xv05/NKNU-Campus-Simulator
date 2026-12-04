@@ -194,104 +194,245 @@ function buildCarMesh(THREE, spec, colorHex) {
   return g;
 }
 
-// Faceted wedge pickup: flat steel panels, a single ridge line from the nose to the tonneau,
-// full-width light bars, flared square arches. Front is -Z, units are metres.
+// Faceted stainless-steel electric pickup wedge (Tesla Cybertruck prototype, no brand marks).
+// Front is -Z, ground is Y = 0, units are metres.
 function buildSuperTruckMesh(THREE, spec) {
   const g = new THREE.Group();
-  const L = spec.len, W = spec.wid, H = spec.h, hL = L / 2;
-  const steel = new THREE.MeshStandardMaterial({ color: 0xc4c8cb, metalness: 0.38, roughness: 0.42, flatShading: true, side: THREE.DoubleSide });
-  const trim = new THREE.MeshStandardMaterial({ color: 0x24272b, roughness: 0.8, metalness: 0.1 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x141c24, metalness: 0.4, roughness: 0.06, transparent: true, opacity: 0.88, flatShading: true });
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x151618, roughness: 0.92 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0x3a3e43, metalness: 0.6, roughness: 0.35 });
-  const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf4f8ff, emissiveIntensity: 0.45, roughness: 0.1 });
-  const tailMat = new THREE.MeshStandardMaterial({ color: 0xd92626, emissive: 0xd91e1e, emissiveIntensity: 0.55, roughness: 0.2 });
-  const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
-  const box = (w, h, d, mat, x, y, z) => { const m = add(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return m; };
-  // Hull as a convex faceted solid: each cross-section is a hexagon [halfWidth at sill, at belt, at top].
-  const cl = 0.30, sill = cl + 0.10, belt = 1.02;
-  const peakZ = -hL + 2.35;                                 // the roof apex sits over the front seats
-  const sections = [
-    // z, top y, top half-width, belt half-width
-    [-hL, 0.90, 0.80, 0.94],
-    [-hL + 0.10, 0.98, 0.86, 0.99],
-    [peakZ, H, 0.62, 1.0],
-    [hL - 0.05, 1.08, 0.84, 1.0],
-    [hL, 1.02, 0.82, 0.97],
+  const L = spec.len, W = spec.wid, H = spec.h, hL = L / 2, halfW = W / 2;
+
+  const steel = new THREE.MeshPhysicalMaterial({ color: 0xd6dbe0, metalness: 0.48, roughness: 0.30, clearcoat: 0.28, flatShading: true });
+  const steelDark = new THREE.MeshStandardMaterial({ color: 0x9aa0a8, metalness: 0.55, roughness: 0.36, flatShading: true });
+  const trim = new THREE.MeshStandardMaterial({ color: 0x1b1e22, roughness: 0.82, metalness: 0.10 });
+  const tonneauMat = new THREE.MeshStandardMaterial({ color: 0x1e2126, roughness: 0.70, metalness: 0.18, flatShading: true });
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0x0d151d, metalness: 0.18, roughness: 0.08, clearcoat: 0.9, flatShading: true });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x16171a, roughness: 0.90, metalness: 0.04 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0x2d3138, metalness: 0.55, roughness: 0.35 });
+  const rimAccent = new THREE.MeshStandardMaterial({ color: 0x4b515b, metalness: 0.6, roughness: 0.3 });
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf4f8ff, emissiveIntensity: 0.75, roughness: 0.1 });
+  const tailMat = new THREE.MeshStandardMaterial({ color: 0xe61c24, emissive: 0xe61515, emissiveIntensity: 0.80, roughness: 0.18 });
+
+  const add = (geo, mat) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    g.add(m);
+    return m;
+  };
+  const box = (w, h, d, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
+    const m = add(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    m.rotation.set(rx, ry, rz);
+    return m;
+  };
+
+  // Key longitudinal coordinates (front = -hL, rear = +hL)
+  const cl = 0.34;
+  const frontWheelZ = -hL + 1.04;
+  const rearWheelZ = hL - 1.02;
+  const wheelR = 0.43, wheelW = 0.31;
+  const hoodEndZ = -hL + 0.92;
+  const peakZ = -hL + 2.38;     // sharp triangular roof apex over front seats
+  const cabRearZ = peakZ + 1.28; // rear edge of cabin glass / start of tonneau bed
+
+  // Helper to build a faceted loft with outward CCW normals (from +Z)
+  const buildFacetedLoft = (rings, mats, toneFn, frontTone, rearTone) => {
+    const n = rings[0].length, pos = [], groups = {};
+    for (const r of rings) for (const v of r) pos.push(v[0], v[1], v[2]);
+    const push = (t, a, b, c) => { (groups[t] ||= []).push(a, b, c); };
+    for (let i = 0; i + 1 < rings.length; i++) {
+      for (let k = 0; k < n; k++) {
+        const k1 = (k + 1) % n;
+        const a0 = i * n + k, a1 = i * n + k1, c0 = (i + 1) * n + k, c1 = (i + 1) * n + k1;
+        const t = toneFn(i, k);
+        if (!t) continue;
+        push(t, a0, a1, c0);
+        push(t, a1, c1, c0);
+      }
+    }
+    const r0 = rings[0], c0i = pos.length / 3;
+    let cx = 0, cy = 0, cz = 0;
+    for (const v of r0) { cx += v[0]; cy += v[1]; cz += v[2]; }
+    pos.push(cx / n, cy / n, cz / n);
+    for (let k = 0; k < n; k++) push(frontTone, c0i, (k + 1) % n, k);
+    const rL = rings[rings.length - 1], last = (rings.length - 1) * n, cLi = pos.length / 3;
+    cx = cy = cz = 0;
+    for (const v of rL) { cx += v[0]; cy += v[1]; cz += v[2]; }
+    pos.push(cx / n, cy / n, cz / n);
+    for (let k = 0; k < n; k++) push(rearTone, cLi, last + k, last + (k + 1) % n);
+    for (const [t, idx] of Object.entries(groups)) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setIndex(idx);
+      const flat = geo.toNonIndexed();
+      flat.computeVertexNormals();
+      add(flat, mats[t]);
+    }
+  };
+
+  // Cybertruck exoskeleton sections: [z, sillY, beltY, topY, sillFrac, beltFrac, topFrac, topMat]
+  // Notice the crisp continuous beltline crease rising gently from front (1.02) to rear tailgate (1.28),
+  // and the straight roof triangle peaking at peakZ (H = 1.79) then sloping to tailgate (1.28).
+  const secs = [
+    [-hL,         cl + 0.14, 1.00, 1.00, 0.86, 0.94, 0.86, 'steel'],
+    [-hL + 0.16,  cl + 0.04, 1.04, 1.06, 0.92, 0.99, 0.90, 'steel'],
+    [hoodEndZ,    cl,        1.09, 1.24, 0.95, 1.00, 0.86, 'glass'],
+    [peakZ,       cl,        1.14, H,    0.95, 1.00, 0.64, 'glass'],
+    [cabRearZ,    cl,        1.20, 1.54, 0.95, 1.00, 0.72, 'tonneau'],
+    [hL - 0.06,   cl + 0.04, 1.26, 1.28, 0.94, 1.00, 0.84, 'steel'],
+    [hL,          cl + 0.14, 1.24, 1.24, 0.88, 0.96, 0.84, 'steel'],
   ];
-  const ring = ([z, top, tw, bw]) => [
-    [-bw * 0.94, sill, z], [-bw, belt - 0.08, z], [-tw, top, z],
-    [tw, top, z], [bw, belt - 0.08, z], [bw * 0.94, sill, z],
-  ].map(([x, y, zz]) => new THREE.Vector3(x * W / 2 / 1.0, y, zz));
-  const rings = sections.map(ring), pos = [], idx = [];
-  for (const r of rings) for (const v of r) pos.push(v.x, v.y, v.z);
-  const n = 6;
-  for (let i = 0; i + 1 < rings.length; i++) for (let k = 0; k < n; k++) {
-    const a = i * n + k, b = i * n + (k + 1) % n, c = (i + 1) * n + k, d = (i + 1) * n + (k + 1) % n;
-    idx.push(a, c, b, b, c, d);
-  }
-  for (let k = 1; k + 1 < n; k++) { idx.push(0, k + 1, k); const e = (rings.length - 1) * n; idx.push(e, e + k, e + k + 1); }
-  const hull = new THREE.BufferGeometry();
-  hull.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  hull.setIndex(idx);
-  const flat = hull.toNonIndexed(); flat.computeVertexNormals();
-  add(flat, steel);
-  // Glass canopy sampled on the hull facets (side planes and roof) so it sits just outside them.
-  const hullAt = z => {
-    let i = 0; while (i + 2 < sections.length && sections[i + 1][0] < z) i++;
-    const [z0, t0, w0, b0] = sections[i], [z1, t1, w1, b1] = sections[i + 1], t = (z - z0) / (z1 - z0);
-    return [t0 + (t1 - t0) * t, w0 + (w1 - w0) * t, b0 + (b1 - b0) * t];
+
+  // Build 8-point CCW rings (bottom-center -> right sill -> right belt -> right top -> left top -> left belt -> left sill)
+  const rings = secs.map(([zz, sY, bY, tY, sF, bF, tF]) => [
+    [0, sY, zz],
+    [sF * halfW, sY + 0.02, zz],
+    [bF * halfW, bY, zz],
+    [tF * halfW, tY, zz],
+    [-tF * halfW, tY, zz],
+    [-bF * halfW, bY, zz],
+    [-sF * halfW, sY + 0.02, zz],
+  ]);
+
+  // Note: 7 vertices per ring -> segments:
+  // 0: bottom-right, 1: right lower door (steel), 2: right upper greenhouse/sail (steel/glass),
+  // 3: top surface (hood/windshield/tonneau), 4: left upper greenhouse/sail, 5: left lower door, 6: bottom-left
+  buildFacetedLoft(
+    rings,
+    { steel, glass, tonneau: tonneauMat, trim },
+    (i, seg) => {
+      if (seg === 0 || seg === 6) return 'trim';
+      if (seg === 3) return secs[i][7]; // hood (steel) -> windshield/roof (glass) -> tonneau (dark slatted)
+      return 'steel';
+    },
+    'steel',
+    'steel'
+  );
+
+  // Flush dark side windows inset cleanly on the sloped upper cabin facets (between hoodEndZ and cabRearZ)
+  const interpSec = zz => {
+    let i = 0;
+    while (i + 2 < secs.length && secs[i + 1][0] < zz) i++;
+    const a = secs[i], b = secs[i + 1], t = (zz - a[0]) / (b[0] - a[0]);
+    return a.map((v, k) => typeof v === 'number' ? v + (b[k] - v) * t : v);
   };
-  const glassRing = z => {
-    const [top, tw, bw] = hullAt(z), side = f => [bw + (tw - bw) * f, belt - 0.08 + (top - belt + 0.08) * f];
-    const [lx, ly] = side(0.2), [ux, uy] = side(0.9), out = 1.012;
-    return [[-lx * out, ly, z], [-ux * out, uy, z], [-tw * 0.86, top + 0.012, z], [tw * 0.86, top + 0.012, z], [ux * out, uy, z], [lx * out, ly, z]]
-      .map(([x, y, zz]) => [x * W / 2, y, zz]);
+  const sideWinPt = (zz, frac, s) => {
+    const [, , bY, tY, , bF, tF] = interpSec(zz);
+    const x = (bF + (tF - bF) * frac) * halfW + 0.012;
+    const y = bY + (tY - bY) * frac;
+    return [s * x, y, zz];
   };
-  const glassRings = [-hL + 0.78, peakZ, peakZ + 1.25].map(glassRing), gp = [], gi = [];
-  for (const r of glassRings) for (const v of r) gp.push(...v);
-  for (let i = 0; i + 1 < glassRings.length; i++) for (let k = 0; k < 5; k++) {
-    const a0 = i * 6 + k, a1 = a0 + 1, c0 = a0 + 6, c1 = a0 + 7;
-    gi.push(a0, c0, a1, a1, c0, c1);
+  const addQuad = (p0, p1, p2, p3, mat) => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute([...p0, ...p1, ...p2, ...p0, ...p2, ...p3], 3));
+    geo.computeVertexNormals();
+    const m = add(geo, mat);
+    m.material.side = THREE.DoubleSide;
+  };
+  for (const s of [-1, 1]) {
+    // Front door window (triangle-trapezoid)
+    addQuad(
+      sideWinPt(hoodEndZ + 0.16, 0.08, s),
+      sideWinPt(peakZ - 0.05, 0.08, s),
+      sideWinPt(peakZ - 0.05, 0.86, s),
+      sideWinPt(hoodEndZ + 0.34, 0.56, s),
+      glass
+    );
+    // Rear door window (trapezoid tapering into the stainless sail pillar)
+    addQuad(
+      sideWinPt(peakZ + 0.08, 0.08, s),
+      sideWinPt(cabRearZ - 0.04, 0.08, s),
+      sideWinPt(cabRearZ - 0.10, 0.72, s),
+      sideWinPt(peakZ + 0.08, 0.86, s),
+      glass
+    );
+    // Iconic Cybertruck triangular black side mirror on angled stalk
+    const mBase = sideWinPt(hoodEndZ + 0.28, 0.10, s);
+    box(0.14, 0.03, 0.04, trim, mBase[0] + s * 0.05, mBase[1] + 0.01, mBase[2], 0, 0, s * 0.15);
+    const tri = new THREE.Shape([new THREE.Vector2(0, -0.05), new THREE.Vector2(0.19, 0.01), new THREE.Vector2(0.02, 0.08)]);
+    const mirGeo = new THREE.ExtrudeGeometry(tri, { depth: 0.09, bevelEnabled: false });
+    mirGeo.translate(0, 0, -0.045);
+    const mir = add(mirGeo, trim);
+    mir.position.set(mBase[0] + s * 0.08, mBase[1] + 0.02, mBase[2] + 0.02);
+    if (s < 0) mir.scale.x = -1;
   }
-  const gg = new THREE.BufferGeometry();
-  gg.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3));
-  gg.setIndex(gi);
-  const gflat = gg.toNonIndexed(); gflat.computeVertexNormals();
-  add(gflat, glass).material.side = THREE.DoubleSide;
-  // B-pillar seam between the doors (steel strip across the glass).
-  for (const sx of [-1, 1]) box(0.03, 0.42, 0.06, steel, sx * W / 2 * 0.95, belt + 0.26, peakZ + 0.15);
-  // Dark lower cladding, square wheel arches and bumpers.
-  box(W * 0.98, 0.16, L * 0.96, trim, 0, cl + 0.06, 0);
-  const wheelR = 0.44, wheelW = 0.32, wheelZ = 1.92, wheelX = W / 2 - 0.2;
-  // Flat hexagonal arch plates around each wheel opening.
-  const archShape = new THREE.Shape([[-0.78, 0.08], [-0.66, 0.78], [-0.38, 1.02], [0.38, 1.02], [0.66, 0.78], [0.78, 0.08]].map(([u, v]) => new THREE.Vector2(u, v)));
-  archShape.holes.push(new THREE.Path([[-0.6, 0.08], [-0.52, 0.66], [-0.3, 0.9], [0.3, 0.9], [0.52, 0.66], [0.6, 0.08]].map(([u, v]) => new THREE.Vector2(u, v))));
-  const archGeo = new THREE.ExtrudeGeometry(archShape, { depth: 0.04, bevelEnabled: false });
+
+  // Tonneau vault slats (subtle horizontal ribs on the dark rear bed cover)
+  for (let i = 1; i <= 7; i++) {
+    const zz = cabRearZ + (hL - 0.14 - cabRearZ) * (i / 8);
+    const [, , , tY, , , tF] = interpSec(zz);
+    box(tF * W * 0.94, 0.016, 0.03, steelDark, 0, tY + 0.008, zz);
+  }
+
+  // Lower black rocker cladding + integrated trapezoidal wheel-arch flares (flush & ABOVE ground!)
+  box(W * 0.96, 0.14, L * 0.96, trim, 0, cl + 0.05, 0);
+  // Trapezoidal arch frame shape (outer bottom starts at y = cl = 0.34, NEVER touching/below ground!)
+  const archOuter = [[-0.64, cl], [-0.52, 0.86], [-0.30, 0.98], [0.30, 0.98], [0.52, 0.86], [0.64, cl]];
+  const archInner = [[-0.50, cl], [-0.42, 0.77], [-0.24, 0.88], [0.24, 0.88], [0.42, 0.77], [0.50, cl]];
+  const archShape = new THREE.Shape(archOuter.map(([u, v]) => new THREE.Vector2(u, v)));
+  archShape.holes.push(new THREE.Path(archInner.map(([u, v]) => new THREE.Vector2(u, v))));
+  const archGeo = new THREE.ExtrudeGeometry(archShape, { depth: 0.06, bevelEnabled: false });
   archGeo.rotateY(Math.PI / 2);
-  for (const wz of [-wheelZ + 0.12, wheelZ - 0.06]) for (const sx of [-1, 1]) {
-    const m = add(archGeo, trim); m.position.set(sx * (W / 2 + 0.005) - (sx < 0 ? 0.04 : 0), 0, wz);
+
+  // Dark inner wheel-well backing plates so the arches read as deep dark cutouts
+  const wellBackGeo = new THREE.Shape(archInner.map(([u, v]) => new THREE.Vector2(u, v)));
+  const wellBack = new THREE.ShapeGeometry(wellBackGeo);
+  wellBack.rotateY(Math.PI / 2);
+
+  for (const wz of [frontWheelZ, rearWheelZ]) {
+    for (const s of [-1, 1]) {
+      const flare = add(archGeo, trim);
+      flare.position.set(s * (halfW - 0.01) - (s < 0 ? 0.06 : 0), 0, wz);
+      const back = add(wellBack, trim);
+      back.position.set(s * (halfW - 0.025), 0, wz);
+      back.material.side = THREE.DoubleSide;
+    }
   }
-  box(W * 0.96, 0.2, 0.12, trim, 0, cl + 0.16, -hL + 0.04);
-  box(W * 0.96, 0.24, 0.12, trim, 0, cl + 0.18, hL - 0.04);
-  // Full-width light bars front and rear.
-  box(W * 0.92, 0.035, 0.04, headMat, 0, 0.95, -hL + 0.07);
-  box(W * 0.9, 0.05, 0.04, tailMat, 0, 1.0, hL + 0.005);
-  // Tonneau seam and tailgate line (decoration only).
-  box(W * 0.82, 0.012, 0.02, trim, 0, 1.36, peakZ + 1.2);
-  box(W * 0.9, 0.012, 0.02, trim, 0, 0.62, hL + 0.005);
-  // Wheels: chunky off-road tyres with flat aero covers.
-  const wheelGeo = new THREE.CylinderGeometry(wheelR, wheelR, wheelW, 20); wheelGeo.rotateZ(Math.PI / 2);
-  const rimGeo = new THREE.CylinderGeometry(wheelR * 0.68, wheelR * 0.68, wheelW + 0.02, 8); rimGeo.rotateZ(Math.PI / 2);
-  const hubGeo = new THREE.CylinderGeometry(wheelR * 0.16, wheelR * 0.16, wheelW + 0.035, 6); hubGeo.rotateZ(Math.PI / 2);
+
+  // Front & rear rugged matte-black bumpers + skid plates
+  box(W * 0.94, 0.24, 0.16, trim, 0, cl + 0.14, -hL + 0.04);
+  box(W * 0.62, 0.10, 0.14, steelDark, 0, cl + 0.02, -hL + 0.08, 0.35);
+  box(W * 0.94, 0.26, 0.16, trim, 0, cl + 0.16, hL - 0.04);
+
+  // Iconic full-width razor-thin white LED DRL lightbar (front) & red LED lightbar (rear)
+  box(W * 0.92, 0.036, 0.05, headMat, 0, 1.00, -hL - 0.005);
+  // Subtle recessed low-beam headlights in the matte-black front bumper
+  for (const s of [-1, 1]) box(0.22, 0.045, 0.04, headMat, s * 0.66, cl + 0.20, -hL - 0.025);
+  // Full-width red taillight bar across rear tailgate lip
+  box(W * 0.92, 0.048, 0.05, tailMat, 0, 1.24, hL + 0.005);
+
+  // Chunky off-road wheels with 7-spoke geometric Cybertruck aero wheel covers
+  const tirePts = [
+    new THREE.Vector2(wheelR * 0.62, -wheelW * 0.44),
+    new THREE.Vector2(wheelR * 0.92, -wheelW * 0.50),
+    new THREE.Vector2(wheelR, -wheelW * 0.38),
+    new THREE.Vector2(wheelR, wheelW * 0.38),
+    new THREE.Vector2(wheelR * 0.92, wheelW * 0.50),
+    new THREE.Vector2(wheelR * 0.62, wheelW * 0.44),
+  ];
+  const tireGeo = new THREE.LatheGeometry(tirePts, 24); tireGeo.rotateZ(Math.PI / 2);
+  const dishGeo = new THREE.CylinderGeometry(wheelR * 0.64, wheelR * 0.64, wheelW * 0.88, 14); dishGeo.rotateZ(Math.PI / 2);
+  const capGeo = new THREE.CylinderGeometry(wheelR * 0.20, wheelR * 0.24, wheelW + 0.03, 7); capGeo.rotateZ(Math.PI / 2);
   const frontPivots = [], spinMeshes = [];
-  for (const [isFront, wz] of [[true, -wheelZ + 0.12], [false, wheelZ - 0.06]]) for (const sx of [-1, 1]) {
-    const pivot = new THREE.Group(); pivot.position.set(sx * wheelX, wheelR, wz);
-    const wheel = new THREE.Group();
-    wheel.add(new THREE.Mesh(wheelGeo, tireMat), new THREE.Mesh(rimGeo, rimMat), new THREE.Mesh(hubGeo, steel));
-    pivot.add(wheel); g.add(pivot);
-    if (isFront) frontPivots.push(pivot);
-    spinMeshes.push(wheel);
+  const wheelX = halfW - wheelW / 2 - 0.01;
+  for (const [isFront, wz] of [[true, frontWheelZ], [false, rearWheelZ]]) {
+    for (const s of [-1, 1]) {
+      const pivot = new THREE.Group();
+      pivot.position.set(s * wheelX, wheelR, wz);
+      const wheel = new THREE.Group();
+      wheel.add(new THREE.Mesh(tireGeo, tireMat), new THREE.Mesh(dishGeo, rimMat), new THREE.Mesh(capGeo, rimAccent));
+      // 7 geometric aero cover blades
+      for (let i = 0; i < 7; i++) {
+        const ang = (i / 7) * Math.PI * 2;
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.025, wheelR * 0.52, 0.075), rimAccent);
+        blade.position.set(s * (wheelW * 0.46), Math.cos(ang) * wheelR * 0.38, Math.sin(ang) * wheelR * 0.38);
+        blade.rotation.x = ang;
+        wheel.add(blade);
+      }
+      pivot.add(wheel);
+      g.add(pivot);
+      if (isFront) frontPivots.push(pivot);
+      spinMeshes.push(wheel);
+    }
   }
   g.name = 'super-truck';
   g.userData = { headMat, frontPivots, spinMeshes, wheelR };
