@@ -4,8 +4,9 @@
 
 - 依使用者更正：致理 1F 演講廳空調機房西側矩形區（圖面 `x = 1.2–11.25, y = 15.5–20.6`，南／西側為單線非牆面）實為露天而非室內，無高差處直接銜接下層廣場，2F 上方依圖面保留花台 C 區（`x = 8.2–11.25`）懸挑、僅 `x = 1.2–8.2` 露天。
 - `scripts/build-zhili-interior.py`：自 `OUTLINE_1F` 扣除 `AC_TERRACE_1F`、保留下方 `B1_OUTLINE`（西北廁所／門廳與 B1 天花完整）、`NO_WINDOWS['1']` 避免新外牆生窗、`site.plaza` 依 2F 圖保留 `x = 8.2–11.25`；重建 `buildings/zhili/interior.json`。
-- `data/campus.json`：保留 `2ff8ce9` 廣場裁切與 `a3b2d86` 步道清理成果，將該區併入 `courtyard` 下層廣場與 `footprints`（`+51.25 m²`，與致理 1F 重疊 `0.0002 m²`），上層廣場扣除 `x = 1.2–8.2` 露天部（`-35.7 m²`）。
-- 驗證：`zhili-interior`、`campus-plazas`、`gauss-interior`、`huanyu-interior`、`two-level-plaza`、`room-search`、`photo-access`、`selected-road-widths` 全部通過；節點物理驗證南／西兩側暢通無阻擋、東／北牆與兩組關閉門扇維持阻擋、B1 天花與地坪完整。
+- `data/campus.json`：保留 `2ff8ce9` 廣場裁切、`a3b2d86` 步道清理與 `8101904` 寰宇移位成果，將該區併入 `courtyard` 下層廣場與 `footprints`（`+51.25 m²`，與致理 1F 重疊 `0.0002 m²`），上層廣場扣除 `x = 0–8.2, y = 14.7–20.6`（清掉花台 C 以南殘留的浮空 2F 樓板條帶與舊欄杆）。
+- **2F 花台 C 與欄杆重算（`scripts/zhili_curbcuts.py`、`build-zhili-curbcuts.py`）**：依 2F 平面圖補建花台 C（C 字形磁磚花圃、內外磁磚座椅與中央樹穴花台，全數落於上層廣場內 `outside_upper = 0.0000`），並重跑 `build-zhili-curbcuts.py` 依更新後上層廣場邊界重算 2F 欄杆。
+- 驗證：`zhili-interior`、`campus-plazas`、`gauss-interior`、`huanyu-interior`、`two-level-plaza`、`room-search`、`photo-access`、`frontage-alignment`、`selected-road-widths`、`s06-frontage-grade` 全部通過；節點物理驗證南／西兩側暢通無阻擋、東／北牆與兩組關閉門扇維持阻擋、B1 天花與地坪完整。
 
 ## 2026-12-02（S06 詠絮樓～歸燕食巢前方緩坡校正）
 
