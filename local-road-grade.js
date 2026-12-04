@@ -8,7 +8,7 @@ export function createLocalRoadGrade(routes,config=s05FrontageGrade){
  for(let i=1;i<points.length;i++)stations.push(stations.at(-1)+Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z));
  const knots=config.knotsZ.map(z=>stationAtZ(points,stations,z));if(knots.some(k=>k===null)||knots.some((k,i)=>i&&k<=knots[i-1]+1))return null;const s0=knots[0],s1=knots.at(-1);
  const heightAt=s=>{for(let i=1;i<points.length;i++)if(s<=stations[i]||i===points.length-1){const t=(s-stations[i-1])/(stations[i]-stations[i-1]);return points[i-1].h+(points[i].h-points[i-1].h)*t;}return points.at(-1).h;};
- const kh=knots.map(heightAt),h0=kh[0],h1=kh.at(-1),a=Math.max(0,s0-config.rampNorth),b=Math.min(stations.at(-1),s1+config.rampSouth);
+ const kh=knots.map((k,i)=>heightAt(k)+(config.knotOffsets?.[i]||0)),h0=kh[0],h1=kh.at(-1),a=Math.max(0,s0-config.rampNorth),b=Math.min(stations.at(-1),s1+config.rampSouth);
  const piece=s=>{let i=1;while(i<knots.length-1&&s>knots[i])i++;return kh[i-1]+(kh[i]-kh[i-1])*(s-knots[i-1])/(knots[i]-knots[i-1]);},w=config.smoothing||0,line=s=>{if(!w)return piece(s);let sum=0,n=0;for(let k=-4;k<=4;k++){const q=s+k*w/4,wt=5-Math.abs(k);sum+=piece(q)*wt;n+=wt;}return sum/n;},ramp=s=>s<s0?smooth((s-a)/(s0-a)):s>s1?smooth((b-s)/(b-s1)):1;
  const offsets=points.map((p,i)=>{const s=stations[i];return s<=a||s>=b?0:ramp(s)*(line(s)-p.h);});
  // Hermite interpolation of the offsets keeps the correction C1 (no creases at the road nodes).

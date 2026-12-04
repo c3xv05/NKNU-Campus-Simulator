@@ -1,0 +1,3 @@
+// Source: 2026-12-02 user observation (歸燕食巢與詠絮樓在同一平面，但前方 S06 從 S21 路口到 S06×S07 仍有一路約 1.5–2 m 的緩坡上行).
+// Local model correction, not survey data. Applied as an additive offset to the shared road height field.
+export const s06FrontageGrade={"road":293423729,"knotsZ":[-170,-68.7,-45.5],"knotOffsets":[0,-1.65,0],"smoothing":4,"rampNorth":15,"rampSouth":1,"core":14,"fade":23,"buildingBlend":2,"reference":"2026-12-02 使用者確認：歸燕食巢、飛燕與詠絮樓維持同一共同平面（約 50.10 m），但前方 S06 從詠絮樓入口（S21 路口，z=-68.7）往歸燕食巢前（S06×S07 路口，z=-40.8）應一路緩坡上行約 1.5–2 m（約 5%），S21 進詠絮樓微上坡；北側自 z=-170 起平順銜接原地形，南側於歸燕食巢前接回 S06×S07 原高程（50.10 m），側向融合於詠絮樓前庭外（23 m）歸零，不影響共同平台、建築或原始高程檔。數值為模型近似，非實測。"};
