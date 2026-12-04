@@ -20,12 +20,21 @@
 - 驗證：新增 `tests/swallow-frontage-width.mjs`（對側路緣不動、食巢側加寬、10.5→7 m 收束、人行道不壓路／不進樓、牆前 3 m 無瀝青、跨路到門口行走面無 >0.2 m 高差）；全部 Node 測試通過，僅 `jiyuan-interior`、`photo-buildings`、`zones` 與 main 相同的既有失敗；Python 幾何測試 `court-yongxu-r04-geometry`、`spatial-corrections-geometry` 於 main 亦失敗，其餘需要舊提交歷史者在淺層 clone 無法執行。空拍與地面截圖確認路面、人行道、草地連續。
 - 待辦：飛燕東側舊 OSM 步道（383447312、444988441／444988442 穿過飛燕舊位置）尚未整理；禁停網格橫向位置；食巢正門前（P06 以外）是否鋪門前廣場由使用者決定。
 
+## 2026-12-04（寰宇 1F–3F 依平面圖嚴謹校核：缺牆補齊、全棟門框門牌與 2F 出入口）
+
+- 對照 `buildings/huanyu/source/floor-{1,2,3}.pdf` 逐層疊圖排查並修正 `scripts/build-huanyu-interior.py`：
+  - **補齊缺牆**：補回原被 `repeating_lines` 誤刪的 PDF 雙線隔牆：1F `102 控制／放映室` 東牆、`105`/`107` 靠玄關側實牆；2F `202 副室`、`206 副室`、`211`/`213 副室` 隔牆與 `210` 西實牆。
+  - **全棟門框與走廊門牌**：移除門洞偵測 7 px 膨脹（原本導致緊鄰 0.65 m 柱子的教室門全被過濾），改於空間 BFS 前先偵測並暫封門洞，配合雙走廊密集種子防止走廊與房間互相滲透；1F／2F／3F 門物件由 `13 / 12 / 9` 提升至 `37 / 26 / 25`。
+  - **2F 出入口**：西側主入口對齊 PDF 四扇對開門（`x = -21.79..-17.95`），補開南翼走廊通 2F 中庭露台（`216`/`214` 間）雙開門；`201` 錨點移至門口淨空區 `[4.2, -12.5]`。
+- **驗證**：`tests/huanyu-interior.mjs`（100% 空間可達、8 段樓梯）與 `tests/room-search.mjs` 通過。
+
 ## 2026-12-04（致理 1F 演講廳空調機房西側矩形改露天銜接下層廣場）
 
 - 依使用者更正：致理 1F 演講廳空調機房西側矩形區（圖面 `x = 1.2–11.25, y = 15.5–20.6`，南／西側為單線非牆面）實為露天而非室內，無高差處直接銜接下層廣場，2F 上方依圖面保留花台 C 區（`x = 8.2–11.25`）懸挑、僅 `x = 1.2–8.2` 露天。
 - `scripts/build-zhili-interior.py`：自 `OUTLINE_1F` 扣除 `AC_TERRACE_1F`、保留下方 `B1_OUTLINE`（西北廁所／門廳與 B1 天花完整）、`NO_WINDOWS['1']` 避免新外牆生窗、`site.plaza` 依 2F 圖保留 `x = 8.2–11.25`；重建 `buildings/zhili/interior.json`。
-- `data/campus.json`：保留 `2ff8ce9` 廣場裁切與 `a3b2d86` 步道清理成果，將該區併入 `courtyard` 下層廣場與 `footprints`（`+51.25 m²`，與致理 1F 重疊 `0.0002 m²`），上層廣場扣除 `x = 1.2–8.2` 露天部（`-35.7 m²`）。
-- 驗證：`zhili-interior`、`campus-plazas`、`gauss-interior`、`huanyu-interior`、`two-level-plaza`、`room-search`、`photo-access`、`selected-road-widths` 全部通過；節點物理驗證南／西兩側暢通無阻擋、東／北牆與兩組關閉門扇維持阻擋、B1 天花與地坪完整。
+- `data/campus.json`：保留 `2ff8ce9` 廣場裁切、`a3b2d86` 步道清理與 `8101904` 寰宇移位成果，將該區併入 `courtyard` 下層廣場與 `footprints`（`+51.25 m²`，與致理 1F 重疊 `0.0002 m²`），上層廣場扣除 `x = 0–8.2, y = 14.7–20.6`（清掉花台 C 以南殘留的浮空 2F 樓板條帶與舊欄杆）。
+- **2F 花台 C 與欄杆暫緩（`scripts/zhili_curbcuts.py`、`build-zhili-curbcuts.py`）**：依 2F 平面圖補建花台 C（C 字形磁磚花圃、內外磁磚座椅與中央樹穴花台，全數落於上層廣場內 `outside_upper = 0.0000`）；新舊廣場重疊部分以新廣場（寰宇／致理 2F）為準（裁切至 `0.0 m²` 重疊）；依使用者要求，2F 上層廣場欄杆暫不加入（`zhiliCurbCuts.railings.lines = []`），待廣場調整完成後再補回。
+- 驗證：`zhili-interior`、`campus-plazas`、`gauss-interior`、`huanyu-interior`、`two-level-plaza`、`room-search`、`photo-access`、`frontage-alignment`、`selected-road-widths`、`s06-frontage-grade` 全部通過；節點物理驗證南／西兩側暢通無阻擋、東／北牆與兩組關閉門扇維持阻擋、B1 天花與地坪完整。
 
 ## 2026-12-02（S06 詠絮樓～歸燕食巢前方緩坡校正）
 
@@ -46,7 +55,9 @@
 - **共用執行端與找教室**：`buildings/zhili/interior.js` 註冊 `BIO_A_OSM`／`BIO_B_OSM` 至 `PLAN_OSMS`，新增逐層高 `fl.height` 與 `floorLevels` 支援；`room-search.js` 加入生科 A／B 別名；`buildings/bio-{a,b}/building.json` 啟用 `interiorKind: "plan"`、`customFacade: true` 並同步更新 `buildings/catalog.json` 與 `data/campus.json` 連接處端門。
 - **驗證**：新增 `tests/bio-interior.mjs`（1F／2F 連接處進出、8 段樓梯實走、全層 BFS 可達性、樓層隔離、找教室），更新 `tests/biology-drawing-geometry.py`（端門開啟）與 `tests/room-search.mjs`；全套 Node 回歸測試與 `biology-drawing-geometry.py` 通過，並以無頭 Chrome WebGL 實機截圖確認無 JS 錯誤。
 - **舊 OSM 步道清理（2026-12-04）**：移除生科東側廣場與坡道階梯北方殘留的三條舊 OSM 步道／階梯線（`444867697`、`444867701`、`444867702`），以 `removeFootpaths` 保留原始路徑點供 `landscape.js` 重播植栽種子序列，不影響全校其餘植栽；更新 `tests/selected-road-widths.mjs`（路寬 ≤ 2.5 m 道路 `30 → 27`）。
-- **待辦**：使用者走查兩館室內動線與細節；日後若有 4F–5F 平面圖、A 館房號或各室用途可再補家具與門牌。
+- **樓層更正（2026-12-04）**：依使用者確認，生科 A／B 館實際只有三樓（`floors: 3`、`height: 12.5 m`、`floorLevels: [0, 4.5, 8.5, 12.5]`），四樓為露天頂樓（`RF`），僅樓梯間／電梯間有屋突室內，其餘為女兒牆與凸起小裝飾；移除假設的 4F–5F 實心量體，3F 中梯／東梯續接至 `RF` 屋突並開放頂樓步行（12 段樓梯全數實走通過 `tests/bio-interior.mjs`）。
+- **外觀依官方照片更新（2026-12-04）**：依高師大營繕組 97–99 年工程統計 PDF（第 3／7 頁生物科技館與生物教學大樓完工照），兩館外觀改為實景**橘紅磚主牆（`#a65b44`）＋淺灰混凝土樓層飾帶／屋頂壓頂／女兒牆凸起柱頭（`#adb1af`）＋1F 深灰抿石子基座**，詳見 `docs/research/buildings.md`。
+- **待辦**：使用者走查兩館室內與頂樓動線；日後若有 A 館房號或各室用途可再補家具與門牌。
 
 ## 2026-12-03（S02～S04、S12 南側、S13 人行道外移 3.6 m 與路側花圃：草、樹、路燈）
 

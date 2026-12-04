@@ -25,14 +25,7 @@ from shapely.ops import unary_union as _U
 W=lambda poly:[[round(x,7),round(z,7)] for x,z in zc.world(t,list(poly.exterior.coords)[:-1])]
 cc['corner']={'brick':[W(_box(21.0,58.2,21.25,66.46)),W(_box(16.5,58.0,21.2,58.2))],
  'beams':[{'ring':W(_box(16.5,58.2,16.95,66.6)),'drop':.7},{'ring':W(_box(16.5,66.15,21.3,66.6)),'drop':.7},{'ring':W(_box(18.9,58.2,19.25,66.6)),'drop':.5},{'ring':W(_box(16.5,62.2,21.2,62.55)),'drop':.5}]}
-up=_U([_P(r[0],r[1:]) for r in c['courtyard']['floorRegions']['upper']])
-terrace_excl=[_P(zc.world(t,[[59.0,25.4],[65.0,25.4],[65.0,30.9],[59.0,30.9]])),_P(zc.world(t,[[31.0,64.0],[49.0,64.0],[49.0,67.2],[31.0,67.2]]))]
-solid=_U([_P(a['ring']).buffer(.6) for a in c['places']+c['buildings'] if a.get('height')]+[_P(x['ring']).buffer(.4) for x in c['levelLink']['stairs']]+terrace_excl)
-edges=up.boundary.difference(solid)
-segs=[]
-for g in (list(edges.geoms) if hasattr(edges,'geoms') else [edges]):
-    if g.geom_type!='LineString' or g.length<.8:continue
-    segs.append([[round(x,5),round(z,5)] for x,z in g.coords])
-cc['railings']={'height':1.0,'lines':segs}
+# User 2026-12-04: hold off on adding 2F upper-plaza railings until plaza adjustments are finished.
+cc['railings']={'height':1.0,'lines':[]}
 c['zhiliCurbCuts']=cc
 (root/'data/campus.json').write_text(json.dumps(c,ensure_ascii=False,separators=(',',':'))+'\n');print('zhiliCurbCuts written')

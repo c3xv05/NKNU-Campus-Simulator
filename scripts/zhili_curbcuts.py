@@ -71,6 +71,13 @@ def plaza_items(t):
     ]
     for pts in right_planters: planters.append(poly_strip(pts,w))
     for pts in right_benches: benches.append(poly_strip(pts,BENCH))
+    # Planter C (花台C, user 2026-12-04, from floor-2F.pdf): C-shaped planter ring opening north (y17.3–19.3),
+    # inner/outer tiled benches, and central tree planter box around C.
+    planters.append(poly_strip([(16.32,17.30),(16.32,15.48),(8.68,15.48),(8.68,21.08),(16.32,21.08),(16.32,19.30)],w))
+    planters.append(box(11.55,17.55,13.50,19.05))
+    benches.append(poly_strip([(15.72,17.30),(15.72,16.08),(9.28,16.08),(9.28,20.48),(15.72,20.48),(15.72,19.30)],BENCH))
+    benches.append(poly_strip([(8.31,21.68),(16.92,21.68),(16.92,19.30)],BENCH))
+    benches.append(poly_strip([(16.92,15.11),(16.92,17.30)],BENCH))
     def ring(poly):
         return [[round(x,7),round(z,7)] for x,z in world(t,list(poly.exterior.coords)[:-1])]
     items=[{'kind':'planter','ring':ring(p)} for p in planters]+[{'kind':'bench','ring':ring(b)} for b in benches]

@@ -16,7 +16,7 @@ t = source['axis']
 north = [-t[0], -t[1]]
 east = [t[1], -t[0]]
 frame = D.Frame(source['joint'], north, east)
-GROUND, UPPER, FLOORS = 4.5, 4.0, 5
+GROUND, UPPER, FLOORS = 4.5, 4.0, 3
 levels = [0] + [round(GROUND + UPPER * i, 3) for i in range(FLOORS)]
 names = {
     'bio-a': ('生科 A 館（生物科技館）', '生物科技系教學與研究空間。', '生科 A 館', D.A_RING, frame.a, (235.0, 629.5), (117.75, 629.5)),
