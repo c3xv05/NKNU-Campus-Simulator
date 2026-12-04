@@ -1,5 +1,15 @@
 # 新對話接續摘要
 
+## 2026-12-04（歸燕食巢前詠霽路往食巢側加寬）
+
+- 使用者：「歸燕現實中離 S06 好像沒有這麼遠」，判斷是遊戲道路不夠寬。疊圖查核：食巢位置與 2023 正射影像屋頂吻合（不移樓）；國土測繪中心 2023 通用電子地圖（WMTS `EMAP`）道路面與照片上的黃色禁停網格顯示，食巢側路緣約在原中心線外 7 m，遊戲只到 3.5 m（S06 末 35 m 由 10.5 m 收束成 7 m、S07 起點 7 m）；對側路緣兩者相符。正門牆面到路緣：電子地圖約 15 m，加寬前遊戲約 19 m。
+- `scripts/widen-swallow-frontage.py`（冪等，原值存 `beforeSwallowWidening`）：S06（`293423729`）取消末端收束，10.5 m 一路到 S06×S07 節點；S07（`382869349`）起點 10.5 m、20 m 內收回 7 m（S22 岔口節點 `[-254.5,-29.5]` 不動）。中心線往食巢側移「加寬量的一半」（S06 末段依舊收束曲線逐點計算、S07 依新收束），**對側路緣原地不動**；兩段都加密到 ≤2 m 一點並寫入 `preservedLine`（避免 `prepareRoadCurves` 從 `sourceLine` 重新圓角）。S21 路口與其他道路節點不動。
+- 衍生資料：重建流程（build-junction-fillets → build-campus-plazas → build-zhili-curbcuts → build-walk-obstacles → build-pedestrian-patches → build-sidewalk-plan → build-motor-pavement-plan → build-court-access → build-road-regions → build-sidewalk-sections → build-r04-vegetation）在**未改任何輸入**時也會讓全校別處資料漂移（main 上已提交的資料不是這串流程的定點），所以這次**只把窗口 x −264～−198、z −82～−12 內的重建結果拼回**已提交資料：路面三角網、人行道三角形／區域、junctionFillets（5 個換 7 個）、R04 植被與道路分區外框（窗口外頂點逐一相同），sidewalk-sections 只有 S06／S07 兩筆變；roadRegionRevision 依原公式重算。窗口外沒有任何幾何改變。
+- 正門牆面沿法線到瀝青（牆的 20/35/50/65/80% 處）：加寬前 19.2/19.1/19.9/21.4/22.7 m → 現在 18.1/16.0/16.4/18.8/21.4 m；電子地圖約 15.8/15.2/15.2/15.2/18.2 m。靠 S21 那半段電子地圖道路整條偏東南（對側路緣也比模型靠食巢約 3 m），若要更貼近需移動對側路緣，等使用者決定。
+- 黃色禁停網格（`data/road-markings.js` `yongji-swallow`）仍畫在 S06 中心線上（已隨中心線往食巢側移約 1 m）；照片上實際網格在靠食巢那半邊，尚未改。
+- 驗證：新增 `tests/swallow-frontage-width.mjs`（對側路緣不動、食巢側加寬、10.5→7 m 收束、人行道不壓路／不進樓、牆前 3 m 無瀝青、跨路到門口行走面無 >0.2 m 高差）；全部 Node 測試通過，僅 `jiyuan-interior`、`photo-buildings`、`zones` 與 main 相同的既有失敗；Python 幾何測試 `court-yongxu-r04-geometry`、`spatial-corrections-geometry` 於 main 亦失敗，其餘需要舊提交歷史者在淺層 clone 無法執行。空拍與地面截圖確認路面、人行道、草地連續。
+- 待辦：飛燕東側舊 OSM 步道（383447312、444988441／444988442 穿過飛燕舊位置）尚未整理；禁停網格橫向位置；食巢正門前（P06 以外）是否鋪門前廣場由使用者決定。
+
 ## 2026-12-04（致理 1F 演講廳空調機房西側矩形改露天銜接下層廣場）
 
 - 依使用者更正：致理 1F 演講廳空調機房西側矩形區（圖面 `x = 1.2–11.25, y = 15.5–20.6`，南／西側為單線非牆面）實為露天而非室內，無高差處直接銜接下層廣場，2F 上方依圖面保留花台 C 區（`x = 8.2–11.25`）懸挑、僅 `x = 1.2–8.2` 露天。
