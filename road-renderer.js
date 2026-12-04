@@ -123,7 +123,13 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
     const p=pointAt(route,Math.max(2,Math.min(route.length-2,cw.distance)));
     const half=route.width/2,hw=(cw.width||3.0)/2;
     const local=(side,fwd)=>[p.x-p.dz*side+p.dx*fwd,p.z+p.dx*side+p.dz*fwd];
-    if(cw.kind==='zebra'){
+    // cw.span=[right,left] lateral kerb offsets: the band crosses a roadside bay too (圖資 fan plaza, facilities/library-junction).
+    if(cw.span&&cw.kind==='band'){const [lo,hi]=cw.span;
+      // Unclipped (like guideCurves): the bay asphalt is a junction fillet, not this route's own pavement.
+      quad([local(lo+.35,-hw),local(hi-.35,-hw),local(lo+.35,-hw+.28),local(hi-.35,-hw+.28)],'white',null);
+      quad([local(lo+.35,hw-.28),local(hi-.35,hw-.28),local(lo+.35,hw),local(hi-.35,hw)],'white',null);
+      for(let lateral=lo+.6;lateral+.35<hi-.5;lateral+=.85)quad([local(lateral,-hw+.45),local(lateral+.35,-hw+.45),local(lateral,hw-.45),local(lateral+.35,hw-.45)],'white',null);
+    }else if(cw.kind==='zebra'){
       // Taiwan sleeper-style crossing: 40 cm bars, 40 cm gaps, parallel to traffic.
       for(let lateral=-half+.55;lateral+.4<half-.45;lateral+=.8){
         quad([local(lateral,-hw),local(lateral+.4,-hw),local(lateral,hw),local(lateral+.4,hw)],'white');
@@ -181,7 +187,9 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
 
   const inRing=(x,z,r)=>{let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const [xi,zi]=r[i],[xj,zj]=r[j];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)c=!c;}return c;};
   const inPathCut=(x,z)=>(campus?.pathCuts||[]).some(r=>inRing(x,z,r));
-  function nearJunction(x,z,scale=.85,pad=1){const turn=campus?.s05S06Turn;if(turn&&Math.hypot(x-turn.junction[0],z-turn.junction[1])<turn.radius+(scale>.75?10:4))return true;return network.junctions.some(j=>j.motor&&Math.hypot(j.x-x,j.z-z)<j.width*scale+pad);}
+  // 圖資 Y junction (facilities/library-junction): no centre / edge lines inside the measured junction mouth.
+  const libraryCut=campus?.libraryJunction?.markingCut;
+  function nearJunction(x,z,scale=.85,pad=1){if(libraryCut&&inRing(x,z,libraryCut))return true;const turn=campus?.s05S06Turn;if(turn&&Math.hypot(x-turn.junction[0],z-turn.junction[1])<turn.radius+(scale>.75?10:4))return true;return network.junctions.some(j=>j.motor&&Math.hypot(j.x-x,j.z-z)<j.width*scale+pad);}
   function nearJunctionApproach(x,z){return network.junctions.some(j=>j.motor&&Math.hypot(j.x-x,j.z-z)<j.width*1.4+18);}
 
   for(const route of network.routes){if(route.entrance&&campus?.entranceApron?.ring)continue;currentRoute=route;

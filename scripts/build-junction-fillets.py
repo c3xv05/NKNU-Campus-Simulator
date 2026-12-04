@@ -26,3 +26,8 @@ if (root/"facilities/s05-s06-junction/layout.json").exists():
 if (root/"facilities/jiyuan-access/layout.json").exists() and json.loads((root/"facilities/jiyuan-access/layout.json").read_text()).get("northTransition"):
  import subprocess,sys
  subprocess.run([sys.executable,str(root/"scripts/build-jiyuan-transition.py")],check=True)
+
+# Preserve the orthophoto-measured 圖資 Y junction (facilities/library-junction) when rebuilding all corners.
+if (root/"facilities/library-junction/layout.json").exists():
+ import subprocess,sys
+ subprocess.run([sys.executable,str(root/"scripts/build-library-junction.py")],check=True)

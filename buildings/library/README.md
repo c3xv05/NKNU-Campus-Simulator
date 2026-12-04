@@ -60,3 +60,7 @@
 - **扇形廣場與 G／H 梯**：`202` 階梯改為精準 5 環帶（頂階齊平 `top_rel`）；`approach` 斜坡外緣新增 `skirts`（160 片斜頂基座牆）消除北段 1.37 m 中空；G／H 梯踏階改沿內外邊線雙線內插並補上外側 1.0 m 護牆與頂平台外側護牆。
 - **室內亮度**：`buildings/library/interior.js` 室內 `emissiveIntensity` 調升至 `0.62`、關閉柱子戶外投射陰影。
 
+## 2026-12-04：門前 Y 字路口放大、扇形西緣收邊
+
+- 路口依正射影像放大（`facilities/library-junction/README.md`）；S04 東側新增路邊停車帶與 3.6 m 白磚，直接接扇形 approach。
+- approach 外緣高度改取實際磚面（`scripts/library-heights.mjs` 的 `sidewalk` 查詢，4.05 m 內順接）；`approach` 以 `approach_raw` 外擴 5 cm 再扣掉扇形 R37.35，ground 仍用原形；`geometry.arrival` 改為 (−14.75, −44.25) 的磚面。B1、`platformOffset`、`groundOutline`、`cuts` 不變。

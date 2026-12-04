@@ -23,8 +23,13 @@ for a in c['places']+c['buildings']:
 # Ramp mouths replace only kerb infill; the original carriageways are preserved.
 for a in c.get('campusTransitions',[]):
  for r in a['regions']:shape=shape.difference(Polygon(r[0],r[1:]))
+# Optional local rebuild (scripts/rebuild_window.py): keep the committed asphalt outside REBUILD_WINDOW.
+from rebuild_window import window,merge,inside,regions_shape
+WIN=window();OLD=json.loads((root/'data/motor-pavement-plan.js').read_text().split('=',1)[1].rstrip(';\n')) if WIN is not None else None
+if WIN is not None:shape=merge(shape,regions_shape(OLD['regions']),WIN)
 infill=shape.difference(original).difference(planter_shape.buffer(.01));# millimetre rounding slivers beside the planter are not kerb infill
 infill_triangles=[[[round(x,7),round(z,7)] for x,z in list(t.exterior.coords)[:-1]] for t in constrained_delaunay_triangles(infill).geoms if t.area>.0000001]
+if WIN is not None:infill_triangles=[t for t in infill_triangles if inside(t,WIN)]+[t for t in OLD['infillTriangles'] if not inside(t,WIN)]
 regions=list(shape.geoms) if hasattr(shape,'geoms') else [shape];step=1.25;points=[];indices=[];lookup={};rings=[]
 def coords(r):return [[round(x,7),round(z,7)] for x,z in list(r.coords)[:-1]]
 def vertex(p):
@@ -51,7 +56,7 @@ for p in regions:
 data=dict(step=step,regions=rings,points=points,indices=indices,infillTriangles=infill_triangles,area=round(shape.area,4));(root/'data/motor-pavement-plan.js').write_text('// Generated shared asphalt boundary and grade-grid mesh.\nexport const motorPavementPlan='+json.dumps(data,separators=(',',':'))+';\n');print('Built',len(indices)//3,'shared asphalt triangles and',len(points),'unique points')
 
 # Match the graded Yongxu terrain hole to the exact asphalt union, not the older envelope.
-if c.get('yongxuAccess'):
+if c.get('yongxuAccess') and (WIN is None or WIN.intersects(box(-225,-96,-120,-25))):
  local=shape.intersection(box(-225,-96,-120,-25));c['yongxuAccess']['groundClipRing']=[[-225,-96],[-120,-96],[-120,-25],[-225,-25]]
  c['yongxuAccess']['groundFootprints']=[coords(t.exterior) for t in constrained_delaunay_triangles(local).geoms if t.area>1e-7]
  (root/'data/campus.json').write_text(json.dumps(c,ensure_ascii=False,separators=(',',':'))+'\n')
