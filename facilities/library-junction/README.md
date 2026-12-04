@@ -39,4 +39,9 @@ node tests/library-junction.mjs
 ## 已知未處理
 
 - 影像上的路邊停車格線、扇形北側停車場範圍、行道樹位置與屋頂外觀仍待核對。
-- 扇形 approach 北端／H 梯頂與建築西牆旁各有一小段淺藍細縫，HEAD 上即存在，非本次造成。
+
+## 2026-12-04 續：淺藍細縫
+
+- 地形挖除範圍是鋪面外擴 5 cm，外緣那圈沒有東西蓋住而露出天空：`build-library-interior.py` 的 `_rim_fill()` 找出外緣 0.3 m 內未覆蓋的碎片，各補一條頂面等於相鄰最低步行面的薄緣石（共 14 片）。
+- approach 南尖端外側草地比鋪面高 0.48 m（`library-heights.mjs` 的備援高度沒套用道路整地），斜看時從地形底下看到天空：`sidewalk` 查詢改用與 `index.html` 相同的 `gradeTerrain` 後地形高度（只影響沒有鄰接磚面的 4 個頂點；`walk`／`raw`／`terrain` 查詢與 B1 不變）。
+

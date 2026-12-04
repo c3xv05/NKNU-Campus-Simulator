@@ -576,6 +576,33 @@ ground = unary_union([E1, deck, fan, p203, apron, PARK, approach_raw, EAST_OUT_1
 site_ring = unary_union([E1.buffer(2.4), deck.buffer(1.0), box(41, 41, 86.0, 48), box(64, 37.5, 90, 48), box(85.6, 55, 89, 72)]).buffer(0)
 site_ring = max(parts(site_ring), key=lambda p: p.area).simplify(.3)
 
+# The terrain cut is the paved site grown by 5 cm; along the outer edge that rim had nothing over it, so the sky showed
+# through as thin light-blue slivers (north stair head, west edge). Close each uncovered rim piece with a thin edge
+# strip whose top is the lowest neighbouring walk surface (2026-12-04).
+def _rim_fill():
+    from shapely.geometry import Polygon as _P
+    wtris = []
+    for w in walks:
+        t = w['t']
+        for o in range(0, len(t), 6):
+            ys = [w['yv'][o // 2 + j] for j in range(3)] if w.get('yv') else [w['y']] * 3
+            wtris.append((_P([(t[o], t[o + 1]), (t[o + 2], t[o + 3]), (t[o + 4], t[o + 5])]), ys))
+    cover = unary_union([p for p, _ in wtris if p.area > 1e-9] + [_P(p['p'][0], p['p'][1:]).buffer(0) for p in prisms])
+    gw = unary_union([_P([W(q) for q in list(p.simplify(.05).exterior.coords)]).buffer(0) for p in parts(ground)])
+    rim = gw.difference(gw.buffer(-.3, join_style=2)).difference(cover)
+    n = 0
+    for piece in parts(rim):
+        if piece.area < 2e-4: continue
+        near = piece.buffer(.2)
+        hs = [y for p, ys in wtris if p.intersects(near) for y in ys]
+        if not hs: continue
+        top = min(hs)
+        prisms.append({'p': [[[round(x, 4), round(z, 4)] for x, z in list(piece.buffer(.02, join_style=2).exterior.coords)[:-1]]],
+                       'y0': round(top - .6, 3), 'y1': round(top, 3), 'm': 'trim', 'b': 0})
+        n += 1
+    return n
+print('rim fill pieces', _rim_fill())
+
 out = {'version': 1, 'building': 381963953, 'key': 'library', 'signText': '圖資大樓', 'base': BASE, 'floorHeight': H, 'slab': SLAB,
        'transform': LD.transform(),
        'outline': wring(unary_union([E1, E2]).buffer(0) if unary_union([E1, E2]).geom_type == 'Polygon' else max(parts(unary_union([E1, E2])), key=lambda p: p.area)),
