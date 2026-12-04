@@ -1,5 +1,14 @@
 # 新對話接續摘要
 
+## 2026-12-04（圖資大樓前 Y 字路口依正射影像放大、扇形廣場收邊）
+
+- 使用者：圖資大樓與門口步道對比真實，問題是路口太小。依 NLSC 2023 正射影像量測：分隔島南緣比原 V 形尖端偏北 2～11 m，S04 東側扇形廣場前有路邊停車帶並以大圓弧接 S13。新增 `facilities/library-junction/`（`layout.json` 量測路緣、README 說明依據與重建順序）與 `scripts/build-library-junction.py`：只加 `library-y-*` 柏油補片與沿新路緣的白磚，道路中心線／路寬／坡度不動。
+- 為避免非逐位元可重現的生成器改到遠處，新增 `scripts/rebuild_window.py`，`build-sidewalk-plan.py`／`build-motor-pavement-plan.py`／`build-pedestrian-patches.py` 支援 `REBUILD_WINDOW` 只更新視窗內（本次 `-60,-130,12,-32`）。
+- 標線：`s03-library-fan` 斑馬線加 `span` 跨過停車帶（建置腳本、`road-renderer.js`、`roadside-planters/layout.js` 支援），S13 斑馬線／停止線移到影像位置，路口導引線重畫，`markingCut` 內不畫路口邊線。
+- 扇形 approach 外緣改取實際磚面高度（`library-heights.mjs` `sidewalk`），消除藍色細縫與落差；訪客傳送點改到扇形旁磚面 (−14.75, −44.25)。B1 高度、`groundOutline`、`cuts` 不變。
+- 測試：新增 `tests/library-junction.mjs`；`library-interior`、`roadside-planters`、`roads`、`road-markings`、`sidewalk-level`、`travel-landscape`、`developer-travel` 通過（`jiyuan-interior`、`photo-buildings`、`zones` 在修改前 HEAD 即失敗）。
+- 待辦：停車格線、北側停車場範圍、行道樹與屋頂外觀；approach 北端／H 梯頂與建築西牆旁兩段既有淺藍細縫。
+
 ## 2026-12-04（致理 1F 演講廳空調機房西側矩形改露天銜接下層廣場）
 
 - 依使用者更正：致理 1F 演講廳空調機房西側矩形區（圖面 `x = 1.2–11.25, y = 15.5–20.6`，南／西側為單線非牆面）實為露天而非室內，無高差處直接銜接下層廣場，2F 上方依圖面保留花台 C 區（`x = 8.2–11.25`）懸挑、僅 `x = 1.2–8.2` 露天。

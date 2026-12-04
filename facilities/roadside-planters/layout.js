@@ -49,6 +49,9 @@ export function crosswalkPassagePolygons(network){
     const x0=a.x+(b.x-a.x)*t,z0=a.z+(b.z-a.z)*t,dx=(b.x-a.x)/(len||1),dz=(b.z-a.z)/(len||1);
     const half=route.width/2,hw=Math.min((cw.width||3)/2,1.6);
     for(const side of cfg.sides){
+     // cw.span reaching past the carriageway (圖資 S04 roadside bay, facilities/library-junction): the kerb ramp sits on the
+     // bay's own kerb and there is no planting strip to cut through on that side.
+     if(cw.span&&(side<0?-cw.span[0]:cw.span[1])>half+.5)continue;
      const nx=-dz*side,nz=dx*side;
      const inner=half-.2,outer=half+cfg.width+.15;
      out.push({

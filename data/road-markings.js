@@ -18,9 +18,9 @@ export const roadMarkings = {
     // 環手星月大道 SW of 體育館/清心路 junction (yellow rumble/crossing band)
     { id: 'xingyue-gym-sw', osm: 399830914, distance: 8.5, kind: 'yellowBand', width: 2.4, stopDirs: [-1], curbRamps: true },
     // 師大路三段 outside 圖資大樓 fan plaza (S leg of Y-junction)
-    { id: 's03-library-fan', osm: 293423728, distance: 6.5, kind: 'band', width: 2.6, stopDirs: [-1], slowDirs: [-1], curbRamps: true },
+    { id: 's03-library-fan', osm: 293423728, distance: 6.5, kind: 'band', width: 2.6, stopDirs: [-1], slowDirs: [-1], curbRamps: true, span: [-10.55, 5.25] }, // span: band continues across the east roadside bay to the orthophoto kerb (facilities/library-junction)
     // 環手星月大道 NE leg of 圖資大樓 Y-junction
-    { id: 'xingyue-library-ne', osm: 399830914, distance: 45.0, kind: 'zebra', width: 3.0, stopDirs: [1], curbRamps: true },
+    { id: 'xingyue-library-ne', osm: 399830914, distance: 39.6, kind: 'zebra', width: 3.0, stopDirs: [1], curbRamps: true },
     // 師大路四段 NW leg of 圖資大樓 Y-junction (just south of 418049574 mouth)
     { id: 's05-library-nw', osm: 218881800, distance: 206.0, kind: 'zebra', width: 3.0, stopDirs: [1], curbRamps: true },
     // 師大路二段 W leg of S03/S04/莘學路 junction
@@ -33,6 +33,8 @@ export const roadMarkings = {
   stopLines: [
     // 向陽路 approaching 環手星月大道
     { id: 'xiangyang-xingyue', osm: 218881795, distance: 219.0, dir: 1 },
+    // 環手星月大道 entering the 圖資大樓 Y-junction at the island mouth (NLSC 2023 PHOTO2; facilities/library-junction)
+    { id: 'xingyue-library-mouth', osm: 399830914, distance: 58.1, dir: 1 },
   ],
   yellowGrids: [
     // Yellow hatched no-stopping grid on 詠霽路 outside 歸燕食巢 entrance
@@ -40,9 +42,19 @@ export const roadMarkings = {
   ],
   // Curved white dashed guide lines inside 圖資大樓 Y-junction (NLSC 2023 PHOTO2)
   guideCurves: [
+    // Re-traced 2026-12-04 with the enlarged junction (facilities/library-junction): S04 → S13 (NE), S04 → S05 (NW)
+    // and the curved dashed give-way line across the island mouth.
     {
       id: 'library-y-s-ne',
-      points: [[-22.2, -83.5], [-21.0, -90.5], [-16.8, -97.0], [-10.0, -101.8], [-3.0, -105.0]],
+      points: [[-20.5, -84.0], [-18.0, -89.0], [-15.3, -92.5], [-12.0, -95.3], [-8.7, -97.5]],
+    },
+    {
+      id: 'library-y-s-nw',
+      points: [[-24.1, -81.0], [-26.6, -86.0], [-28.5, -89.8], [-32.4, -95.3], [-34.5, -98.0]],
+    },
+    {
+      id: 'library-y-mouth',
+      points: [[-32.4, -95.0], [-28.5, -93.6], [-23.0, -92.8], [-19.1, -93.4], [-15.3, -94.5], [-10.9, -96.1]],
     },
   ],
 };
