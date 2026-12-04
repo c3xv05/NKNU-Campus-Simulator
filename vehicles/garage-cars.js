@@ -12,6 +12,10 @@ const POPULAR_MODELS = [
   { id: 'sedan', label: '油電中型房車', style: 'sedan', len: 4.64, wid: 1.80, h: 1.44, maxKmh: 68, topSpeed: 68 * KMH, accel: 9.4, colors: [0xdfe3e8, 0x252a30, 0x6c757d, 0x2f4359, 0x8c7b6b] },
 ];
 
+// Developer-only limited model (user 2026-12-04): angular stainless-steel electric pickup wedge,
+// named 「超級卡車」, top speed 95 km/h. Only spawned from the developer orb menu; no brand marks.
+export const SUPER_TRUCK = { id: 'super-truck', label: '超級卡車', style: 'super-truck', len: 5.68, wid: 2.03, h: 1.79, maxKmh: 95, topSpeed: 95 * KMH, accel: 15.8, colors: [0xb8bdc1], limited: true };
+
 const SPORTS_MODELS = [
   { id: 'gt', label: '雙門跑車 GT', style: 'sports', len: 4.52, wid: 1.90, h: 1.27, maxKmh: 82, topSpeed: 82 * KMH, accel: 14.5, colors: [0xd62828, 0xf2b705, 0x1f6feb, 0xf2f4f8] },
   { id: 'coupe', label: '寬體性能跑車', style: 'sports', len: 4.58, wid: 1.93, h: 1.29, maxKmh: 84, topSpeed: 84 * KMH, accel: 15.2, colors: [0xe85d04, 0x0b5ed7, 0xc1121f, 0x2b2d42] },
@@ -188,6 +192,110 @@ function buildCarMesh(THREE, spec, colorHex) {
   return g;
 }
 
+// Faceted wedge pickup: flat steel panels, a single ridge line from the nose to the tonneau,
+// full-width light bars, flared square arches. Front is -Z, units are metres.
+function buildSuperTruckMesh(THREE, spec) {
+  const g = new THREE.Group();
+  const L = spec.len, W = spec.wid, H = spec.h, hL = L / 2;
+  const steel = new THREE.MeshStandardMaterial({ color: 0xc4c8cb, metalness: 0.38, roughness: 0.42, flatShading: true, side: THREE.DoubleSide });
+  const trim = new THREE.MeshStandardMaterial({ color: 0x24272b, roughness: 0.8, metalness: 0.1 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x141c24, metalness: 0.4, roughness: 0.06, transparent: true, opacity: 0.88, flatShading: true });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x151618, roughness: 0.92 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0x3a3e43, metalness: 0.6, roughness: 0.35 });
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf4f8ff, emissiveIntensity: 0.45, roughness: 0.1 });
+  const tailMat = new THREE.MeshStandardMaterial({ color: 0xd92626, emissive: 0xd91e1e, emissiveIntensity: 0.55, roughness: 0.2 });
+  const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
+  const box = (w, h, d, mat, x, y, z) => { const m = add(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return m; };
+  // Hull as a convex faceted solid: each cross-section is a hexagon [halfWidth at sill, at belt, at top].
+  const cl = 0.30, sill = cl + 0.10, belt = 1.02;
+  const peakZ = -hL + 2.35;                                 // the roof apex sits over the front seats
+  const sections = [
+    // z, top y, top half-width, belt half-width
+    [-hL, 0.90, 0.80, 0.94],
+    [-hL + 0.10, 0.98, 0.86, 0.99],
+    [peakZ, H, 0.62, 1.0],
+    [hL - 0.05, 1.08, 0.84, 1.0],
+    [hL, 1.02, 0.82, 0.97],
+  ];
+  const ring = ([z, top, tw, bw]) => [
+    [-bw * 0.94, sill, z], [-bw, belt - 0.08, z], [-tw, top, z],
+    [tw, top, z], [bw, belt - 0.08, z], [bw * 0.94, sill, z],
+  ].map(([x, y, zz]) => new THREE.Vector3(x * W / 2 / 1.0, y, zz));
+  const rings = sections.map(ring), pos = [], idx = [];
+  for (const r of rings) for (const v of r) pos.push(v.x, v.y, v.z);
+  const n = 6;
+  for (let i = 0; i + 1 < rings.length; i++) for (let k = 0; k < n; k++) {
+    const a = i * n + k, b = i * n + (k + 1) % n, c = (i + 1) * n + k, d = (i + 1) * n + (k + 1) % n;
+    idx.push(a, c, b, b, c, d);
+  }
+  for (let k = 1; k + 1 < n; k++) { idx.push(0, k + 1, k); const e = (rings.length - 1) * n; idx.push(e, e + k, e + k + 1); }
+  const hull = new THREE.BufferGeometry();
+  hull.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  hull.setIndex(idx);
+  const flat = hull.toNonIndexed(); flat.computeVertexNormals();
+  add(flat, steel);
+  // Glass canopy sampled on the hull facets (side planes and roof) so it sits just outside them.
+  const hullAt = z => {
+    let i = 0; while (i + 2 < sections.length && sections[i + 1][0] < z) i++;
+    const [z0, t0, w0, b0] = sections[i], [z1, t1, w1, b1] = sections[i + 1], t = (z - z0) / (z1 - z0);
+    return [t0 + (t1 - t0) * t, w0 + (w1 - w0) * t, b0 + (b1 - b0) * t];
+  };
+  const glassRing = z => {
+    const [top, tw, bw] = hullAt(z), side = f => [bw + (tw - bw) * f, belt - 0.08 + (top - belt + 0.08) * f];
+    const [lx, ly] = side(0.2), [ux, uy] = side(0.9), out = 1.012;
+    return [[-lx * out, ly, z], [-ux * out, uy, z], [-tw * 0.86, top + 0.012, z], [tw * 0.86, top + 0.012, z], [ux * out, uy, z], [lx * out, ly, z]]
+      .map(([x, y, zz]) => [x * W / 2, y, zz]);
+  };
+  const glassRings = [-hL + 0.78, peakZ, peakZ + 1.25].map(glassRing), gp = [], gi = [];
+  for (const r of glassRings) for (const v of r) gp.push(...v);
+  for (let i = 0; i + 1 < glassRings.length; i++) for (let k = 0; k < 5; k++) {
+    const a0 = i * 6 + k, a1 = a0 + 1, c0 = a0 + 6, c1 = a0 + 7;
+    gi.push(a0, c0, a1, a1, c0, c1);
+  }
+  const gg = new THREE.BufferGeometry();
+  gg.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3));
+  gg.setIndex(gi);
+  const gflat = gg.toNonIndexed(); gflat.computeVertexNormals();
+  add(gflat, glass).material.side = THREE.DoubleSide;
+  // B-pillar seam between the doors (steel strip across the glass).
+  for (const sx of [-1, 1]) box(0.03, 0.42, 0.06, steel, sx * W / 2 * 0.95, belt + 0.26, peakZ + 0.15);
+  // Dark lower cladding, square wheel arches and bumpers.
+  box(W * 0.98, 0.16, L * 0.96, trim, 0, cl + 0.06, 0);
+  const wheelR = 0.44, wheelW = 0.32, wheelZ = 1.92, wheelX = W / 2 - 0.2;
+  // Flat hexagonal arch plates around each wheel opening.
+  const archShape = new THREE.Shape([[-0.78, 0.08], [-0.66, 0.78], [-0.38, 1.02], [0.38, 1.02], [0.66, 0.78], [0.78, 0.08]].map(([u, v]) => new THREE.Vector2(u, v)));
+  archShape.holes.push(new THREE.Path([[-0.6, 0.08], [-0.52, 0.66], [-0.3, 0.9], [0.3, 0.9], [0.52, 0.66], [0.6, 0.08]].map(([u, v]) => new THREE.Vector2(u, v))));
+  const archGeo = new THREE.ExtrudeGeometry(archShape, { depth: 0.04, bevelEnabled: false });
+  archGeo.rotateY(Math.PI / 2);
+  for (const wz of [-wheelZ + 0.12, wheelZ - 0.06]) for (const sx of [-1, 1]) {
+    const m = add(archGeo, trim); m.position.set(sx * (W / 2 + 0.005) - (sx < 0 ? 0.04 : 0), 0, wz);
+  }
+  box(W * 0.96, 0.2, 0.12, trim, 0, cl + 0.16, -hL + 0.04);
+  box(W * 0.96, 0.24, 0.12, trim, 0, cl + 0.18, hL - 0.04);
+  // Full-width light bars front and rear.
+  box(W * 0.92, 0.035, 0.04, headMat, 0, 0.95, -hL + 0.07);
+  box(W * 0.9, 0.05, 0.04, tailMat, 0, 1.0, hL + 0.005);
+  // Tonneau seam and tailgate line (decoration only).
+  box(W * 0.82, 0.012, 0.02, trim, 0, 1.36, peakZ + 1.2);
+  box(W * 0.9, 0.012, 0.02, trim, 0, 0.62, hL + 0.005);
+  // Wheels: chunky off-road tyres with flat aero covers.
+  const wheelGeo = new THREE.CylinderGeometry(wheelR, wheelR, wheelW, 20); wheelGeo.rotateZ(Math.PI / 2);
+  const rimGeo = new THREE.CylinderGeometry(wheelR * 0.68, wheelR * 0.68, wheelW + 0.02, 8); rimGeo.rotateZ(Math.PI / 2);
+  const hubGeo = new THREE.CylinderGeometry(wheelR * 0.16, wheelR * 0.16, wheelW + 0.035, 6); hubGeo.rotateZ(Math.PI / 2);
+  const frontPivots = [], spinMeshes = [];
+  for (const [isFront, wz] of [[true, -wheelZ + 0.12], [false, wheelZ - 0.06]]) for (const sx of [-1, 1]) {
+    const pivot = new THREE.Group(); pivot.position.set(sx * wheelX, wheelR, wz);
+    const wheel = new THREE.Group();
+    wheel.add(new THREE.Mesh(wheelGeo, tireMat), new THREE.Mesh(rimGeo, rimMat), new THREE.Mesh(hubGeo, steel));
+    pivot.add(wheel); g.add(pivot);
+    if (isFront) frontPivots.push(pivot);
+    spinMeshes.push(wheel);
+  }
+  g.name = 'super-truck';
+  g.userData = { headMat, frontPivots, spinMeshes, wheelR };
+  return g;
+}
+
 function extractB1Stalls(zhiliInterior) {
   const b1 = zhiliInterior?.floors?.[0];
   const lines = b1?.stallLines || [];
@@ -223,7 +331,7 @@ export function createGarageCars(THREE, parent, campus, terrain) {
   parent.add(group);
   const cars = [];
   if (!data || !building) {
-    return { group, cars, nearest: () => null, blocked: () => false, stepCar: () => ({ dx: 0, dz: 0 }) };
+    return { group, cars, nearest: () => null, blocked: () => false, stepCar: () => ({ dx: 0, dz: 0 }), spawnSuperTruck, removeSuperTruck };
   }
   const b1Y = terrain.platformHeight(building) + (data.floors[0]?.level ?? -3.6) + 0.08;
   const stalls = extractB1Stalls(data);
@@ -285,7 +393,7 @@ export function createGarageCars(THREE, parent, campus, terrain) {
   }
 
   function stepCar(motion, dt, throttle, steerInput, car, onRoad, indoor) {
-    const cap = car.spec.topSpeed; // <= 75 km/h for regular cars, <= 85 km/h for sports cars
+    const cap = car.spec.topSpeed; // <= 75 km/h regular, <= 85 km/h sports, 95 km/h developer-only 超級卡車
     const maxF = indoor ? Math.min(9.5, cap) : (onRoad ? cap : Math.min(13.5, cap * 0.72));
     const maxR = -5.5;
     if (throttle > 0.05) {
@@ -313,5 +421,26 @@ export function createGarageCars(THREE, parent, campus, terrain) {
     };
   }
 
-  return { group, cars, nearest, blocked, stepCar };
+  // Developer-only: place the single 超級卡車 at (x,y,z) facing yaw, reusing it if already spawned.
+  function spawnSuperTruck(x, y, z, yaw) {
+    let truck = cars.find(c => c.spec.limited);
+    if (!truck) {
+      const mesh = buildSuperTruckMesh(THREE, SUPER_TRUCK);
+      group.add(mesh);
+      truck = { id: 'super-truck', label: `${SUPER_TRUCK.label}（開發者限定 · 極速 ${SUPER_TRUCK.maxKmh} km/h）`, spec: SUPER_TRUCK, mesh, x, y, z, yaw, steer: 0 };
+      cars.push(truck);
+    }
+    Object.assign(truck, { x, y, z, yaw, steer: 0 });
+    truck.mesh.position.set(x, y, z);
+    truck.mesh.rotation.set(0, yaw, 0);
+    return truck;
+  }
+  function removeSuperTruck() {
+    const i = cars.findIndex(c => c.spec.limited);
+    if (i < 0) return;
+    group.remove(cars[i].mesh);
+    cars.splice(i, 1);
+  }
+
+  return { group, cars, nearest, blocked, stepCar, spawnSuperTruck, removeSuperTruck };
 }

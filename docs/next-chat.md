@@ -1,5 +1,13 @@
 # 新對話接續摘要
 
+## 2026-12-04（開發者限定車種「超級卡車」）
+
+- 使用者：開發者可額外開出限定車種，新增一台以電動皮卡楔形（不鏽鋼稜面車身）為外型的車，最高時速 95 km/h，名稱「超級卡車」。不加任何品牌標誌或文字。
+- `vehicles/garage-cars.js`：新增 `SUPER_TRUCK`（長 5.68、寬 2.03、高 1.79 m，`limited:true`）與 `buildSuperTruckMesh()`（六角斷面稜面車身、低車鼻→前座上方屋脊→長斜面到尾門、沿車身取樣的玻璃罩、六角輪拱板、前後全寬燈條）；`createGarageCars()` 回傳 `spawnSuperTruck(x,y,z,yaw)`（全場只一台，重複召喚會移到玩家位置）與 `removeSuperTruck()`。沿用同一個 `stepCar`：馬路 95 km/h、非馬路上限 48.6 km/h、室內 34 km/h。
+- `index.html`：開發者懸浮選單新增「🚚 限定車種 → 召喚並駕駛『超級卡車』」，在玩家位置生成並直接上車；訪客看不到按鈕、呼叫也無效；登出開發者時自動下車並移除卡車。
+- 測試：新增 `tests/super-truck-browser.mjs`（Node Playwright；需本機 8000 埠靜態伺服器、`THREE_MODULE_PATH`，`NODE_PATH=$(npm root -g)`）：訪客隱藏、開發者召喚上車、馬路上限 95 km/h、登出移除、無 JS 錯誤。
+- 待辦：是否也要在和平校區提供（目前只有燕巢）；外觀細節（車斗蓋、後視鏡）待使用者看過再調。
+
 ## 2026-12-04（圖資大樓前 Y 字路口依正射影像放大、扇形廣場收邊）
 
 - 使用者：圖資大樓與門口步道對比真實，問題是路口太小。依 NLSC 2023 正射影像量測：分隔島南緣比原 V 形尖端偏北 2～11 m，S04 東側扇形廣場前有路邊停車帶並以大圓弧接 S13。新增 `facilities/library-junction/`（`layout.json` 量測路緣、README 說明依據與重建順序）與 `scripts/build-library-junction.py`：只加 `library-y-*` 柏油補片與沿新路緣的白磚，道路中心線／路寬／坡度不動。
