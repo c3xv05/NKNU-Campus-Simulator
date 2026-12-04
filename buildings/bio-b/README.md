@@ -18,4 +18,5 @@
 - 來源與編譯：`scripts/extract-bio-walls.py` → `buildings/bio-b/walls.json`（以電梯井 X 對角線對齊 1F／2F／3F 頁偏移，誤差 < 0.5 cm），再由 `scripts/build-bio-interiors.py` 編譯至 `buildings/bio-b/interior.json`（5 cm 格點，1F 4.5 m、2F／3F 4.0 m，4F–5F 維持實心量體並沿用 3F 窗位）。
 - 依使用者確認：1F–3F 房間為空房間（門洞敞開、無家具），依平面圖標示房號與走廊門牌（`B101`–`B105`、`B201`–`B205`、`B301`–`B306`）；服務翼 1F–3F 男女廁與無障礙廁所建有可步行隔間與基本衛浴器具（嚴格遵守樓層隔離規則）；中梯依圖建置繞電梯三折梯、東梯為雙跑轉折梯，1F→2F→3F 連續可走；中間 1F 通廊端門與 2F 露天平台端門開啟，遠端 1F 戶外門關閉。
 - 共用執行端：`buildings/zhili/interior.js` 註冊 `BIO_B_OSM = 444867695` 並支援逐層高 `fl.height` 與 `floorLevels`；`room-search.js` 加入別名與 `B101`–`B306` 搜尋；驗證見 `tests/bio-interior.mjs`。
+- **2026-12-04 更正（實際三層＋頂樓 RF）**：依使用者現場確認，生科 A／B 館實際為地上三層（`floors: 3`、`height: 12.5 m`、`floorLevels: [0, 4.5, 8.5, 12.5]`），四樓為露天頂樓（`RF`），僅樓梯間／電梯間有屋突室內，其餘為女兒牆與凸起小裝飾。移除原假設的 4F–5F 實心量體，改將中梯與東梯續接至 `RF` 屋突並開放頂樓步行。
 

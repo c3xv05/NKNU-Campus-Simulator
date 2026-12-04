@@ -9,6 +9,33 @@
 - 測試：新增 `tests/library-junction.mjs`；`library-interior`、`roadside-planters`、`roads`、`road-markings`、`sidewalk-level`、`travel-landscape`、`developer-travel` 通過（`jiyuan-interior`、`photo-buildings`、`zones` 在修改前 HEAD 即失敗）。
 - 淺藍細縫（續）：地形挖除外擴 5 cm 的外緣補薄緣石（`_rim_fill`，14 片）；approach 南尖端高度改取整地後地形（`library-heights.mjs` `sidewalk` 備援套用 `gradeTerrain`），消除斜看露出的天空。
 - 待辦：停車格線、北側停車場範圍、行道樹與屋頂外觀。
+## 2026-12-04（歸燕食巢前詠霽路對齊電子地圖、門口步道／傳送點／禁停網格、人行道接縫）
+
+- 使用者核准：合併前一版、把靠 S21 那半段整條移到地圖位置、禁停網格移到食巢門口前、P06 步道移到門口前、傳送點改到門口、食巢前人行道斷開處接起來。
+- `scripts/widen-swallow-frontage.py` 改為依電子地圖重新置中（取代下面「對側路緣原地不動」）：S06 末段（S21 節點之後，S21 節點不動）加密 ≤2 m，中心線往食巢側位移 0 →（10 m 內）3.8 m → 維持到 24 m →（節點）2.5 m；S07 位移 2.5 m 隨 10.5→7 m 收束在 20 m 內歸零（S22 節點不動）。寬度 10.5 m 兩側路緣都跟著中心線走。正門牆面到瀝青（20/35/50/65/80%）：17.8/15.3/15.4/16.2/18.1 m（電子地圖約 15.8/15.2/15.2/15.2/18.2 m）。
+- P06（`facilities/campus-plazas/layout.json`）改從門廊前緣中心 `[-224.505,-32.164]` 沿正門軸線直走到路緣（寬 3 m，舊線存 `beforeDoorAlignment`）。
+- 傳送點：`buildings/swallow-restaurant/building.json` `geometry.arrival = [-225.76,-33.59]`（門廊外、P06 上）；`travel.js` 有 `arrival` 時騎車仍用路上的 `roadArrival`。
+- 禁停網格 `yongji-swallow`：distance 316.6、`offset -2.55`（負值＝往食巢側）、長 7 m、寬 4.5 m，整塊在食巢側車道、正門前；`road-renderer.js` `drawYellowGrid` 支援 `offset`，有 offset 的網格不再遮掉中心黃線。
+- 人行道接縫：S06 與 S07 人行道在節點處留有約 1 m 寬楔形草縫，新增 pedestrianArea `swallow-front-sidewalk-join` 補齊（不伸入車道）。
+- 衍生資料同樣只拼接窗口 x −264～−198、z −82～−12；`tests/swallow-frontage-width.mjs` 改為檢查新中心線位移、兩側路緣、P06／傳送點／網格對準正門與人行道接縫。
+
+## 2026-12-04（歸燕食巢前詠霽路往食巢側加寬：第一版，已由上方取代部分內容）
+
+- 使用者：「歸燕現實中離 S06 好像沒有這麼遠」，判斷是遊戲道路不夠寬。疊圖查核：食巢位置與 2023 正射影像屋頂吻合（不移樓）；國土測繪中心 2023 通用電子地圖（WMTS `EMAP`）道路面與照片上的黃色禁停網格顯示，食巢側路緣約在原中心線外 7 m，遊戲只到 3.5 m（S06 末 35 m 由 10.5 m 收束成 7 m、S07 起點 7 m）；對側路緣兩者相符。正門牆面到路緣：電子地圖約 15 m，加寬前遊戲約 19 m。
+- `scripts/widen-swallow-frontage.py`（冪等，原值存 `beforeSwallowWidening`）：S06（`293423729`）取消末端收束，10.5 m 一路到 S06×S07 節點；S07（`382869349`）起點 10.5 m、20 m 內收回 7 m（S22 岔口節點 `[-254.5,-29.5]` 不動）。中心線往食巢側移「加寬量的一半」（S06 末段依舊收束曲線逐點計算、S07 依新收束），**對側路緣原地不動**；兩段都加密到 ≤2 m 一點並寫入 `preservedLine`（避免 `prepareRoadCurves` 從 `sourceLine` 重新圓角）。S21 路口與其他道路節點不動。
+- 衍生資料：重建流程（build-junction-fillets → build-campus-plazas → build-zhili-curbcuts → build-walk-obstacles → build-pedestrian-patches → build-sidewalk-plan → build-motor-pavement-plan → build-court-access → build-road-regions → build-sidewalk-sections → build-r04-vegetation）在**未改任何輸入**時也會讓全校別處資料漂移（main 上已提交的資料不是這串流程的定點），所以這次**只把窗口 x −264～−198、z −82～−12 內的重建結果拼回**已提交資料：路面三角網、人行道三角形／區域、junctionFillets（5 個換 7 個）、R04 植被與道路分區外框（窗口外頂點逐一相同），sidewalk-sections 只有 S06／S07 兩筆變；roadRegionRevision 依原公式重算。窗口外沒有任何幾何改變。
+- 正門牆面沿法線到瀝青（牆的 20/35/50/65/80% 處）：加寬前 19.2/19.1/19.9/21.4/22.7 m → 現在 18.1/16.0/16.4/18.8/21.4 m；電子地圖約 15.8/15.2/15.2/15.2/18.2 m。靠 S21 那半段電子地圖道路整條偏東南（對側路緣也比模型靠食巢約 3 m），若要更貼近需移動對側路緣，等使用者決定。
+- 黃色禁停網格（`data/road-markings.js` `yongji-swallow`）仍畫在 S06 中心線上（已隨中心線往食巢側移約 1 m）；照片上實際網格在靠食巢那半邊，尚未改。
+- 驗證：新增 `tests/swallow-frontage-width.mjs`（對側路緣不動、食巢側加寬、10.5→7 m 收束、人行道不壓路／不進樓、牆前 3 m 無瀝青、跨路到門口行走面無 >0.2 m 高差）；全部 Node 測試通過，僅 `jiyuan-interior`、`photo-buildings`、`zones` 與 main 相同的既有失敗；Python 幾何測試 `court-yongxu-r04-geometry`、`spatial-corrections-geometry` 於 main 亦失敗，其餘需要舊提交歷史者在淺層 clone 無法執行。空拍與地面截圖確認路面、人行道、草地連續。
+- 待辦：飛燕東側舊 OSM 步道（383447312、444988441／444988442 穿過飛燕舊位置）尚未整理；禁停網格橫向位置；食巢正門前（P06 以外）是否鋪門前廣場由使用者決定。
+
+## 2026-12-04（寰宇 1F–3F 依平面圖嚴謹校核：缺牆補齊、全棟門框門牌與 2F 出入口）
+
+- 對照 `buildings/huanyu/source/floor-{1,2,3}.pdf` 逐層疊圖排查並修正 `scripts/build-huanyu-interior.py`：
+  - **補齊缺牆**：補回原被 `repeating_lines` 誤刪的 PDF 雙線隔牆：1F `102 控制／放映室` 東牆、`105`/`107` 靠玄關側實牆；2F `202 副室`、`206 副室`、`211`/`213 副室` 隔牆與 `210` 西實牆。
+  - **全棟門框與走廊門牌**：移除門洞偵測 7 px 膨脹（原本導致緊鄰 0.65 m 柱子的教室門全被過濾），改於空間 BFS 前先偵測並暫封門洞，配合雙走廊密集種子防止走廊與房間互相滲透；1F／2F／3F 門物件由 `13 / 12 / 9` 提升至 `37 / 26 / 25`。
+  - **2F 出入口**：西側主入口對齊 PDF 四扇對開門（`x = -21.79..-17.95`），補開南翼走廊通 2F 中庭露台（`216`/`214` 間）雙開門；`201` 錨點移至門口淨空區 `[4.2, -12.5]`。
+- **驗證**：`tests/huanyu-interior.mjs`（100% 空間可達、8 段樓梯）與 `tests/room-search.mjs` 通過。
 
 ## 2026-12-04（致理 1F 演講廳空調機房西側矩形改露天銜接下層廣場）
 
@@ -37,7 +64,9 @@
 - **共用執行端與找教室**：`buildings/zhili/interior.js` 註冊 `BIO_A_OSM`／`BIO_B_OSM` 至 `PLAN_OSMS`，新增逐層高 `fl.height` 與 `floorLevels` 支援；`room-search.js` 加入生科 A／B 別名；`buildings/bio-{a,b}/building.json` 啟用 `interiorKind: "plan"`、`customFacade: true` 並同步更新 `buildings/catalog.json` 與 `data/campus.json` 連接處端門。
 - **驗證**：新增 `tests/bio-interior.mjs`（1F／2F 連接處進出、8 段樓梯實走、全層 BFS 可達性、樓層隔離、找教室），更新 `tests/biology-drawing-geometry.py`（端門開啟）與 `tests/room-search.mjs`；全套 Node 回歸測試與 `biology-drawing-geometry.py` 通過，並以無頭 Chrome WebGL 實機截圖確認無 JS 錯誤。
 - **舊 OSM 步道清理（2026-12-04）**：移除生科東側廣場與坡道階梯北方殘留的三條舊 OSM 步道／階梯線（`444867697`、`444867701`、`444867702`），以 `removeFootpaths` 保留原始路徑點供 `landscape.js` 重播植栽種子序列，不影響全校其餘植栽；更新 `tests/selected-road-widths.mjs`（路寬 ≤ 2.5 m 道路 `30 → 27`）。
-- **待辦**：使用者走查兩館室內動線與細節；日後若有 4F–5F 平面圖、A 館房號或各室用途可再補家具與門牌。
+- **樓層更正（2026-12-04）**：依使用者確認，生科 A／B 館實際只有三樓（`floors: 3`、`height: 12.5 m`、`floorLevels: [0, 4.5, 8.5, 12.5]`），四樓為露天頂樓（`RF`），僅樓梯間／電梯間有屋突室內，其餘為女兒牆與凸起小裝飾；移除假設的 4F–5F 實心量體，3F 中梯／東梯續接至 `RF` 屋突並開放頂樓步行（12 段樓梯全數實走通過 `tests/bio-interior.mjs`）。
+- **外觀依官方照片更新（2026-12-04）**：依高師大營繕組 97–99 年工程統計 PDF（第 3／7 頁生物科技館與生物教學大樓完工照），兩館外觀改為實景**橘紅磚主牆（`#a65b44`）＋淺灰混凝土樓層飾帶／屋頂壓頂／女兒牆凸起柱頭（`#adb1af`）＋1F 深灰抿石子基座**，詳見 `docs/research/buildings.md`。
+- **待辦**：使用者走查兩館室內與頂樓動線；日後若有 A 館房號或各室用途可再補家具與門牌。
 
 ## 2026-12-03（S02～S04、S12 南側、S13 人行道外移 3.6 m 與路側花圃：草、樹、路燈）
 

@@ -10,7 +10,7 @@ const read=p=>JSON.parse(fs.readFileSync(new URL('../'+p,import.meta.url))),c=re
 const bio=c.bioConnection,A=c.places.find(p=>p.osm===444867696),B=c.places.find(p=>p.osm===444867695);
 // Levels: the S05 T deck keeps its height and is 2F; 1F is 4.5 m below (+520 -> +970), upper floors 4.0 m (+970 -> +1370).
 assert.equal(t.platformHeight(A),t.platformHeight(B));
-for(const b of [A,B]){assert.deepEqual(b.floorLevels,[0,4.5,8.5,12.5,16.5,20.5]);assert.equal(b.height,20.5);assert.equal(b.platformOffset,-.9);}
+for(const b of [A,B]){assert.deepEqual(b.floorLevels,[0,4.5,8.5,12.5]);assert.equal(b.height,12.5);assert.equal(b.platformOffset,-.9);}
 assert(Math.abs(s.bioFloors[1].level-s.bioFloors[0].level-4.5)<1e-9);
 const stem=s.approaches.find(a=>a.id==='biology-s05');assert.equal(stem.level,s.bioFloors[1].level);assert(Math.abs(s.bioFloors[1].level-34.53495109691744)<1e-6,'2F deck = the former T deck height');
 // Names follow the drawings (A = 生物科技館, B = 生物教學大樓).

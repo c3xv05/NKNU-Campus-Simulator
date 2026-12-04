@@ -45,8 +45,8 @@
     ],
     "name": "生科 B 館（生物教學大樓）",
     "desc": "生命科學系教學與研究空間。",
-    "height": 20.5,
-    "floors": 5,
+    "height": 12.5,
+    "floors": 3,
     "floorHeight": 4.0,
     "platformAnchor": [
       -46.9,
@@ -221,9 +221,7 @@
       0,
       4.5,
       8.5,
-      12.5,
-      16.5,
-      20.5
+      12.5
     ],
     "platformOffset": -0.9,
     "drawingReference": "buildings/bio-b/source/floor-1.pdf"
@@ -239,9 +237,9 @@
     ],
     "sign": "生科 B 館",
     "english": "LIFE SCIENCE B",
-    "wall": "#8c9699",
-    "frame": "#b3bbb6",
-    "glass": "#36545b",
+    "wall": "#a65b44",
+    "frame": "#adb1af",
+    "glass": "#2d3d42",
     "detailDistance": 145,
     "reference": "2026-11-23依使用者提供之生物科技館（A）／生物教學大樓（B）1F～3F平面圖描出外框（略去冷氣窗台及小凸出），以通廊、廣場、坡道階梯與污水機房共同中心線對齊既有S05 T支線接點；1F 4.5m（圖面+520→+970）、2F以上4.0m（+970→+1370），二樓沿用原T平台高度。立面外觀仍為模型近似。",
     "accent": "#a85f45",

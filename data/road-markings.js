@@ -37,8 +37,9 @@ export const roadMarkings = {
     { id: 'xingyue-library-mouth', osm: 399830914, distance: 58.1, dir: 1 },
   ],
   yellowGrids: [
-    // Yellow hatched no-stopping grid on 詠霽路 outside 歸燕食巢 entrance
-    { id: 'yongji-swallow', osm: 293423729, distance: 311.5, length: 7.5, width: 5.2 },
+    // Yellow hatched no-stopping grid on 詠霽路 outside 歸燕食巢 entrance.
+    // 2026-12-04 user: in front of the main door, in the canteen-side lane (was distance 311.5, centred, 5.2 m wide).
+    { id: 'yongji-swallow', osm: 293423729, distance: 316.6, offset: -2.55, length: 7.0, width: 4.5 },
   ],
   // Curved white dashed guide lines inside 圖資大樓 Y-junction (NLSC 2023 PHOTO2)
   guideCurves: [

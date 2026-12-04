@@ -161,8 +161,9 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
   }
   function drawYellowGrid(route,grid){
     const p=pointAt(route,Math.max(2,Math.min(route.length-2,grid.distance)));
-    const hl=grid.length/2,hw=Math.min(grid.width/2,route.width/2-.35);
-    const local=(side,fwd)=>[p.x-p.dz*side+p.dx*fwd,p.z+p.dx*side+p.dz*fwd];
+    // Optional lateral offset (metres, + = left of the route direction) keeps a one-lane grid inside its lane.
+    const off=grid.offset||0,hl=grid.length/2,hw=Math.min(grid.width/2,route.width/2-.35-Math.abs(off));
+    const local=(side,fwd)=>[p.x-p.dz*(side+off)+p.dx*fwd,p.z+p.dx*(side+off)+p.dz*fwd];
     // Outer frame (14 cm yellow border)
     const c=[local(-hw,-hl),local(hw,-hl),local(hw,hl),local(-hw,hl)];
     for(let i=0;i<4;i++)paintStroke(c[i],c[(i+1)%4],0.14,'yellow');
@@ -206,7 +207,7 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
       if(route.entrance)continue;
       const centreDistance=(a.distance+b.distance)/2;
       const inCrosswalk=routeCws.some(cw=>Math.abs(centreDistance-cw.distance)<(cw.width||3)/2+.6);
-      const inGrid=routeGrids.some(gr=>Math.abs(centreDistance-gr.distance)<gr.length/2+.5);
+      const inGrid=routeGrids.some(gr=>!gr.offset&&Math.abs(centreDistance-gr.distance)<gr.length/2+.5);
       const centerCut=nearJunction(mx,mz,.85,1)||inCrosswalk||inGrid;
       const edgeCut=nearJunction(mx,mz,.65,.5)||inCrosswalk;
       if(!centerCut&&route.style.center){
