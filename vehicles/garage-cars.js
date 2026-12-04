@@ -358,6 +358,7 @@ export function createGarageCars(THREE, parent, campus, terrain) {
       id: `car-${i + 1}`,
       label: `${spec.label}（極速 ${spec.maxKmh} km/h）`,
       spec,
+      color,
       mesh,
       x: st.x,
       y: b1Y,
@@ -447,4 +448,17 @@ export function createGarageCars(THREE, parent, campus, terrain) {
   function spawnSuperTruck(x, y, z, yaw) { return spawnLimited(SUPER_TRUCK.id, x, y, z, yaw); }
 
   return { group, cars, nearest, blocked, stepCar, spawnLimited, removeLimited, spawnSuperTruck, removeSuperTruck: removeLimited, limitedModels: [SUPER_TRUCK, ...LIMITED_MODELS] };
+}
+
+// Drive-route scene (drive.html): every garage model plus the developer-only truck, so a car
+// driven out of the Yanchao gate keeps its model and colour on the road to Heping.
+// The developer-only supercars may drive the highway too (user 2026-12-04).
+export const DRIVE_MODELS = [...POPULAR_MODELS, ...SPORTS_MODELS, SUPER_TRUCK, ...LIMITED_MODELS];
+export function buildVehicleMesh(THREE, id, color) {
+  const spec = DRIVE_MODELS.find(m => m.id === id);
+  if (!spec) return null;
+  const mesh = spec === SUPER_TRUCK ? buildSuperTruckMesh(THREE, spec)
+    : spec.limited ? buildLimitedCarMesh(THREE, spec)
+    : buildCarMesh(THREE, spec, color ?? spec.colors[0]);
+  return { spec, mesh };
 }
