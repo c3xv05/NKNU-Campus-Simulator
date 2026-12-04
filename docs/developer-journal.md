@@ -798,3 +798,7 @@ floor_spaces 在每個空間遮罩做小閉運算（走廊5格、其他3格，0.
 ## 2026-12-04：開發者限定車種「超級卡車」
 
 使用者要求開發者可額外開出限定車種：電動皮卡楔形外型、極速 95 km/h、名稱「超級卡車」。模型與生成函式在 `vehicles/garage-cars.js`（`SUPER_TRUCK`、`spawnSuperTruck`），入口在開發者懸浮選單「🚚 限定車種」，登出即移除。詳見 docs/next-chat.md 同日條目；測試 `tests/super-truck-browser.mjs`。
+
+## 2026-12-04：開發者限定車種加入七台超跑
+
+依使用者指定的真實車款外型與化名（大牛、賓賓哥跑車、寶寶馬、威孟龍、老麥、寶傑、拉完了法），極速 86–100 km/h，與超級卡車同在開發者「🚚 限定車種」選單、同時只出現一台。模型在 `vehicles/limited-cars.js`，不含品牌標誌。詳見 docs/next-chat.md 同日條目；測試 `tests/limited-cars-browser.mjs`。

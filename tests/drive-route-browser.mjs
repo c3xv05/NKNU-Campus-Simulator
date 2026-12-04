@@ -59,6 +59,15 @@ await page.waitForSelector('#arrive:not([hidden])',{timeout:60000});
 assert(await page.evaluate("sessionStorage.getItem('nknu-drive-handoff')")===null,'handoff not consumed on arrival');
 assert(await page.locator('#arrive a[href="./heping.html"]').isVisible(),'no Heping link');
 await page.screenshot({path:'/tmp/nknu-drive-arrive.png'});
+// 4. Developer-limited supercars may also take the highway (user 2026-12-04).
+for(const id of ['big-bull','super-truck']){
+  await page.evaluate(id=>sessionStorage.setItem('nknu-drive-handoff',JSON.stringify({route:'highway',vehicle:id,at:Date.now()})),id);
+  await page.goto(base+'drive.html?route=highway');
+  await page.waitForSelector('#startActions button',{timeout:60000});
+  await page.locator('#startActions button').first().click();await page.waitForTimeout(600);
+  const got=await page.evaluate('({id:driveDebug.car.spec.id,inScene:!!driveDebug.car.mesh.parent})');
+  assert(got.id===id&&got.inScene,'limited model '+id+' '+JSON.stringify(got));
+}
 assert(!errors.length,errors.join('\n'));
 console.log('drive-route-browser: ok',model,Math.round(st.len),'m');
 await browser.close();

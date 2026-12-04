@@ -9,14 +9,22 @@
 - `drive.html` 無交接時無法開始（不能召喚）；開發者可「直接選車測試」，`[`／`]` 跳 1 km。
 - 測試：`tests/drive-route.mjs`（端點、連續、路段順序、路緣不反折、斷面連續、門架在出口前）、`tests/drive-route-browser.mjs`（步行無按鈕、機車拒絕、車庫內無按鈕、大門開車出發、交接保留車款、全線串流、抵達）。
 - 網路：環境白名單新增 `router.project-osrm.org`、`overpass-api.de`（連線被對方重設）、`overpass.kumi.systems`（查詢被自動權限檢查擋下，尚未取得 OSM 沿路建物）。
+- 2026-12-04 續：合併 main（#160、#161）；使用者同意七台限定超跑也可開上國道（`DRIVE_MODELS` 加入 `LIMITED_MODELS`，`buildVehicleMesh` 用 `buildLimitedCarMesh`），`drive-route-browser` 加測大牛與超級卡車交接。
 - 待辦：平面道路（民族路）場景與機車上路；校車；路口橫向道路／紅綠燈；國道出口主線延續與高架坡度；OSM 沿路建物；和平端抵達時保留車輛；燕巢大門與和平入口外觀。
+
+## 2026-12-04（開發者限定車種：七台超跑）
+
+- 使用者：加入七台外型對應真實車款的車，遊戲內用化名：Lamborghini Aventador→「大牛」、Mercedes-AMG GT Coupé→「賓賓哥跑車」、BMW 4 Coupé M Racing Edition→「寶寶馬」、Bugatti Veyron→「威孟龍」、McLaren 720S→「老麥」、Porsche 911 GT3→「寶傑」、LaFerrari→「拉完了法」。使用者選擇：與超級卡車同放在開發者「🚚 限定車種」選單（只燕巢）；極速依真實排名分布：寶寶馬 86、賓賓哥 88、寶傑 90、大牛 94、老麥 95、拉完了法 98、威孟龍 100 km/h。車上不做任何品牌標誌或文字。
+- `vehicles/limited-cars.js`：`LIMITED_MODELS`（實車長寬高、軸距位置、站點表 `[zf, top, belt, beltHalf, roofHalf, glass]` 放樣車身，大牛用稜面）＋各車特徵部件（大牛 Y 形尾燈／側進氣／引擎蓋百葉；賓賓哥直條水箱罩／長車頭／鴨尾；寶寶馬大型直立雙腎水箱罩／L 尾燈／碳纖車頂；威孟龍馬蹄形水箱罩／雙色車身／車頂進氣；老麥眼窩頭燈／車門進氣／氣動尾翼；寶傑圓頭燈／全寬尾燈／鵝頸大尾翼；拉完了法黑色車頂／鼻翼／圓形四尾燈）。
+- `vehicles/garage-cars.js`：`spawnLimited(id,…)`／`removeLimited()`／`limitedModels`；地圖上同時只有一台限定車，召喚另一台會移除前一台。`index.html` 選單依 `limitedModels` 產生按鈕（`data-limited`）。
+- 測試：`tests/super-truck-browser.mjs` 改名為 `tests/limited-cars-browser.mjs`，逐台召喚檢查上車與極速；`SHOTS=1` 另存每台側／前／後截圖。
 
 ## 2026-12-04（開發者限定車種「超級卡車」）
 
 - 使用者：開發者可額外開出限定車種，新增一台以電動皮卡楔形（不鏽鋼稜面車身）為外型的車，最高時速 95 km/h，名稱「超級卡車」。不加任何品牌標誌或文字。
 - `vehicles/garage-cars.js`：新增 `SUPER_TRUCK`（長 5.68、寬 2.03、高 1.79 m，`limited:true`）與 `buildSuperTruckMesh()`（六角斷面稜面車身、低車鼻→前座上方屋脊→長斜面到尾門、沿車身取樣的玻璃罩、六角輪拱板、前後全寬燈條）；`createGarageCars()` 回傳 `spawnSuperTruck(x,y,z,yaw)`（全場只一台，重複召喚會移到玩家位置）與 `removeSuperTruck()`。沿用同一個 `stepCar`：馬路 95 km/h、非馬路上限 48.6 km/h、室內 34 km/h。
 - `index.html`：開發者懸浮選單新增「🚚 限定車種 → 召喚並駕駛『超級卡車』」，在玩家位置生成並直接上車；訪客看不到按鈕、呼叫也無效；登出開發者時自動下車並移除卡車。
-- 測試：新增 `tests/super-truck-browser.mjs`（Node Playwright；需本機 8000 埠靜態伺服器、`THREE_MODULE_PATH`，`NODE_PATH=$(npm root -g)`）：訪客隱藏、開發者召喚上車、馬路上限 95 km/h、登出移除、無 JS 錯誤。
+- 測試：新增 `tests/super-truck-browser.mjs`（已改名 `tests/limited-cars-browser.mjs`；Node Playwright；需本機 8000 埠靜態伺服器、`THREE_MODULE_PATH`，`NODE_PATH=$(npm root -g)`）：訪客隱藏、開發者召喚上車、馬路上限 95 km/h、登出移除、無 JS 錯誤。
 - 待辦：是否也要在和平校區提供（目前只有燕巢）；外觀細節（車斗蓋、後視鏡）待使用者看過再調。
 
 ## 2026-12-04（圖資大樓前 Y 字路口依正射影像放大、扇形廣場收邊）
@@ -26,6 +34,7 @@
 - 標線：`s03-library-fan` 斑馬線加 `span` 跨過停車帶（建置腳本、`road-renderer.js`、`roadside-planters/layout.js` 支援），S13 斑馬線／停止線移到影像位置，路口導引線重畫，`markingCut` 內不畫路口邊線。
 - 扇形 approach 外緣改取實際磚面高度（`library-heights.mjs` `sidewalk`），消除藍色細縫與落差；訪客傳送點改到扇形旁磚面 (−14.75, −44.25)。B1 高度、`groundOutline`、`cuts` 不變。
 - 測試：新增 `tests/library-junction.mjs`；`library-interior`、`roadside-planters`、`roads`、`road-markings`、`sidewalk-level`、`travel-landscape`、`developer-travel` 通過（`jiyuan-interior`、`photo-buildings`、`zones` 在修改前 HEAD 即失敗）。
+- 路緣圓弧過渡與門前地磚（續 2）：柏油在 `roundZone` 內做 6 m 閉運算／1.5 m 開運算，東緣末端切線併入 S13 東南路緣；`frontPaving`（S04 東側 z −83～−43.5）人行道改用扇形廣場地磚（`site-details.js` 材質群組），其餘維持白磚。
 - 淺藍細縫（續）：地形挖除外擴 5 cm 的外緣補薄緣石（`_rim_fill`，14 片）；approach 南尖端高度改取整地後地形（`library-heights.mjs` `sidewalk` 備援套用 `gradeTerrain`），消除斜看露出的天空。
 - 待辦：停車格線、北側停車場範圍、行道樹與屋頂外觀。
 ## 2026-12-04（歸燕食巢前詠霽路對齊電子地圖、門口步道／傳送點／禁停網格、人行道接縫）

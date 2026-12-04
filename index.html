@@ -621,16 +621,19 @@ const campusMap=setupCampusMap({campus,places,player,visited,bounds,terrainHeigh
 const coordinateDisplay=mountDeveloperCoordinates({container:document.getElementById('tools'),isDeveloper,getContext:()=>window.campusDeveloperContext()});
 // Developer-only controls live in the movable developer orb menu instead of the public HUD.
 {const travelDock=document.createElement('details');travelDock.id='devTravelDock';travelDock.innerHTML='<summary>🚀 其他建築傳送</summary>';travelDock.append(document.getElementById('developerTravel'));travelDock.addEventListener('click',event=>{const button=event.target.closest('[data-travel]');if(button)teleport(button.dataset.travel);});dockDeveloperTool(document.getElementById('developerCoordinates'));dockDeveloperTool(document.getElementById('aerialControls'));dockDeveloperTool(travelDock);
- const vehicleDock=document.createElement('details');vehicleDock.id='devVehicleDock';vehicleDock.innerHTML='<summary>🚚 限定車種</summary><button type="button" id="spawnSuperTruck">召喚並駕駛「超級卡車」（極速 95 km/h）</button>';vehicleDock.querySelector('#spawnSuperTruck').onclick=spawnSuperTruck;dockDeveloperTool(vehicleDock);}
-// Developer-only limited vehicle: 超級卡車 appears where the player stands and is boarded at once.
-function spawnSuperTruck(){
+ const vehicleDock=document.createElement('details');vehicleDock.id='devVehicleDock';vehicleDock.innerHTML='<summary>🚚 限定車種</summary>';
+ for(const spec of garageCars.limitedModels){const button=document.createElement('button');button.type='button';button.dataset.limited=spec.id;button.textContent=`${spec.id==='super-truck'?'🚚':'🏎'} ${spec.label}（極速 ${spec.maxKmh} km/h）`;if(spec.id==='super-truck')button.id='spawnSuperTruck';vehicleDock.append(button);}
+ vehicleDock.addEventListener('click',event=>{const button=event.target.closest('[data-limited]');if(button)spawnLimitedCar(button.dataset.limited);});dockDeveloperTool(vehicleDock);}
+// Developer-only limited vehicles (超級卡車 and the named supercars): appear where the player stands and are boarded at once.
+function spawnLimitedCar(id){
  if(!isDeveloper()||!active||aerial.enabled||document.getElementById('mapDialog').open)return;
  if(drivingCar)exitCar();
  if(motion.riding){motion.riding=false;scooter.visible=false;avatar.setRiding(false);}
- const heading=player.rotation.y,p=player.position;
- enterCar(garageCars.spawnSuperTruck(p.x,p.y,p.z,heading));
+ const heading=player.rotation.y,p=player.position,car=garageCars.spawnLimited(id,p.x,p.y,p.z,heading);
+ if(car)enterCar(car);
 }
-window.addEventListener('campus-developer-auth',()=>{if(isDeveloper())return;if(drivingCar?.spec.limited)exitCar();garageCars.removeSuperTruck();});
+function spawnSuperTruck(){spawnLimitedCar('super-truck');}
+window.addEventListener('campus-developer-auth',()=>{if(isDeveloper())return;if(drivingCar?.spec.limited)exitCar();garageCars.removeLimited();});
 mountMobileHud({tools:document.getElementById('tools'),touchRight:document.getElementById('touchright'),mobileControls:[document.getElementById('rideToggle'),document.getElementById('viewToggle'),document.getElementById('speed')],travelMenu:document.getElementById('travelMenu')});
 function movePlayer(dx,dz,radius){
  const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.6));
