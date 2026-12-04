@@ -71,6 +71,10 @@ Library west hillside (2026-11-26): the hill west of 圖資大樓 is a level are
 
 Developer-only editor pages floorplan-editor.html (Jiyuan plan.json) and zhili-editor.html (Zhili overrides.json) export adjustment files that scripts/apply-plan-edits.py / scripts/apply-zhili-edits.py merge into the data; read docs/floorplan-editor.md. Never add credentials or remote-write code to these pages; the developer gate is an interface convenience only. Zhili walls come from the PDF line art plus overrides.json, not from plan.json room polygons. Zhili 1F west face beside 己梯 (y55.2–66.7) follows the user's editor wall at x26.17 (2026-11-29); hand-drawn doors always open (processed last, swing area cleared) and hand-drawn walls replace drawn doors they cross. build-teaching-courtyard.py is not idempotent: run it once starting from the committed data/campus.json.
 
+## Bio hillside and S01 retaining wall (2026-12-04)
+
+User: the hillside around Bio A/B falls evenly toward S01 (218881795), and no foundation below 1F may show. Buried 1F windows are drawn as solid walls. No new entrances. The user chose a retaining wall along the S01 shoulder; S01 itself is unchanged. Read facilities/biology-site/README.md. gradeBiologySite runs first in gradeCampusCorridors. Walls and strips share heights with walking (siteDetails.corridorGroundAt). tests/biology-site.mjs guards the wall taper, the foundation exposure and the strip seam.
+
 ## Library Y junction (2026-12-04)
 
 The S04/S05/S13 junction in front of 圖資大樓 was enlarged to the NLSC 2023 orthophoto kerbs (user: the junction was too small). Read facilities/library-junction/README.md. Only `library-y-*` junctionFillets and kerb-side pedestrianAreas were added; road centre lines, widths and grade inputs are unchanged. Rebuild in the README order with REBUILD_WINDOW=-60,-130,12,-32 (scripts/rebuild_window.py keeps committed sidewalk/asphalt geometry outside the window); tests/library-junction.mjs guards the kerbs, the flush fan-plaza approach and the arrival on tiles.
