@@ -1,7 +1,8 @@
-// Pure checks for the 燕巢 → 和平 highway route (routes/highway/route.json, drive-world.js).
+// Pure checks for the 燕巢 ⇄ 和平 routes (routes/<id>/route.json, drive-world.js): the highway, and
+// the surface route via 民族路 (user 2026-12-04/05; cars and scooters, no freeway).
 import {readFileSync} from 'node:fs';
 import {createRoute,signalPhase} from '../drive-world.js';
-import {CAMPUSES,gateSide,toCampus} from '../campus-link.js';
+import {CAMPUSES,ROUTES,routeAllows,gateSide,toCampus} from '../campus-link.js';
 const assert=(ok,msg)=>{if(!ok)throw new Error(msg);};
 const data=JSON.parse(readFileSync(new URL('../routes/highway/route.json',import.meta.url),'utf8'));
 const route=createRoute(data);
@@ -67,15 +68,42 @@ const L=data.samples.limit;assert(L&&L.length===route.n,'no per-sample limits');
 const limitAt=s=>route.frame(s).limit;
 assert(limitAt(10000)===100&&limitAt(12000)===80&&limitAt(19000)===100&&limitAt(23000)===50&&limitAt(2000)===60,'limits '+[10000,12000,19000,23000,2000].map(limitAt));
 assert(L.every(v=>[30,40,50,60,70,80,100,110].includes(v)),'unexpected limit');
+function checkLinks(data,route){
 // Campus links: route ends sit on the gate lines; campus-link.js offsets match the build.
-for(const [campus,c] of Object.entries(CAMPUSES)){
-  const link=data.campusLinks[campus];assert(link&&link.end===c.end,'link '+campus);
-  assert(Math.hypot(link.offset[0]-c.offset[0],link.offset[1]-c.offset[1])<0.05,'offset mismatch '+campus);
-  const i=c.end==='start'?0:route.n-1,[x,z]=toCampus(campus,route.x[i],route.z[i]),g=gateSide(campus,x,z);
-  assert(Math.abs(g.out)<1.5&&g.along>0&&g.along<1,'route end off the gate '+campus+' '+JSON.stringify(g));
-  const k=c.end==='start'?10:route.n-11,[x2,z2]=toCampus(campus,route.x[k],route.z[k]);
-  assert(gateSide(campus,x2,z2).out>3,'route does not leave through the gate '+campus);
+  for(const [campus,c] of Object.entries(CAMPUSES)){
+    const link=data.campusLinks[campus];assert(link&&link.end===c.end,'link '+campus);
+    assert(Math.hypot(link.offset[0]-c.offset[0],link.offset[1]-c.offset[1])<0.05,'offset mismatch '+campus);
+    const i=c.end==='start'?0:route.n-1,[x,z]=toCampus(campus,route.x[i],route.z[i]),g=gateSide(campus,x,z);
+    assert(Math.abs(g.out)<1.5&&g.along>0&&g.along<1,'route end off the gate '+campus+' '+JSON.stringify(g));
+    const k=c.end==='start'?10:route.n-11,[x2,z2]=toCampus(campus,route.x[k],route.z[k]);
+    assert(gateSide(campus,x2,z2).out>3,'route does not leave through the gate '+campus);
+  }
 }
+checkLinks(data,route);
 // project() inverts point(): free positions map back onto s / u.
 for(const s of [500,9000,17000,23000]){const i=route.indexAt(s),[px,pz]=route.point(i,2.5),p=route.project(px,pz,s);assert(Math.abs(p.s-route.s[i])<0.5&&Math.abs(p.u-2.5)<0.3,'project at '+s+' '+JSON.stringify(p));}
-console.log('drive-route: ok',Math.round(route.length),'m',route.n,'samples');
+
+// --- surface route (民族路) ------------------------------------------------------------------
+assert(routeAllows('surface','scooter')&&routeAllows('surface','sedan')&&!routeAllows('highway','scooter')&&routeAllows('highway','sedan'),'route vehicle rules');
+assert(ROUTES.surface.file&&ROUTES.highway.file,'route files');
+const sdata=JSON.parse(readFileSync(new URL('../routes/surface/route.json',import.meta.url),'utf8')),sr=createRoute(sdata);
+assert(sr.length>23000&&sr.length<24500,'surface length '+sr.length);
+assert(dist(sdata.origin,[120.40432,22.78178])<30,'surface start is not the Yanchao gate');
+for(let i=1;i<sr.n;i++){const d=sr.s[i]-sr.s[i-1];assert(d>0.5&&d<sdata.step*1.6,'surface gap at '+i);}
+assert(sdata.names.every(n=>n.kind==='urban'),'surface route must not use a freeway or ramp');
+assert(Math.max(...sr.y)===0,'surface route elevated');
+const sNames=sdata.sections.map(s=>sdata.names[s.name].name);
+let at=0;for(const nm of ['深中路','橫山路','旗楠路','土庫一路','德民路','高楠公路','民族一路','建國一路','和平一路','和平校區入口']){const k=sNames.indexOf(nm,at);assert(k>=at,'surface order: '+nm+' in '+sNames);at=k;}
+const sRefs=new Set(sdata.names.map(n=>n.ref));assert(sRefs.has('台22線')&&sRefs.has('台1線')&&!sRefs.has('國道1號'),'surface refs '+[...sRefs]);
+assert(sdata.samples.limit.length===sr.n&&sdata.samples.limit.every(v=>[30,40,50,60,70].includes(v)),'surface limits');
+const sl=s=>sr.frame(s).limit;
+assert(sl(2000)===60&&sl(3300)===70&&sl(20000)===50,'surface limits '+[2000,3300,20000].map(sl));
+// divided arterials: a planted median island, open across junction boxes; lanes stay clear of it
+const fm=sr.frame(19000);assert(fm.name.name==='民族一路'&&fm.island>2&&fm.ownA>fm.island/2,'民族一路 island '+JSON.stringify({i:fm.island,a:fm.ownA}));
+assert(sr.signals.length>=30,'surface signals '+sr.signals.length);
+assert(sr.signals.some(j=>sr.cs.island[j.i]>0.6&&sr.flags.box[j.i]),'island not opened at a junction');
+for(let i=1;i<sr.n;i++)for(const k of ['ownA','ownB','outer','left','island'])assert(Math.abs(sr.cs[k][i]-sr.cs[k][i-1])<0.6,`surface ${k} jumps at ${i}`);
+let sFolds=0;for(let i=1;i<sr.n;i++)for(const u of [sr.cs.outer[i]+sr.cs.sidewalk[i],sr.cs.left[i]-sr.cs.sidewalk[i]]){const [ax,az]=sr.point(i-1,u),[bx,bz]=sr.point(i,u);if((bx-ax)*sr.tx[i]+(bz-az)*sr.tz[i]<=0)sFolds++;}
+assert(sFolds===0,'surface folded edge samples '+sFolds);
+checkLinks(sdata,sr);
+console.log('drive-route: ok',Math.round(route.length),'m',route.n,'samples; surface',Math.round(sr.length),'m',sr.signals.length,'signals');

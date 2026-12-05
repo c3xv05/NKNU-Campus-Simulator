@@ -5,16 +5,27 @@
 // time multiplier, manual driving is always 1×. Either direction may be driven, and the car may
 // turn back at any time; reaching a campus gate drives straight into that campus page.
 // Cars and the school bus cannot be summoned: without a handoff only a developer may pick a model.
+// The surface route (民族路) also takes scooters (campus scooter + rider); the highway never does.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
 import { createRoute, createMaterials, createChunkBuilder, disposeGroup, updateSignals, signalPhase, CHUNK_SAMPLES } from './drive-world.js';
 import { DRIVE_MODELS, buildVehicleMesh } from './vehicles/garage-cars.js';
 import { isDeveloper } from './developer-auth.js';
-import { CAMPUSES, DRIVE_HANDOFF, CAMPUS_ARRIVAL, gateSide, toCampus, readFresh } from './campus-link.js';
+import { CAMPUSES, DRIVE_HANDOFF, CAMPUS_ARRIVAL, ROUTES, gateSide, toCampus, readFresh } from './campus-link.js';
+import { createScooter, SCOOTER_OUTER_SCALE } from './scooter.js';
+import { createAvatar } from './avatar.js';
 
-const ROUTES = { highway: { file: './routes/highway/route.json', label: '國道路線', allows: ['car', 'bus'] }, surface: { file: null, label: '平面道路（民族路）', allows: ['car', 'scooter'] } };
 const MULTIPLIERS = [1, 2, 5, 10, 20];
 const KMH = 1 / 3.6;
 const ROUTE_TOP = 120 * KMH;   // top speed on the open road (campus caps do not apply here)
+const SCOOTER_TOP = 90 * KMH;  // scooters (平面道路 only)
+// The scooter (平面道路 only; the highway never allows scooters): campus scooter model with the rider.
+const SCOOTER = { id: 'scooter', label: '機車', len: 1.9, width: 0.8, accel: 3.4, topSpeed: SCOOTER_TOP, scooter: true, colors: [null] };
+function buildScooterMesh() {
+  const g = new THREE.Group(), sc = createScooter(THREE), rider = createAvatar(THREE);
+  sc.visible = true; sc.scale.setScalar(SCOOTER_OUTER_SCALE); rider.setRiding(true);
+  g.add(sc, rider.group);
+  return { spec: SCOOTER, mesh: g };
+}
 const LAT_ACC = 3.0;           // comfortable lateral acceleration for curve speeds (m/s²)
 const STOP_DECEL = 3.2;
 const $ = id => document.getElementById(id);
@@ -29,7 +40,8 @@ const routeInfo = ROUTES[routeId];
 
 function readHandoff() {
   const h = readFresh(DRIVE_HANDOFF);
-  if (!h || h.route !== routeId || !DRIVE_MODELS.some(m => m.id === h.vehicle)) return null;
+  if (!h || h.route !== routeId) return null;
+  if (h.vehicle === 'scooter' ? !routeInfo.allows.includes('scooter') : !DRIVE_MODELS.some(m => m.id === h.vehicle)) return null;
   return h;
 }
 
@@ -72,7 +84,9 @@ function setupStart() {
   $('startTitle').textContent = `${routeInfo.label} · 約 ${km} km`;
   const actions = $('startActions');
   actions.innerHTML = '';
-  $('startText').innerHTML = '汽車不能召喚，必須從學校開出來：<br>在燕巢校區（致理大樓 B1 車庫）上車，開到大門，同意前往和平校區後直接開出大門。';
+  $('startText').innerHTML = routeId === 'surface'
+    ? '汽車與機車都不能召喚，必須從學校出發：<br>在燕巢校區開車（致理大樓 B1 車庫）或騎機車到大門，選擇「平面道路」後直接出大門；和平校區的大門也可以出發。'
+    : '汽車不能召喚，必須從學校開出來：<br>在燕巢校區（致理大樓 B1 車庫）上車，開到大門，選擇「國道」後直接開出大門；和平校區的大門也可以出發。國道不能騎機車。';
   for (const [href, text] of [['./index.html', '前往燕巢校區'], ['./heping.html', '前往和平校區']]) {
     const a = document.createElement('a'); a.className = 'button' + (href.includes('heping') ? ' secondary' : ''); a.href = href; a.textContent = text; actions.append(a);
   }
@@ -81,12 +95,15 @@ function setupStart() {
     picker.hidden = !isDeveloper();
     if (picker.hidden) return;
     const list = $('devModels'); list.innerHTML = '';
-    for (const m of DRIVE_MODELS) {
+    const models = [...(routeInfo.allows.includes('scooter') ? [SCOOTER] : []), ...DRIVE_MODELS];
+    for (const m of models) {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'secondary';
       b.textContent = m.label + (m.limited ? '（限定）' : '');
       b.onclick = () => start({ vehicle: m.id, color: m.colors[0], from: $('devFromHeping').checked ? 'heping' : 'yanchao' }, true);
       list.append(b);
     }
+    const other = routeId === 'surface' ? 'highway' : 'surface', a = document.createElement('a');
+    a.className = 'button secondary'; a.href = './drive.html?route=' + other; a.textContent = '改測' + ROUTES[other].label; list.append(a);
   };
   refreshDev();
   window.addEventListener('campus-developer-auth', refreshDev);
@@ -183,7 +200,9 @@ function laneCentres(f, dir = 1) {
   return out;
 }
 const headingFor = (f, dir) => Math.atan2(-f.tx * dir, -f.tz * dir);
-function topSpeed() { return Math.max(car.spec.topSpeed, car.spec.limited ? 130 * KMH : ROUTE_TOP); }
+function topSpeed() { return car.spec.scooter ? SCOOTER_TOP : Math.max(car.spec.topSpeed, car.spec.limited ? 130 * KMH : ROUTE_TOP); }
+// Scooters keep to the outermost lane (機慢車道 side) on the autopilot.
+const preferredLane = lanes => car.spec && car.spec.scooter ? lanes.length - 1 : 0;
 
 // ---------------------------------------------------------------------------------------------
 // Traffic signals (urban junctions; the phase is shared by both directions of our road)
@@ -212,12 +231,17 @@ const trafficColours = [0xf1f1ef, 0x2b2f33, 0x8e969e, 0x5d6870, 0x9b2d30, 0x3f64
 const tBody = new THREE.BoxGeometry(1.8, 0.8, 4.4); tBody.translate(0, 0.65, 0);
 const tCab = new THREE.BoxGeometry(1.6, 0.6, 2.2); tCab.translate(0, 1.35, 0.2);
 const tBusBody = new THREE.BoxGeometry(2.5, 2.9, 11); tBusBody.translate(0, 1.75, 0);
+const tScooter = new THREE.BoxGeometry(0.6, 0.75, 1.8); tScooter.translate(0, 0.55, 0);
+const tRider = new THREE.BoxGeometry(0.5, 0.75, 0.45); tRider.translate(0, 1.3, 0.1);
+const riderMats = [0x3f6478, 0x9b2d30, 0xc9b99b, 0x2b2f33].map(c => new THREE.MeshLambertMaterial({ color: c }));
+const SCOOTER_SHARE = routeInfo.allows.includes('scooter') ? 0.3 : 0;   // scooters only where they may ride
 const glassMat = new THREE.MeshLambertMaterial({ color: 0x2c3a44 });
 const bodyMats = trafficColours.map(c => new THREE.MeshLambertMaterial({ color: c }));
 const traffic = [];
-function trafficMesh(rand) {
+function trafficMesh(rand, scooter = false) {
   const g = new THREE.Group();
-  if (rand < 0.08) { g.add(new THREE.Mesh(tBusBody, bodyMats[Math.floor(rand * 97) % bodyMats.length])); g.userData.len = 11; }
+  if (scooter) { g.add(new THREE.Mesh(tScooter, bodyMats[Math.floor(rand * 997) % bodyMats.length]), new THREE.Mesh(tRider, riderMats[Math.floor(rand * 89) % riderMats.length])); g.userData.len = 1.8; }
+  else if (rand < 0.08) { g.add(new THREE.Mesh(tBusBody, bodyMats[Math.floor(rand * 97) % bodyMats.length])); g.userData.len = 11; }
   else { g.add(new THREE.Mesh(tBody, bodyMats[Math.floor(rand * 997) % bodyMats.length]), new THREE.Mesh(tCab, glassMat)); g.userData.len = 4.4; }
   scene.add(g); return g;
 }
@@ -225,8 +249,8 @@ function spawnTraffic(s, dir) {
   if (s < 10 || s > route.length - 30) return null;
   const f = route.frame(s);
   if (dir < 0 && f.opp < 0.5) return null;
-  const lanes = Math.max(1, Math.round(f.lanes));
-  const t = { s, dir, lane: Math.floor(Math.random() * lanes), v: f.limit * KMH * 0.85, want: 0.8 + Math.random() * 0.2, mesh: trafficMesh(Math.random()) };
+  const lanes = Math.max(1, Math.round(f.lanes)), scooter = Math.random() < SCOOTER_SHARE;
+  const t = { s, dir, scooter, lane: scooter ? lanes - 1 : Math.floor(Math.random() * lanes), v: f.limit * KMH * 0.85, want: 0.8 + Math.random() * 0.2, mesh: trafficMesh(Math.random(), scooter) };
   traffic.push(t); return t;
 }
 function clearTraffic() { for (const t of traffic) scene.remove(t.mesh); traffic.length = 0; }
@@ -236,7 +260,8 @@ function seedTraffic() {
   for (const t of traffic) if (Math.abs(t.s - car.s) < 25 && t.dir === car.dir) t.s += car.dir * 40;
 }
 function laneU(t, f) {
-  const lanes = laneCentres(f), u = lanes[Math.min(t.lane, lanes.length - 1)];
+  const lanes = laneCentres(f), k = t.scooter ? lanes.length - 1 : Math.min(t.lane, lanes.length - 1);
+  const u = lanes[k] + (t.scooter ? (t.side ?? 0.9) : 0);
   return t.dir > 0 ? u : -u;
 }
 function stepTraffic(dt) {
@@ -279,7 +304,7 @@ function stepTraffic(dt) {
 // ---------------------------------------------------------------------------------------------
 function start(h, developerTest = false) {
   if (started) return;
-  const built = buildVehicleMesh(THREE, h.vehicle, h.color);
+  const built = h.vehicle === 'scooter' ? buildScooterMesh() : buildVehicleMesh(THREE, h.vehicle, h.color);
   if (!built) return;
   started = true;
   car.spec = built.spec; car.mesh = built.mesh; car.color = h.color; scene.add(car.mesh);
@@ -294,21 +319,21 @@ function start(h, developerTest = false) {
     car.dir = car.from === 'heping' ? -1 : 1;
     placeAt(car.dir > 0 ? 6 : route.length - 6);
   }
-  car.lane = 0;
+  car.lane = preferredLane(laneCentres(route.frame(clampS(car.s)), car.dir));
   rebase(car.x, car.z);
   updateChunks(car.s); updateChunks(car.s);
   seedTraffic();
   $('start').hidden = true; $('hud').hidden = false; $('minimapBox').hidden = false;
   $('hint').hidden = matchMedia('(pointer:coarse)').matches; $('touch').hidden = !matchMedia('(pointer:coarse)').matches;
   buildMultiplierButtons(); setAutopilot(false, true);
-  toast(`${car.spec.label} · 前往${CAMPUSES[car.dir > 0 ? 'heping' : 'yanchao'].label}<br>按 C 自動駕駛（可加速），手動駕駛為 1 倍速`, 3000);
+  toast(`${car.spec.label} · ${routeInfo.short} · 前往${CAMPUSES[car.dir > 0 ? 'heping' : 'yanchao'].label}<br>按 C 自動駕駛（可加速），手動${car.spec.scooter ? '騎乘' : '駕駛'}為 1 倍速`, 3000);
   last = performance.now();
   requestAnimationFrame(loop);
 }
 // Put the car on the first lane of its direction at s (developer jumps and tests).
 function placeAt(s) {
   car.s = Math.max(1, Math.min(route.length - 1, s));
-  const f = route.frame(car.s); car.u = laneCentres(f, car.dir)[0];
+  const f = route.frame(car.s), lanes = laneCentres(f, car.dir); car.u = lanes[car.spec ? preferredLane(lanes) : 0];
   [car.x, car.z] = route.point(f.i, car.u);
   const g = route.frame(car.s); const uc = route.clampU(g.i, car.u);
   car.x = g.x - g.tz * uc; car.z = g.z + g.tx * uc;
@@ -354,7 +379,7 @@ function turnBack() {
   if (!car.autopilot) { toast('手動駕駛請自行迴轉；自動駕駛時按 B 折返'); return; }
   car.dir = -car.dir; car.v = Math.min(car.v, 20 * KMH);
   const f = route.frame(clampS(car.s));
-  car.lane = 0; car.u = laneCentres(f, car.dir)[0];
+  const lanes = laneCentres(f, car.dir); car.lane = preferredLane(lanes); car.u = lanes[car.lane];
   seedTraffic();
   toast(`折返 · 前往${CAMPUSES[car.dir > 0 ? 'heping' : 'yanchao'].label}`);
 }
@@ -401,8 +426,10 @@ function loop(t) {
 
 // Road boundaries for the car body at s: the whole carriageway, or one side of a freeway median.
 function roadBounds(f, u) {
-  const m = 1.0;
+  const m = car.spec.scooter ? 0.5 : 1.0;
   if (f.opp > 0.5 && f.median > 0.5) return u >= 0 ? [0.3 + m, f.outer - m] : [f.left + m, -0.3 - m];
+  // planted median island: open only across junctions (turning / U-turn there)
+  if (f.opp > 0.5 && f.island > 0.6 && !f.box) { const e = f.island / 2 + 0.05; return u >= 0 ? [e + m, f.outer - m] : [f.left + m, -e - m]; }
   return [f.left + m, f.outer - m];
 }
 
@@ -426,7 +453,8 @@ function step(realDt) {
     car.v = Math.max(0, car.v);
     blockByTraffic(dt);
     car.s += car.dir * car.v * dt;
-    car.u += (lanes[car.lane] - car.u) * Math.min(1, realDt * 2.2);
+    const want = lanes[car.lane] + (car.spec.scooter && car.lane === lanes.length - 1 ? car.dir * 0.8 : 0);
+    car.u += (want - car.u) * Math.min(1, realDt * 2.2);
     const g = route.frame(clampS(car.s)), uc = route.clampU(g.i, car.u);
     car.x = g.x - g.tz * uc; car.z = g.z + g.tx * uc; car.heading = headingFor(g, car.dir);
     if (jAhead && (stopLine(jAhead, car.dir) - (car.s + car.dir * car.spec.len / 2)) * car.dir < -0 && signalPhase(jAhead, car.simTime).state === 'red' && (stopLine(jAhead, car.dir) - frontBefore) * car.dir >= 0) {
@@ -456,7 +484,7 @@ function step(realDt) {
       const along = (-Math.sin(car.heading) * f.tx - Math.cos(car.heading) * f.tz) * Math.sign(car.v || 1) >= 0 ? 1 : -1;
       const want = headingFor(f, along * Math.sign(car.v || 1));
       car.heading += Math.atan2(Math.sin(want - car.heading), Math.cos(want - car.heading)) * Math.min(1, realDt * 3);
-      if (Math.abs(car.v) > 4 && now() - lastBump > 1800) { toast(f.median > 0.5 || f.rail > 0.5 ? '擦撞護欄' : '靠近路緣，請回到車道'); lastBump = now(); }
+      if (Math.abs(car.v) > 4 && now() - lastBump > 1800) { toast(f.median > 0.5 || f.rail > 0.5 ? '擦撞護欄' : f.island > 0.6 && Math.abs(u) < f.island ? '前方為分隔島，請在路口迴轉' : '靠近路緣，請回到車道'); lastBump = now(); }
     }
     const uc = route.clampU(f.i, u);
     car.s = p.s; car.u = u; car.x = f.x - f.tz * uc; car.z = f.z + f.tx * uc;
@@ -550,13 +578,13 @@ function render(realDt) {
 
   const fwd = new THREE.Vector3(-Math.sin(car.heading), 0, -Math.cos(car.heading));
   if (car.view === 'driver') {
-    camPos.copy(car.mesh.position).addScaledVector(fwd, 0.2).add(new THREE.Vector3(0, 1.25, 0));
-    const right = new THREE.Vector3(-fwd.z, 0, fwd.x); camPos.addScaledVector(right, -0.35);
+    camPos.copy(car.mesh.position).addScaledVector(fwd, car.spec.scooter ? -0.1 : 0.2).add(new THREE.Vector3(0, car.spec.scooter ? 1.55 : 1.25, 0));
+    const right = new THREE.Vector3(-fwd.z, 0, fwd.x); camPos.addScaledVector(right, car.spec.scooter ? 0 : -0.35);
     camera.position.copy(camPos); camLook.copy(camPos).addScaledVector(fwd, 20);
     car.mesh.visible = false;
   } else {
     car.mesh.visible = true;
-    const want = car.mesh.position.clone().addScaledVector(fwd, -9.5).add(new THREE.Vector3(0, 3.6, 0));
+    const want = car.mesh.position.clone().addScaledVector(fwd, car.spec.scooter ? -6 : -9.5).add(new THREE.Vector3(0, car.spec.scooter ? 2.6 : 3.6, 0));
     if (!camReady) { camPos.copy(want); camReady = true; }
     camPos.lerp(want, 1 - Math.exp(-realDt * 5));
     camera.position.copy(camPos);

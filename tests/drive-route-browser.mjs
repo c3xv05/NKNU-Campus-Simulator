@@ -3,21 +3,21 @@
 // road (no teleport). drive.html refuses to start without a handoff (cars cannot be summoned),
 // drives like the campus cars, has an autopilot with time multiplier (manual is 1×), a minimap,
 // stops at red lights, and drives straight into the other campus, where the car stays drivable;
-// the trip back works the same way. Scooters are refused for the highway.
+// the trip back works the same way. Scooters are refused for the highway; the surface route via
+// 民族路 (user 2026-12-05) takes scooters, which ride the whole way and arrive still riding.
 // Serves the repository from disk through Playwright routes (no local server needed); needs THREE_MODULE_PATH pointing at three@0.160.1's build.
 import {createRequire} from 'node:module';
 const {chromium}=createRequire(import.meta.url)('playwright');   // run with NODE_PATH=$(npm root -g) if not installed locally
 import {readFileSync} from 'node:fs';
+import {serveRepo} from './serve-repo.mjs';
 const base='http://127.0.0.1:8000/',three=process.env.THREE_MODULE_PATH||'/tmp/three.module.js';
 const assert=(ok,msg)=>{if(!ok)throw new Error(msg);};
 const browser=await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const context=await browser.newContext({viewport:{width:1100,height:760}});
-const root=new URL('..',import.meta.url),types={html:'text/html',js:'text/javascript',mjs:'text/javascript',css:'text/css',json:'application/json',png:'image/png',jpg:'image/jpeg',svg:'image/svg+xml',glb:'model/gltf-binary',mp3:'audio/mpeg',ogg:'audio/ogg',wav:'audio/wav'};
-await context.route(base+'**',r=>{const path=decodeURIComponent(new URL(r.request().url()).pathname).replace(/^\/+/,'')||'index.html';
- try{r.fulfill({body:readFileSync(new URL(path,root)),contentType:types[path.split('.').pop()]||'application/octet-stream'});}catch{r.fulfill({status:404,body:''});}});
+await serveRepo(context,base);
 await context.route('https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js',r=>r.fulfill({path:three,contentType:'text/javascript'}));
 await context.route('https://api.github.com/**',r=>r.fulfill({json:[]}));
-const hook="window.__drive={teleport:id=>teleport(id),enterFirstCar:()=>{const c=garageCars.cars.find(c=>!c.spec.limited);enterCar(c);return c.spec.id;},moveTo:(x,z)=>{player.position.x=x;player.position.z=z;if(drivingCar){drivingCar.x=x;drivingCar.z=z;}},heading:h=>{motion.heading=h;if(drivingCar)drivingCar.yaw=h;},gateBlocks:(a,b,c,d)=>gateBlocks(a,b,c,d),state:()=>({x:player.position.x,z:player.position.z,driving:drivingCar&&drivingCar.spec.id,visitor:drivingCar&&drivingCar.id==='visitor',speed:motion.speed,gateOpen,active})};let previous=performance.now();";
+const hook="window.__drive={teleport:id=>teleport(id),enterFirstCar:()=>{const c=garageCars.cars.find(c=>!c.spec.limited);enterCar(c);return c.spec.id;},moveTo:(x,z)=>{player.position.x=x;player.position.z=z;if(drivingCar){drivingCar.x=x;drivingCar.z=z;}},heading:h=>{motion.heading=h;if(drivingCar)drivingCar.yaw=h;},gateBlocks:(a,b,c,d)=>gateBlocks(a,b,c,d),state:()=>({x:player.position.x,z:player.position.z,driving:drivingCar&&drivingCar.spec.id,visitor:drivingCar&&drivingCar.id==='visitor',speed:motion.speed,gateOpen,gateRoute,riding:motion.riding,active})};let previous=performance.now();";
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8').replace('let previous=performance.now();',hook);
 for(const url of [base,base+'index.html'])await context.route(url,r=>r.fulfill({body:html,contentType:'text/html'}));
 const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(String(e)));
@@ -39,12 +39,13 @@ assert(await page.locator('#departHeping').isHidden(),'prompt shown while walkin
 await page.keyboard.press('r');await page.waitForTimeout(400);
 assert(await page.locator('#departHeping').isVisible(),'no prompt on a scooter at the gate');
 assert(await page.locator('#departHepingButton').isDisabled(),'scooter allowed onto the highway');
+assert(await page.locator('#departSurfaceButton').isEnabled(),'scooter may not take the surface route');
 assert(await drive('window.__drive.gateBlocks(-272,524,-272,527)'),'scooter passed the gate air wall');
 await page.keyboard.press('r');await page.waitForTimeout(300);
 const model=await drive('window.__drive.enterFirstCar()');await page.waitForTimeout(300);
 assert(await page.locator('#departHeping').isHidden(),'prompt shown inside the garage');
 await drive('window.__drive.moveTo(-272,515)');await page.waitForTimeout(400);
-assert((await page.locator('#departHepingButton').innerText()).includes('要前往和平校區'),'no question at the gate');
+assert((await page.locator('#departHepingNote').innerText()).includes('要前往和平校區')&&await page.locator('#departHepingButton').isEnabled()&&await page.locator('#departSurfaceButton').isEnabled(),'no question at the gate');
 assert(await drive('window.__drive.gateBlocks(-272,524,-272,527)'),'closed gate let the car out');
 await drive('window.__drive.heading(Math.PI)');await page.locator('#departHepingButton').click();await page.waitForTimeout(200);
 assert(!(await drive('window.__drive.gateBlocks(-272,524,-272,527)')),'opened gate still blocks the car');
@@ -108,7 +109,7 @@ assert(await drive('hepingDrive.driving'),'cannot re-enter the car at Heping');
 
 // 5. Heping gate: closed boundary until agreed; then out onto the road, back to Yanchao.
 await drive('hepingDrive.player.position.set(-141,0,-12)');await page.waitForTimeout(500);
-assert((await page.locator('#departButton').innerText()).includes('要前往燕巢校區'),'no question at the Heping gate');
+assert((await page.locator('#departNote').innerText()).includes('要前往燕巢校區')&&await page.locator('#departButton').isEnabled(),'no question at the Heping gate');
 await drive('hepingDrive.carMotion.heading=1.933;hepingDrive.openGate()');
 await Promise.all([page.waitForURL(/drive\.html/,{timeout:20000}),drive('hepingDrive.player.position.set(-145,0,-10)')]);
 await page.waitForFunction('window.driveDebug&&driveDebug.car.spec',null,{timeout:60000});await page.waitForTimeout(600);
@@ -122,7 +123,55 @@ const yc=await drive('window.__drive.state()');
 assert(yc.driving===model&&yc.visitor&&yc.active&&yc.z<526&&yc.z>495,'Yanchao arrival '+JSON.stringify(yc));
 assert(await drive("sessionStorage.getItem('nknu-campus-arrival')")===null,'arrival not consumed');
 
-// 6. Developer-limited supercars may also take the highway (user 2026-12-04).
+// 6. Surface route (民族路) by scooter: out of the Yanchao gate, ride to Heping, ride back.
+await drive("window.__drive.teleport('gate')");await page.waitForTimeout(400);
+if((await drive('window.__drive.state()')).driving)await page.keyboard.press('e');
+if(!(await drive('window.__drive.state()')).riding)await page.keyboard.press('r');
+await page.waitForTimeout(300);
+await drive('window.__drive.moveTo(-272,515);window.__drive.heading(Math.PI)');await page.waitForTimeout(400);
+assert((await drive('window.__drive.state()')).riding,'not riding at the gate');
+await page.locator('#departSurfaceButton').click();await page.waitForTimeout(200);
+const gs=await drive('window.__drive.state()');assert(gs.gateOpen&&gs.gateRoute==='surface','surface gate '+JSON.stringify(gs));
+assert(!(await drive('window.__drive.gateBlocks(-272,524,-272,527)')),'opened gate still blocks the scooter');
+await Promise.all([page.waitForURL(/drive\.html\?route=surface/),drive('window.__drive.moveTo(-272,530)')]);
+await page.waitForFunction('window.driveDebug&&driveDebug.car.spec',null,{timeout:60000});await page.waitForTimeout(600);
+const sc=await drive('({id:driveDebug.car.spec.id,dir:driveDebug.car.dir,s:driveDebug.car.s,len:driveDebug.route.length,road:document.getElementById("roadName").textContent})');
+assert(sc.id==='scooter'&&sc.dir===1&&sc.s<12&&sc.len>23000&&sc.len<24500,'surface start '+JSON.stringify(sc));
+// scooters keep to the outermost lane on the autopilot, never above 90 km/h; 民族一路 has a median island
+await drive('driveDebug.jumpTo(19000);driveDebug.setAutopilot(true,true);driveDebug.setMultiplier(5)');await page.waitForTimeout(2500);
+const sl=await drive('(()=>{const c=driveDebug.car,f=driveDebug.route.frame(c.s);return {lane:c.lane,lanes:Math.round(f.lanes),u:c.u,outer:f.outer,island:f.island,name:f.name.name,limit:f.limit};})()');
+assert(sl.name==='民族一路'&&sl.island>2&&sl.lane===sl.lanes-1&&sl.u>sl.outer-3.5,'scooter lane '+JSON.stringify(sl));
+assert(sl.limit===50,'民族一路 limit '+sl.limit);
+assert(await page.locator('#minimapBox').isVisible(),'no minimap on the surface route');
+await drive('driveDebug.setAutopilot(false,true);driveDebug.car.v=40');await page.keyboard.down('KeyW');await page.waitForTimeout(1500);await page.keyboard.up('KeyW');
+assert(await drive('driveDebug.car.v')<=90/3.6+0.01,'scooter faster than 90 km/h');
+// the median island cannot be crossed outside a junction
+const isl=await drive('(()=>{const r=driveDebug.route,j=r.signals.find(j=>j.s>18500&&r.cs.island[j.i]>2);const s=j.s-j.boxHalf-40;driveDebug.jumpTo(s);const c=driveDebug.car,f=r.frame(c.s);c.heading+=Math.PI/2;c.v=6;return {s,ok:true};})()');
+await page.waitForTimeout(1500);
+assert(await drive('driveDebug.car.u')>0,'scooter crossed the median island');
+await drive('driveDebug.setAutopilot(true,true);driveDebug.jumpTo(driveDebug.route.length-80)');
+await page.waitForURL(/heping\.html/,{timeout:60000});
+await page.waitForFunction('window.hepingDrive&&window.hepingDrive.riding',null,{timeout:120000});await page.waitForTimeout(600);
+const hr=await drive('({x:hepingDrive.player.position.x,z:hepingDrive.player.position.z,driving:hepingDrive.driving})');
+assert(!hr.driving&&hr.x>-145&&hr.x<-110&&hr.z>-30&&hr.z<10,'Heping scooter arrival '+JSON.stringify(hr));
+await drive('hepingDrive.player.position.set(-141,0,-12);hepingDrive.yaw=1.933');await page.waitForTimeout(500);
+assert(await page.locator('#departButton').isDisabled()&&await page.locator('#departSurfaceButton').isEnabled(),'Heping scooter route choice');
+await drive("hepingDrive.openGate('surface')");
+await Promise.all([page.waitForURL(/drive\.html\?route=surface/,{timeout:20000}),drive('hepingDrive.player.position.set(-145,0,-10)')]);
+await page.waitForFunction('window.driveDebug&&driveDebug.car.spec',null,{timeout:60000});await page.waitForTimeout(600);
+const sb=await drive('({dir:driveDebug.car.dir,s:driveDebug.car.s,len:driveDebug.route.length,id:driveDebug.car.spec.id})');
+assert(sb.dir===-1&&sb.s>sb.len-15&&sb.id==='scooter','surface trip back '+JSON.stringify(sb));
+await drive('driveDebug.setAutopilot(true,true);driveDebug.jumpTo(80)');
+await page.waitForURL(/index\.html/,{timeout:60000});
+await page.waitForFunction('window.__drive&&window.__drive.state().riding',null,{timeout:180000});
+const yr=await drive('window.__drive.state()');
+assert(yr.riding&&!yr.driving&&yr.active&&yr.z<526&&yr.z>495,'Yanchao scooter arrival '+JSON.stringify(yr));
+// a scooter handoff is refused on the highway
+await drive(`sessionStorage.setItem('nknu-drive-handoff',JSON.stringify({route:'highway',vehicle:'scooter',from:'yanchao',pos:[3,6],heading:Math.PI,speed:0,at:Date.now()}))`);
+await page.goto(base+'drive.html?route=highway');await page.waitForSelector('#startActions a',{timeout:60000});
+assert(!(await drive('!!(window.driveDebug&&driveDebug.car.spec)')),'scooter allowed onto the highway');
+
+// 7. Developer-limited supercars may also take the highway (user 2026-12-04).
 for(const id of ['big-bull','super-truck']){
   await drive(`sessionStorage.setItem('nknu-drive-handoff',JSON.stringify({route:'highway',vehicle:'${id}',from:'yanchao',pos:[3,6],heading:Math.PI,speed:0,at:Date.now()}))`);
   await page.goto(base+'drive.html?route=highway');
@@ -131,5 +180,5 @@ for(const id of ['big-bull','super-truck']){
   assert(got.id===id&&got.inScene,'limited model '+id+' '+JSON.stringify(got));
 }
 assert(!errors.length,errors.join('\n'));
-console.log('drive-route-browser: ok',model,Math.round(st.len),'m round trip');
+console.log('drive-route-browser: ok',model,Math.round(st.len),'m round trip; scooter surface round trip',Math.round(sc.len),'m');
 await browser.close();

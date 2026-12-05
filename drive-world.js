@@ -64,12 +64,13 @@ export function signalPhase(j, t) {
 // ---------------------------------------------------------------------------------------------
 // Straight strips (ghost mainlines, ramp stubs, cross streets)
 // ---------------------------------------------------------------------------------------------
-function crossSection(kindName, lanes) {
+// `island` = planted median island width on divided arterials (urban only; 0 = painted centre line).
+function crossSection(kindName, lanes, island = 0) {
   const w = LANE[kindName];
-  if (kindName === 'urban') return { ownA: 0.2, ownB: 0.2 + lanes * w, outer: 0.6 + lanes * w, opp: 1, sidewalk: CROSS_WALK, median: 0, rail: 0, laneW: w };
-  if (kindName === 'freeway') return { ownA: 1.6, ownB: 1.6 + lanes * w, outer: 4.6 + lanes * w, opp: 1, sidewalk: 0, median: 1, rail: 1, laneW: w };
+  if (kindName === 'urban') { const a = island > 0 ? island / 2 + 0.35 : 0.2; return { ownA: a, ownB: a + lanes * w, outer: a + 0.4 + lanes * w, opp: 1, sidewalk: CROSS_WALK, median: 0, rail: 0, laneW: w, island }; }
+  if (kindName === 'freeway') return { ownA: 1.6, ownB: 1.6 + lanes * w, outer: 4.6 + lanes * w, opp: 1, sidewalk: 0, median: 1, rail: 1, laneW: w, island: 0 };
   const W = lanes * w;
-  return { ownA: -W / 2, ownB: W / 2, outer: W / 2 + 1.6, opp: 0, sidewalk: 0, median: 0, rail: 1, laneW: w };
+  return { ownA: -W / 2, ownB: W / 2, outer: W / 2 + 1.6, opp: 0, sidewalk: 0, median: 0, rail: 1, laneW: w, island: 0 };
 }
 
 function makeStraight({ x0, z0, dx, dz, length, kindName, lanes, height, step = 4, roadOffset = 0 }) {
@@ -128,9 +129,9 @@ export function createRoute(data) {
   for (let i = 0; i < n; i++) kind[i] = KIND.indexOf(data.names[S.name[i]].kind);
   const lanes = Float32Array.from(S.lanes);
   // Raw cross-section numbers, blended so every edge is continuous between road kinds.
-  const raw = { ownA: [], ownB: [], outer: [], opp: [], sidewalk: [], median: [], rail: [], laneW: [] };
+  const raw = { ownA: [], ownB: [], outer: [], opp: [], sidewalk: [], median: [], rail: [], laneW: [], island: [] };
   for (let i = 0; i < n; i++) {
-    const c = crossSection(KIND[kind[i]], lanes[i]);
+    const c = crossSection(KIND[kind[i]], lanes[i], data.names[S.name[i]].median || 0);
     if (KIND[kind[i]] === 'urban') c.sidewalk = 3.5;
     for (const k of Object.keys(raw)) raw[k].push(c[k]);
   }
@@ -244,6 +245,7 @@ export function createRoute(data) {
       grade: (y[i + 1] - y[i]) / ((s[i + 1] - s[i]) || 1),
       curv: lerp(curv), ownA: lerp(cs.ownA), ownB: lerp(cs.ownB), outer: lerp(cs.outer), left: lerp(cs.left),
       opp: lerp(cs.opp), median: lerp(cs.median), rail: lerp(cs.rail), sidewalk: lerp(cs.sidewalk), laneW: lerp(cs.laneW), lanes: lanes[t < 0.5 ? i : i + 1],
+      island: lerp(cs.island), box: fl.box[t < 0.5 ? i : i + 1],
       name: data.names[S.name[t < 0.5 ? i : i + 1]], env: S.env[i],
       limit: S.limit ? S.limit[t < 0.5 ? i : i + 1] : data.names[S.name[t < 0.5 ? i : i + 1]].limit,
     };
@@ -317,6 +319,7 @@ export function createMaterials(THREE) {
     leaves: new THREE.MeshLambertMaterial({ color: 0x6f8a62 }),
     leavesDark: new THREE.MeshLambertMaterial({ color: 0x55704f }),
     field: offset(new THREE.MeshLambertMaterial({ color: 0x9aa877 }), 2),
+    island: new THREE.MeshLambertMaterial({ color: 0x7f9467 }),
     lamp: new THREE.MeshLambertMaterial({ color: 0x8d9295 }),
     lampHead: new THREE.MeshBasicMaterial({ color: 0xf3eedf }),
     signGreen: new THREE.MeshLambertMaterial({ color: 0x2f6b4f }),
@@ -428,8 +431,10 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
   // markings
   const lw = 0.15;
   const line = (M, u, dashed, skip) => ribbon(M, r, i0, i1, i => u(i) - lw / 2, i => u(i) + lw / 2, 0.05, ox, oz,
-    i => (skip && skip(i)) || (dashed && (r.s[i] % 10) >= 4.5));
-  const twoWay = i => cs.opp[i] > 0.5, isFreeway = i => cs.median[i] > 0.5, inBox = i => f.box[i] || (opt.markFrom && r.s[i] < opt.markFrom);
+    i => (skip && skip(i)) || (dashed && Math.round(r.s[i] / 4) % 3 === 2));   // 4 m dash, 8 m gap at 4 m sampling
+  const twoWay = i => cs.opp[i] > 0.5, inBox = i => f.box[i] || (opt.markFrom && r.s[i] < opt.markFrom);
+  const hasIsland = i => cs.island && cs.island[i] > 0.6;
+  const isFreeway = i => cs.median[i] > 0.5 || hasIsland(i);   // divided: edge lines instead of the yellow centre line
   line(B.white, i => cs.ownB[i] + 0.1, false, inBox);
   line(B.white, i => cs.ownA[i] - 0.1, false, i => (twoWay(i) && !isFreeway(i)) || inBox(i));
   for (let k = 1; k < 4; k++) {
@@ -438,10 +443,23 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
     line(B.white, i => -(cs.ownA[i] + k * cs.laneW[i]), true, i => !has(i) || !twoWay(i) || inBox(i));
   }
   line(B.white, i => -cs.ownB[i] - 0.1, false, i => !twoWay(i) || inBox(i));
-  line(B.white, i => -cs.ownA[i] + 0.1, false, i => !twoWay(i) || !isFreeway(i));
+  line(B.white, i => -cs.ownA[i] + 0.1, false, i => !twoWay(i) || !isFreeway(i) || (hasIsland(i) && inBox(i)));
   line(B.yellow, () => 0.12, false, i => !twoWay(i) || isFreeway(i) || inBox(i));
   line(B.yellow, () => -0.12, false, i => !twoWay(i) || isFreeway(i) || inBox(i));
 
+  // planted median island (divided arterials): raised kerbed strip, open across junctions
+  const noIsland = i => !hasIsland(i) || f.box[i];
+  if (cs.island) {
+    const half = i => cs.island[i] / 2;
+    ribbon(B.island, r, i0, i1, i => -half(i), half, 0.2, ox, oz, noIsland);
+    wall(B.curb, r, i0, i1, half, i => Y[i], i => Y[i] + 0.2, ox, oz, 1, noIsland);
+    wall(B.curb, r, i0, i1, i => -half(i), i => Y[i], i => Y[i] + 0.2, ox, oz, -1, noIsland);
+    for (let i = i0; i < i1; i++) {
+      if (noIsland(i) || noIsland(i + 1)) continue;
+      if (inst.shrubs && r.s[i] % 7 < r.step) { const [px, pz] = r.point(i, 0); inst.shrubs.push([px - ox, Y[i] + 0.2, pz - oz, r.s[i], 0.8, 0.55, 0.8]); }
+      if (inst.islandTrees && r.s[i] % 21 < r.step) { const [px, pz] = r.point(i, 0); inst.islandTrees.push([px - ox, Y[i] + 0.2, pz - oz]); }
+    }
+  }
   // median barrier
   const noMedian = i => cs.median[i] < 0.5;
   wall(B.concrete, r, i0, i1, () => 0.3, i => Y[i], i => Y[i] + 0.85, ox, oz, 1, noMedian);
@@ -559,12 +577,13 @@ export function createChunkBuilder(THREE, route, mats) {
     const i0 = c * CHUNK_SAMPLES, i1 = Math.min(route.n - 1, i0 + CHUNK_SAMPLES);
     if (i0 >= route.n - 1) return null;
     const ox = route.x[i0], oz = route.z[i0];
+    const trunksIsland = [], crownsIsland = [], crownsIslandDark = [];
     const cs = route.cs, rand = rng(1000 + c * 7919);
     const group = new THREE.Group();
     group.userData = { chunk: c, ox, oz, signals: [] };
     const add = (geo, mat, name) => { if (!geo) return; const m = new THREE.Mesh(geo, mat); m.name = name; m.matrixAutoUpdate = false; group.add(m); return m; };
-    const B = { road: new Builder(), roadFreeway: new Builder(), under: new Builder(), walk: new Builder(), curb: new Builder(), white: new Builder(), yellow: new Builder(), concrete: new Builder(), rail: new Builder(), deck: new Builder(), deckUnder: new Builder() };
-    const inst = { posts: [], piers: [], poles: [], heads: [] };
+    const B = { road: new Builder(), roadFreeway: new Builder(), under: new Builder(), walk: new Builder(), curb: new Builder(), white: new Builder(), yellow: new Builder(), concrete: new Builder(), rail: new Builder(), deck: new Builder(), deckUnder: new Builder(), island: new Builder() };
+    const inst = { posts: [], piers: [], poles: [], heads: [], shrubs: [], islandTrees: [] };
 
     // --- our road --------------------------------------------------------------------------
     buildRoadBody(B, route, i0, i1, ox, oz, inst);
@@ -629,6 +648,13 @@ export function createChunkBuilder(THREE, route, mats) {
       signalAssembly(group, route, j.stopS - 1, f.outer + 0.8, (f.ownA + f.ownB) / 2 - 0.5, yawOurs, lamps, ox, oz);
       signalAssembly(group, route, j.oppStopS + 1, f.left - 0.8, -(f.ownA + f.ownB) / 2 + 0.5, yawOurs + Math.PI, lamps, ox, oz);
       group.userData.signals.push({ junction: j, lamps });
+    }
+
+    // --- median-island trees (seeded, same each time the chunk is rebuilt) ---------------------
+    for (const [px, py, pz] of inst.islandTrees) {
+      const sc = 0.75 + rand() * 0.3;
+      trunksIsland.push([px, py, pz, 0, sc, 2.4 * sc, sc]);
+      (rand() < 0.5 ? crownsIsland : crownsIslandDark).push([px, py + 2.4 * sc + 1.4 * sc, pz, rand() * 6, 1.9 * sc, 1.7 * sc, 1.9 * sc]);
     }
 
     // --- noise barriers (freeway through built-up areas, seeded stretches) ------------------
@@ -775,6 +801,7 @@ export function createChunkBuilder(THREE, route, mats) {
     add(B.rail.build(THREE), mats.rail, 'guardrail');
     add(B.deck.build(THREE), mats.deck, 'viaduct-fascia');
     add(B.deckUnder.build(THREE), mats.deckUnder, 'viaduct-underside');
+    add(B.island.build(THREE), mats.island, 'median-island');
     add(noise.build(THREE), mats.noise, 'noise-barrier');
     add(noiseTop.build(THREE), mats.noiseTop, 'noise-barrier-glass');
     add(bld.build(THREE), mats.building, 'buildings');
@@ -783,7 +810,9 @@ export function createChunkBuilder(THREE, route, mats) {
     add(arcade.build(THREE), mats.arcade, 'arcades');
     add(fieldB.build(THREE), mats.field, 'fields');
     for (const [geo, mat, list, name] of [[cylinder, mats.post, inst.posts, 'rail-posts'], [unitBox, mats.concrete, inst.piers, 'piers'], [cylinder, mats.lamp, inst.poles, 'lamp-poles'], [lampHeadGeo, mats.lampHead, inst.heads, 'lamp-heads'],
-      [trunkGeo, mats.trunk, trunks, 'trunks'], [crown, mats.leaves, crowns, 'crowns'], [crown, mats.leavesDark, crownsDark, 'crowns-dark']]) {
+      [trunkGeo, mats.trunk, trunks, 'trunks'], [crown, mats.leaves, crowns, 'crowns'], [crown, mats.leavesDark, crownsDark, 'crowns-dark'],
+      [crown, mats.leavesDark, inst.shrubs.map(([x, y, z, sv, a, b, c]) => [x, y + 0.3, z, sv, a, b, c]), 'island-shrubs'],
+      [trunkGeo, mats.trunk, trunksIsland, 'island-trunks'], [crown, mats.leaves, crownsIsland, 'island-crowns'], [crown, mats.leavesDark, crownsIslandDark, 'island-crowns-dark']]) {
       const m = instanced(geo, mat, list); if (m) { m.name = name; group.add(m); }
     }
     return group;
