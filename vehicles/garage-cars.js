@@ -570,7 +570,7 @@ export function createGarageCars(THREE, parent, campus, terrain) {
   function spawnLimited(id, x, y, z, yaw) {
     const spec = [SUPER_TRUCK, ...LIMITED_MODELS].find(s => s.id === id);
     if (!spec) return null;
-    let car = cars.find(c => c.spec === spec);
+    let car = cars.find(c => c.spec === spec && !c.secret);
     if (!car) {
       removeLimited();
       const mesh = spec === SUPER_TRUCK ? buildSuperTruckMesh(THREE, spec) : buildLimitedCarMesh(THREE, spec);
@@ -584,7 +584,7 @@ export function createGarageCars(THREE, parent, campus, terrain) {
     return car;
   }
   function removeLimited() {
-    for (let i = cars.length - 1; i >= 0; i--) if (cars[i].spec.limited) { group.remove(cars[i].mesh); cars.splice(i, 1); }
+    for (let i = cars.length - 1; i >= 0; i--) if (cars[i].spec.limited && !cars[i].secret) { group.remove(cars[i].mesh); cars.splice(i, 1); }
   }
   function spawnSuperTruck(x, y, z, yaw) { return spawnLimited(SUPER_TRUCK.id, x, y, z, yaw); }
   // A car arriving from the drive (drive.html → campus gate): the same model and colour that left.
