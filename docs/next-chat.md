@@ -990,3 +990,4 @@ S06（293423729）里程 182.5（寰宇T橫段後）～285 m（S21 路口）之�
 ## 2026-12-05：碧茵湖周邊樹林
 - 使用者：「基本上碧茵湖周圍都是樹」。新增 `facilities/biyin-shore-forest/`（README）、`scripts/build-biyin-shore-forest.mjs` → `data/biyin-shore-forest.js`、`biyin-shore-forest.js`。湖岸外 35 m、校界內、不越過湖邊道路的範圍改為樹林（`coverAt` 非 legacy），`landscape.js` 以獨立種子加種 194 棵（6.5 m 格距）；原有 2,451 棵樹與花海位置完全不變，林帶內雜草 −357。南岸道路貼湖＋校界，無樹。
 - 驗證：`tests/biyin-shore-forest.mjs`（新）、`travel-landscape` 等 `tests/*.mjs` 通過（photo-buildings、zones、jiyuan-interior 在 main 上即失敗，與本次無關）。瀏覽器截圖本次未能執行，待使用者在遊戲中確認湖邊樹林密度與林帶寬度。
+- 同日使用者更正：湖西側步道外面那片地**不是樹林**（曾短暫說是，隨即撤回；延伸版未提交）。維持林帶只在步道內側。
