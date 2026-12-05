@@ -4,7 +4,7 @@
 // drives like the campus cars, has an autopilot with time multiplier (manual is 1×), a minimap,
 // stops at red lights, and drives straight into the other campus, where the car stays drivable;
 // the trip back works the same way. Scooters are refused for the highway.
-// Needs a static server on 127.0.0.1:8000 and THREE_MODULE_PATH pointing at three@0.160.1's build.
+// Serves the repository from disk through Playwright routes (no local server needed); needs THREE_MODULE_PATH pointing at three@0.160.1's build.
 import {createRequire} from 'node:module';
 const {chromium}=createRequire(import.meta.url)('playwright');   // run with NODE_PATH=$(npm root -g) if not installed locally
 import {readFileSync} from 'node:fs';
@@ -12,6 +12,9 @@ const base='http://127.0.0.1:8000/',three=process.env.THREE_MODULE_PATH||'/tmp/t
 const assert=(ok,msg)=>{if(!ok)throw new Error(msg);};
 const browser=await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const context=await browser.newContext({viewport:{width:1100,height:760}});
+const root=new URL('..',import.meta.url),types={html:'text/html',js:'text/javascript',mjs:'text/javascript',css:'text/css',json:'application/json',png:'image/png',jpg:'image/jpeg',svg:'image/svg+xml',glb:'model/gltf-binary',mp3:'audio/mpeg',ogg:'audio/ogg',wav:'audio/wav'};
+await context.route(base+'**',r=>{const path=decodeURIComponent(new URL(r.request().url()).pathname).replace(/^\/+/,'')||'index.html';
+ try{r.fulfill({body:readFileSync(new URL(path,root)),contentType:types[path.split('.').pop()]||'application/octet-stream'});}catch{r.fulfill({status:404,body:''});}});
 await context.route('https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js',r=>r.fulfill({path:three,contentType:'text/javascript'}));
 await context.route('https://api.github.com/**',r=>r.fulfill({json:[]}));
 const hook="window.__drive={teleport:id=>teleport(id),enterFirstCar:()=>{const c=garageCars.cars.find(c=>!c.spec.limited);enterCar(c);return c.spec.id;},moveTo:(x,z)=>{player.position.x=x;player.position.z=z;if(drivingCar){drivingCar.x=x;drivingCar.z=z;}},heading:h=>{motion.heading=h;if(drivingCar)drivingCar.yaw=h;},gateBlocks:(a,b,c,d)=>gateBlocks(a,b,c,d),state:()=>({x:player.position.x,z:player.position.z,driving:drivingCar&&drivingCar.spec.id,visitor:drivingCar&&drivingCar.id==='visitor',speed:motion.speed,gateOpen,active})};let previous=performance.now();";

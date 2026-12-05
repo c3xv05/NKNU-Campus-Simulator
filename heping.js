@@ -20,22 +20,39 @@ const $=id=>document.getElementById(id);
 const INTERIOR_OSMS=[179221556,179221553,179221555];
 const MAJOR_IDS=new Set(['179221556','179221553','179221555','179221946','179221838','art-building','179163373','340553026']);
 mountCampusSwitcher('heping',[$('top'),$('panel')]);
-try{await start();}catch(error){$('notice').textContent='校園載入失敗，請重新整理後再試。';$('play').textContent='載入失敗';console.error(error);}
+let loadPctNow=5;
+function setLoadProgress(pct,label){
+ loadPctNow=Math.max(loadPctNow,Math.min(100,Math.round(pct)));
+ const fill=$('loadFill'),bar=$('loadBar'),pctEl=$('loadPct'),labelEl=$('loadLabel');
+ if(fill)fill.style.width=loadPctNow+'%';
+ if(bar)bar.setAttribute('aria-valuenow',String(loadPctNow));
+ if(pctEl)pctEl.textContent=loadPctNow+'%';
+ if(label&&labelEl)labelEl.textContent=label;
+}
+async function loadingStage(text,pct){
+ $('play').textContent=text;
+ if(pct!=null)setLoadProgress(pct,text);
+ await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+}
+try{await start();}catch(error){$('loadBox')?.classList.add('error');if($('loadLabel'))$('loadLabel').textContent='載入失敗';$('notice').textContent='校園載入失敗，請重新整理後再試。';$('play').textContent='載入失敗';console.error(error);}
 
 async function start(){
- const [campusRes,...intRes]=await Promise.all([
-  fetch('./campuses/heping/campus.json'),
-  ...INTERIOR_OSMS.map(id=>fetch(`./campuses/heping/buildings/${id}/interior.json`).catch(()=>null)),
+ await loadingStage('讀取校園資料…',10);
+ let fetched=0;const totalFetches=1+INTERIOR_OSMS.length;
+ const bumpFetch=()=>setLoadProgress(10+35*(++fetched/totalFetches));
+ const [campusData,...intDatas]=await Promise.all([
+  fetch('./campuses/heping/campus.json').then(async r=>{if(!r.ok)throw Error('和平校區圖資載入失敗');const j=await r.json();bumpFetch();return j;}),
+  ...INTERIOR_OSMS.map(id=>fetch(`./campuses/heping/buildings/${id}/interior.json`).then(async r=>{const j=r.ok?await r.json().catch(()=>null):null;bumpFetch();return j;}).catch(()=>{bumpFetch();return null;})),
  ]);
- if(!campusRes.ok)throw Error('和平校區圖資載入失敗');
- const data=await campusRes.json();
+ const data=campusData;
  const interiors={};
  for(let i=0;i<INTERIOR_OSMS.length;i++){
-  if(intRes[i]?.ok){try{interiors[INTERIOR_OSMS[i]]=await intRes[i].json();}catch{}}
+  if(intDatas[i])interiors[INTERIOR_OSMS[i]]=intDatas[i];
  }
  const hepingAdapter={places:data.buildings,buildings:data.buildings,planInteriors:{}};
  const hepingTerrain={platformHeight:()=>0,height:()=>0};
 
+ await loadingStage('準備地面與道路…',52);
  const scene=new THREE.Scene();scene.background=new THREE.Color('#a4d8ec');scene.fog=new THREE.Fog('#a4d8ec',380,1000);
  const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,1300);
  const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.outputColorSpace=THREE.SRGBColorSpace;$('scene').append(renderer.domElement);
@@ -66,14 +83,16 @@ async function start(){
  for(const court of data.courts){polygon(court.ring,court.sport==='swimming'?'#4cabc4':court.sport==='soccer'?'#649d6d':'#b58169');
   if(court.sport!=='swimming'){const points=court.ring.map(([x,z])=>new THREE.Vector3(x,.018,z));points.push(points[0]);scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:'#e9e5ca'})));}}
 
+ await loadingStage('準備建築與室內…',66);
  // Mount walkable interiors for 行政大樓, 圖書館, 教育大樓; render remaining buildings as stepped/solid exteriors.
  const planSurfaces=[];
- for(const osm of INTERIOR_OSMS){
-  const intData=interiors[osm];if(!intData)continue;
+ for(let i=0;i<INTERIOR_OSMS.length;i++){
+  const osm=INTERIOR_OSMS[i],intData=interiors[osm];if(!intData)continue;
   const built=addZhiliInterior(THREE,scene,hepingAdapter,hepingTerrain,intData,null);
   if(built?.blockers)obstacles.push(...built.blockers);
   const surf=createPlanSurface(hepingAdapter,hepingTerrain,osm);
   if(surf)planSurfaces.push(surf);
+  setLoadProgress(66+16*((i+1)/INTERIOR_OSMS.length));
  }
  // Main gate (和平一路側入口) and a visiting car (user 2026-12-04): the boundary is the air wall;
  // a driver near the gate may agree to go to Yanchao, which opens it for that car.
@@ -105,6 +124,7 @@ async function start(){
   const canvas=document.createElement('canvas');canvas.width=512;canvas.height=80;const ctx=canvas.getContext('2d');ctx.fillStyle='#5f6b66dd';ctx.fillRect(0,0,512,80);ctx.font='32px sans-serif';ctx.textAlign='center';ctx.fillStyle='white';ctx.fillText(b.name,256,52);const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;const label=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:true}));label.position.set(p.x,b.height+4,p.z);label.scale.set(26,4,1);scene.add(label);
  }
 
+ await loadingStage('準備植栽與介面…',90);
  // Deterministic trees only in mapped green areas; excluded from all travel surfaces and walkable interiors.
  const trunkMat=material('#78614b'),leafMat=material('#437557');let seed=176;
  const random=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
@@ -319,6 +339,7 @@ async function start(){
  }
  addEventListener('hashchange',()=>{if(active)applyLinkTarget();});
 
+ setLoadProgress(100,'載入完成');
  $('play').disabled=false;$('play').textContent='開始探索';$('play').onclick=()=>{active=true;$('start').hidden=true;audio.start();stop();applyLinkTarget();};
  // Arriving from the drive: the car comes in through the gate where it left the road; otherwise
  // a car parked here earlier in this session is still where it was left.

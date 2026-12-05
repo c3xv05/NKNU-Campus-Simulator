@@ -18,6 +18,10 @@ const ROUTE_TOP = 120 * KMH;   // top speed on the open road (campus caps do not
 const LAT_ACC = 3.0;           // comfortable lateral acceleration for curve speeds (m/s²)
 const STOP_DECEL = 3.2;
 const $ = id => document.getElementById(id);
+const isEditable = el => !!(el && el.closest && el.closest('input,textarea,select,[contenteditable]'));
+document.addEventListener('selectstart', e => { if (!isEditable(e.target)) e.preventDefault(); });
+document.addEventListener('contextmenu', e => { if (matchMedia('(pointer:coarse)').matches && !isEditable(e.target)) e.preventDefault(); });
+document.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
 
 const params = new URLSearchParams(location.search);
 const routeId = ROUTES[params.get('route')] ? params.get('route') : 'highway';
@@ -34,15 +38,34 @@ function readHandoff() {
 // ---------------------------------------------------------------------------------------------
 const handoff = readHandoff();
 let started = false;
+function setLoadProgress(pct, label) {
+  const v = Math.max(0, Math.min(100, Math.round(pct)));
+  if ($('loadFill')) $('loadFill').style.width = v + '%';
+  if ($('loadBar')) $('loadBar').setAttribute('aria-valuenow', String(v));
+  if ($('loadPct')) $('loadPct').textContent = v + '%';
+  if (label && $('loadLabel')) $('loadLabel').textContent = label;
+}
 if (!routeInfo.file) {
+  if ($('loadBox')) $('loadBox').hidden = true;
   $('startTitle').textContent = routeInfo.label;
   $('startText').textContent = '平面道路路線製作中，目前請先選擇國道路線。';
   $('startActions').innerHTML = '<a class="button" href="./index.html">返回燕巢校區</a>';
   throw new Error('route not built yet');
 }
 
-const data = await (await fetch(routeInfo.file)).json();
+setLoadProgress(25, '讀取路線資料…');
+const routeRes = await fetch(routeInfo.file);
+if (!routeRes.ok) {
+  $('loadBox')?.classList.add('error');
+  setLoadProgress(100, '載入失敗');
+  $('startText').textContent = '路線資料載入失敗，請重新整理後再試。';
+  throw new Error('route fetch failed');
+}
+setLoadProgress(65, '建立路線…');
+const data = await routeRes.json();
 const route = createRoute(data);
+setLoadProgress(100, '載入完成');
+if ($('loadBox')) $('loadBox').hidden = true;
 
 function setupStart() {
   const km = (route.length / 1000).toFixed(1);

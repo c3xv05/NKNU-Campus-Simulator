@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-Hant">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>NKNU 燕巢 ⇄ 和平 路程</title><link rel="stylesheet" href="./developer.css"><link rel="stylesheet" href="./drive.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>NKNU 燕巢 ⇄ 和平 路程</title><link rel="stylesheet" href="./developer.css"><link rel="stylesheet" href="./drive.css"></head>
 <body>
 <div id="scene"></div>
 <header id="hud" hidden>
@@ -21,6 +21,7 @@
  <div class="icon">🛣</div>
  <h2 id="startTitle">燕巢 ⇄ 和平 路程</h2>
  <p id="startText">載入路線中…</p>
+ <div id="loadBox"><div class="load-head"><span id="loadLabel">載入路線中…</span><span id="loadPct">10%</span></div><div id="loadBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="10" aria-label="路線載入進度"><span id="loadFill"></span></div></div>
  <div id="startActions"></div>
  <details id="devPicker" hidden><summary>開發者：直接選車測試</summary><label class="dev-from"><input id="devFromHeping" type="checkbox"> 從和平端出發</label><div id="devModels"></div></details>
  <p class="note">沿路街景為簡化模型：路線取自 OpenStreetMap／OSRM，速限取自 OSM 標記（無標記路段為法定預設 50 km/h 或模型值）；車道、建築與植栽為示意，非實測。</p>
