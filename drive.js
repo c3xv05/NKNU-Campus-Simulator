@@ -13,6 +13,7 @@ import { isDeveloper } from './developer-auth.js';
 import { CAMPUSES, DRIVE_HANDOFF, CAMPUS_ARRIVAL, ROUTES, gateSide, toCampus, readFresh } from './campus-link.js';
 import { createScooter, SCOOTER_OUTER_SCALE } from './scooter.js';
 import { createAvatar } from './avatar.js';
+import { MAJOR_KINDS } from './drive-landmarks.js';
 
 const MULTIPLIERS = [1, 2, 5, 10, 20];
 const KMH = 1 / 3.6;
@@ -591,6 +592,7 @@ function render(realDt) {
     camLook.copy(car.mesh.position).addScaledVector(fwd, 6).add(new THREE.Vector3(0, 1.2, 0));
   }
   if (debugView.cam) { camera.position.copy(car.mesh.position).add(new THREE.Vector3(...debugView.cam)); camLook.copy(car.mesh.position); }
+  if (debugView.eye && debugView.target) { camera.position.set(debugView.eye[0] - world.ox, debugView.eye[1], debugView.eye[2] - world.oz); camLook.set(debugView.target[0] - world.ox, debugView.target[1], debugView.target[2] - world.oz); }
   if (debugView.top) { camera.position.copy(car.mesh.position).add(new THREE.Vector3(0.01, debugView.top, 0)); camLook.copy(car.mesh.position); }
   camera.lookAt(camLook);
   renderer.render(scene, camera);
@@ -598,7 +600,21 @@ function render(realDt) {
   drawMinimap();
 }
 
+// Passing a landmark (OSM): a short toast with its name (schools, temples, hospitals, …).
+const passLandmarks = route.landmarks.filter(l => MAJOR_KINDS.has(l.kind) && l.dist < 160);
+let lastLandmarkS = null, landmarkToastAt = 0;
+function announceLandmarks() {
+  const s = car.s;
+  if (lastLandmarkS === null || Math.abs(s - lastLandmarkS) > 300) { lastLandmarkS = s; return; }
+  const a = Math.min(lastLandmarkS, s), b = Math.max(lastLandmarkS, s);
+  lastLandmarkS = s;
+  if (a === b || now() < landmarkToastAt) return;
+  const l = passLandmarks.find(l => l.s > a && l.s <= b);
+  if (l) { toast(`途經 ${l.name}`, 1800); landmarkToastAt = now() + 1500; }
+}
+
 function updateHud(f) {
+  announceLandmarks();
   const kmh = Math.round(Math.abs(car.v) * 3.6);
   $('speedValue').textContent = kmh;
   $('limit').textContent = f.limit;
@@ -666,6 +682,12 @@ function drawMinimap() {
       const j = Math.min(hi, i + stride);
       g.strokeStyle = KIND_COLOUR[route.kind[i]]; g.lineWidth = minimap.zoom ? Math.max(2, (route.cs.outer[i] - route.cs.left[i]) * scale) : (route.kind[i] === 2 ? 4 : 3);
       g.beginPath(); g.moveTo(...P(route.x[i], route.z[i])); g.lineTo(...P(route.x[j], route.z[j])); g.stroke();
+    }
+    if (minimap.zoom) for (const l of route.landmarks) {
+      if (Math.abs(l.s - car.s) > 700) continue;
+      g.fillStyle = l.kind === 'park' ? '#8fa47888' : l.kind === 'temple' ? '#c7793acc' : '#d9d2c5aa';
+      if (l.poly) { g.beginPath(); l.poly.forEach(([x, z], k) => { const [px, pz] = P(x, z); if (k) g.lineTo(px, pz); else g.moveTo(px, pz); }); g.closePath(); g.fill(); }
+      else { const [px, pz] = P(...l.at); g.beginPath(); g.arc(px, pz, 2.5, 0, Math.PI * 2); g.fill(); }
     }
     if (minimap.zoom) for (const j of route.signals) { const [px, pz] = P(route.x[j.i], route.z[j.i]); g.fillStyle = '#f4f1ea'; g.beginPath(); g.arc(px, pz, 2.5, 0, Math.PI * 2); g.fill(); }
     g.font = 'bold 12px "PingFang TC","Noto Sans TC",sans-serif'; g.fillStyle = '#f4f1ea';

@@ -9,6 +9,8 @@
 // continues past our diverge / arrives before our merge ("ghosts"), other interchanges' ramps
 // and urban cross streets. A strip exposes n, s, x, z, y, tx, tz, cs, lanes, flags, point(i,u).
 
+import { indexLandmarks, createLandmarkBuilder } from './drive-landmarks.js';
+
 export const CHUNK_SAMPLES = 100; // 400 m at 4 m sampling
 
 const LANE = { urban: 3.3, ramp: 3.6, freeway: 3.75 };
@@ -266,7 +268,12 @@ export function createRoute(data) {
     }
     return out;
   }
-  return { data, n, step, length: s[n - 1], x, z, y, s, tx, tz, curv, kind, lanes, cs, env: S.env, flags: fl, junctions, signals, ghosts, clearance, indexAt, point, clampU, frame, project };
+  const out = { data, n, step, length: s[n - 1], x, z, y, s, tx, tz, curv, kind, lanes, cs, env: S.env, flags: fl, junctions, signals, ghosts, clearance, indexAt, point, clampU, frame, project };
+  // Landmarks (OSM footprints / points; drive-landmarks.js): procedural scenery keeps out of them.
+  const lm = indexLandmarks(out);
+  out.landmarks = lm.list; out.landmarkHit = (x, z, pad = 0, except = null) => lm.hit(x, z, pad, except) || (except === null && lm.viewHit(x, z, pad)) || null;
+  out.landmarkOnly = lm.hit;
+  return out;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -530,6 +537,7 @@ function textSign(THREE, lines, { bg = '#2f6b4f', fg = '#f4f1ea', width = 512, s
 
 export function createChunkBuilder(THREE, route, mats) {
   const signs = route.data.signs;
+  const addLandmarks = createLandmarkBuilder(THREE, route, mats);
   const cylinder = new THREE.CylinderGeometry(0.09, 0.12, 1, 6); cylinder.translate(0, 0.5, 0);
   const crown = new THREE.IcosahedronGeometry(1, 0);
   const trunkGeo = new THREE.CylinderGeometry(0.14, 0.2, 1, 5); trunkGeo.translate(0, 0.5, 0);
@@ -715,7 +723,7 @@ export function createChunkBuilder(THREE, route, mats) {
             const [px, pz] = route.point(i, u);
             const ax = route.tx[i], az = route.tz[i];
             // keep clear of cross streets: test the frontage corners too
-            const ok = [[0, 0], [w / 2, -d / 2], [-w / 2, -d / 2]].every(([p, qd]) => route.clearance(px + ax * p - az * qd * side, pz + az * p + ax * qd * side) > -0.5) && route.clearance(px, pz) > d / 2 - 1;
+            const ok = [[0, 0], [w / 2, -d / 2], [-w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].every(([p, qd]) => route.clearance(px + ax * p - az * qd * side, pz + az * p + ax * qd * side) > -0.5 && !route.landmarkHit(px + ax * p - az * qd * side, pz + az * p + ax * qd * side, 3)) && route.clearance(px, pz) > d / 2 - 1;
             if (ok) {
               const col = FACADE_COLOURS[Math.floor(rand() * FACADE_COLOURS.length)];
               box(bld, px - ox, pz - oz, 3.4, w, d, h - 3.4, ax, az, col, [3, 3.2], roofs);
@@ -724,7 +732,7 @@ export function createChunkBuilder(THREE, route, mats) {
             }
           } else if (rand() < 0.6) {
             const [px, pz] = route.point(i, side * (edge + 3 + rand() * 6));
-            if (route.clearance(px, pz) > 1.5) placeTree(px, pz, 0.8 + rand() * 0.5);
+            if (route.clearance(px, pz) > 1.5 && !route.landmarkHit(px, pz, 1)) placeTree(px, pz, 0.8 + rand() * 0.5);
           }
           i += Math.max(1, Math.round((w + gap) / route.step));
           continue;
@@ -736,20 +744,20 @@ export function createChunkBuilder(THREE, route, mats) {
         const r = rand();
         if (r < 0.55) {
           const [px, pz] = route.point(i, side * (near + rand() * 70));
-          if (route.clearance(px, pz) > 3) placeTree(px, pz, 0.9 + rand() * 0.8);
+          if (route.clearance(px, pz) > 3 && !route.landmarkHit(px, pz, 1)) placeTree(px, pz, 0.9 + rand() * 0.8);
         } else if (r < 0.62 + env2 * 0.12) {
           const big = env2 > 0 || rand() < 0.4;
           const w = big ? 20 + rand() * 40 : 8 + rand() * 6, d = big ? 15 + rand() * 25 : 7 + rand() * 4;
           const h = big ? 6 + rand() * 6 : 3.4 * (1 + Math.floor(rand() * 3));
           const [px, pz] = route.point(i, side * (near + 25 + rand() * 120 + d / 2));
-          if (route.clearance(px, pz) > Math.max(w, d) / 2 + 4) {
+          if (route.clearance(px, pz) > Math.max(w, d) / 2 + 4 && !route.landmarkHit(px, pz, Math.max(w, d) / 2 + 3)) {
             const col = big ? [0.78 + rand() * 0.1, 0.80 + rand() * 0.08, 0.80 + rand() * 0.08] : FACADE_COLOURS[Math.floor(rand() * FACADE_COLOURS.length)];
             box(big ? fac : bld, px - ox, pz - oz, 0, w, d, h, route.tx[i], route.tz[i], col, big ? [4, 8] : [3, 3.2], roofs);
           }
         } else if (env2 === 0 && r < 0.8) {
           const [px, pz] = route.point(i, side * (near + 10 + rand() * 60));
           const w = 30 + rand() * 40, d = 20 + rand() * 30;
-          if (route.clearance(px, pz) > Math.max(w, d) / 2) {
+          if (route.clearance(px, pz) > Math.max(w, d) / 2 && !route.landmarkHit(px, pz, Math.max(w, d) / 2)) {
             const ax = route.tx[i], az = route.tz[i], bx = -az, bz = ax;
             const cs4 = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([p, qq]) => fieldB.vertex(px - ox + ax * p + bx * qq, -0.12, pz - oz + az * p + bz * qq, 0, 1, 0));
             fieldB.quad(cs4[0], cs4[3], cs4[2], cs4[1]);
@@ -757,6 +765,9 @@ export function createChunkBuilder(THREE, route, mats) {
         }
       }
     }
+
+    // --- landmarks (schools, temples, hospitals, … from OSM) --------------------------------
+    addLandmarks(c, group, ox, oz, rand);
 
     // --- signs ------------------------------------------------------------------------------
     for (const sg of signs) {

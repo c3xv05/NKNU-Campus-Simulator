@@ -143,6 +143,9 @@ const sl=await drive('(()=>{const c=driveDebug.car,f=driveDebug.route.frame(c.s)
 assert(sl.name==='民族一路'&&sl.island>2&&sl.lane===sl.lanes-1&&sl.u>sl.outer-3.5,'scooter lane '+JSON.stringify(sl));
 assert(sl.limit===50,'民族一路 limit '+sl.limit);
 assert(await page.locator('#minimapBox').isVisible(),'no minimap on the surface route');
+// roadside landmarks (OSM, generic models) are built in the streamed chunks around the car
+const lm=await drive('(()=>{const n=[];for(const g of driveDebug.chunks.values())g.traverse(o=>{if(o.name.startsWith("landmark:")&&o.children.length)n.push(o.name.slice(9));});return n;})()');
+assert(lm.length>=3,'no landmarks near 民族一路 '+JSON.stringify(lm));
 await drive('driveDebug.setAutopilot(false,true);driveDebug.car.v=40');await page.keyboard.down('KeyW');await page.waitForTimeout(1500);await page.keyboard.up('KeyW');
 assert(await drive('driveDebug.car.v')<=90/3.6+0.01,'scooter faster than 90 km/h');
 // the median island cannot be crossed outside a junction

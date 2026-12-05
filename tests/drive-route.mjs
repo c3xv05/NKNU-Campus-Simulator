@@ -2,6 +2,7 @@
 // the surface route via 民族路 (user 2026-12-04/05; cars and scooters, no freeway).
 import {readFileSync} from 'node:fs';
 import {createRoute,signalPhase} from '../drive-world.js';
+import {indexLandmarks} from '../drive-landmarks.js';
 import {CAMPUSES,ROUTES,routeAllows,gateSide,toCampus} from '../campus-link.js';
 const assert=(ok,msg)=>{if(!ok)throw new Error(msg);};
 const data=JSON.parse(readFileSync(new URL('../routes/highway/route.json',import.meta.url),'utf8'));
@@ -106,4 +107,19 @@ for(let i=1;i<sr.n;i++)for(const k of ['ownA','ownB','outer','left','island'])as
 let sFolds=0;for(let i=1;i<sr.n;i++)for(const u of [sr.cs.outer[i]+sr.cs.sidewalk[i],sr.cs.left[i]-sr.cs.sidewalk[i]]){const [ax,az]=sr.point(i-1,u),[bx,bz]=sr.point(i,u);if((bx-ax)*sr.tx[i]+(bz-az)*sr.tz[i]<=0)sFolds++;}
 assert(sFolds===0,'surface folded edge samples '+sFolds);
 checkLinks(sdata,sr);
+// roadside landmarks and schools from OSM (routes/source/landmarks-osm.json; generic models per kind)
+const KINDS=new Set(['school','university','hospital','temple','church','library','police','fire','civic','park','sports','mall','station','flag','attraction','monument','tower']);
+for(const [id,d,r,names] of [['highway',data,route,['橫山國小','國立高雄師範大學和平校區','高雄市立中正高級中學']],['surface',sdata,sr,['橫山國小','文藻外語大學','大統百貨和平店','國立高雄師範大學和平校區']]]){
+  const L=d.landmarks;assert(Array.isArray(L)&&L.length>=40,id+' landmarks '+(L&&L.length));
+  assert(/OpenStreetMap/.test(d.landmarkSource||''),id+' landmark source');
+  for(const nm of names)assert(L.some(l=>l.name===nm),id+' missing landmark '+nm);
+  const ids=new Set();
+  for(const l of L){
+    assert(KINDS.has(l.kind),id+' kind '+l.kind);assert(!ids.has(l.id),id+' duplicate '+l.id);ids.add(l.id);
+    assert(l.s>=0&&l.s<=r.length+1&&l.dist<=(l.poly?460:260),id+' landmark out of range '+l.name);
+    assert(l.poly?l.poly.length>=3:Array.isArray(l.at),id+' landmark geometry '+l.name);
+  }
+  const idx=indexLandmarks(r);
+  assert(idx.list.length===L.length&&idx.list.every(l=>l.box&&l.centre),id+' landmark index');
+}
 console.log('drive-route: ok',Math.round(route.length),'m',route.n,'samples; surface',Math.round(sr.length),'m',sr.signals.length,'signals');

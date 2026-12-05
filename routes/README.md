@@ -56,10 +56,24 @@
   - 燕巢抵達的車輛以 `spawnVisitor` 放回原車款與顏色。
   - 和平校區新增可駕駛的車輛（操作同燕巢，E 上下車），停放位置以 `nknu-heping-car` 保留在本分頁。
 
+## 沿路地標與學校（2026-12-05）
+
+使用者：「把沿路經過的一些地標或學校做出來」。
+
+- 來源：`scripts/fetch-drive-landmarks.py` 沿兩條路線以 OSM API（api.openstreetmap.org `/api/0.6/map`，±0.0025° 小區塊，可續傳）下載，存於 `routes/source/landmarks-osm.json`（© OpenStreetMap contributors，ODbL 1.0）。Overpass 伺服器當時無法使用。
+- `scripts/build-drive-route.py` 篩出路邊 260 m 內（中心點 460 m 內）的學校、大學、醫院、廟宇、教堂、圖書館、警消、公園、運動場、百貨、車站、國旗、紀念物與 8 層以上具名大樓，寫入各 `route.json` 的 `landmarks`（國道 70 處、平面道路 102 處）。
+- `drive-landmarks.js` 依種類產生**通用模型**（模型近似，非實際外觀）：
+  - 學校：校地、圍牆、跑道、教室棟、校門與校名牌、旗桿。
+  - 廟宇：台基、紅牆、燕尾屋脊、香爐。
+  - 其他：教堂、有十字標誌的醫院、具招牌的建物輪廓、公園與名稱石、捷運／輕軌／台鐵站口、國旗。
+- 位置與輪廓來自 OSM。輪廓壓到模型道路時向中心縮小，縮不開就改用點狀模型。
+- 程序化街景會避開地標；離路較遠的主要地標留出視線缺口，並在路邊設咖啡色指示牌。
+- 經過主要地標時提示「途經 …」；放大的小地圖畫出 700 m 內的地標。
+
 ## 已知限制／待辦
 
 - 橫向道路沒有車流，也不會轉彎進出；號誌只管本路，橫向道路的燈號與左轉保護時相未做。延續主線與他處匝道是固定長度的直線示意，非實際線形；高架高度、橋墩位置為示意。
-- 沿路建築為程序化示意，未使用 OSM 建物輪廓（Overpass 下載尚待使用者允許）。
+- 一般沿路建築仍為程序化示意（只有地標用 OSM 位置／輪廓）。地標模型依種類通用，非實際外觀；樹德科大、巨蛋等離路線較遠的地點不在範圍內。
 - 路程與校區之間仍是換頁：抵達時位置、方向與車速連續，但路上的程序化街景與校園模型不同。大門線、抵達位置為模型近似。
 - 平面道路：
   - 機車兩段式左轉、機慢車道標線與機車停等區未做。
@@ -70,6 +84,7 @@
 ## 開發
 
 ```sh
+python scripts/fetch-drive-landmarks.py          # 只在要更新地標來源時（OSM API，可續傳）
 python scripts/build-drive-route.py highway surface
 node tests/drive-route.mjs
 THREE_MODULE_PATH=<three@0.160.1/build/three.module.js> NODE_PATH=$(npm root -g) node tests/drive-route-browser.mjs   # 檔案由 tests/serve-repo.mjs 直接供應，不需靜態伺服器

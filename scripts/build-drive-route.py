@@ -9,7 +9,8 @@ APPROXIMATIONS keyed by road name (see routes/README.md); OSRM only gives the li
 
 Usage: python scripts/build-drive-route.py highway
 """
-import json, math, sys
+import json
+import re, math, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -82,6 +83,14 @@ ROUTE_TITLE = {'highway': '國道路線：燕巢 → 國10 → 國1 → 和平',
 
 R = 6371008.8
 
+# Landmarks along the routes (user 2026-12-05): named OSM features from
+# routes/source/landmarks-osm.json (scripts/fetch-drive-landmarks.py) within LANDMARK_RANGE m of
+# the route line. Footprints and positions are OSM; heights default per kind (MODEL APPROXIMATION
+# where building:levels is missing); the models drawn for them are generic per kind.
+LANDMARK_RANGE = 260.0
+LANDMARK_EXCLUDE = {'中庭', '圖書館', 'Butterfly garden', '高雄市市有綠化閒置土地'}
+LANDMARK_LEVELS = {'hospital': 8, 'mall': 6, 'library': 4, 'tower': 15, 'attraction': 2, 'police': 3, 'fire': 3, 'civic': 6, 'school': 4, 'university': 6, 'sports': 2}
+
 
 def project(lon, lat, lon0, lat0):
     x = math.radians(lon - lon0) * R * math.cos(math.radians(lat0))
@@ -147,6 +156,93 @@ def campus_links(route_id, out, lon0, lat0):
         cx, cz = project(lon, lat, origin[0], origin[1])
         links[campus] = {'end': end, 'offset': [round(cx - x, 2), round(cz - z, 2)]}
     return links
+
+
+def landmark_kind(tags):
+    a, name = tags.get('amenity'), tags.get('name', '')
+    if a in ('school', 'kindergarten'):
+        return 'school'
+    if a in ('university', 'college'):
+        return 'university'
+    if a == 'hospital':
+        return 'hospital'
+    if a == 'place_of_worship':
+        return 'church' if tags.get('religion') == 'christian' or '教會' in name or '堂' == name[-1:] and '天主' in name else 'temple'
+    if a == 'library':
+        return 'library'
+    if a == 'police':
+        return 'police'
+    if a == 'fire_station':
+        return 'fire'
+    if a == 'townhall':
+        return 'civic'
+    if tags.get('leisure') == 'park':
+        return 'park'
+    if tags.get('leisure') in ('stadium', 'sports_centre'):
+        return 'sports'
+    if tags.get('shop') in ('mall', 'department_store'):
+        return 'mall'
+    if tags.get('railway') == 'station':
+        return 'station'
+    if tags.get('tourism') in ('attraction', 'museum'):
+        return 'flag' if '國旗' in name else 'attraction'
+    if 'historic' in tags:
+        return 'monument'
+    return 'tower'
+
+
+def build_landmarks(route_id, out, s, lon0, lat0):
+    path = ROOT / 'routes/source/landmarks-osm.json'
+    if not path.exists():
+        return []
+    feats = json.loads(path.read_text())['features']
+    n = len(out)
+    def nearest(px, pz):
+        best, bi = 1e18, 0
+        for i in range(0, n, 2):
+            d = (out[i][0] - px) ** 2 + (out[i][1] - pz) ** 2
+            if d < best:
+                best, bi = d, i
+        for i in range(max(0, bi - 2), min(n, bi + 3)):
+            d = (out[i][0] - px) ** 2 + (out[i][1] - pz) ** 2
+            if d < best:
+                best, bi = d, i
+        return math.sqrt(best), bi
+    result = []
+    for fid, f in feats.items():
+        tags = f['tags']
+        name = tags.get('name', '')
+        if name in LANDMARK_EXCLUDE:
+            continue
+        kind = landmark_kind(tags)
+        pts = [project(lo, la, lon0, lat0) for lo, la in f['geom']]
+        if len(pts) > 2 and pts[0] == pts[-1]:
+            pts = pts[:-1]
+        cx, cz = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+        dc, ic = nearest(cx, cz)
+        dmin = min(nearest(px, pz)[0] for px, pz in pts[::max(1, len(pts) // 12)]) if len(pts) > 1 else dc
+        if dmin > LANDMARK_RANGE or dc > LANDMARK_RANGE + 200:
+            continue
+        i2 = min(n - 1, ic + 1); i1 = max(0, ic - 1)
+        tx, tz = out[i2][0] - out[i1][0], out[i2][1] - out[i1][1]
+        side = 1 if (cx - out[ic][0]) * -tz + (cz - out[ic][1]) * tx >= 0 else -1
+        lv = 0
+        m = re.match(r'\s*(\d+)', tags.get('building:levels') or '')
+        if m:
+            lv = int(m.group(1))
+        elif re.match(r'\s*[\d.]+', tags.get('height') or ''):
+            lv = max(1, round(float(re.match(r'\s*([\d.]+)', tags['height']).group(1)) / 3.2))
+        item = {'id': fid, 'name': name, 'kind': kind, 's': round(s[ic], 1), 'side': side, 'dist': round(dc, 1),
+                'levels': lv or LANDMARK_LEVELS.get(kind, 0)}
+        if tags.get('station'):
+            item['station'] = tags['station']
+        if len(pts) >= 3:
+            item['poly'] = [[round(x, 1), round(z, 1)] for x, z in pts]
+        else:
+            item['at'] = [round(pts[0][0], 1), round(pts[0][1], 1)]
+        result.append(item)
+    result.sort(key=lambda l: l['s'])
+    return result
 
 
 def rule_for(route_id, name):
@@ -424,11 +520,14 @@ def build(route_id):
         'gore': GORE,
         'elevation': 'MODEL APPROXIMATION: freeway viaducts %s, ramp peaks %s, max grade %.1f%%' % (ELEVATION.get(route_id), ELEVATION_PEAK.get(route_id), GRADE * 100),
         'campusLinks': campus_links(route_id, out, lon0, lat0),
+        'landmarks': build_landmarks(route_id, out, s, lon0, lat0),
+        'landmarkSource': 'routes/source/landmarks-osm.json (api.openstreetmap.org, © OpenStreetMap contributors, ODbL 1.0); models are generic per kind (model approximation)',
         'samples': samples,
     }
     out_dir = ROOT / 'routes' / route_id
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / 'route.json').write_text(json.dumps(result, ensure_ascii=False, separators=(',', ':')) + '\n')
+    print(f'{route_id}: {len(result["landmarks"])} landmarks')
     print(f'{route_id}: {n} samples, {s[-1]/1000:.2f} km, {len(names)} names, {len(signs)} signs, {len(junctions)} junctions ({sum(1 for j in junctions if j.get("signal"))} signals), {len(ghosts)} ghosts, max y {max(elev):.1f} m')
 
 
