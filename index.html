@@ -83,6 +83,7 @@ import {buildRoomIndex,prepareIndex,searchRooms,roomSpot,findRoom} from './room-
 import {createDayNight,formatHour} from './day-night.js';
 import {addStreetLamps} from './street-lamps.js';
 import {createAmbientAudio} from './ambient-audio.js';
+import {CAMPUS_ARRIVAL,gateSide,withinGate,departCampus,readFresh} from './campus-link.js';
 let active=false,loadPctNow=2;
 function setLoadProgress(pct,label){
  loadPctNow=Math.max(loadPctNow,Math.min(100,Math.round(pct)));
@@ -304,16 +305,33 @@ const buildingDestinations=findBuildingDestinations(campus,roadNetwork,buildingP
 function refreshDeveloperTravel(){const section=document.getElementById('developerTravel'),list=document.getElementById('developerTravelList');list.replaceChildren();section.hidden=!isDeveloper();if(!isDeveloper())return;for(const place of buildingDestinations){if(destinations.some(p=>p.id===place.id))continue;const button=document.createElement('button');button.type='button';button.dataset.travel=place.id;button.textContent=place.label;list.append(button);}}
 window.addEventListener('campus-developer-auth',refreshDeveloperTravel);refreshDeveloperTravel();
 let toastUntil=0;
-// 燕巢 → 和平 drive (user 2026-12-04): cars must be driven out of the gate, never summoned;
-// the highway allows cars only (no scooters). drive.html reads this one-trip handoff.
-const DEPART_GATE=[-275.6,525.1];
-function updateDepart(){const box=document.getElementById('departHeping');const near=Math.hypot(player.position.x-DEPART_GATE[0],player.position.z-DEPART_GATE[1])<30;
+// 燕巢 ⇄ 和平 drive (user 2026-12-04): an air wall closes the main gate. Near it, a driver may
+// agree to go to Heping: the wall opens and driving out through the gate continues on the road
+// (campus-link.js hands over position, heading and speed). Cars must be driven out, never
+// summoned; the highway allows cars only (no scooters). Turning back simply stays on campus.
+let gateOpen=false,gateLeaving=false,gateWarnAt=0;
+function updateDepart(){const box=document.getElementById('departHeping');const p=player.position,side=gateSide('yanchao',p.x,p.z);
+ const near=withinGate('yanchao',p.x,p.z,.4)&&side.out>-30&&side.out<8;
+ if(gateOpen&&(!near||!drivingCar)){gateOpen=false;if(drivingCar)showToast('已離開大門，大門關閉');}
+ if(gateOpen&&drivingCar&&!gateLeaving&&side.out>3&&withinGate('yanchao',p.x,p.z)){gateLeaving=true;departCampus('yanchao',{vehicle:drivingCar.spec.id,color:drivingCar.color??drivingCar.spec.colors[0],x:p.x,z:p.z,heading:motion.heading,speed:motion.speed});return;}
  const show=active&&!aerial.enabled&&near&&(!!drivingCar||motion.riding);box.hidden=!show;if(!show)return;
  const button=document.getElementById('departHepingButton'),note=document.getElementById('departHepingNote');
- if(drivingCar){button.disabled=false;button.textContent='🛣 走國道前往和平校區';note.textContent=drivingCar.spec.label+' · 平面道路（民族路）製作中';}
+ if(drivingCar&&gateOpen){button.disabled=true;button.textContent='🚧 大門已開啟';note.textContent='直接開出大門即上國道前往和平校區 · 掉頭即留在校內';}
+ else if(drivingCar){button.disabled=false;button.textContent='🛣 要前往和平校區嗎？（國道）';note.textContent=drivingCar.spec.label+' · 同意後大門開啟 · 平面道路（民族路）製作中';}
  else{button.disabled=true;button.textContent='🛣 國道不能騎機車';note.textContent='開車才能走國道 · 機車可走的平面道路製作中';}}
-function departHeping(){if(!drivingCar)return;sessionStorage.setItem('nknu-drive-handoff',JSON.stringify({route:'highway',vehicle:drivingCar.spec.id,color:drivingCar.color??drivingCar.spec.colors[0],from:'yanchao-gate',at:Date.now()}));location.href='./drive.html?route=highway';}
-document.getElementById('departHepingButton').addEventListener('click',departHeping);
+function openGate(){if(!drivingCar)return;gateOpen=true;showToast('大門已開啟：開出大門即前往和平校區',2600);updateDepart();}
+// Air wall across the gate: nobody leaves through it unless a driver opened it.
+function gateBlocks(x0,z0,x1,z1){const a=gateSide('yanchao',x0,z0),b=gateSide('yanchao',x1,z1);
+ if(!(a.out<=0&&b.out>0&&withinGate('yanchao',x1,z1,.08)))return false;
+ if(gateOpen&&drivingCar)return false;
+ if(performance.now()>gateWarnAt){gateWarnAt=performance.now()+2500;showToast(drivingCar?'大門關閉中：靠近大門可選擇前往和平校區':'大門有空氣牆：步行或騎機車無法離開校區');}
+ return true;}
+document.getElementById('departHepingButton').addEventListener('click',openGate);
+// Arriving from the drive: the car comes in through the gate where it left the road.
+const campusArrival=(()=>{const a=readFresh(CAMPUS_ARRIVAL);return a&&a.campus==='yanchao'?a:null;})();
+function arriveFromDrive(){const a=campusArrival;if(!a)return false;sessionStorage.removeItem(CAMPUS_ARRIVAL);
+ const [x,z]=a.pos,y=walkHeight(x,z),car=garageCars.spawnVisitor(a.vehicle,a.color,x,y,z,a.heading);if(!car)return false;
+ enterCar(car);motion.speed=Math.max(0,a.speed||0);showToast('已駛入燕巢校區：'+car.label,2600);return true;}
 function showToast(text,ms=2200){const toast=document.getElementById('travelToast');toast.textContent=text;toast.classList.add('visible');toastUntil=performance.now()+ms;}
 function enterCar(car){
  if(!car||aerial.enabled||!active)return;
@@ -653,6 +671,7 @@ function movePlayer(dx,dz,radius){
  const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.6));
  for(let i=0;i<steps;i++){
   const x=THREE.MathUtils.clamp(player.position.x+dx/steps,bounds.west,bounds.east),z=THREE.MathUtils.clamp(player.position.z+dz/steps,bounds.north,bounds.south);
+  if(gateBlocks(player.position.x,player.position.z,x,z)){motion.speed=0;return false;}
   const linkLevel=siteDetails.bridgeLevel,connection=parkingSupportAt(x,z,player.position.y,campus,terrain,roadNetwork)??stairHeightAt(x,z,player.position.y,campus,terrain,roadNetwork)??corridorSupportAt(x,z,player.position.y,campus,terrain,roadNetwork)??platformHeightAt(x,z,player.position.y,campus,terrain,roadNetwork)??bridgeHeight(x,z,player.position.y,campus.levelLink,linkLevel)??(campus.bioConnection.corridor?null:bridgeHeight(x,z,player.position.y,campus.bioConnection,siteDetails.bioLevel));
   const lake=lakeAt(x,z,campus);
   if(lake){const road=roadNetwork.nearest(x,z);if(!(road&&road.d<road.width/2&&roadNetwork.surfaceHeight(x,z)>terrain.platformHeight(lake)+.2)){motion.speed=0;showToast('前方是湖泊，請沿岸行走');return false;}}
@@ -859,5 +878,6 @@ performance.measure('campus-load-ready');
 setLoadProgress(100,'載入完成');
 document.getElementById('play').disabled=false;document.getElementById('play').textContent='開始探索';
 document.getElementById('play').onclick=()=>{document.getElementById('start').style.display='none';clearInput();active=true;if(audio.state.enabled)audio.start();applyLinkTarget();};
+if(campusArrival){document.getElementById('start').style.display='none';clearInput();active=true;arriveFromDrive();}
 addEventListener('resize',()=>{clearInput();cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
 </script></body></html>

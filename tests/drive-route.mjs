@@ -1,6 +1,7 @@
 // Pure checks for the 燕巢 → 和平 highway route (routes/highway/route.json, drive-world.js).
 import {readFileSync} from 'node:fs';
-import {createRoute} from '../drive-world.js';
+import {createRoute,signalPhase} from '../drive-world.js';
+import {CAMPUSES,gateSide,toCampus} from '../campus-link.js';
 const assert=(ok,msg)=>{if(!ok)throw new Error(msg);};
 const data=JSON.parse(readFileSync(new URL('../routes/highway/route.json',import.meta.url),'utf8'));
 const route=createRoute(data);
@@ -42,4 +43,39 @@ for(let i=1;i<route.n;i++)for(const k of ['ownA','ownB','outer','left'])
 for(const s of data.signs)assert(s.s>=0&&s.s<=route.length+1,'sign off route '+s.s);
 for(const exit of data.signs.filter(s=>s.kind==='exit'))
   assert(data.signs.some(g=>g.kind==='gantry'&&g.lines[0]===exit.lines[0]&&g.s<exit.s),'no gantry before '+exit.lines[0]);
+// Elevation (user 2026-12-04 國道細節): 國10/國1 on viaducts, 鼎金 system ramp as the high flyover,
+// grades within 4.5 %, city streets and both ends at ground level.
+const Y=route.y;let maxGrade=0;
+for(let i=1;i<route.n;i++)maxGrade=Math.max(maxGrade,Math.abs(Y[i]-Y[i-1])/(route.s[i]-route.s[i-1]));
+assert(maxGrade<=0.046,'grade '+maxGrade);
+assert(Y[0]===0&&Y[route.n-1]===0,'ends not at grade');
+for(let i=0;i<route.n;i++)if(route.kind[i]===0&&route.cs.sidewalk[i]>3.4)assert(Y[i]<0.01,'urban sample elevated at '+i);
+const peak=Math.max(...Y),peakName=route.frame(route.s[Y.indexOf(peak)]).name.name;
+assert(peak>=14&&peakName==='鼎金系統交流道','flyover peak '+peak+' '+peakName);
+for(const [s,name] of [[10000,'高雄支線'],[19000,'中山高速公路']]){const f=route.frame(s);assert(f.name.name===name&&f.y>4,'not elevated at '+s);}
+// Mainline continues past our diverge / arrives before our merge on both freeways.
+const modes=route.ghosts.map(g=>g.mode).join();
+assert(modes==='approach,continue,approach,continue','ghosts '+modes);
+// Urban junctions from OSRM intersections; signals have stop lines before their box.
+assert(route.signals.length>=12,'signals '+route.signals.length);
+for(const j of route.signals){assert(j.stopS<j.s&&j.oppStopS>j.s&&j.legsGeo.length,'signal geometry at '+j.s);assert(route.y[j.i]===0,'signal elevated '+j.s);}
+assert(route.junctions.some(j=>j.kind==='interchange'),'no interchange stubs');
+const ph=new Set();for(let t=0;t<70;t++)ph.add(signalPhase(route.signals[0],t).state);
+assert(ph.size===3,'signal phases '+[...ph]);
+// Real speed limits (user 2026-12-04: 校外速限比照現實) from OSM maxspeed along the route.
+const L=data.samples.limit;assert(L&&L.length===route.n,'no per-sample limits');
+const limitAt=s=>route.frame(s).limit;
+assert(limitAt(10000)===100&&limitAt(12000)===80&&limitAt(19000)===100&&limitAt(23000)===50&&limitAt(2000)===60,'limits '+[10000,12000,19000,23000,2000].map(limitAt));
+assert(L.every(v=>[30,40,50,60,70,80,100,110].includes(v)),'unexpected limit');
+// Campus links: route ends sit on the gate lines; campus-link.js offsets match the build.
+for(const [campus,c] of Object.entries(CAMPUSES)){
+  const link=data.campusLinks[campus];assert(link&&link.end===c.end,'link '+campus);
+  assert(Math.hypot(link.offset[0]-c.offset[0],link.offset[1]-c.offset[1])<0.05,'offset mismatch '+campus);
+  const i=c.end==='start'?0:route.n-1,[x,z]=toCampus(campus,route.x[i],route.z[i]),g=gateSide(campus,x,z);
+  assert(Math.abs(g.out)<1.5&&g.along>0&&g.along<1,'route end off the gate '+campus+' '+JSON.stringify(g));
+  const k=c.end==='start'?10:route.n-11,[x2,z2]=toCampus(campus,route.x[k],route.z[k]);
+  assert(gateSide(campus,x2,z2).out>3,'route does not leave through the gate '+campus);
+}
+// project() inverts point(): free positions map back onto s / u.
+for(const s of [500,9000,17000,23000]){const i=route.indexAt(s),[px,pz]=route.point(i,2.5),p=route.project(px,pz,s);assert(Math.abs(p.s-route.s[i])<0.5&&Math.abs(p.u-2.5)<0.3,'project at '+s+' '+JSON.stringify(p));}
 console.log('drive-route: ok',Math.round(route.length),'m',route.n,'samples');

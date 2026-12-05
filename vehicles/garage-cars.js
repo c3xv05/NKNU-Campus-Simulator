@@ -474,7 +474,7 @@ export function createGarageCars(THREE, parent, campus, terrain) {
   parent.add(group);
   const cars = [];
   if (!data || !building) {
-    return { group, cars, nearest, blocked, stepCar, spawnLimited, removeLimited, spawnSuperTruck, removeSuperTruck: removeLimited, limitedModels: [SUPER_TRUCK, ...LIMITED_MODELS] };
+    return { group, cars, nearest, blocked, stepCar, spawnLimited, spawnVisitor, removeLimited, spawnSuperTruck, removeSuperTruck: removeLimited, limitedModels: [SUPER_TRUCK, ...LIMITED_MODELS] };
   }
   const b1Y = terrain.platformHeight(building) + (data.floors[0]?.level ?? -3.6) + 0.08;
   const stalls = extractB1Stalls(data);
@@ -587,8 +587,22 @@ export function createGarageCars(THREE, parent, campus, terrain) {
     for (let i = cars.length - 1; i >= 0; i--) if (cars[i].spec.limited) { group.remove(cars[i].mesh); cars.splice(i, 1); }
   }
   function spawnSuperTruck(x, y, z, yaw) { return spawnLimited(SUPER_TRUCK.id, x, y, z, yaw); }
+  // A car arriving from the drive (drive.html → campus gate): the same model and colour that left.
+  function spawnVisitor(id, color, x, y, z, yaw) {
+    const all = [...POPULAR_MODELS, ...SPORTS_MODELS];
+    const spec = all.find(s => s.id === id);
+    if (!spec) return spawnLimited(id, x, y, z, yaw);
+    for (let i = cars.length - 1; i >= 0; i--) if (cars[i].id === 'visitor') { group.remove(cars[i].mesh); cars.splice(i, 1); }
+    const col = color ?? spec.colors[0];
+    const mesh = buildCarMesh(THREE, spec, col);
+    mesh.position.set(x, y, z); mesh.rotation.y = yaw;
+    group.add(mesh);
+    const car = { id: 'visitor', label: `${spec.label}（極速 ${spec.maxKmh} km/h）`, spec, color: col, mesh, x, y, z, yaw, steer: 0 };
+    cars.push(car);
+    return car;
+  }
 
-  return { group, cars, nearest, blocked, stepCar, spawnLimited, removeLimited, spawnSuperTruck, removeSuperTruck: removeLimited, limitedModels: [SUPER_TRUCK, ...LIMITED_MODELS] };
+  return { group, cars, nearest, blocked, stepCar, spawnLimited, spawnVisitor, removeLimited, spawnSuperTruck, removeSuperTruck: removeLimited, limitedModels: [SUPER_TRUCK, ...LIMITED_MODELS] };
 }
 
 // Drive-route scene (drive.html): every garage model plus the developer-only truck, so a car

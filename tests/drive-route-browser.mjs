@@ -1,7 +1,10 @@
-// 燕巢 → 和平 highway drive (user 2026-12-04): the departure button appears only at the Yanchao
-// gate while driving (scooters are refused for the highway), drive.html refuses to start without
-// a handoff (cars cannot be summoned), streams chunks along the whole route, and arrives at Heping.
-// Needs a static server on 127.0.0.1:8000 and THREE_MODULE_PATH pointing at three@0.160.1's build.
+// 燕巢 ⇄ 和平 drive (user 2026-12-04): an air wall closes each campus gate; near it a driver is
+// asked whether to go to the other campus, and only then can the car drive out, straight onto the
+// road (no teleport). drive.html refuses to start without a handoff (cars cannot be summoned),
+// drives like the campus cars, has an autopilot with time multiplier (manual is 1×), a minimap,
+// stops at red lights, and drives straight into the other campus, where the car stays drivable;
+// the trip back works the same way. Scooters are refused for the highway.
+// Serves the repository from disk through Playwright routes (no local server needed); needs THREE_MODULE_PATH pointing at three@0.160.1's build.
 import {createRequire} from 'node:module';
 const {chromium}=createRequire(import.meta.url)('playwright');   // run with NODE_PATH=$(npm root -g) if not installed locally
 import {readFileSync} from 'node:fs';
@@ -9,12 +12,16 @@ const base='http://127.0.0.1:8000/',three=process.env.THREE_MODULE_PATH||'/tmp/t
 const assert=(ok,msg)=>{if(!ok)throw new Error(msg);};
 const browser=await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const context=await browser.newContext({viewport:{width:1100,height:760}});
+const root=new URL('..',import.meta.url),types={html:'text/html',js:'text/javascript',mjs:'text/javascript',css:'text/css',json:'application/json',png:'image/png',jpg:'image/jpeg',svg:'image/svg+xml',glb:'model/gltf-binary',mp3:'audio/mpeg',ogg:'audio/ogg',wav:'audio/wav'};
+await context.route(base+'**',r=>{const path=decodeURIComponent(new URL(r.request().url()).pathname).replace(/^\/+/,'')||'index.html';
+ try{r.fulfill({body:readFileSync(new URL(path,root)),contentType:types[path.split('.').pop()]||'application/octet-stream'});}catch{r.fulfill({status:404,body:''});}});
 await context.route('https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js',r=>r.fulfill({path:three,contentType:'text/javascript'}));
 await context.route('https://api.github.com/**',r=>r.fulfill({json:[]}));
-const hook="window.__drive={teleport:id=>teleport(id),enterFirstCar:()=>{const c=garageCars.cars.find(c=>!c.spec.limited);enterCar(c);return c.spec.id;},moveTo:(x,z)=>{player.position.x=x;player.position.z=z;if(drivingCar){drivingCar.x=x;drivingCar.z=z;}},ride:()=>toggleRide()};let previous=performance.now();";
+const hook="window.__drive={teleport:id=>teleport(id),enterFirstCar:()=>{const c=garageCars.cars.find(c=>!c.spec.limited);enterCar(c);return c.spec.id;},moveTo:(x,z)=>{player.position.x=x;player.position.z=z;if(drivingCar){drivingCar.x=x;drivingCar.z=z;}},heading:h=>{motion.heading=h;if(drivingCar)drivingCar.yaw=h;},gateBlocks:(a,b,c,d)=>gateBlocks(a,b,c,d),state:()=>({x:player.position.x,z:player.position.z,driving:drivingCar&&drivingCar.spec.id,visitor:drivingCar&&drivingCar.id==='visitor',speed:motion.speed,gateOpen,active})};let previous=performance.now();";
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8').replace('let previous=performance.now();',hook);
-await context.route(base,r=>r.fulfill({body:html,contentType:'text/html'}));
+for(const url of [base,base+'index.html'])await context.route(url,r=>r.fulfill({body:html,contentType:'text/html'}));
 const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(String(e)));
+const drive=expr=>page.evaluate(expr);
 
 // 1. drive.html without a handoff: no way to start (visitor).
 await page.goto(base+'drive.html');
@@ -23,51 +30,106 @@ assert(await page.locator('#startActions button').count()===0,'visitor could sta
 assert((await page.locator('#startText').innerText()).includes('不能召喚'),'missing no-summon notice');
 assert(await page.locator('#devPicker').isHidden(),'developer picker visible to visitors');
 
-// 2. Yanchao gate: walking → no button; scooter → refused; car → depart.
+// 2. Yanchao gate: air wall for walkers and scooters; a driver is asked, then drives out.
 await page.goto(base);await page.waitForFunction('window.__drive',null,{timeout:180000});
 await page.getByRole('button',{name:'開始探索',exact:true}).click();
-await page.evaluate("window.__drive.teleport('gate')");await page.waitForTimeout(400);
-assert(await page.locator('#departHeping').isHidden(),'depart shown while walking');
+await drive("window.__drive.teleport('gate')");await page.waitForTimeout(400);
+assert(await drive('window.__drive.gateBlocks(-268,520,-268,530)'),'walker passed the gate air wall');
+assert(await page.locator('#departHeping').isHidden(),'prompt shown while walking');
 await page.keyboard.press('r');await page.waitForTimeout(400);
-assert(await page.locator('#departHeping').isVisible(),'depart not shown on scooter at the gate');
+assert(await page.locator('#departHeping').isVisible(),'no prompt on a scooter at the gate');
 assert(await page.locator('#departHepingButton').isDisabled(),'scooter allowed onto the highway');
+assert(await drive('window.__drive.gateBlocks(-272,524,-272,527)'),'scooter passed the gate air wall');
 await page.keyboard.press('r');await page.waitForTimeout(300);
-const model=await page.evaluate('window.__drive.enterFirstCar()');await page.waitForTimeout(300);
-assert(await page.locator('#departHeping').isHidden(),'depart shown inside the garage');
-await page.evaluate('window.__drive.moveTo(-272,520)');await page.waitForTimeout(400);
-assert(await page.locator('#departHepingButton').isEnabled(),'car cannot depart at the gate');
-await Promise.all([page.waitForURL(/drive\.html\?route=highway/),page.locator('#departHepingButton').click()]);
+const model=await drive('window.__drive.enterFirstCar()');await page.waitForTimeout(300);
+assert(await page.locator('#departHeping').isHidden(),'prompt shown inside the garage');
+await drive('window.__drive.moveTo(-272,515)');await page.waitForTimeout(400);
+assert((await page.locator('#departHepingButton').innerText()).includes('要前往和平校區'),'no question at the gate');
+assert(await drive('window.__drive.gateBlocks(-272,524,-272,527)'),'closed gate let the car out');
+await drive('window.__drive.heading(Math.PI)');await page.locator('#departHepingButton').click();await page.waitForTimeout(200);
+assert(!(await drive('window.__drive.gateBlocks(-272,524,-272,527)')),'opened gate still blocks the car');
+await Promise.all([page.waitForURL(/drive\.html\?route=highway/),drive('window.__drive.moveTo(-272,530)')]);
 
-// 3. Drive: handoff keeps the model, chunks stream, cruise moves, arrival reaches Heping.
-await page.waitForSelector('#startActions button',{timeout:60000});
-assert((await page.locator('#startText').innerText()).length>0,'no start text');
-await page.locator('#startActions button').first().click();
-await page.waitForTimeout(800);
-let st=await page.evaluate('({id:driveDebug.car.spec.id,chunks:driveDebug.chunks.size,len:driveDebug.route.length})');
+// 3. Drive: starts by itself where the car left the gate, same model, heading towards Heping.
+await page.waitForFunction('window.driveDebug&&driveDebug.car.spec',null,{timeout:60000});await page.waitForTimeout(600);
+let st=await drive('({id:driveDebug.car.spec.id,s:driveDebug.car.s,dir:driveDebug.car.dir,chunks:driveDebug.chunks.size,len:driveDebug.route.length,auto:driveDebug.car.autopilot})');
 assert(st.id===model,'vehicle changed '+st.id+' vs '+model);
+assert(st.dir===1&&st.s>0&&st.s<12&&!st.auto,'start pose '+JSON.stringify(st));
 assert(st.chunks>=4,'chunks '+st.chunks);assert(st.len>23500&&st.len<25500,'length '+st.len);
-await page.keyboard.press('c');await page.keyboard.press('5');
-await page.waitForTimeout(4000);
-const moved=await page.evaluate('driveDebug.car.s');assert(moved>60,'cruise did not move: '+moved);
+assert(await page.locator('#minimapBox').isVisible(),'no minimap');
+// manual driving: campus-style throttle and steering, fixed 1×
+await page.keyboard.press('5');
+assert(await drive('driveDebug.car.mult')===5&&await page.locator('#multipliers button:has-text("5×")').isDisabled(),'multiplier usable while driving manually');
+await page.keyboard.down('KeyW');await page.waitForTimeout(1500);await page.keyboard.up('KeyW');
+const manual=await drive('({s:driveDebug.car.s,v:driveDebug.car.v})');
+assert(manual.s>st.s+5&&manual.v>3,'manual throttle '+JSON.stringify(manual));
+// autopilot: real limits, multiplier allowed
+await page.keyboard.press('c');await page.keyboard.press('4');await page.waitForTimeout(3000);
+const auto=await drive('({s:driveDebug.car.s,mult:driveDebug.car.mult,auto:driveDebug.car.autopilot})');
+assert(auto.auto&&auto.mult===10&&auto.s>manual.s+60,'autopilot '+JSON.stringify(auto));
 for(const s of [3000,8000,14000,17000,21000,22500,24000]){
-  await page.evaluate(s=>driveDebug.jumpTo(s),s);await page.waitForTimeout(900);
-  const c=await page.evaluate('({chunks:driveDebug.chunks.size,s:driveDebug.car.s})');
-  assert(c.chunks>=2&&c.s>s-40&&c.s<s+800,'stream at '+s+' '+JSON.stringify(c));
+  await drive(`driveDebug.jumpTo(${s})`);await page.waitForTimeout(900);
+  const c=await drive('({chunks:driveDebug.chunks.size,s:driveDebug.car.s})');
+  assert(c.chunks>=2&&c.s>s-40&&c.s<s+900,'stream at '+s+' '+JSON.stringify(c));
 }
-await page.evaluate('driveDebug.jumpTo(driveDebug.route.length-30)');
-await page.waitForSelector('#arrive:not([hidden])',{timeout:60000});
-assert(await page.evaluate("sessionStorage.getItem('nknu-drive-handoff')")===null,'handoff not consumed on arrival');
-assert(await page.locator('#arrive a[href="./heping.html"]').isVisible(),'no Heping link');
-await page.screenshot({path:'/tmp/nknu-drive-arrive.png'});
-// 4. Developer-limited supercars may also take the highway (user 2026-12-04).
+// real speed limits (OSM maxspeed): 國1 100, 國10 100/80, city 50
+const lim=await drive('[10000,12000,19000,23000].map(s=>driveDebug.route.frame(s).limit)');
+assert(lim.join()==='100,80,100,50','limits '+lim);
+// the car rides on the 鼎金 flyover
+await drive('driveDebug.jumpTo(17000)');await page.waitForTimeout(500);
+const fly=await drive('driveDebug.car.mesh.position.y');assert(fly>14,'not on the flyover: '+fly);
+// autopilot stops at a red light; running one by hand warns
+const red=`(()=>{const j=driveDebug.route.signals.find(j=>j.s>2000&&j.s<5000);driveDebug.car.simTime=((42-j.s*0.37)%70+70)%70+70;return j;})()`;
+const sig=await drive(`(()=>{driveDebug.setMultiplier(1);const j=${red};driveDebug.jumpTo(j.stopS-60);for(const t of driveDebug.traffic)t.mesh.parent&&t.mesh.parent.remove(t.mesh);driveDebug.traffic.length=0;driveDebug.car.v=0;return {stopS:j.stopS};})()`);
+await page.waitForTimeout(9000);
+const stopped=await drive('({front:driveDebug.car.s+driveDebug.car.spec.len/2,v:driveDebug.car.v})');
+assert(stopped.front<=sig.stopS+0.2&&stopped.front>sig.stopS-25&&stopped.v<0.6,'autopilot did not stop at red '+JSON.stringify(stopped)+' '+sig.stopS);
+assert((await page.locator('#signalHint').innerText()).includes('紅燈'),'no red-light hint');
+await drive(`(()=>{const j=${red};driveDebug.setAutopilot(false,true);driveDebug.jumpTo(j.stopS-driveDebug.car.spec.len/2-3);driveDebug.car.v=14;})()`);
+await page.waitForTimeout(700);
+assert((await page.locator('#toast').innerText()).includes('闖紅燈'),'no red-light warning');
+// turning back (autopilot) heads for Yanchao
+await drive('driveDebug.setAutopilot(true,true);driveDebug.turnBack()');
+assert(await drive('driveDebug.car.dir')===-1,'turn back failed');
+await drive('driveDebug.turnBack()');
+
+// 4. Reaching the Heping gate drives straight in; the car stays drivable there.
+await drive('driveDebug.setAutopilot(true,true);driveDebug.jumpTo(driveDebug.route.length-80)');
+await page.waitForURL(/heping\.html/,{timeout:60000});
+await page.waitForFunction('window.hepingDrive&&window.hepingDrive.driving',null,{timeout:120000});await page.waitForTimeout(800);
+const hp=await drive('({id:hepingDrive.car.spec.id,x:hepingDrive.player.position.x,z:hepingDrive.player.position.z,start:document.getElementById("start").hidden})');
+assert(hp.id===model&&hp.start,'Heping arrival '+JSON.stringify(hp));
+assert(hp.x>-145&&hp.x<-110&&hp.z>-30&&hp.z<10,'arrived away from the gate '+JSON.stringify(hp));
+await page.keyboard.press('e');await page.waitForTimeout(300);
+assert(!(await drive('hepingDrive.driving')),'cannot leave the car at Heping');
+assert(await drive("JSON.parse(sessionStorage.getItem('nknu-heping-car')).vehicle")===model,'parked car not kept');
+await page.keyboard.press('e');await page.waitForTimeout(300);
+assert(await drive('hepingDrive.driving'),'cannot re-enter the car at Heping');
+
+// 5. Heping gate: closed boundary until agreed; then out onto the road, back to Yanchao.
+await drive('hepingDrive.player.position.set(-141,0,-12)');await page.waitForTimeout(500);
+assert((await page.locator('#departButton').innerText()).includes('要前往燕巢校區'),'no question at the Heping gate');
+await drive('hepingDrive.carMotion.heading=1.933;hepingDrive.openGate()');
+await Promise.all([page.waitForURL(/drive\.html/,{timeout:20000}),drive('hepingDrive.player.position.set(-145,0,-10)')]);
+await page.waitForFunction('window.driveDebug&&driveDebug.car.spec',null,{timeout:60000});await page.waitForTimeout(600);
+const back=await drive('({dir:driveDebug.car.dir,s:driveDebug.car.s,len:driveDebug.route.length,id:driveDebug.car.spec.id})');
+assert(back.dir===-1&&back.s>back.len-15&&back.id===model,'trip back '+JSON.stringify(back));
+assert((await page.locator('#progressText').innerText()).includes('燕巢'),'destination not Yanchao');
+await drive('driveDebug.setAutopilot(true,true);driveDebug.jumpTo(80)');
+await page.waitForURL(/index\.html/,{timeout:60000});
+await page.waitForFunction('window.__drive&&window.__drive.state().driving',null,{timeout:180000});
+const yc=await drive('window.__drive.state()');
+assert(yc.driving===model&&yc.visitor&&yc.active&&yc.z<526&&yc.z>495,'Yanchao arrival '+JSON.stringify(yc));
+assert(await drive("sessionStorage.getItem('nknu-campus-arrival')")===null,'arrival not consumed');
+
+// 6. Developer-limited supercars may also take the highway (user 2026-12-04).
 for(const id of ['big-bull','super-truck']){
-  await page.evaluate(id=>sessionStorage.setItem('nknu-drive-handoff',JSON.stringify({route:'highway',vehicle:id,at:Date.now()})),id);
+  await drive(`sessionStorage.setItem('nknu-drive-handoff',JSON.stringify({route:'highway',vehicle:'${id}',from:'yanchao',pos:[3,6],heading:Math.PI,speed:0,at:Date.now()}))`);
   await page.goto(base+'drive.html?route=highway');
-  await page.waitForSelector('#startActions button',{timeout:60000});
-  await page.locator('#startActions button').first().click();await page.waitForTimeout(600);
-  const got=await page.evaluate('({id:driveDebug.car.spec.id,inScene:!!driveDebug.car.mesh.parent})');
+  await page.waitForFunction('window.driveDebug&&driveDebug.car.spec',null,{timeout:60000});
+  const got=await drive('({id:driveDebug.car.spec.id,inScene:!!driveDebug.car.mesh.parent})');
   assert(got.id===id&&got.inScene,'limited model '+id+' '+JSON.stringify(got));
 }
 assert(!errors.length,errors.join('\n'));
-console.log('drive-route-browser: ok',model,Math.round(st.len),'m');
+console.log('drive-route-browser: ok',model,Math.round(st.len),'m round trip');
 await browser.close();
