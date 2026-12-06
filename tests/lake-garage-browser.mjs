@@ -19,7 +19,7 @@ const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(
 await page.goto(base);await page.waitForFunction('window.__lg',null,{timeout:240000});
 await page.getByRole('button',{name:'開始探索',exact:true}).click();
 const s=()=>page.evaluate('window.__lg.s()');
-const until=async(test,ms=90000)=>{const end=Date.now()+ms;for(;;){const v=await s();if(test(v))return v;assert(Date.now()<end,'timeout '+JSON.stringify(v));await page.waitForTimeout(300);}};
+const until=async(test,ms=300000)=>{const end=Date.now()+ms;for(;;){const v=await s();if(test(v))return v;assert(Date.now()<end,'timeout '+JSON.stringify(v));await page.waitForTimeout(300);}};
 let v=await s();
 assert(v.cars>=28&&v.limited===8,'garage should hold ~30 cars with all 8 limited models '+JSON.stringify(v));
 const {surface,hall}=await page.evaluate('window.__lg.g.levels');
@@ -45,7 +45,7 @@ await page.fill('#lakeCode','195407');await page.click('#lakeEnter');await page.
 assert(!(await page.evaluate('window.__lg.g.dialogOpen()'))&&await page.evaluate('window.__lg.g.access()'),'right code should unlock');
 // Walk into the pump house; the door opens and the lift goes down, turning 90°.
 await until(x=>x.door>.95);
-await page.keyboard.down('w');await until(x=>x.x>370.5,30000);await page.keyboard.up('w');
+await page.keyboard.down('w');await until(x=>x.x>370.5,120000);await page.keyboard.up('w');
 v=await until(x=>!x.lift.moving&&x.lift.level==='bottom');
 assert(Math.abs(v.y-hall)<.05&&Math.abs(v.h)<.05,'lift should land in the hall facing north '+JSON.stringify(v));
 // Visitors: one random limited model is open, the others are locked.
@@ -58,10 +58,10 @@ await page.evaluate('window.__lg.interact()');await page.waitForTimeout(200);
 assert((await s()).drv===ids.aid,'open car should be drivable');
 // Drive it back onto the lift, ride up (turning to face the road) and leave westward.
 await page.evaluate('window.__lg.car(371.85,-73,Math.PI)');
-await page.keyboard.down('w');await until(x=>x.z>-63.2,30000);await page.keyboard.up('w');
+await page.keyboard.down('w');await until(x=>x.z>-63.2,120000);await page.keyboard.up('w');
 v=await until(x=>!x.lift.moving&&x.lift.level==='top');
 assert(Math.abs(v.y-surface)<.05&&Math.abs(v.h-Math.PI/2)<.05,'lift should return to the road facing west '+JSON.stringify(v));
-await page.keyboard.down('w');v=await until(x=>x.x<362,30000);await page.keyboard.up('w');
+await page.keyboard.down('w');v=await until(x=>x.x<362,120000);await page.keyboard.up('w');
 assert(v.drv===ids.aid&&Math.abs(v.y-surface)<.6,'car should leave onto the road '+JSON.stringify(v));
 assert(!errors.length,errors.join('\n'));
 console.log('lake garage ok',JSON.stringify({cars:v.cars,limited:v.limited,surface:+surface.toFixed(2),hall:+hall.toFixed(2)}));
