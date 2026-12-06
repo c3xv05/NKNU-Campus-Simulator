@@ -557,23 +557,95 @@ prism(box(41.5, 45.6, 53.9, 45.8), 0, H + 1.0, 'outer')                # E梯 no
 prism(box(53.7, 45.6, 53.9, 47.9), 0, H + 1.0, 'outer')                # E梯 east end guard (prevents mid-air drop)
 
 
-# Paved walk round the B1 facades (drawing: dashed perimeter path) and the north parking (bays painted).
-PARK = box(66.0, 38.6, 88.6, 47.85)
-apron = unary_union([E1.buffer(2.2, join_style=2).difference(E1), PARK, box(40.2, 45.8, 42.1, 47.9)]).difference(deck.buffer(.3)).difference(fan.buffer(.3))
+# Paved walk round the B1 facades (drawing: dashed perimeter path), full north parking lot (NLSC 2023 PHOTO2),
+# sloped NW entrance/exit driveway to S11 (218881799/399830914), and curved east service driveway loop.
+PARK = box(40.0, 28.2, 88.6, 47.85).difference(box(41.4, 45.5, 54.1, 47.95))
+EAST_CURVE_LINE = LineString([
+    (85.5, 36.5), (91.5, 40.5), (95.5, 48.0), (96.8, 57.5), (95.0, 67.0), (90.5, 76.5), (84.0, 86.5)
+])
+EAST_DRIVE = EAST_CURVE_LINE.buffer(2.3, cap_style=1, join_style=1).difference(E1.buffer(.2)).difference(box(85.9, 56.6, 88.4, 71.0))
+
+# NW entrance/exit driveway connecting S11 road edge (draw ~(55.8, 7.2), world ~(39, -136))
+# smoothly up to north parking lot edge (draw ~(58.5, 28.2), BASE+0.012).
+nw_mouth_w = W((55.8, 7.2))
+nw_road_h = json.loads(subprocess.check_output([
+    'node', '--input-type=module', '-e',
+    f"import fs from 'node:fs';import{{createRoadNetwork}}from'./roads.js';import{{createTerrain}}from'./terrain.js';"
+    f"const c=JSON.parse(fs.readFileSync('data/campus.json')),t=createTerrain(JSON.parse(fs.readFileSync('data/elevation.json')),[...c.places,...c.buildings,...c.water,...c.courts],{{levelLink:c.levelLink,courtyard:c.courtyard,bioConnection:c.bioConnection}});"
+    f"const n=createRoadNetwork(c.roads,t.rawHeight,JSON.parse(fs.readFileSync('data/road-tags.json')),{{apron:c.entranceApron,pavedAreas:c.pavedAreas,junctionFillets:c.junctionFillets,sharedGradeGrid:true}});"
+    f"process.stdout.write(JSON.stringify(n.surfaceHeight({nw_mouth_w[0]},{nw_mouth_w[1]})+.035));"
+], cwd=root))
+nw_rel_start = round(nw_road_h - BASE, 4)
+nw_rel_end = 0.012
+def nw_rel_at(dy):
+    t = max(0.0, min(1.0, (dy - 7.2) / (28.3 - 7.2)))
+    return nw_rel_start + (nw_rel_end - nw_rel_start) * (t * t * (3.0 - 2.0 * t))
+
+nw_steps = 12
+nw_polys = []
+for k in range(nw_steps):
+    t0, t1 = k / nw_steps, (k + 1) / nw_steps
+    y0 = 7.2 + (28.3 - 7.2) * t0
+    y1 = 7.2 + (28.3 - 7.2) * t1
+    cx0 = 55.8 + (58.5 - 55.8) * t0
+    cx1 = 55.8 + (58.5 - 55.8) * t1
+    hw0 = 3.8 + 1.4 * max(0.0, 1.0 - t0 * 2.5) ** 2
+    hw1 = 3.8 + 1.4 * max(0.0, 1.0 - t1 * 2.5) ** 2
+    strip = Polygon([(cx0 - hw0, y0), (cx0 + hw0, y0), (cx1 + hw1, y1), (cx1 - hw1, y1)])
+    nw_polys.append(strip)
+    z0, z1 = nw_rel_at(y0), nw_rel_at(y1)
+    for side_pts in [((cx0 - hw0, y0), (cx1 - hw1, y1)), ((cx1 + hw1, y1), (cx0 + hw0, y0))]:
+        (ax, ay), (bx, by) = side_pts
+        wa, wb = W((ax, ay)), W((bx, by))
+        ya = z0 if ay == y0 else z1
+        yb = z1 if by == y1 else z0
+        skirts.append({'a': wa, 'b': wb, 'y0': -2.8, 'ya': round(ya, 4), 'yb': round(yb, 4), 'm': 'trim'})
+NW_DRIVE = unary_union(nw_polys).buffer(0)
+_nwt = tris(NW_DRIVE)
+_nwyv = [round(nw_rel_at(_inv((_nwt[2 * i], _nwt[2 * i + 1]))[1]), 4) for i in range(len(_nwt) // 2)]
+walks.append({'t': _nwt, 'y': round((nw_rel_start + nw_rel_end) / 2, 4), 'yv': _nwyv, 'm': 'asphalt', 'k': 'parking-driveway'})
+
+apron = unary_union([E1.buffer(2.2, join_style=2).difference(E1), PARK, EAST_DRIVE, box(40.2, 45.8, 42.1, 47.9)]).difference(deck.buffer(.3)).difference(fan.buffer(.3))
 apron = apron.difference(box(85.9, 56.6, 88.4, 71.0)).difference(box(41.9, 45.5, 54.0, 47.85))
-walk(apron, .0, 'paving', kind='apron')
+walk(apron.difference(PARK).difference(EAST_DRIVE), .0, 'paving', kind='apron')
 walk(EAST_OUT_1F.intersection(E2).difference(apron), .0, 'paving', kind='129')
-walk(PARK, .012, 'asphalt', kind='parking')
+walk(unary_union([PARK, EAST_DRIVE]).buffer(0), .012, 'asphalt', kind='parking')
+
+# Outer masonry curb skirts along north parking lot & east curved driveway to seal against east hillside
+park_east_union = unary_union([PARK, EAST_DRIVE]).buffer(0)
+for ring_coords in [list(p.exterior.coords) for p in parts(park_east_union.simplify(0.4))]:
+    for i in range(len(ring_coords) - 1):
+        a, b = ring_coords[i], ring_coords[i + 1]
+        if math.hypot(b[0] - a[0], b[1] - a[1]) < 0.2:
+            continue
+        mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+        if E1.distance(Point(mx, my)) < 0.4 or NW_DRIVE.distance(Point(mx, my)) < 0.4:
+            continue
+        skirts.append({'a': W(a), 'b': W(b), 'y0': -2.8, 'ya': 0.012, 'yb': 0.012, 'm': 'trim'})
+
+# Painted parking bays: south row (east & west of E stair) + north row (west & east of NW driveway entrance)
 paint = []
 for i in range(10):
-    x = 66.4 + i * 2.5
-    paint.append(LineString([(x, 39.5), (x, 45.5)]).buffer(.06))
-paint.append(LineString([(66.4, 45.5), (88.9, 45.5)]).buffer(.06))
+    x = 66.4 + i * 2.45
+    paint.append(LineString([(x, 39.8), (x, 45.6)]).buffer(.06))
+paint.append(LineString([(66.4, 45.6), (88.45, 45.6)]).buffer(.06))
+for i in range(5):
+    x = 41.2 + i * 2.5
+    paint.append(LineString([(x, 39.8), (x, 45.3)]).buffer(.06))
+paint.append(LineString([(41.2, 45.3), (51.2, 45.3)]).buffer(.06))
+for i in range(6):
+    x = 41.2 + i * 2.5
+    paint.append(LineString([(x, 28.8), (x, 34.4)]).buffer(.06))
+paint.append(LineString([(41.2, 28.8), (53.7, 28.8)]).buffer(.06))
+for i in range(10):
+    x = 64.0 + i * 2.5
+    paint.append(LineString([(x, 28.8), (x, 34.4)]).buffer(.06))
+paint.append(LineString([(64.0, 28.8), (86.5, 28.8)]).buffer(.06))
 prism(unary_union(paint).intersection(PARK), .0, .03, 'paint', False)
 
 # ------------------------------------------------------------------ terrain / ground cut
-ground = unary_union([E1, deck, fan, p203, apron, PARK, approach_raw, EAST_OUT_1F.intersection(E2)]).buffer(.05)
-site_ring = unary_union([E1.buffer(2.4), deck.buffer(1.0), box(41, 41, 86.0, 48), box(64, 37.5, 90, 48), box(85.6, 55, 89, 72)]).buffer(0)
+ground = unary_union([E1, deck, fan, p203, apron, PARK, EAST_DRIVE, NW_DRIVE, approach_raw, EAST_OUT_1F.intersection(E2)]).buffer(.05)
+site_ring = unary_union([E1.buffer(2.4), deck.buffer(1.0), box(40, 28, 89, 48), EAST_DRIVE.buffer(0.6), box(85.6, 55, 89, 72)]).buffer(0)
 site_ring = max(parts(site_ring), key=lambda p: p.area).simplify(.3)
 
 # The terrain cut is the paved site grown by 5 cm; along the outer edge that rim had nothing over it, so the sky showed

@@ -190,7 +190,7 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
   const inPathCut=(x,z)=>(campus?.pathCuts||[]).some(r=>inRing(x,z,r));
   // 圖資 Y junction (facilities/library-junction): no centre / edge lines inside the measured junction mouth.
   const libraryCut=campus?.libraryJunction?.markingCut;
-  function nearJunction(x,z,scale=.85,pad=1){if(libraryCut&&inRing(x,z,libraryCut))return true;const turn=campus?.s05S06Turn;if(turn&&Math.hypot(x-turn.junction[0],z-turn.junction[1])<turn.radius+(scale>.75?10:4))return true;return network.junctions.some(j=>j.motor&&Math.hypot(j.x-x,j.z-z)<j.width*scale+pad);}
+  function nearJunction(x,z,scale=.85,pad=1){if(libraryCut&&inRing(x,z,libraryCut))return true;const turn=campus?.s05S06Turn;if(turn&&Math.hypot(x-turn.junction[0],z-turn.junction[1])<turn.radius+(scale>.75?10:4))return true;if(x>54&&x<95&&z>-172&&z<-130&&Math.hypot(x-80,z+153)<24)return true;return network.junctions.some(j=>j.motor&&Math.hypot(j.x-x,j.z-z)<j.width*scale+pad);}
   function nearJunctionApproach(x,z){return network.junctions.some(j=>j.motor&&Math.hypot(j.x-x,j.z-z)<j.width*1.4+18);}
 
   for(const route of network.routes){if(route.entrance&&campus?.entranceApron?.ring)continue;currentRoute=route;

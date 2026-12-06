@@ -15,8 +15,10 @@ export const roadMarkings = {
     { id: 'qingxin-track', osm: 218881793, distance: 135.3, kind: 'band', width: 2.4, stopDirs: [], curbRamps: true },
     // 清心路 N of 體育館/環手星月大道 junction
     { id: 'qingxin-gym-n', osm: 218881793, distance: 14.4, kind: 'band', width: 2.6, stopDirs: [-1], slowDirs: [-1], arrows: [{ dir: -1, offset: 6.5, kind: 'straightLeft' }], curbRamps: true },
-    // 環手星月大道 SW of 體育館/清心路 junction (yellow rumble/crossing band)
-    { id: 'xingyue-gym-sw', osm: 399830914, distance: 8.5, kind: 'yellowBand', width: 2.4, stopDirs: [-1], curbRamps: true },
+    // 環手星月大道 S11 SW of S10/S11 junction (yellow rumble/crossing band, NLSC 2023 PHOTO2)
+    { id: 'xingyue-gym-sw', osm: 218881799, distance: 17.5, kind: 'yellowBand', width: 2.4, stopDirs: [], curbRamps: false },
+    // 清心路 S10 approaching S10/S11 junction (crosswalk band + stop line + turn arrow, NLSC 2023 PHOTO2)
+    { id: 's10-qingxin-band', osm: 293423731, distance: 9.0, kind: 'band', width: 2.4, stopDirs: [1], arrows: [{ dir: 1, offset: 4.5, kind: 'straightLeft' }], curbRamps: false },
     // 師大路三段 outside 圖資大樓 fan plaza (S leg of Y-junction)
     { id: 's03-library-fan', osm: 293423728, distance: 6.5, kind: 'band', width: 2.6, stopDirs: [-1], slowDirs: [-1], curbRamps: true, span: [-10.55, 5.25] }, // span: band continues across the east roadside bay to the orthophoto kerb (facilities/library-junction)
     // 環手星月大道 NE leg of 圖資大樓 Y-junction
@@ -33,6 +35,8 @@ export const roadMarkings = {
   stopLines: [
     // 向陽路 approaching 環手星月大道
     { id: 'xiangyang-xingyue', osm: 218881795, distance: 219.0, dir: 1 },
+    // 東側聯絡道 approaching S10/S11 junction
+    { id: 'east-service-s11', osm: 218881797, distance: 6.5, dir: -1 },
     // 環手星月大道 entering the 圖資大樓 Y-junction at the island mouth (NLSC 2023 PHOTO2; facilities/library-junction)
     { id: 'xingyue-library-mouth', osm: 399830914, distance: 58.1, dir: 1 },
   ],

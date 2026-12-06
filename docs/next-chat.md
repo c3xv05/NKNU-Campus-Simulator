@@ -1,5 +1,16 @@
 # 新對話接續摘要
 
+## 2026-12-06（S10／S11 路口喇叭廣場＋標線校正、圖資大樓完整北側停車場與西北／東側出入口車道）
+
+依使用者走查回饋與國土測繪中心 2023 正射影像（WMTS `PHOTO2` z20）修正兩處與現況落差較大的區域：
+- **S10／S11 交界處（`scripts/build-s10-s11-junction.py`、`data/road-markings.js`、`road-renderer.js`）**：
+  - 於 S10（`293423731`）與 S11（`218881799`）西南側內角補建實景寬敞三角形瀝青路口廣場（`junctionFillets` `s10-s11-wide-*`，嚴格貼齊 S10 西側不外凸），並於 `build-junction-fillets.py` 掛載保留；`road-renderer.js` `nearJunction()` 於該廣場內收起中線與邊線。
+  - 校正標線位置：將黃色減速帶（`xingyue-gym-sw`）移回實景位置 S11（`218881799`，距起點 17.5 m）；補上 S10（`293423731`）北向減速帶＋停止線＋左直轉箭頭，以及東側聯絡道（`218881797`）停止線。
+- **圖資大樓北側／東側停車場與出入口（`scripts/build-library-interior.py`）**：
+  - 將北側停車場由原本僅涵蓋東北角 22 m 的孤立小塊，擴展為貼合 2023 正射影像的完整北側雙排停車場（`x 40.0–88.6, y 28.2–47.85`，約 48.6×19.6 m，避開 E 梯並補繪南北雙排停車格與中央車道）。
+  - 新增**西北側出入口斜坡車道**（`parking-driveway`，逐頂點平滑 `yv` 斜坡自 S11 路緣平順爬升至 B1 停車場，入口喇叭展寬並由 `build-sidewalk-plan.py` 依 `site.groundOutline` 切開相交高架人行道）與**東側弧形聯絡車道**（繞行東北角沿東側南下接至 B1 東側平台與 F 梯），外緣皆補上實心護牆裙邊（`skirts`）與 `site.cuts` 地形挖除。
+- **驗證**：`library-interior`、`road-markings`、`roads`、`sidewalk-level`、`frontage-alignment`、`arrival-landscape`、`arrival-landscape-geometry` 全數通過。
+
 ## 2026-12-06（移除 ETC／測速照相、高速公路穿模全面排查修正、第一人稱駕駛艙 3D 實景）
 
 依使用者最新指示調整兩校區通行路程：
