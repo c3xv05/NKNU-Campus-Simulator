@@ -1067,3 +1067,14 @@ S06（293423729）里程 182.5（寰宇T橫段後）～285 m（S21 路口）之�
 - 使用者：「基本上碧茵湖周圍都是樹」。新增 `facilities/biyin-shore-forest/`（README）、`scripts/build-biyin-shore-forest.mjs` → `data/biyin-shore-forest.js`、`biyin-shore-forest.js`。湖岸外 35 m、校界內、不越過湖邊道路的範圍改為樹林（`coverAt` 非 legacy），`landscape.js` 以獨立種子加種 194 棵（6.5 m 格距）；原有 2,451 棵樹與花海位置完全不變，林帶內雜草 −357。南岸道路貼湖＋校界，無樹。
 - 驗證：`tests/biyin-shore-forest.mjs`（新）、`travel-landscape` 等 `tests/*.mjs` 通過（photo-buildings、zones、jiyuan-interior 在 main 上即失敗，與本次無關）。瀏覽器截圖本次未能執行，待使用者在遊戲中確認湖邊樹林密度與林帶寬度。
 - 同日使用者更正：湖西側步道外面那片地**不是樹林**（曾短暫說是，隨即撤回；延伸版未提交）。維持林帶只在步道內側。
+
+## 2026-12-06：燕巢校區外圍樹林
+- 使用者說：「基本上目前燕巢校區以外都是樹」。
+- 新增的檔案：`facilities/yanchao-outside-forest/`（含 README）、`scripts/build-yanchao-outside-forest.mjs`、`data/yanchao-outside-forest.js`、`yanchao-outside-forest.js`。
+- 範圍：校界外到地形網格邊緣都是樹林，樹距 8.5 m，加種約 8,400 棵。
+  - 外圍的樹不投陰影。
+  - 留空的地方：大門行車通道、側門外、校外道路端點、警衛室和湖邊。
+  - 校內植栽位置不變。
+- 待確認：
+  - 瀏覽器效能和外觀還沒實測，請使用者確認低階筆電的流暢度。
+  - 校外道路目前只畫到校界外一小段，樹林會在路端外留 15 m 空地。

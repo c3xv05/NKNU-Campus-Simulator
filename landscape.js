@@ -9,6 +9,7 @@ import {ringDistance} from './terrain.js';
 import {coverAt} from './landcover.js';
 import {landscapeSeedAreas} from './data/landscape-seed-areas.js';
 import {biyinShoreForest,inBiyinShoreForest} from './biyin-shore-forest.js';
+import {yanchaoOutsideForest,inYanchaoOutsideForest} from './yanchao-outside-forest.js';
 import {createTreeSpecies,treeSpeciesIndex,treeCrownPalette} from './tree-models.js';
 function bezier(a,b,c,d,t){const u=1-t;return[u*u*u*a[0]+3*u*u*t*b[0]+3*u*t*t*c[0]+t*t*t*d[0],u*u*u*a[1]+3*u*u*t*b[1]+3*u*t*t*c[1]+t*t*t*d[1]];}
 export function entranceBed(){
@@ -88,6 +89,13 @@ export function createLandscapeLayout(campus,network,height){
  for(let i=trees.length-1;i>=0;i--)if(coverAt(trees[i].x,trees[i].z)!=='forest'||!eligible(trees[i].x,trees[i].z,3,currentAreas))trees.splice(i,1);
  for(let i=weeds.length-1;i>=0;i--)if(coverAt(weeds[i].x,weeds[i].z)!=='weeds'||!eligible(weeds[i].x,weeds[i].z,.5,currentAreas))weeds.splice(i,1);
  for(let i=flowers.length-1;i>=0;i--)if(ringDistance(flowers[i].x,flowers[i].z,bed)>0&&!eligible(flowers[i].x,flowers[i].z,.65,currentAreas))flowers.splice(i,1);
+ // Outside the campus boundary (user 2026-12-06): its own random sequence, added after every filter so nothing inside moves.
+ {const O=yanchaoOutsideForest;let s=O.seed;const rnd=()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};const e=O.extent;
+  for(let z=e.north;z<=e.south;z+=O.spacing)for(let x=e.west;x<=e.east;x+=O.spacing){const px=x+(rnd()-.5)*5,pz=z+(rnd()-.5)*5,size=.95+rnd()*.65,tint=rnd();
+   if(!inYanchaoOutsideForest(px,pz)||ringDistance(px,pz,campus.boundary)<O.boundaryClearance)continue;
+   const road=network.nearest(px,pz);if(road&&road.d<road.width/2+O.roadClearance)continue;
+   if(currentAreas.some(a=>px>=a.west-O.areaClearance&&px<=a.east+O.areaClearance&&pz>=a.north-O.areaClearance&&pz<=a.south+O.areaClearance&&ringDistance(px,pz,a.ring)<O.areaClearance))continue;
+   trees.push({x:px,z:pz,y:height(px,pz),size,tint,outside:true});}}
  const treeCells=new Map();for(const tree of trees){const key=`${Math.floor(tree.x/15)},${Math.floor(tree.z/15)}`;if(!treeCells.has(key))treeCells.set(key,[]);treeCells.get(key).push(tree);}
  function blocked(x,z,radius=.5){
   if(ringDistance(x,z,bed)<radius)return true;
@@ -119,12 +127,15 @@ export function addLandscape(THREE,scene,layout,height){
  crownMaterial.customProgramCacheKey=()=> 'canopy-view-fade-v2';
  const canopies=[];
  species.forEach((sp,k)=>{
-  const items=bySpecies[k];if(!items.length)return;const place=(d,t)=>{d.position.set(t.x,t.y-.05,t.z);d.rotation.y=t.tint*Math.PI*2;d.scale.setScalar(t.size);};
-  const trunks=instances('tree-trunks-'+sp.name,sp.trunk,trunkMaterial,items,place);trunks.castShadow=true;
+  // Trees outside the campus (2026-12-06) cast no shadows: thousands of background trees would double the shadow pass.
+  for(const outside of [false,true]){
+  const items=bySpecies[k].filter(t=>!!t.outside===outside);if(!items.length)continue;const place=(d,t)=>{d.position.set(t.x,t.y-.05,t.z);d.rotation.y=t.tint*Math.PI*2;d.scale.setScalar(t.size);};
+  const suffix=outside?'-outside':'',trunks=instances('tree-trunks-'+sp.name+suffix,sp.trunk,trunkMaterial,items,place);trunks.castShadow=!outside;
   const [h,s,l]=treeCrownPalette[k%treeCrownPalette.length];
-  const mesh=instances('forest-canopies-'+sp.name,sp.crown,crownMaterial,items,(d,t)=>{place(d,t);d.scale.set(t.size*1.22,t.size*1.12,t.size*1.22);},t=>new THREE.Color().setHSL(h+(t.tint-.5)*.05,s,l+t.tint*.07));
-  const fades=new THREE.InstancedBufferAttribute(new Float32Array(items.length).fill(1),1);mesh.geometry.setAttribute('instanceFade',fades);mesh.castShadow=true;
+  const mesh=instances('forest-canopies-'+sp.name+suffix,outside?sp.crown.clone():sp.crown,crownMaterial,items,(d,t)=>{place(d,t);d.scale.set(t.size*1.22,t.size*1.12,t.size*1.22);},t=>new THREE.Color().setHSL(h+(t.tint-.5)*.05,s,l+t.tint*.07));
+  const fades=new THREE.InstancedBufferAttribute(new Float32Array(items.length).fill(1),1);mesh.geometry.setAttribute('instanceFade',fades);mesh.castShadow=!outside;
   canopies.push({items,fades,sp});
+  }
  });
  group.userData.updateView=(camera,focus)=>{
   const dx=camera.x-focus.x,dy=camera.y-focus.y,dz=camera.z-focus.z,length=dx*dx+dy*dy+dz*dz;
