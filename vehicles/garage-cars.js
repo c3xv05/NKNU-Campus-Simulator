@@ -197,7 +197,7 @@ function buildCarMesh(THREE, spec, colorHex) {
   return g;
 }
 
-// Faceted stainless-steel electric pickup wedge (Tesla Cybertruck prototype, no brand marks).
+// Faceted stainless-steel electric pickup wedge (no brand marks).
 // Front is -Z, ground is Y = 0, units are metres.
 function buildSuperTruckMesh(THREE, spec) {
   const g = new THREE.Group();
@@ -272,7 +272,7 @@ function buildSuperTruckMesh(THREE, spec) {
     }
   };
 
-  // Cybertruck exoskeleton sections: [z, sillY, beltY, topY, sillFrac, beltFrac, topFrac, topMat]
+  // Exoskeleton sections: [z, sillY, beltY, topY, sillFrac, beltFrac, topFrac, topMat]
   // Notice the crisp continuous beltline crease rising gently from front (1.02) to rear tailgate (1.28),
   // and the straight roof triangle peaking at peakZ (H = 1.79) then sloping to tailgate (1.28).
   const secs = [
@@ -348,7 +348,7 @@ function buildSuperTruckMesh(THREE, spec) {
       sideWinPt(peakZ + 0.08, 0.86, s),
       glass
     );
-    // Iconic Cybertruck triangular black side mirror on angled stalk
+    // Iconic triangular black side mirror on angled stalk
     const mBase = sideWinPt(hoodEndZ + 0.28, 0.10, s);
     box(0.14, 0.03, 0.04, trim, mBase[0] + s * 0.05, mBase[1] + 0.01, mBase[2], 0, 0, s * 0.15);
     const tri = new THREE.Shape([new THREE.Vector2(0, -0.05), new THREE.Vector2(0.19, 0.01), new THREE.Vector2(0.02, 0.08)]);
@@ -403,7 +403,7 @@ function buildSuperTruckMesh(THREE, spec) {
   // Full-width red taillight bar across rear tailgate lip
   box(W * 0.92, 0.048, 0.05, tailMat, 0, 1.24, hL + 0.005);
 
-  // Chunky off-road wheels with 7-spoke geometric Cybertruck aero wheel covers
+  // Chunky off-road wheels with 7-spoke geometric aero wheel covers
   const tirePts = [
     new THREE.Vector2(wheelR * 0.62, -wheelW * 0.44),
     new THREE.Vector2(wheelR * 0.92, -wheelW * 0.50),

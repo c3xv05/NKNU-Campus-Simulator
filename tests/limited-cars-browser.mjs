@@ -28,7 +28,7 @@ let s=await page.evaluate('window.__truck.state()');assert(s.driving==='super-tr
 await page.locator('#devOrb').click();await page.waitForTimeout(300);
 await page.screenshot({path:'/tmp/nknu-super-truck.png'});
 const facing=await page.evaluate('window.__truck.facing()');
-const expected={'big-bull':94,'benben-gt':88,'baobao-ma':86,'weimeng-long':100,'old-mac':95,'bao-jie':90,'lawan-fa':98,'super-truck':95};
+const expected={'big-bull':94,'benben-gt':88,'baobao-ma':86,'weimeng-long':100,'old-mac':95,'bao-jie':90,'ma-jin':98,'super-truck':95};
 const caps={};
 for(const id of Object.keys(expected)){
  await page.locator('#devOrb').click();if(!await page.locator('#devVehicleDock').evaluate(e=>e.open))await page.locator('#devVehicleDock summary').click();
