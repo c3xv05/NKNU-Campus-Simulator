@@ -37,7 +37,6 @@ small{font-size:12px;color:#d8d2c6}
 .hud-drive{display:flex;gap:6px}.hud-drive button{flex:1;min-height:36px;padding:6px 8px;font-size:13px}#autoButton[aria-pressed=true]{background:#e8cfc2;color:#3a3f3d}
 .hud-tools{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}.hud-tools button{min-height:32px;padding:4px 2px;font-size:11px}
 #paBanner{position:fixed;top:max(14px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);max-width:min(480px,calc(100vw - 28px));background:#3f564bee;border:1px solid #d9d2c5aa;border-radius:12px;padding:8px 16px;font-size:13px;font-weight:700;color:#f4f1ea;z-index:6;text-align:center;box-shadow:0 4px 14px #0004}
-#cameraFlash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s ease-out;z-index:12}#cameraFlash.flash{opacity:.82;transition:none}
 #minimapBox{position:absolute;right:12px;bottom:max(14px,env(safe-area-inset-bottom));background:#5f6b66ee;border:1px solid #d9d2c588;border-radius:14px;padding:6px;line-height:0}
 #minimap{width:200px;height:200px;border-radius:10px;cursor:pointer}
 #transit{position:fixed;inset:0;display:grid;place-items:center;background:#3e4744cc;font-size:22px;font-weight:700}

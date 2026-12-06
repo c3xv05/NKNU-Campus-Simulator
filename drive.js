@@ -16,6 +16,7 @@ import { createAvatar } from './avatar.js';
 import { MAJOR_KINDS } from './drive-landmarks.js';
 import { createDayNight } from './day-night.js';
 import { createAmbientAudio } from './ambient-audio.js';
+import { createCockpit } from './drive-cockpit.js';
 
 const MULTIPLIERS = [1, 2, 5, 10, 20];
 const KMH = 1 / 3.6;
@@ -140,6 +141,7 @@ const SKY = new THREE.Color(0xc8d2d3);
 scene.background = SKY;
 scene.fog = new THREE.Fog(SKY, 260, 1500);
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.5, 4000);
+scene.add(camera);
 const hemi = new THREE.HemisphereLight(0xeef1ee, 0x6d6a5c, 1.15);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff3e2, 1.5); sun.position.set(-0.4, 1, 0.3); scene.add(sun); scene.add(sun.target);
@@ -156,7 +158,7 @@ addEventListener('keydown', startAudioOnce, { once: true });
 const groundColours = [new THREE.Color(0x8f9a76), new THREE.Color(0x98987f), new THREE.Color(0x9e9a90)];
 const groundMat = new THREE.MeshLambertMaterial({ color: groundColours[0].clone(), polygonOffset: true, polygonOffsetFactor: 6, polygonOffsetUnits: 6 });
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), groundMat);
-ground.rotation.x = -Math.PI / 2; ground.position.y = -0.3; scene.add(ground);
+ground.rotation.x = -Math.PI / 2; ground.position.y = -12; scene.add(ground);
 
 // Distant hills (fog-free backdrop ring that follows the camera); higher to the east.
 const hills = (() => {
@@ -237,7 +239,7 @@ function rebase(x, z) {
 // projected onto the route each frame as s (along) / u (lateral, + = right). dir = +1 travelling
 // towards endCampus (increasing s), -1 towards startCampus.
 // ---------------------------------------------------------------------------------------------
-const car = { x: 0, z: 0, heading: 0, v: 0, s: 4, u: 0, dir: 1, lane: 0, steer: 0, spec: null, mesh: null, autopilot: false, passenger: false, view: 'chase', mult: 5, simTime: 0, realTime: 0, done: false, redRuns: 0, etcToll: 0, speedTickets: 0, fineTotal: 0, maxKmh: 0, distance: 0, noScooterWarns: 0, overtakeAt: 0 };
+const car = { x: 0, z: 0, heading: 0, v: 0, s: 4, u: 0, dir: 1, lane: 0, steer: 0, spec: null, mesh: null, cockpit: null, autopilot: false, passenger: false, view: 'chase', mult: 5, simTime: 0, realTime: 0, done: false, redRuns: 0, maxKmh: 0, distance: 0, noScooterWarns: 0, overtakeAt: 0 };
 const keys = {};
 const touch = { left: false, right: false, gas: false, brake: false };
 
@@ -414,8 +416,8 @@ function saveProgress() {
     sessionStorage.setItem(DRIVE_PROGRESS, JSON.stringify({
       route: routeId, vehicle: car.spec.id, color: car.color, from: car.from, passenger: car.passenger,
       pos: [car.x, car.z], heading: car.heading, speed: car.v, s: car.s, u: car.u, dir: car.dir,
-      simTime: car.simTime, realTime: car.realTime, redRuns: car.redRuns, etcToll: car.etcToll,
-      speedTickets: car.speedTickets, fineTotal: car.fineTotal, maxKmh: car.maxKmh, distance: car.distance,
+      simTime: car.simTime, realTime: car.realTime, redRuns: car.redRuns,
+      maxKmh: car.maxKmh, distance: car.distance,
       autopilot: car.autopilot, mult: car.mult, at: Date.now(), resumed: true,
     }));
   } catch {}
@@ -435,6 +437,8 @@ function start(h, developerTest = false) {
   if (!built) return;
   started = true;
   car.spec = built.spec; car.mesh = built.mesh; car.color = h.color; scene.add(car.mesh);
+  car.cockpit = createCockpit(THREE, car.spec, h.color ?? (car.spec.colors?.[0] || 0x5c6f78));
+  camera.add(car.cockpit.group);
   car.developerTest = developerTest;
   car.passenger = !!(h.passenger || params.get('passenger') === '1');
   car.from = h.from === 'heping' ? 'heping' : 'yanchao';
@@ -449,7 +453,6 @@ function start(h, developerTest = false) {
   }
   if (h.resumed) {
     car.simTime = h.simTime || 0; car.realTime = h.realTime || 0; car.redRuns = h.redRuns || 0;
-    car.etcToll = h.etcToll || 0; car.speedTickets = h.speedTickets || 0; car.fineTotal = h.fineTotal || 0;
     car.maxKmh = h.maxKmh || 0; car.distance = h.distance || 0;
     if (MULTIPLIERS.includes(h.mult)) car.mult = h.mult;
   }
@@ -672,47 +675,17 @@ function tryAutopilotOvertake(f, lanes, target) {
   }
 }
 
-const passedEtcs = new Set(), passedCams = new Set();
-function triggerCameraFlash() {
-  const el = $('cameraFlash'); if (!el) return;
-  el.classList.add('flash');
-  setTimeout(() => el.classList.remove('flash'), 60);
-}
-function checkEtcsAndCameras(sA, sB) {
-  const lo = Math.min(sA, sB), hi = Math.max(sA, sB);
-  if (hi - lo > 400) return; // ignore developer jumps
-  for (const etc of data.etcs || []) {
-    if (etc.s >= lo && etc.s <= hi && !passedEtcs.has(etc.s)) {
-      passedEtcs.add(etc.s);
-      car.etcToll += etc.toll;
-      audio.playBeep(1850, 0.11);
-      toast(`📡 ETC 感應 · ${etc.name} NT$${etc.toll}（累計 NT$${car.etcToll}）`, 2400);
-    }
+function checkPassengerPA() {
+  if (!car.passenger) return;
+  const destLabel = CAMPUSES[destFor(car.dir)].label;
+  const rem = car.dir > 0 ? route.length - car.s : car.s;
+  if (!paMidDone && rem < route.length * 0.52 && rem > 1200) {
+    paMidDone = true;
+    showPA(`目前已行駛過半，前方持續前往${destLabel}，請繫好安全帶。`, 4500);
   }
-  for (const cam of data.cameras || []) {
-    if (cam.s >= lo && cam.s <= hi && !passedCams.has(cam.s)) {
-      passedCams.add(cam.s);
-      const kmh = Math.round(Math.abs(car.v) * 3.6);
-      if (kmh > cam.limit + 10) {
-        car.speedTickets++;
-        car.fineTotal += 1800;
-        triggerCameraFlash();
-        audio.playShutter();
-        toast(`📸 ${cam.label}！時速 ${kmh} km/h（速限 ${cam.limit}）罰鍰 NT$1,800`, 3200);
-      }
-    }
-  }
-  if (car.passenger) {
-    const destLabel = CAMPUSES[destFor(car.dir)].label;
-    const rem = car.dir > 0 ? route.length - car.s : car.s;
-    if (!paMidDone && rem < route.length * 0.52 && rem > 1200) {
-      paMidDone = true;
-      showPA(`目前已行駛過半，前方持續前往${destLabel}，請繫好安全帶。`, 4500);
-    }
-    if (!paNearDone && rem < 650 && rem > 40) {
-      paNearDone = true;
-      showPA(`即將抵達${destLabel}大門，請各位同學準備隨身物品下車。`, 4800);
-    }
+  if (!paNearDone && rem < 650 && rem > 40) {
+    paNearDone = true;
+    showPA(`即將抵達${destLabel}大門，請各位同學準備隨身物品下車。`, 4800);
   }
 }
 
@@ -754,7 +727,7 @@ function step(realDt) {
       if (jAhead && (stopLine(jAhead, car.dir) - (car.s + car.dir * car.spec.len / 2)) * car.dir < 0 && signalPhase(jAhead, car.simTime).state === 'red' && (stopLine(jAhead, car.dir) - frontBefore) * car.dir >= 0) {
         car.s = stopLine(jAhead, car.dir) - car.dir * car.spec.len / 2; car.v = 0;
       }
-      checkEtcsAndCameras(sBefore, car.s);
+      checkPassengerPA();
       stepTraffic(dt);
       checkGates(sBefore);
     }
@@ -815,7 +788,7 @@ function step(realDt) {
       toast('⚠️ 闖紅燈！請在停止線前停車', 2400); car.redRuns++;
     }
   }
-  checkEtcsAndCameras(sBefore, car.s);
+  checkPassengerPA();
   stepTraffic(realDt);
   checkGates(sBefore);
 }
@@ -848,7 +821,7 @@ function enterCampus(campus, cx, cz, out) {
   const pos = [cx - g.out[0] * push, cz - g.out[1] * push];
   sessionStorage.removeItem(DRIVE_HANDOFF);
   sessionStorage.removeItem(DRIVE_PROGRESS);
-  const trip = { route: routeId, routeLabel: routeInfo.short, km: Number((car.distance / 1000).toFixed(1)), simSec: Math.round(car.simTime), realSec: Math.round(car.realTime), maxKmh: Math.round(car.maxKmh), redRuns: car.redRuns, etcToll: car.etcToll, speedTickets: car.speedTickets, fineTotal: car.fineTotal };
+  const trip = { route: routeId, routeLabel: routeInfo.short, km: Number((car.distance / 1000).toFixed(1)), simSec: Math.round(car.simTime), realSec: Math.round(car.realTime), maxKmh: Math.round(car.maxKmh), redRuns: car.redRuns };
   sessionStorage.setItem(CAMPUS_ARRIVAL, JSON.stringify({ campus, vehicle: car.spec.id, color: car.color, pos, heading: car.heading, speed: Math.max(0, Math.min(car.v, 12)), passenger: car.passenger, from: 'drive', trip, at: Date.now() }));
   $('transitText').textContent = car.passenger ? `校車抵達${CAMPUSES[campus].label}` : `駛入${CAMPUSES[campus].label}`;
   $('transit').hidden = false;
@@ -872,7 +845,8 @@ function render(realDt) {
   const ud = car.mesh.userData, mult = car.autopilot ? car.mult : 1;
   if (ud.spinMeshes) for (const w of ud.spinMeshes) w.rotation.x -= (car.v * realDt * mult) / ud.wheelR;
   const steer = (keys.KeyD || keys.ArrowRight || touch.right ? 1 : 0) - (keys.KeyA || keys.ArrowLeft || touch.left ? 1 : 0);
-  car.steer += ((car.autopilot ? 0 : -steer * 0.42) - car.steer) * Math.min(1, realDt * 10);
+  const autoSteer = Math.max(-0.42, Math.min(0.42, -f.curv * car.dir * 38));
+  car.steer += ((car.autopilot ? autoSteer : -steer * 0.42) - car.steer) * Math.min(1, realDt * 10);
   if (ud.frontPivots) for (const w of ud.frontPivots) w.rotation.y = car.steer;
   if (ud.headMat) ud.headMat.emissiveIntensity = 0.6 + Math.max(dayNight.state.night, weather === 'rain' ? 0.6 : 0) * 1.4;
   for (const t of traffic) {
@@ -911,11 +885,14 @@ function render(realDt) {
   audio.update({ dt: realDt, daylight: dayNight.state.daylight, indoor: false, height: f.y, nearWater: null, rain: weather === 'rain' ? 1 : 0, walkSpeed: 0, ground: 'road', vehicle: car.spec.scooter ? 'scooter' : 'car', speed: car.v });
 
   groundMat.color.lerp(groundColours[f.env], Math.min(1, realDt * 0.6));
-  ground.position.set(Math.round(car.mesh.position.x / 50) * 50, f.groundY - 0.3, Math.round(car.mesh.position.z / 50) * 50);
+  // Far backdrop plane stays well below per-chunk sloping terrain so it never slices hillside roads.
+  ground.position.set(Math.round(car.mesh.position.x / 50) * 50, Math.min(-10, f.groundY - 12), Math.round(car.mesh.position.z / 50) * 50);
   hills.position.set(car.mesh.position.x, f.groundY, car.mesh.position.z);
 
   const fwd = new THREE.Vector3(-Math.sin(car.heading), 0, -Math.cos(car.heading));
   const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+  const hasDebugCam = !!(debugView.cam || (debugView.eye && debugView.target) || debugView.top);
+  const showCockpit = car.view === 'driver' && !hasDebugCam;
   if (car.view === 'window' && car.spec.bus) {
     // Panoramic bus passenger window view (right side, slightly angled forward-outward)
     camPos.copy(car.mesh.position).addScaledVector(fwd, 0.8).addScaledVector(right, 1.38).add(new THREE.Vector3(0, 2.25, 0));
@@ -927,7 +904,8 @@ function render(realDt) {
     const eyeY = car.spec.scooter ? 1.55 : car.spec.bus ? 2.35 : 1.25;
     camPos.copy(car.mesh.position).addScaledVector(fwd, eyeFwd).add(new THREE.Vector3(0, eyeY, 0));
     camPos.addScaledVector(right, car.spec.scooter ? 0 : car.spec.bus ? -0.65 : -0.35);
-    camera.position.copy(camPos); camLook.copy(camPos).addScaledVector(fwd, 20);
+    camera.position.copy(camPos);
+    camLook.copy(camPos).addScaledVector(fwd, 20).add(new THREE.Vector3(0, f.grade * car.dir * 20, 0));
     car.mesh.visible = false;
   } else {
     car.mesh.visible = true;
@@ -938,6 +916,25 @@ function render(realDt) {
     camPos.lerp(want, 1 - Math.exp(-realDt * 5));
     camera.position.copy(camPos);
     camLook.copy(car.mesh.position).addScaledVector(fwd, 6).add(new THREE.Vector3(0, car.spec.bus ? 2.0 : 1.2, 0));
+  }
+  const wantNear = showCockpit ? 0.08 : 0.5;
+  if (camera.near !== wantNear) { camera.near = wantNear; camera.updateProjectionMatrix(); }
+  if (car.cockpit) {
+    car.cockpit.group.visible = showCockpit;
+    if (showCockpit) {
+      const gear = Math.abs(car.v) < 0.2 ? 'P' : car.v < 0 ? 'R' : 'D';
+      car.cockpit.update({
+        steer: car.steer,
+        kmh: Math.abs(car.v) * 3.6,
+        limit: f.limit || 0,
+        autopilot: car.autopilot,
+        gear,
+        roadName: f.name?.name || '',
+        rain: weather === 'rain',
+        night: dayNight.state.night > 0.4,
+        dt: realDt,
+      });
+    }
   }
   if (debugView.cam) { camera.position.copy(car.mesh.position).add(new THREE.Vector3(...debugView.cam)); camLook.copy(car.mesh.position); }
   if (debugView.eye && debugView.target) { camera.position.set(debugView.eye[0] - world.ox, debugView.eye[1], debugView.eye[2] - world.oz); camLook.set(debugView.target[0] - world.ox, debugView.target[1], debugView.target[2] - world.oz); }

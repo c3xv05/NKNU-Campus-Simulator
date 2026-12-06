@@ -57,9 +57,8 @@ let peakClr=0,peakIdx=0;for(let i=0;i<route.n;i++)if(Y[i]-GY[i]>peakClr){peakClr
 const peakName=route.frame(route.s[peakIdx]).name.name;
 assert(peakClr>=14&&peakName==='鼎金系統交流道','flyover peak '+peakClr+' '+peakName);
 for(const [s,name] of [[10000,'高雄支線'],[19000,'中山高速公路']]){const f=route.frame(s);assert(f.name.name===name&&(f.y-f.groundY)>4,'not elevated at '+s);}
-// ETC gantries & fixed speed cameras
-assert(Array.isArray(data.etcs)&&data.etcs.length===2,'highway ETCs');
-assert(Array.isArray(data.cameras)&&data.cameras.length>=2,'highway cameras');
+// ETC gantries and fixed speed cameras are intentionally omitted (user 2026-12-06)
+assert(!data.etcs && !data.cameras,'highway should not include ETCs or speed cameras');
 // Mainline continues past our diverge / arrives before our merge on both freeways.
 const modes=route.ghosts.map(g=>g.mode).join();
 assert(modes==='approach,continue,approach,continue','ghosts '+modes);
@@ -96,7 +95,7 @@ const ndata=JSON.parse(readFileSync(new URL('../routes/highway-north/route.json'
 assert(nr.length>23800&&nr.length<25600,'highway-north length '+nr.length);
 assert(ndata.sections.map(s=>ndata.names[s.name].kind).filter((k,i,a)=>k!==a[i-1]).join()==='urban,ramp,freeway,ramp,freeway,ramp,urban','highway-north kinds');
 assert(nr.groundY[0]<0.1&&nr.groundY[nr.n-1]>30,'highway-north hillside '+nr.groundY[0]+' -> '+nr.groundY[nr.n-1]);
-assert(ndata.etcs.length===2&&ndata.cameras.length>=2&&nr.ghosts.length===4,'highway-north features');
+assert(!ndata.etcs && !ndata.cameras && nr.ghosts.length===4,'highway-north features');
 checkLinks(ndata,nr,'highway-north');
 
 // --- surface route (民族路) ------------------------------------------------------------------
@@ -120,7 +119,7 @@ assert(sMaxGrade<=0.055,'surface grade '+sMaxGrade);
 const sPeakName=sr.frame(sr.s[sPeakIdx]).name.name;
 assert(sPeakClr>=3.5&&sPeakClr<=5.0&&sPeakName==='德民新橋','surface bridge peak '+sPeakClr+' '+sPeakName);
 for(const j of sr.signals)assert(Math.abs(sr.y[j.i]-sr.groundY[j.i])<0.01,'surface signal elevated at '+j.s);
-assert(Array.isArray(sdata.cameras)&&sdata.cameras.length>=3,'surface cameras');
+assert(!sdata.etcs && !sdata.cameras,'surface should not include ETCs or speed cameras');
 const sNames=sdata.sections.map(s=>sdata.names[s.name].name);
 let at=0;for(const nm of ['深中路','橫山路','旗楠路','土庫一路','德民路','高楠公路','民族一路','建國一路','和平一路','和平校區入口']){const k=sNames.indexOf(nm,at);assert(k>=at,'surface order: '+nm+' in '+sNames);at=k;}
 const sRefs=new Set(sdata.names.map(n=>n.ref));assert(sRefs.has('台22線')&&sRefs.has('台1線')&&!sRefs.has('國道1號'),'surface refs '+[...sRefs]);
