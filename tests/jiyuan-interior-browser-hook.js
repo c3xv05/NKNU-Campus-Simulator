@@ -1,7 +1,7 @@
 view.auto=false;
 window.__jiyuan={
  firstPerson:()=>{window.__freeze=false;view.auto=true;view.indoor=false;setFirstPerson(false);const s=createJiyuanSurface(campus,terrain),f=s.floors[1],p=f.spaces.find(p=>p.id==='212').center;player.position.set(p[0],f.level+.08,p[1]);return f.level;},
- firstPersonState:()=>({first:view.first,avatar:avatar.group.visible,y:cam.position.y,py:player.position.y,button:document.getElementById('viewToggle').textContent}),
+ firstPersonState:()=>({first:view.first,avatar:avatar.group.visible,y:cam.position.y,py:player.position.y,button:document.querySelector('#viewControls [aria-pressed=true]')?.textContent}),
  leave:()=>{player.position.set(-279,walkHeight(-279,0)+.08,0);},
  noAuto:()=>{view.auto=false;setFirstPerson(false);},
  test:()=>{

@@ -12,6 +12,7 @@ import {isDeveloper} from './developer-auth.js';
 import {mountDeveloperCoordinates} from './developer-coordinates.js';
 import {dockDeveloperTool} from './developer.js';
 import {mountMobileHud} from './mobile-hud.js';
+import {mountViewControls,loadFollow,easeAngle} from './view-controls.js';
 import {ringDistance} from './planar.js';
 import {buildVehicleMesh,SCHOOL_BUS} from './vehicles/garage-cars.js';
 import {CAMPUS_ARRIVAL,ROUTES,routeAllows,gateSide,withinGate,departCampus,readFresh,saveTimePref,readTimePref,saveAudioPref,readAudioPref,formatTripSummary} from './campus-link.js';
@@ -180,9 +181,15 @@ async function start(){
 
  // First-person & indoor auto-switch
  const firstPerson=()=>view.first&&!aerial&&!riding&&!driving;
- function setFirstPerson(on){view.first=on;$('viewToggle').textContent=on?'🎥 第三人稱':'👁 第一人稱';$('viewToggle').setAttribute('aria-pressed',String(on));}
- function toggleView(){if(!active||aerial||$('mapDialog').open)return;if(riding){showToast('騎車時固定第三人稱');return;}setFirstPerson(!view.first);showToast(view.first?'第一人稱 · 拖曳環看':'第三人稱');}
- $('viewToggle').onclick=toggleView;
+ function setFirstPerson(on){view.first=on;viewControls.setPerson(on);}
+ function toggleView(){if(!active||aerial||$('mapDialog').open)return;if(riding||driving){showToast('駕駛時固定第三人稱');return;}setFirstPerson(!view.first);showToast(view.first?'第一人稱 · 拖曳環看':'第三人稱');}
+ // Follow (跟隨前方): the camera swings back behind the walker/vehicle and walking turns the avatar;
+ // custom (自訂) keeps the dragged camera angle and walking moves relative to the camera.
+ view.follow=loadFollow();
+ const viewControls=mountViewControls({onPerson:on=>{if(on!==view.first)toggleView();},onFollow:setFollowView});
+ $('mapbox').append(viewControls.element);viewControls.setFollow(view.follow,{remember:false});
+ function setFollowView(on){view.follow=on;viewControls.setFollow(on);if(active)showToast(on?'視角跟隨前方 · 拖曳可暫時環看':'自訂視角 · 拖曳後保持');}
+ let lastLookAt=0;
  function updateIndoorView(){if(!view.auto)return;const inside=!aerial&&!riding&&world.containsIndoor(player.position.x,player.position.z);if(inside===view.indoor)return;view.indoor=inside;if(inside){view.beforeIndoor=view.first;if(!view.first){setFirstPerson(true);showToast('進入室內 · 自動切換第一人稱（V 切換）');}}else if(view.first!==view.beforeIndoor)setFirstPerson(view.beforeIndoor);}
 
  // Aerial / Flight mode + Developer Floor Cut
@@ -215,7 +222,7 @@ async function start(){
  function placePlayer(x,y,z,msg,newYaw){
   if(aerial)setAerial(false);
   player.position.set(x,y,z);orbit.set(x,y,z);air=false;vy=0;
-  if(Number.isFinite(newYaw))yaw=newYaw;
+  if(Number.isFinite(newYaw)){yaw=newYaw;player.rotation.y=newYaw;}
   stop();updateIndoorView();if(msg)showInfo(msg);drawMaps();
  }
  function travel(id){
@@ -268,7 +275,6 @@ async function start(){
   vcar.steer+=(-steerIn*.42-vcar.steer)*Math.min(1,dt*10);const ud=vcar.mesh.userData;
   for(const p of ud.frontPivots||[])p.rotation.y=vcar.steer;for(const w of ud.spinMeshes||[])w.rotation.x-=m.speed*dt/(ud.wheelR||.33);
   if(ud.headMat)ud.headMat.emissiveIntensity=1.4;
-  yaw+=Math.atan2(Math.sin(m.heading-yaw),Math.cos(m.heading-yaw))*Math.min(1,dt*2.5);
  }
  // Gate prompt / departure (the boundary is the air wall; only an opened gate lets the vehicle out).
  // Highway: cars only; surface route (民族路): cars and scooters.
@@ -285,7 +291,7 @@ async function start(){
    gate.leaving=true;
    saveTimePref(dayNight.state.mode,dayNight.state.hour);saveAudioPref(audio.state.enabled,audio.state.volume);
    if(driving){const v=vcar;scene.remove(v.mesh);vcar=null;driving=false;saveCar();departCampus('heping',gate.route,{vehicle:v.spec.id,color:v.color,x:p.x,z:p.z,heading:carMotion.heading,speed:carMotion.speed});}
-   else departCampus('heping',gate.route,{vehicle:'scooter',color:null,x:p.x,z:p.z,heading:yaw,speed});
+   else departCampus('heping',gate.route,{vehicle:'scooter',color:null,x:p.x,z:p.z,heading:player.rotation.y,speed});
    return;
   }
   const show=active&&!aerial&&near&&!!veh;$('departBox').hidden=!show;if(!show)return;
@@ -370,7 +376,7 @@ async function start(){
   if(pk)makeCar(pk.vehicle,pk.color,pk.x,pk.z,pk.yaw);
   else makeCar(SCHOOL_BUS.id,SCHOOL_BUS.colors[0],-122,-10,1.933);
  }
- window.hepingDrive={get car(){return vcar;},get driving(){return driving;},gate,enterCar,exitCar,carMotion,openGate:(route='highway')=>openGate(route),get riding(){return riding;},toggleRide,get speed(){return speed;},set speed(v){speed=v;},get yaw(){return yaw;},set yaw(v){yaw=v;},player};
+ window.hepingDrive={get car(){return vcar;},get driving(){return driving;},gate,enterCar,exitCar,carMotion,openGate:(route='highway')=>openGate(route),get riding(){return riding;},toggleRide,get speed(){return speed;},set speed(v){speed=v;},get yaw(){return yaw;},set yaw(v){yaw=v;player.rotation.y=v;},player};
 
  // Map dialog
  const mapDialog=$('mapDialog');function openMap(){stop();drawMaps();mapDialog.showModal();}$('mapOpen').onclick=openMap;$('mapClose').onclick=()=>mapDialog.close();mapDialog.addEventListener('close',stop);
@@ -405,12 +411,13 @@ async function start(){
   if(event.code==='KeyR'){toggleRide();return;}
   if(event.code==='KeyE'){if(driving)exitCar();else if(vcar&&!riding&&Math.hypot(player.position.x-vcar.x,player.position.z-vcar.z)<4)enterCar();return;}
   if(event.code==='KeyV'){toggleView();return;}
+  if(event.code==='KeyC'&&!event.repeat&&active&&!aerial){setFollowView(!view.follow);return;}
   if(event.code==='Space'&&!aerial&&!riding&&!air){air=true;vy=6.2;}
   keys.add(event.code);
  });
  addEventListener('keyup',event=>keys.delete(event.code));addEventListener('blur',stop);document.addEventListener('visibilitychange',stop);
  let drag=null;renderer.domElement.addEventListener('pointerdown',event=>{if(!active||mapDialog.open||roomDialog.open)return;drag={id:event.pointerId,x:event.clientX,y:event.clientY};renderer.domElement.setPointerCapture(event.pointerId);});
- renderer.domElement.addEventListener('pointermove',event=>{if(!drag||drag.id!==event.pointerId)return;yaw-=(event.clientX-drag.x)*.005;pitch=THREE.MathUtils.clamp(pitch+(event.clientY-drag.y)*.004,firstPerson()?-.85:-.15,1.1);drag.x=event.clientX;drag.y=event.clientY;});
+ renderer.domElement.addEventListener('pointermove',event=>{if(!drag||drag.id!==event.pointerId)return;yaw-=(event.clientX-drag.x)*.005;lastLookAt=performance.now();pitch=THREE.MathUtils.clamp(pitch+(event.clientY-drag.y)*.004,firstPerson()?-.85:-.15,1.1);drag.x=event.clientX;drag.y=event.clientY;});
  for(const name of ['pointerup','pointercancel','lostpointercapture'])renderer.domElement.addEventListener(name,()=>drag=null);
  let joystickPointer=null;const joystick=$('joystick');
  function updateStick(event){const r=joystick.getBoundingClientRect(),dx=(event.clientX-r.left-r.width/2)/(r.width*.35),dy=(event.clientY-r.top-r.height/2)/(r.height*.35),length=Math.max(1,Math.hypot(dx,dy));stick.x=dx/length;stick.y=-dy/length;$('knob').style.transform=`translate(${stick.x*r.width*.28}px,${-stick.y*r.height*.28}px)`;}
@@ -423,7 +430,8 @@ async function start(){
   let walkSpeed=0;
   if(active&&!mapDialog.open&&!roomDialog.open&&!window.campusDeveloper?.isOpen()&&!document.hidden){
    let forward=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0)+stick.y,side=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0)+stick.x;
-   if(!driving)yaw+=((keys.has('ArrowLeft')?1:0)-(keys.has('ArrowRight')?1:0))*dt*1.6;
+   const turnKeys=(keys.has('ArrowLeft')?1:0)-(keys.has('ArrowRight')?1:0),tank=view.follow&&!firstPerson()&&!aerial&&!riding&&!driving;
+   if(!driving&&turnKeys&&!tank){yaw+=turnKeys*dt*1.6;lastLookAt=now;}
    if(aerial){
     const length=Math.max(1,Math.hypot(forward,side)),v=40;forward/=length;side/=length;
     const dx=(-Math.sin(yaw)*forward+Math.cos(yaw)*side)*v*dt,dz=(-Math.cos(yaw)*forward-Math.sin(yaw)*side)*v*dt;
@@ -433,21 +441,23 @@ async function start(){
    }else if(driving){
     stepCar(dt,THREE.MathUtils.clamp(forward,-1,1),THREE.MathUtils.clamp(side+(keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0),-1,1));speed=carMotion.speed;
    }else if(riding){
-    speed=THREE.MathUtils.clamp(speed+forward*dt*5,-3,10);if(Math.abs(forward)<.05)speed*=Math.exp(-dt*2);yaw-=side*dt*1.4*Math.min(1,Math.abs(speed)/2);
-    const dx=-Math.sin(yaw)*speed*dt,dz=-Math.cos(yaw)*speed*dt;
+    speed=THREE.MathUtils.clamp(speed+forward*dt*5,-3,10);if(Math.abs(forward)<.05)speed*=Math.exp(-dt*2);player.rotation.y-=side*dt*1.4*Math.min(1,Math.abs(speed)/2);
+    const h=player.rotation.y,dx=-Math.sin(h)*speed*dt,dz=-Math.cos(h)*speed*dt;
     if(!world.move(player.position,dx,dz,.8,true))speed=0;
-    player.rotation.y=yaw;
    }else{
     const length=Math.max(1,Math.hypot(forward,side)),v=keys.has('ShiftLeft')||keys.has('ShiftRight')?8:4.2;
     forward/=length;side/=length;
-    const dx=(-Math.sin(yaw)*forward+Math.cos(yaw)*side)*v*dt,dz=(-Math.cos(yaw)*forward-Math.sin(yaw)*side)*v*dt;
+    let dx,dz;
+    if(tank){player.rotation.y-=THREE.MathUtils.clamp(side-turnKeys,-1,1)*2.4*dt;const h=player.rotation.y,f=forward*(forward<0?.6:1);dx=-Math.sin(h)*f*v*dt;dz=-Math.cos(h)*f*v*dt;}
+    else{dx=(-Math.sin(yaw)*forward+Math.cos(yaw)*side)*v*dt;dz=(-Math.cos(yaw)*forward-Math.sin(yaw)*side)*v*dt;}
     if(Math.hypot(dx,dz)>1e-5&&world.move(player.position,dx,dz,.3,false))walkSpeed=v*Math.min(1,Math.hypot(forward,side));
     if(air){
      vy-=18*dt;player.position.y+=vy*dt;
      const floor=world.supportAt(player.position.x,player.position.z,player.position.y)??0;
      if(player.position.y<=floor){player.position.y=floor;vy=0;air=false;}
     }
-    speed=0;player.rotation.y=yaw;avatar.update?.(dt,walkSpeed);
+    if(firstPerson())player.rotation.y=yaw;else if(!tank&&Math.hypot(dx,dz)>1e-5)player.rotation.y=Math.atan2(-dx,-dz);
+    speed=0;avatar.update?.(dt,walkSpeed);
    }
    updateIndoorView();updateGate();
    if(!aerial){
@@ -472,6 +482,8 @@ async function start(){
   }
 
   // Camera
+  if(active&&view.follow&&!firstPerson()&&!aerial&&!drag&&now-lastLookAt>600)yaw=easeAngle(yaw,driving?carMotion.heading:player.rotation.y,dt,3);
+  viewControls.setPersonLocked(aerial||riding||driving);
   avatar.group.visible=!firstPerson()&&!driving;scooter.visible=riding&&!firstPerson();
   if(aerial){
    target.set(orbit.x,0,orbit.z);
