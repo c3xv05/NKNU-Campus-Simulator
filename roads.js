@@ -204,7 +204,8 @@ export function createRoadNetwork(roads,height,tags={},options={}) {
     for(let r=0;r<mesh.rows;r++)for(let c=0;c<mesh.columns;c++){
       const x=mesh.west+c*mesh.step,z=mesh.north+r*mesh.step,road=nearest(x,z);if(!road&&!paved.some(a=>pavedWeight(a,x,z)>0))continue;
       const side=road?Math.sign((x-road.segment.a.x)*(-road.segment.dz)+(z-road.segment.a.z)*road.segment.dx):0;
-      const shift=road&&hasRoadsidePlanter(road.segment.route.osm,side)?SIDEWALK_WIDTH:0;
+      const dist=road?road.segment.distance+road.t*road.segment.length:0;
+      const shift=road&&hasRoadsidePlanter(road.segment.route.osm,side,dist)?SIDEWALK_WIDTH:0;
       const inner=(road?.width||0)/2+shift+mesh.step*1.5,outer=inner+14;if((road?.d??Infinity)>=outer&&!paved.some(a=>pavedWeight(a,x,z)>0))continue;
       let levelFade=1;
       if(siteLevels.levelAt(x,z)!==null){

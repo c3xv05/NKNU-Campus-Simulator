@@ -35,7 +35,7 @@ export function createRoadsidePlanters(campus,network,{excludeRings=[],sidewalkA
   }
  }
  // Street trees planted along the planting strip (offset 1.95 m from road edge so street lamps at 0.75 m stay clear).
- const obstacles=[...campus.places,...campus.buildings,...campus.water,...campus.courts].map(a=>bbox(a.ring));
+ const obstacles=[...campus.places,...campus.buildings,...campus.water,...campus.courts,...(campus.courtParking?.entrance?.ring?[{ring:campus.courtParking.entrance.ring}]:[])].map(a=>bbox(a.ring));
  const excludes=excludeRings.filter(r=>r&&r.length>=3).map(bbox);
  const cwSpots=(roadMarkings.crosswalks||[]).map(cw=>{
   const r=network.routes.find(x=>x.osm===cw.osm);if(!r)return null;
@@ -53,11 +53,13 @@ export function createRoadsidePlanters(campus,network,{excludeRings=[],sidewalkA
   const route=network.routes.find(r=>r.osm===cfg.road);
   if(!route)continue;
   const nodes=routeSections(route);
+  const dFrom=cfg.from??0,dTo=cfg.to??route.length;
   for(const side of cfg.sides){
-   let nextDist=side<0?7:14;
+   let nextDist=dFrom+(side<0?7:14);
    for(let i=1;i<nodes.length;i++){
     const a=nodes[i-1],b=nodes[i];
-    while(nextDist<=b.distance){
+    if(a.distance>dTo)break;
+    while(nextDist<=Math.min(b.distance,dTo)){
      const t=(nextDist-a.distance)/((b.distance-a.distance)||1);
      const mx=a.x+(b.x-a.x)*t,mz=a.z+(b.z-a.z)*t;
      const nx=a.nx+(b.nx-a.nx)*t,nz=a.nz+(b.nz-a.nz)*t,nl=Math.hypot(nx,nz)||1;

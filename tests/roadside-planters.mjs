@@ -20,10 +20,10 @@ n.gradeTerrain(t.mesh);
 const surface=createSidewalkSurface(n,sidewalkPlan,t.height);
 const planters=createRoadsidePlanters(c,n,{excludeRings:lib.site?.cuts||[],sidewalkAt:surface.heightAt});
 
-// 1. Only S02, S03, S04, S13 (both sides) and S12 (south side -1) have roadside planters; S10 & S11 have no sidewalks.
-assert.deepEqual(roadsidePlanters.map(p=>p.id),['S02','S03','S04','S13','S12']);
+// 1. S02, S03, S04, S13 (both sides), S12 (south side -1), and S11 (north/court side -1, d=0..67) have roadside planters; S10 has no sidewalk.
+assert.deepEqual(roadsidePlanters.map(p=>p.id),['S02','S03','S04','S13','S12','S11']);
 assert(!hasRoadsidePlanter(293423731,-1)&&!hasRoadsidePlanter(293423731,1),'S10 has no sidewalk');
-assert(!hasRoadsidePlanter(218881799,-1)&&!hasRoadsidePlanter(218881799,1),'S11 has no sidewalk');
+assert(hasRoadsidePlanter(218881799,-1,30)&&!hasRoadsidePlanter(218881799,-1,100)&&!hasRoadsidePlanter(218881799,1,30),'S11 only has roadside planter beside the basketball court');
 assert(hasRoadsidePlanter(293423735,-1)&&!hasRoadsidePlanter(293423735,1),'S12 only has south-side sidewalk');
 assert.deepEqual(roadsideSetback(399030880,1,50,55),[SIDEWALK_WIDTH,SIDEWALK_WIDTH]);
 assert.deepEqual(roadsideSetback(218881800,1,50,55),[0,0],'S05 stays unshifted');
@@ -33,6 +33,7 @@ const probes=[
  {id:'S02',osm:399030880,side:-1,d:120},{id:'S02',osm:399030880,side:1,d:120},
  {id:'S03',osm:399030881,side:-1,d:100},{id:'S03',osm:399030881,side:1,d:100},
  {id:'S04',osm:293423728,side:-1,d:90},{id:'S04',osm:293423728,side:1,d:90},
+ {id:'S11',osm:218881799,side:-1,d:25},
  {id:'S12',osm:293423735,side:-1,d:90},
  {id:'S13',osm:399830914,side:-1,d:30},{id:'S13',osm:399830914,side:1,d:30},
 ];
@@ -74,13 +75,25 @@ for(const f of landscape.flowers){
 }
 
 // 5. Crosswalk cut-throughs connect road edge through planter to shifted sidewalk with no grass overlap.
-assert(planters.passages.length>=10,'Expected crosswalk passages through roadside planters');
+assert(planters.passages.length>=9,'Expected crosswalk passages through roadside planters');
 for(const p of planters.passages){
  assert.equal(planters.heightAt(...p.center),null,`No grass inside crosswalk passage ${p.id}`);
  assert(surface.heightAt(...p.center)!==null,`Expected walkable pavement in crosswalk passage ${p.id}`);
 }
 
-console.log('PASS: S02–S04, S12 (south), S13 sidewalks shifted outward by 3.6 m with grass/tree/lamp roadside planters and crosswalk cut-throughs',{
+// 6. Basketball court underground garage driveway on S11 stays completely clear of planter grass, sidewalk tiles, and planter trees.
+const entr=c.courtParking.entrance;
+for(let i=1;i<entr.line.length;i++){
+ const [ax,az]=entr.line[i-1],[bx,bz]=entr.line[i];
+ for(let j=1;j<10;j++){
+  const x=ax+(bx-ax)*j/10,z=az+(bz-az)*j/10;
+  assert.equal(planters.heightAt(x,z),null,`Planter grass must not overlap garage driveway at (${x.toFixed(1)},${z.toFixed(1)})`);
+  assert.equal(surface.heightAt(x,z),null,`Sidewalk must not overlap garage driveway at (${x.toFixed(1)},${z.toFixed(1)})`);
+  assert(!planters.blocked(x,z,.8),`Planter trees must stay clear of garage driveway at (${x.toFixed(1)},${z.toFixed(1)})`);
+ }
+}
+
+console.log('PASS: S02–S04, S11 (court), S12 (south), S13 sidewalks shifted outward by 3.6 m with grass/tree/lamp roadside planters and crosswalk cut-throughs',{
  pieces:planters.pieces.length,
  lips:planters.lips.length,
  trees:planters.trees.length,

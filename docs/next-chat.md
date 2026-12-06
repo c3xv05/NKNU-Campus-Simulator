@@ -1,5 +1,13 @@
 # 新對話接續摘要
 
+## 2026-12-06（S11 籃球場南側人行道外移 3.6 m 與路側花圃，避開地下車庫車道）
+
+依使用者續指示，S11（`218881799`）籃球場旁既有南側人行道（`basketball-south-sidewalk`，`d = 0..67 m`，球場側 `side = -1`）同步向馬路反方向外移一個人行道寬度（`3.6 m`），並在馬路與外移人行道之間補設同款 3.6 m 路側花圃（僅草、樹、路燈），同時完整避開籃球場地下停車場車道（`courtParking.entrance`）：
+- `facilities/roadside-planters/layout.js` 新增 `{id:'S11', road:218881799, sides:[-1], width:3.6, from:0, to:67}`，並讓 `hasRoadsidePlanter`、`roadsideSetback`、`site-physics.js`、`roads.js`（`gradeTerrain`）與 `landscape.js`（`inRoadsideCorridor`）皆依 `from/to` 區段套用，不影響 S11 其餘路段。
+- `scripts/build-court-south-sidewalk.py` 外移 `basketball-south-sidewalk` 與 `centerLine`（`width/2 + 5.4 m`）；`scripts/build-sidewalk-plan.py` 將 `courtParking.entrance.ring` 同時納入 `rp_exclude`（與原有 `shape` 挖除一致），`facilities/roadside-planters/surface.js` 將車道納入樹木排除障礙，確保花圃草皮、外移人行道與行道樹均不侵入車庫車道。
+- 依序以 `REBUILD_WINDOW=25,-190,105,-130` 局部重建 `pedestrianPatches`、`data/sidewalk-plan.js`（2,127 路側花圃三角形），並於 `scripts/build-court-access.py` 將路側花圃納入排除區後重跑（修剪 `basketball-basement-ground` 對齊外移人行道且不與花圃重疊）。
+- `tests/roadside-planters.mjs` 新增 S11 剖面與地下車庫車道淨空斷言；與 `garage-s11`、`court-access`、`court-garage-grade`、`court-yongxu-r04`、`sports-and-gentle-access`、`arrival-landscape`、`frontage-alignment`、`sidewalk-level`、`road-markings`、`s06-planter`、`library-junction` 與 Playwright 3D 實機截圖全數通過。
+
 ## 2026-12-06（視角切換：第一／第三人稱 ＋ 跟隨前方／自訂，按鈕移到小地圖下方）
 
 依使用者指示（兩校區共用 `view-controls.js`）：

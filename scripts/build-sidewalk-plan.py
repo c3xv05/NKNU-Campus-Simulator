@@ -126,6 +126,7 @@ rp_js="""import fs from 'node:fs';import{createRoadNetwork}from'./roads.js';impo
 rp_polys=json.loads(subprocess.check_output(['node','--input-type=module','-e',rp_js],cwd=root))
 rp_shape=unary_union([set_precision(g,.001) for p in rp_polys for g in [Polygon(p).buffer(0)] if g.area>1e-7]).buffer(0)
 rp_exclude=[motor_shape(fillets=True),shape]+[Polygon(r['ring']) for r in curbRamps]+[Polygon(r['ring']) for r in curbCuts]
+if c.get('courtParking',{}).get('entrance'):rp_exclude.append(Polygon(c['courtParking']['entrance']['ring']))
 if lib_path.exists():
  lib_outline=json.loads(lib_path.read_text()).get('site',{}).get('groundOutline')
  if lib_outline:rp_exclude.append(Polygon(lib_outline))

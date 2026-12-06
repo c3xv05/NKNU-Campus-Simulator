@@ -19,12 +19,12 @@ export function sidewalkSections(campus,network,band='sidewalk'){
  const buildings=(campus.walkObstacles||[...campus.places,...campus.buildings].filter(b=>b.height)).map(b=>({ring:b.ring,west:Math.min(...b.ring.map(p=>p[0])),east:Math.max(...b.ring.map(p=>p[0])),north:Math.min(...b.ring.map(p=>p[1])),south:Math.max(...b.ring.map(p=>p[1]))}));
  const ids=new Set(campus.sidewalkRoadIds||[]),sections=[],pavement=pavementIndex(network);
  const isPlanterBand=band==='planter'||band==='roadside-planter';
- for(const route of network.routes){if(!ids.has(route.osm))continue;const nodes=routeSections(route);
+ for(const route of network.routes){const inSidewalk=ids.has(route.osm);if(!inSidewalk&&band!=='roadside-planter')continue;const nodes=routeSections(route);const sides=inSidewalk?sidewalkSides(campus,route.osm):[-1,1];
   for(let i=1;i<nodes.length;i++){const a=nodes[i-1],b=nodes[i];
-   for(const side of sidewalkSides(campus,route.osm)){
-    // S06 planter (1 m) and S02–S04/S12/S13 roadside planters (3.6 m): the walkway moves away from the road by the setback; the planter fills the strip left behind.
+   for(const side of sides){
+    // S06 planter (1 m) and S02–S04/S11(court)/S12/S13 roadside planters (3.6 m): the walkway moves away from the road by the setback; the planter fills the strip left behind.
     const isS06=route.osm===s06Planter.road&&side===s06Planter.side;
-    const isRoadside=hasRoadsidePlanter(route.osm,side);
+    const isRoadside=hasRoadsidePlanter(route.osm,side,(a.distance+b.distance)/2);
     if(band==='planter'&&!isS06)continue;
     if(band==='roadside-planter'&&!isRoadside)continue;
     const [sa,sb]=isS06?setbackPair(route.osm,a.distance,b.distance):roadsideSetback(route.osm,side,a.distance,b.distance);

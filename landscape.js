@@ -39,6 +39,8 @@ export function createLandscapeLayout(campus,network,height){
   for(const {s,cfg} of planterSegs.get(Math.floor(x/pCell)+','+Math.floor(z/pCell))||[]){
    const q=s.dx*s.dx+s.dz*s.dz;if(q<1e-6)continue;
    const u=Math.max(0,Math.min(1,((x-s.a.x)*s.dx+(z-s.a.z)*s.dz)/q));
+   const dist=s.distance+u*s.length;
+   if(cfg.from!==undefined&&(dist<cfg.from||dist>cfg.to))continue;
    const d=Math.hypot(x-s.a.x-s.dx*u,z-s.a.z-s.dz*u);
    const side=Math.sign((x-s.a.x)*(-s.dz)+(z-s.a.z)*s.dx);
    if(cfg.sides.includes(side)&&d<s.width/2+SIDEWALK_WIDTH+cfg.width+margin)return true;

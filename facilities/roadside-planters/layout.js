@@ -1,7 +1,8 @@
 // Roadside planting strips (花圃) between the carriageway edge and outward-shifted sidewalks.
 // User instruction (2026-12-03): for S02–S04, S10, S13, S11, S12 wherever a sidewalk exists, shift the sidewalk
 // outward by one sidewalk width (SIDEWALK_WIDTH = 3.6 m) to leave a roadside planting strip containing only
-// grass, trees, and streetlights. (S10 and S11 have no sidewalks; S12 has a sidewalk on the south side only.)
+// grass, trees, and streetlights. (S10 has no sidewalk; S12 has a sidewalk on the south side only;
+// S11 has the basketball-court south sidewalk on side -1 along d = 0..67 m, added 2026-12-06.)
 import {SIDEWALK_WIDTH} from '../../sidewalk-layout.js';
 import {s06Planter,setbackPair} from '../s06-planter/layout.js';
 import {roadMarkings} from '../../data/road-markings.js';
@@ -15,21 +16,25 @@ export const roadsidePlanters=[
  {id:'S04',road:293423728,sides:[-1,1],width:SIDEWALK_WIDTH},
  {id:'S13',road:399830914,sides:[-1,1],width:SIDEWALK_WIDTH},
  {id:'S12',road:293423735,sides:[-1],width:SIDEWALK_WIDTH},
+ {id:'S11',road:218881799,sides:[-1],width:SIDEWALK_WIDTH,from:0,to:67},
 ];
 
 const byRoad=new Map(roadsidePlanters.map(p=>[p.road,p]));
 
-export function hasRoadsidePlanter(osm,side){
+export function hasRoadsidePlanter(osm,side,dist){
  const p=byRoad.get(osm);
- return !!(p&&p.sides.includes(side));
+ if(!p||!p.sides.includes(side))return false;
+ if(dist!==undefined&&p.from!==undefined&&(dist<p.from||dist>p.to))return false;
+ return true;
 }
 
-// Combined sidewalk setback (metres) for both the S06 1 m planter and the S02–S04/S12/S13 3.6 m roadside planters.
+// Combined sidewalk setback (metres) for both the S06 1 m planter and the S02–S04/S11(court)/S12/S13 3.6 m roadside planters.
 export function roadsideSetback(osm,side,aDistance=0,bDistance=aDistance){
  if(osm===s06Planter.road&&side===s06Planter.side)return setbackPair(osm,aDistance,bDistance);
  const p=byRoad.get(osm);
- if(p&&p.sides.includes(side))return[p.width,p.width];
- return[0,0];
+ if(!p||!p.sides.includes(side))return[0,0];
+ if(p.from!==undefined){const mid=(aDistance+bDistance)/2;if(mid<p.from||mid>p.to)return[0,0];}
+ return[p.width,p.width];
 }
 
 // Paved pedestrian cut-throughs across the roadside planting strip at orthophoto-verified crosswalks,
