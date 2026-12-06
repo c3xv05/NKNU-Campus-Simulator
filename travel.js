@@ -28,13 +28,16 @@ export function findBuildingDestinations(campus,network,profiles={},publicDestin
  for(const area of campus.pavedAreas||[]){const xs=area.ring.map(p=>p[0]),zs=area.ring.map(p=>p[1]);for(let z=Math.min(...zs);z<=Math.max(...zs);z+=2)for(let x=Math.min(...xs);x<=Math.max(...xs);x+=2)if(ringDistance(x,z,area.ring)===0&&network.onMotorRoad(x,z))candidates.push({x,z,road:network.nearest(x,z,true)?.segment.route.osm});}
  const clear=candidates.filter(({x,z})=>!buildings.some(b=>ringDistance(x,z,b.ring)<2.5)&&!campus.water.some(a=>ringDistance(x,z,a.ring)<1));
  for(const target of buildings){
+  // 2026-12-06 user: unnamed footprints and the side-gate facilities (hideLabel) are not listed; the side gate gets one entry below.
+  if(!target.name||target.name.startsWith('未命名')||target.hideLabel)continue;
   const existing=publicDestinations.find(d=>d.label===target.name);if(existing){result.push({...existing,osm:target.osm});continue;}
   const cx=target.ring.reduce((s,p)=>s+p[0]/target.ring.length,0),cz=target.ring.reduce((s,p)=>s+p[1]/target.ring.length,0);let best=null;
   const roads=campus.entranceRoadIds?.[target.osm],profile=profiles[target.osm],edge=profile?.frontEdge??0,a=target.ring[edge],b=target.ring[(edge+1)%target.ring.length],fx=roads?(a[0]+b[0])/2:cx,fz=roads?(a[1]+b[1])/2:cz;
   for(const {x,z,road}of clear){if(roads&&!roads.includes(road))continue;const distance=ringDistance(x,z,target.ring),score=roads?Math.hypot(x-fx,z-fz):distance+Math.hypot(x-cx,z-cz)*.02;if(!best||score<best.score)best={x,z,score};}
   if(!best)throw new Error('無法找到建築傳送點：'+target.osm);
-  result.push({id:'building-'+target.osm,osm:target.osm,label:target.name&&!target.name.startsWith('未命名')?target.name:(profiles[target.osm]?.name||'附屬建築')+'（'+target.osm+'）',x:best.x,z:best.z,yaw:Math.atan2(best.x-fx,best.z-fz),developerOnly:true});
+  result.push({id:'building-'+target.osm,osm:target.osm,label:target.name,x:best.x,z:best.z,yaw:Math.atan2(best.x-fx,best.z-fz),developerOnly:true});
  }
+ if(campus.sideGate){const [gx,gz]=campus.sideGate.center;let best=null;for(const {x,z}of clear){const d=Math.hypot(x-gx,z-gz);if(!best||d<best.d)best={x,z,d};}if(best)result.push({id:'sidegate',label:'側門',x:best.x,z:best.z,yaw:Math.atan2(best.x-gx,best.z-gz),developerOnly:true});}
  return result;
 }
 export const MAX_SCOOTER_SPEED=75/3.6;
