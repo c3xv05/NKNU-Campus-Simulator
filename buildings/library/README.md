@@ -64,3 +64,11 @@
 
 - 路口依正射影像放大（`facilities/library-junction/README.md`）；S04 東側新增路邊停車帶與 3.6 m 白磚，直接接扇形 approach。
 - approach 外緣高度改取實際磚面（`scripts/library-heights.mjs` 的 `sidewalk` 查詢，4.05 m 內順接）；`approach` 以 `approach_raw` 外擴 5 cm 再扣掉扇形 R37.35，ground 仍用原形；`geometry.arrival` 改為 (−14.75, −44.25) 的磚面。B1、`platformOffset`、`groundOutline`、`cuts` 不變。
+
+## 2026-12-06：北側停車場比照正射影像、東側人行步道
+
+- 北側停車場（`PARK`）的範圍是 x 40–90、y 28.2–47.85，另加北排帶 x 48.5–90、y 25.3–28.3。停車格線依 NLSC 2023 正射影像畫雙排。
+- 東北角往東、再往南的弧線是**人行步道**（`EAST_PATH`，2 m 寬，walk kind `east-path`），通到 1F 圖面的 129 圓弧玻璃外，不是車道。
+- 西北車道口從 S10／S11 路口廣場起算（`NW_START = 5.0`）。
+- 1F SW 角缺的樓梯依使用者決定不做。
+

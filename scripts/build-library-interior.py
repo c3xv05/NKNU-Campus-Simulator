@@ -558,16 +558,23 @@ prism(box(53.7, 45.6, 53.9, 47.9), 0, H + 1.0, 'outer')                # E梯 ea
 
 
 # Paved walk round the B1 facades (drawing: dashed perimeter path), full north parking lot (NLSC 2023 PHOTO2),
-# sloped NW entrance/exit driveway to S11 (218881799/399830914), and curved east service driveway loop.
-PARK = box(40.0, 28.2, 88.6, 47.85).difference(box(41.4, 45.5, 54.1, 47.95))
-EAST_CURVE_LINE = LineString([
-    (85.5, 36.5), (91.5, 40.5), (95.5, 48.0), (96.8, 57.5), (95.0, 67.0), (90.5, 76.5), (84.0, 86.5)
+# sloped NW entrance/exit driveway to S11 (218881799/399830914), and the curved east footpath.
+# 2026-12-06 user review against PHOTO2 z20: the lot's north stall row sits on the lit strip y 25.3-30.8 (x 48.5-90)
+# and the lot reaches x 90 on the east; the east arc is a pedestrian path (user: 人行步道, ~2 m, palms on its inner
+# side) from the lot's NE corner to the paving outside the B1 glass arc (129), not a service driveway.
+PARK = unary_union([box(40.0, 28.2, 90.0, 47.85), box(48.5, 25.3, 90.0, 28.3)]).difference(box(41.4, 45.5, 54.1, 47.95))
+EAST_PATH_LINE = LineString([
+    (89.0, 40.8), (91.6, 43.4), (94.6, 47.4), (96.6, 52.0), (97.8, 58.0), (97.4, 63.5), (95.8, 69.0), (93.0, 74.5),
+    (89.0, 79.5), (85.5, 84.0), (84.0, 86.5)
 ])
-EAST_DRIVE = EAST_CURVE_LINE.buffer(2.3, cap_style=1, join_style=1).difference(E1.buffer(.2)).difference(box(85.9, 56.6, 88.4, 71.0))
+EAST_PATH = EAST_PATH_LINE.buffer(1.0, cap_style=1, join_style=1).difference(E1.buffer(.2)).difference(box(85.9, 56.6, 88.4, 71.0)).difference(PARK)
 
 # NW entrance/exit driveway connecting S11 road edge (draw ~(55.8, 7.2), world ~(39, -136))
 # smoothly up to north parking lot edge (draw ~(58.5, 28.2), BASE+0.012).
-nw_mouth_w = W((55.8, 7.2))
+NW_END = 25.4
+NW_START = 5.0   # 2026-12-06: mouth starts on the widened S10/S11 apron (was 7.2, which left a lawn sliver beside the taper)
+NW_X0 = 55.8 - (58.1 - 55.8) * 2.2 / 18.2   # same centre line, extended back to NW_START
+nw_mouth_w = W((NW_X0, NW_START))
 nw_road_h = json.loads(subprocess.check_output([
     'node', '--input-type=module', '-e',
     f"import fs from 'node:fs';import{{createRoadNetwork}}from'./roads.js';import{{createTerrain}}from'./terrain.js';"
@@ -578,17 +585,17 @@ nw_road_h = json.loads(subprocess.check_output([
 nw_rel_start = round(nw_road_h - BASE, 4)
 nw_rel_end = 0.012
 def nw_rel_at(dy):
-    t = max(0.0, min(1.0, (dy - 7.2) / (28.3 - 7.2)))
+    t = max(0.0, min(1.0, (dy - NW_START) / (NW_END - NW_START)))
     return nw_rel_start + (nw_rel_end - nw_rel_start) * (t * t * (3.0 - 2.0 * t))
 
-nw_steps = 12
+nw_steps = 12   # the driveway now ends on the lot's north stall-row strip (NW_END)
 nw_polys = []
 for k in range(nw_steps):
     t0, t1 = k / nw_steps, (k + 1) / nw_steps
-    y0 = 7.2 + (28.3 - 7.2) * t0
-    y1 = 7.2 + (28.3 - 7.2) * t1
-    cx0 = 55.8 + (58.5 - 55.8) * t0
-    cx1 = 55.8 + (58.5 - 55.8) * t1
+    y0 = NW_START + (NW_END - NW_START) * t0
+    y1 = NW_START + (NW_END - NW_START) * t1
+    cx0 = NW_X0 + (58.1 - NW_X0) * t0
+    cx1 = NW_X0 + (58.1 - NW_X0) * t1
     hw0 = 3.8 + 1.4 * max(0.0, 1.0 - t0 * 2.5) ** 2
     hw1 = 3.8 + 1.4 * max(0.0, 1.0 - t1 * 2.5) ** 2
     strip = Polygon([(cx0 - hw0, y0), (cx0 + hw0, y0), (cx1 + hw1, y1), (cx1 - hw1, y1)])
@@ -605,14 +612,15 @@ _nwt = tris(NW_DRIVE)
 _nwyv = [round(nw_rel_at(_inv((_nwt[2 * i], _nwt[2 * i + 1]))[1]), 4) for i in range(len(_nwt) // 2)]
 walks.append({'t': _nwt, 'y': round((nw_rel_start + nw_rel_end) / 2, 4), 'yv': _nwyv, 'm': 'asphalt', 'k': 'parking-driveway'})
 
-apron = unary_union([E1.buffer(2.2, join_style=2).difference(E1), PARK, EAST_DRIVE, box(40.2, 45.8, 42.1, 47.9)]).difference(deck.buffer(.3)).difference(fan.buffer(.3))
+apron = unary_union([E1.buffer(2.2, join_style=2).difference(E1), PARK, box(40.2, 45.8, 42.1, 47.9)]).difference(deck.buffer(.3)).difference(fan.buffer(.3))
 apron = apron.difference(box(85.9, 56.6, 88.4, 71.0)).difference(box(41.9, 45.5, 54.0, 47.85))
-walk(apron.difference(PARK).difference(EAST_DRIVE), .0, 'paving', kind='apron')
+walk(apron.difference(PARK).difference(EAST_PATH), .0, 'paving', kind='apron')
+walk(EAST_PATH.buffer(.15).difference(apron).difference(PARK).difference(E1.buffer(.2)), .0, 'paving', kind='east-path')   # paving 15 cm past the terrain-cut rim
 walk(EAST_OUT_1F.intersection(E2).difference(apron), .0, 'paving', kind='129')
-walk(unary_union([PARK, EAST_DRIVE]).buffer(0), .012, 'asphalt', kind='parking')
+walk(PARK, .012, 'asphalt', kind='parking')
 
-# Outer masonry curb skirts along north parking lot & east curved driveway to seal against east hillside
-park_east_union = unary_union([PARK, EAST_DRIVE]).buffer(0)
+# Outer masonry curb skirts along the north parking lot (seal against the hillside)
+park_east_union = PARK
 for ring_coords in [list(p.exterior.coords) for p in parts(park_east_union.simplify(0.4))]:
     for i in range(len(ring_coords) - 1):
         a, b = ring_coords[i], ring_coords[i + 1]
@@ -622,6 +630,16 @@ for ring_coords in [list(p.exterior.coords) for p in parts(park_east_union.simpl
         if E1.distance(Point(mx, my)) < 0.4 or NW_DRIVE.distance(Point(mx, my)) < 0.4:
             continue
         skirts.append({'a': W(a), 'b': W(b), 'y0': -2.8, 'ya': 0.012, 'yb': 0.012, 'm': 'trim'})
+
+# East footpath edges: thin trim skirts below the paving close the terrain-cut rim (otherwise sky shows through as
+# light-blue slivers from a low viewpoint, 2026-12-06 first-person check).
+_open = unary_union([PARK, apron, EAST_OUT_1F]).buffer(.3)
+for ring_coords in [list(p.exterior.coords) for p in parts(EAST_PATH.buffer(.15).simplify(0.05))]:   # under the paving edge, outside the cut rim
+    for i in range(len(ring_coords) - 1):
+        a, b = ring_coords[i], ring_coords[i + 1]
+        if math.hypot(b[0] - a[0], b[1] - a[1]) < 0.05 or _open.contains(Point((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)):
+            continue
+        skirts.append({'a': W(a), 'b': W(b), 'y0': -2.8, 'ya': 0.0, 'yb': 0.0, 'm': 'trim'})
 
 # Painted parking bays: south row (east & west of E stair) + north row (west & east of NW driveway entrance)
 paint = []
@@ -637,15 +655,15 @@ for i in range(6):
     x = 41.2 + i * 2.5
     paint.append(LineString([(x, 28.8), (x, 34.4)]).buffer(.06))
 paint.append(LineString([(41.2, 28.8), (53.7, 28.8)]).buffer(.06))
-for i in range(10):
-    x = 64.0 + i * 2.5
-    paint.append(LineString([(x, 28.8), (x, 34.4)]).buffer(.06))
-paint.append(LineString([(64.0, 28.8), (86.5, 28.8)]).buffer(.06))
+for i in range(11):   # north-east stall row on the lit strip (PHOTO2: stall lines y 25.3-30.8, x ~63-89)
+    x = 63.0 + i * 2.5
+    paint.append(LineString([(x, 25.8), (x, 31.0)]).buffer(.06))
+paint.append(LineString([(63.0, 25.8), (88.0, 25.8)]).buffer(.06))
 prism(unary_union(paint).intersection(PARK), .0, .03, 'paint', False)
 
 # ------------------------------------------------------------------ terrain / ground cut
-ground = unary_union([E1, deck, fan, p203, apron, PARK, EAST_DRIVE, NW_DRIVE, approach_raw, EAST_OUT_1F.intersection(E2)]).buffer(.05)
-site_ring = unary_union([E1.buffer(2.4), deck.buffer(1.0), box(40, 28, 89, 48), EAST_DRIVE.buffer(0.6), box(85.6, 55, 89, 72)]).buffer(0)
+ground = unary_union([E1, deck, fan, p203, apron, PARK, EAST_PATH, NW_DRIVE, approach_raw, EAST_OUT_1F.intersection(E2)]).buffer(.05)
+site_ring = unary_union([E1.buffer(2.4), deck.buffer(1.0), box(40, 28, 90.5, 48), box(48, 25, 90.5, 29), EAST_PATH.buffer(0.6), box(85.6, 55, 89, 72)]).buffer(0)
 site_ring = max(parts(site_ring), key=lambda p: p.area).simplify(.3)
 
 # The terrain cut is the paved site grown by 5 cm; along the outer edge that rim had nothing over it, so the sky showed

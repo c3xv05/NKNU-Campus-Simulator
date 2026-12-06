@@ -54,4 +54,11 @@ assert.equal(s.blocked(...W(53.7,46.8),.35,base+4.5),true,'E stair east end guar
 // Floor containment: interior walls stay under their floor's slab (never poke into the slab above).
 for(const p of d.prisms)if(p.m==='inner'&&p.y1!==5.5){assert(p.y0<4.5?p.y1<=4.5-d.slab+.01:p.y1<=9.0-d.slab+.01,`inner prism ${p.y0}..${p.y1} violates slab containment`);}
 assert((d.skirts||[]).length>20,'sloped approach perimeter skirts present');
+// 2026-12-06 user review (NLSC 2023 PHOTO2): the east arc is a ~2 m pedestrian path from the lot's NE corner to the
+// paving outside the B1 glass arc (129), not a driveway; the lot includes the north stall-row strip.
+{const inv=(wx,wz)=>{const dx=wx-T.tx,dz=wz-T.tz;return[T.a*dx+T.b*dz,-T.b*dx+T.a*dz];};
+ const pts=k=>d.walks.filter(w=>w.k===k).flatMap(w=>{const o=[];for(let i=0;i<w.t.length;i+=2)o.push(inv(w.t[i],w.t[i+1]));return o;});
+ const park=pts('parking'),path=pts('east-path');assert(path.length>0,'east footpath present');
+ assert(Math.max(...park.map(p=>p[0]))<90.1,'no asphalt drive east of the lot');assert(Math.min(...park.map(p=>p[1]))<25.5,'lot reaches the north stall-row strip');
+ route('lot NE corner -> east footpath -> 129 outside the glass arc',[88.0,38.0],base+.1,[[3.6,5.4],[3.0,4.0],[2.0,4.6],[1.2,6.0],[-0.4,5.5],[-1.6,5.5],[-2.8,5.5],[-3.5,5.0],[-3.5,4.5],[-1.5,2.5]],0);}
 console.log(JSON.stringify({result:'PASS',base:+base.toFixed(2),prisms:d.prisms.length,walks:d.walks.length,skirts:(d.skirts||[]).length,labels:d.labels.length}));

@@ -199,14 +199,38 @@ export function createRoadNetwork(roads,height,tags={},options={}) {
   const previousSurface=options.sharedGradeGrid?gradeGrid(ungriddedSurfaceHeight,undefined,{smooth:true}):ungriddedSurfaceHeight;
   // Add the correction on the same triangles as asphalt, tiles and walking support.
   const junctionOffset=options.localJunctionGrade===false||!hasLocalJunction(roads)?()=>0:options.sharedGradeGrid?gradeGrid(localJunctionOffset):localJunctionOffset;
-  const surfaceHeight=(x,z)=>previousSurface(x,z)+junctionOffset(x,z);
+  const carriagewayHeight=(x,z)=>previousSurface(x,z)+junctionOffset(x,z);
+  // Junction fillets flagged gradeTerrain (wide aprons far from any centre line, e.g. S10/S11, 2026-12-06):
+  // - their asphalt height is an inverse-distance blend of the joined roads' centre-line heights, eased in from each
+  //   carriageway edge, instead of the per-road extrapolation that dipped ~3 m below both roads 10 m off the centre line;
+  // - gradeTerrain pulls the lawn down to that asphalt like the carriageway does, so the 4 m terrain grid leaves no raised
+  //   bank over the kerb with sky showing underneath.
+  const gradedFillets=(options.junctionFillets||[]).filter(a=>a.gradeTerrain).map(a=>{const xs=a.ring.map(p=>p[0]),zs=a.ring.map(p=>p[1]);
+    return {ring:a.ring,contains:prepareRingContains(a.ring),west:Math.min(...xs),east:Math.max(...xs),north:Math.min(...zs),south:Math.max(...zs),segments:segments.filter(s=>(a.routes||[]).includes(s.route.osm))};});
+  function filletSurface(x,z){
+    const h=carriagewayHeight(x,z);
+    for(const a of gradedFillets){if(!a.segments.length||x<a.west-14||x>a.east+14||z<a.north-14||z>a.south+14)continue;
+      // Same reach as the lawn grading below (1.5 cells + 8 m), so the graded lawn meets the kerb at the asphalt height.
+      const inside=a.contains(x,z)?1:1-ease(6,14,ringDistance(x,z,a.ring));if(!inside)continue;
+      const near=new Map();
+      for(const s of a.segments){const t=clamp(((x-s.a.x)*s.dx+(z-s.a.z)*s.dz)/(s.length*s.length),0,1),px=s.a.x+s.dx*t,pz=s.a.z+s.dz*t,d=Math.hypot(x-px,z-pz),o=s.route.osm;
+        if(!near.has(o)||d<near.get(o).d)near.set(o,{d,px,pz,half:s.width/2});}
+      let sum=0,wsum=0,gap=Infinity;
+      for(const n of near.values()){const g=Math.max(0,n.d-n.half),w=1/((g+.5)*(g+.5));sum+=carriagewayHeight(n.px,n.pz)*w;wsum+=w;gap=Math.min(gap,g);}
+      if(!wsum)continue;return h+(sum/wsum-h)*inside*ease(0,4,gap);}
+    return h;
+  }
+  // On the shared grade grid like the other corrections, so asphalt, tiles and walking stay on the same triangles.
+  const filletOffset=gradedFillets.length?(options.sharedGradeGrid?gradeGrid((x,z)=>filletSurface(x,z)-carriagewayHeight(x,z)):(x,z)=>filletSurface(x,z)-carriagewayHeight(x,z)):null;
+  const surfaceHeight=filletOffset?(x,z)=>carriagewayHeight(x,z)+filletOffset(x,z):carriagewayHeight;
+  const filletWeight=(x,z,step)=>{let w=0;for(const a of gradedFillets){if(x<a.west-step*1.5-8||x>a.east+step*1.5+8||z<a.north-step*1.5-8||z>a.south+step*1.5+8)continue;w=Math.max(w,1-ease(step*1.5,step*1.5+8,ringDistance(x,z,a.ring)));}return w;};
   function gradeTerrain(mesh,protectedAreas=[]) {
     for(let r=0;r<mesh.rows;r++)for(let c=0;c<mesh.columns;c++){
-      const x=mesh.west+c*mesh.step,z=mesh.north+r*mesh.step,road=nearest(x,z);if(!road&&!paved.some(a=>pavedWeight(a,x,z)>0))continue;
+      const x=mesh.west+c*mesh.step,z=mesh.north+r*mesh.step,road=nearest(x,z),fw=gradedFillets.length?filletWeight(x,z,mesh.step):0;if(!road&&!fw&&!paved.some(a=>pavedWeight(a,x,z)>0))continue;
       const side=road?Math.sign((x-road.segment.a.x)*(-road.segment.dz)+(z-road.segment.a.z)*road.segment.dx):0;
       const dist=road?road.segment.distance+road.t*road.segment.length:0;
       const shift=road&&hasRoadsidePlanter(road.segment.route.osm,side,dist)?SIDEWALK_WIDTH:0;
-      const inner=(road?.width||0)/2+shift+mesh.step*1.5,outer=inner+14;if((road?.d??Infinity)>=outer&&!paved.some(a=>pavedWeight(a,x,z)>0))continue;
+      const inner=(road?.width||0)/2+shift+mesh.step*1.5,outer=inner+14;if((road?.d??Infinity)>=outer&&!fw&&!paved.some(a=>pavedWeight(a,x,z)>0))continue;
       let levelFade=1;
       if(siteLevels.levelAt(x,z)!==null){
         const s06w=s06Grade?.sample(x,z).weight||0;
@@ -214,7 +238,7 @@ export function createRoadNetwork(roads,height,tags={},options={}) {
         levelFade=s06w;
       }
       if(protectedAreas.some(a=>x>=a.west&&x<=a.east&&z>=a.north&&z<=a.south&&a.contains(x,z)))continue;
-      let weight=Math.max(1-ease(inner,outer,road?.d??Infinity),...paved.map(a=>pavedWeight(a,x,z)))*levelFade;if(gradedAt(x,z)||junctionOffset(x,z)!==0)for(const pad of gradePads)if(x>=pad.west&&x<=pad.east&&z>=pad.north&&z<=pad.south)weight*=ease(0,roadGrade?.config.buildingBlend??2,ringDistance(x,z,pad.ring));const index=r*mesh.columns+c;
+      let weight=Math.max(1-ease(inner,outer,road?.d??Infinity),fw,...paved.map(a=>pavedWeight(a,x,z)))*levelFade;if(gradedAt(x,z)||junctionOffset(x,z)!==0)for(const pad of gradePads)if(x>=pad.west&&x<=pad.east&&z>=pad.north&&z<=pad.south)weight*=ease(0,roadGrade?.config.buildingBlend??2,ringDistance(x,z,pad.ring));const index=r*mesh.columns+c;
       mesh.heights[index]+=(surfaceHeight(x,z)-.015-mesh.heights[index])*weight;
     }
   }

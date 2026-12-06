@@ -1,5 +1,30 @@
 # 新對話接續摘要
 
+## 2026-12-06（圖資大樓北側停車場比照正射影像、東側弧線改為人行步道、S10／S11 路口南緣）
+
+使用者走查 NLSC 2023 正射影像比對後的決定：1. 東北角繞到東側的弧線是**人行步道**，通到圖資大樓一樓（遊戲 B1）圓弧玻璃外的 129 戶外區；2. 處理 S10／S11 路口南緣；3. 停車場比照現實；4. 缺的樓梯不處理。此條取代同日前一條「東側弧形聯絡車道」與停車場範圍的描述。
+- `scripts/build-library-interior.py`：
+  - `EAST_DRIVE` 改為 `EAST_PATH`，是 2 m 寬鋪面步道，walk kind 為 `east-path`。鋪面比地形挖除寬 0.15 m，避免露出天空色細縫；外緣做 trim 裙邊。
+  - `PARK` 東界收在 x 90。新增北排停車格帶 `box(48.5,25.3,90,28.3)`，停車格線 y 25.8–31.0、x 63–88，共 11 格。
+  - 西北車道口 `NW_START` 從 7.2 改為 5.0，接上加寬後的 S10／S11 路口。
+- `scripts/build-s10-s11-junction.py`：
+  - 路口廣場南緣依正射影像的可見瀝青與黃色穿越帶重描（多出約 522 m²），並以漸收的曲線接回 S11 路緣。
+  - fillet 加上 `gradeTerrain:true` 與 `routes:[S10,S11]`。
+  - `campus.s10S11Junction.markingCuts` 會收起廣場內的車道線。
+- `roads.js`：
+  - `gradeTerrain` 的 fillet 用兩條路中心線高度做反距離加權的路面（`filletSurface`）。
+  - 加權結果以 `gradeGrid` 的偏移量疊加，`sidewalk-level` 仍然精確。
+  - 地形在 fillet 周圍 8 m 內一起整平，不再出現瀝青懸空或下陷。
+- `road-renderer.js`：gradeTerrain fillet 的環邊加一圈瀝青帶（內 0.1 m、外 0.3 m，每 0.5 m 切一段貼合路面，凸角補楔形），蓋住路緣髮絲縫。
+- `data/road-markings.js`：`xingyue-gym-sw` 穿越帶加 `span:[-3.5,10.6]`，延伸到加寬後的南緣。
+- 局部重建用 `REBUILD_WINDOW=20,-180,105,-50`，依序跑 `build-pedestrian-patches` → `build-sidewalk-plan` → `build-motor-pavement-plan` → `build-road-regions`，再跑 `build-library-interior.py` 和 `build-building-catalog.py`。
+- 注意：
+  - 南緣被樹冠遮住，是依可見瀝青和穿越帶推估的；EMAP 道路範圍再往南 1–2 m。
+  - 北排停車格在正射影像上可能有部分是建築陰影。
+- 驗證：
+  - 以下測試全數通過：`library-interior`（新增東側步道從停車場東北角走到 129 的斷言）、`library-junction`、`roads`、`road-markings`、`sidewalk-level`、`frontage-alignment`、`arrival-landscape`、`roadside-planters`、`relocation-window`、`travel-landscape`、`s05-frontage-grade`、`selected-road-widths`、`developer-travel`、`campus-plazas`。
+  - Playwright 地面與空拍截圖確認接縫。
+
 ## 2026-12-06（S11 籃球場南側人行道外移 3.6 m 與路側花圃，避開地下車庫車道）
 
 依使用者續指示，S11（`218881799`）籃球場旁既有南側人行道（`basketball-south-sidewalk`，`d = 0..67 m`，球場側 `side = -1`）同步向馬路反方向外移一個人行道寬度（`3.6 m`），並在馬路與外移人行道之間補設同款 3.6 m 路側花圃（僅草、樹、路燈），同時完整避開籃球場地下停車場車道（`courtParking.entrance`）：
