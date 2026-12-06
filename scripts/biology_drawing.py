@@ -80,6 +80,9 @@ TREE_PIT_SIZE = 8.2
 # User 2026-12-06: the terraces looked too compressed/steep, so the +0..+500 zone is stretched toward S01 along the axis
 # (plaza-side edge fixed, plan otherwise as drawn), using up most of the flat apron to the road. Model choice, metres.
 TERRACE_EXTEND = 3.0
+# User 2026-12-06: the beds along both outer walls stand higher than the stair beside them (the beds between the ramps
+# stay flush with the treads, user 2026-11-25). Metres above the tread on the same line; model choice.
+WALL_PLANTER_RAISE = 0.6
 DRAWING_TOP = 510                 # plaza (+510) maps to the hall floor; +0 maps to S01
 
 

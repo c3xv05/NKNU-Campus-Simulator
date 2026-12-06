@@ -122,7 +122,7 @@ def terraces(F):
     walls = []
     for wx0, wx1 in D.WALL_BOX:
         for ya, yb, h in treads(D.LEFT if wx0 < D.AXIS_X else D.RIGHT):
-            walls.append({'ring': F.rect((wx0, ya, wx1, yb)), 'h': h, 'raise': 0})
+            walls.append({'ring': F.rect((wx0, ya, wx1, yb)), 'h': h, 'raise': D.WALL_PLANTER_RAISE})
     return pieces, planters, walls
 
 

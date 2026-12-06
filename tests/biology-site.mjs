@@ -31,7 +31,7 @@ for(const b of ['bio-a','bio-b']){const I=read(`buildings/${b}/interior.json`),T
  assert.ok(low>=-.15,`${b}: ground beside the 1F shell is ${low.toFixed(2)} m below 1F`);}
 
 // Strips: outside buildings and terrace; upper strip meets the mesh at its far edge.
-const rings=[...c.buildings.filter(a=>[444867696,444867695].includes(a.osm)).map(a=>a.ring),c.bioConnection.stairs.ring];
+const rings=[...c.buildings.filter(a=>[444867696,444867695].includes(a.osm)).map(a=>a.ring),c.bioConnection.stairs.ring,...(c.campusTransitions.find(a=>a.id==='biology-s01-apron')?.regions||[]).map(r=>r[0])];
 for(const s of site.surfaces)for(const {p} of s.tris){const cx=(p[0][0]+p[1][0]+p[2][0])/3,cz=(p[0][2]+p[1][2]+p[2][2])/3;
  for(const r of rings)assert.ok(ringDistance(cx,cz,r)>0,s.id+' triangle inside a Bio ring or the terrace');}
 let worst=0;for(const st of site.stations){if(st.s<site.core[0]||st.s>site.core[1])continue;const [x,z]=site.point(st.s,site.offset+site.config.strip-.02),h=site.heightAt(x,z);if(h===null)continue;worst=Math.max(worst,Math.abs(h-t.height(x,z)));}
