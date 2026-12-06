@@ -9,3 +9,5 @@
 2026-11-13最新使用者要求：警衛室西南移貼牆與道路，保留10×7m量體並沿牆轉向。北側短牆reach改10.6m，南側仍9m、門口5.2m保留。新增west-wall.json從南側短牆接車棚西緣，再沿既有西校界近似路徑至大門西側圍牆端；這是本次已確認的西段，並非整圈校界或恢復先前取消的擋土牆。
 
 west-wall.js的薄牆依實際分片地形逐公尺採樣，牆底埋入地面，地形不為牆額外抬升；渲染、碰撞、地圖與植栽避讓共用線形。驗證見tests/sidegate-west-wall.mjs、sidegate-west-wall-geometry.py與sidegate-west-wall-browser.py。
+
+2026-12-06使用者：警衛室、回收場、水塔保留，但名稱不在遊戲中顯示（hideLabel／mapLabel:false）；開發者快速傳送只保留一個「側門」。
