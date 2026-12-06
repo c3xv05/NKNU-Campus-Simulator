@@ -3,6 +3,7 @@ import {r04RegionAt} from './r04-vegetation.js';
 import {siteLawnAt} from './site-levels.js';
 import {isS06WestForest} from './terrain-calibration.js';
 import {zones} from './legacy-zones.js';
+import {inBiyinShoreForest} from './biyin-shore-forest.js';
 export const landcover={
  A1:{type:'forest',label:'樹林',note:'舊版區域備註；擋土牆已依後續指示移除。入口三角區為尖端朝南的水滴花圃。'},
  A2:{type:'flowers',label:'花田',note:'大部分空地為花田。'},
@@ -16,6 +17,8 @@ export const landcover={
 export const northernRoad=[[-195,-259],[-181,-276],[-167,-289],[-121,-311],[-74,-358],[-64,-396],[-17,-427],[0,-435]];
 export function zoneAt(x,z){return zones.find(q=>{const[w,n,e,s]=q.box;return x>=w&&x<e&&z>=n&&z<s;});}
 export function coverAt(x,z,legacy=false){
+ // 碧茵湖 lakeside forest (2026-12-05) is current-only, so the frozen seeded plant sequence (legacy=true) is unchanged.
+ if(!legacy&&inBiyinShoreForest(x,z))return 'forest';
  const observed=observedRegionAt(x,z);if(observed==='R09')return 'forest';if(observed==='R02')return 'flowers';
  const refined=r04RegionAt(x,z,legacy);if(refined)return refined.category==='forest'?'forest':'lawn';
  if(siteLawnAt(x,z,legacy))return 'lawn';

@@ -8,6 +8,7 @@ import {offsetRing} from './building-layout.js';
 import {ringDistance} from './terrain.js';
 import {coverAt} from './landcover.js';
 import {landscapeSeedAreas} from './data/landscape-seed-areas.js';
+import {biyinShoreForest,inBiyinShoreForest} from './biyin-shore-forest.js';
 import {createTreeSpecies,treeSpeciesIndex,treeCrownPalette} from './tree-models.js';
 function bezier(a,b,c,d,t){const u=1-t;return[u*u*u*a[0]+3*u*u*t*b[0]+3*u*t*t*c[0]+t*t*t*d[0],u*u*u*a[1]+3*u*u*t*b[1]+3*u*t*t*c[1]+t*t*t*d[1]];}
 export function entranceBed(){
@@ -73,6 +74,10 @@ export function createLandscapeLayout(campus,network,height){
   if(coverAt(px,pz,true)==='weeds'&&eligible(px,pz,.5))weeds.push({x:px,z:pz,y:height(px,pz),size:.6+random()*.9,tint:random()});
  }
  for(let z=483;z<519;z+=1.1)for(let x=-277;x< -258;x+=1.1)if(ringDistance(x,z,bed)===0)flowers.push({x,z,y:height(x,z)+.2,size:.65,tint:(Math.round(x+z)%3+3)%3});
+ // 碧茵湖 lakeside forest (user 2026-12-05): its own random sequence, appended after the seeded plants so nothing else moves.
+ {let s=biyinShoreForest.seed;const rnd=()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};const F=biyinShoreForest,step=F.spacing;
+  for(let z=F.z0;z<F.z0+F.rows*F.cell;z+=step)for(let x=F.x0;x<F.x0+F.cols*F.cell;x+=step){const px=x+(rnd()-.5)*4,pz=z+(rnd()-.5)*4,size=1+rnd()*.6,tint=rnd();
+   if(inBiyinShoreForest(px,pz)&&eligible(px,pz,3,currentAreas))trees.push({x:px,z:pz,y:height(px,pz),size,tint});}}
  const wall=[]; // Retaining walls removed at the user’s request.
  // Preserve the seeded campus layout: remove only plants crossing the new Jiyuan shell.
  // Filtering after generation avoids shifting every later random tree/flower in the campus.
