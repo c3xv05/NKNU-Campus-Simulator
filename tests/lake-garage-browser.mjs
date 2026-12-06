@@ -1,6 +1,7 @@
 // Lake-bed garage under 碧茵湖 (road 492887729 dead end): the pump-house door opens, the turntable
 // lift carries the player down and turns them to face the hall, visitors can drive only the one
-// highlighted limited model, and a car can ride the lift back up and leave by the road.
+// highlighted limited model, visitors need the door code (pieced together from hidden notes) while
+// developers walk straight in, and a car can ride the lift back up and leave by the road.
 // Needs a static server on 127.0.0.1:8000 and THREE_MODULE_PATH pointing at three@0.160.1's build.
 import {createRequire} from 'node:module';
 const {chromium}=createRequire(import.meta.url)('playwright');   // run with NODE_PATH=$(npm root -g) if not installed locally
@@ -23,8 +24,26 @@ let v=await s();
 assert(v.cars>=28&&v.limited===8,'garage should hold ~30 cars with all 8 limited models '+JSON.stringify(v));
 const {surface,hall}=await page.evaluate('window.__lg.g.levels');
 assert(Math.abs(surface-(-15.05))<.3&&surface-hall>6,'levels '+surface+' '+hall);
-// Walk from the road end into the pump house; the door opens and the lift goes down, turning 90°.
-await page.evaluate('window.__lg.pose(366,-61.4,undefined,-Math.PI/2)');
+// Developers pass the door without a code.
+await page.evaluate("import('./developer-auth.js').then(a=>a.loginDeveloper('0315'))");
+assert(await page.evaluate('window.__lg.g.access()'),'developer should have access');
+await page.evaluate("import('./developer-auth.js').then(a=>a.logoutDeveloper())");
+assert(!(await page.evaluate('window.__lg.g.access()')),'visitor must not have access before the code');
+// A hidden note can be read.
+await page.evaluate('window.__lg.pose(-12.5,-45.2,undefined,0)');await page.waitForTimeout(300);
+await page.evaluate('window.__lg.interact()');
+assert((await page.locator('#info').innerText()).includes('民國 43 年')&&(await page.evaluate('window.__lg.g.clues().found')).includes('library'),'library note should be readable');
+// Visitors: the door stays shut and blocks; the keypad rejects a wrong code and accepts 195407.
+await page.evaluate('window.__lg.pose(366,-61.4,undefined,-Math.PI/2)');await page.waitForTimeout(1500);
+assert((await s()).door===0,'door must stay closed for visitors');
+await page.keyboard.down('w');await page.waitForTimeout(1500);await page.keyboard.up('w');
+assert((await s()).x<368,'closed door must block');
+await page.evaluate('window.__lg.interact()');assert(await page.evaluate('window.__lg.g.dialogOpen()'),'keypad should open');
+await page.fill('#lakeCode','20240101');await page.click('#lakeEnter');await page.waitForTimeout(300);
+assert(await page.evaluate('window.__lg.g.dialogOpen()')&&(await page.locator('#lakeMsg').innerText()).includes('錯誤'),'wrong code accepted');
+await page.fill('#lakeCode','195407');await page.click('#lakeEnter');await page.waitForTimeout(500);
+assert(!(await page.evaluate('window.__lg.g.dialogOpen()'))&&await page.evaluate('window.__lg.g.access()'),'right code should unlock');
+// Walk into the pump house; the door opens and the lift goes down, turning 90°.
 await until(x=>x.door>.95);
 await page.keyboard.down('w');await until(x=>x.x>370.5,30000);await page.keyboard.up('w');
 v=await until(x=>!x.lift.moving&&x.lift.level==='bottom');
