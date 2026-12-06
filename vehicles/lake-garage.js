@@ -371,6 +371,89 @@ export function createLakeGarage(THREE, scene, { walkHeight, garageCars, isDevel
 
   function canDrive(car) { return !car?.secret || isDeveloper() || car === allowed; }
 
+  // ======================= access: keypad + hidden clues =======================
+  // Developers walk straight in. Visitors need the door code: the school's founding year and
+  // month (民國43年7月 省立高雄女子師範學校 → 195407), pieced together from notes hidden on campus.
+  // Only a hash is kept here; this is a game puzzle, not a security boundary.
+  const CODE_HASH = '178fdb8c9732e1b8c33c1a9be8136c41ad2c3802069a994b306f1f0e25043611';
+  const KEY = 'nknu-lake-garage';
+  const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { return {}; } })();
+  const store = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch {} };
+  saved.found = Array.isArray(saved.found) ? saved.found : [];
+  const access = () => isDeveloper() || saved.unlocked === true;
+  const CLUES = [
+    { id: 'gate', at: [-279.8, 510.4], title: '紙條 1 · 大門', text: '碧茵湖邊那間抽水站，從來沒抽過水。鐵門的密碼，是這所學校的「生日」。' },
+    { id: 'library', at: [-12.5, -46], title: '紙條 2 · 圖資大樓', text: '這所大學最早是一所「女子師範學校」，創立於民國 43 年。（民國年 ＋ 1911 ＝ 西元年）' },
+    { id: 'canteen', at: [-230.3, -36.6], title: '紙條 3 · 歸燕食巢', text: '校史沿革的第一格寫著：「43年7月 省立高雄女子師範學校」。' },
+    { id: 'lake', at: [348, -58.5], title: '紙條 4 · 湖邊小路', text: '門禁格式：西元年 4 位 ＋ 月份 2 位，共 6 個數字。沿著這條路走到底。' },
+  ];
+  const paperMat = new THREE.MeshStandardMaterial({ color: 0xefe6d2, roughness: .9, emissive: 0x3a3428, side: THREE.DoubleSide });
+  const stakeMat = std(0x6b5440, { roughness: .9 });
+  const sparkMat = new THREE.SpriteMaterial({ color: 0xf6dc9a, transparent: true, opacity: .6, depthWrite: false, blending: THREE.AdditiveBlending });
+  for (const c of CLUES) {
+    const [x, z] = c.at, y = walkHeight(x, z);
+    const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = (x * 7 + z * 3) % 6; scene.add(g);
+    slab(-.04, .04, 0, .85, -.04, .04, stakeMat, g, { shadow: false });
+    const paper = new THREE.Mesh(new THREE.PlaneGeometry(.32, .24), paperMat); paper.position.set(0, .8, .05); paper.rotation.x = -.35; g.add(paper);
+    const spark = new THREE.Sprite(sparkMat); spark.scale.setScalar(.35); spark.position.set(0, 1.05, .05); g.add(spark);
+    c.y = y; c.spark = spark;
+  }
+  // Keypad beside the door.
+  const padTex = textTexture(THREE, 128, 192, (g, w, h) => {
+    g.fillStyle = '#1b2228'; g.fillRect(0, 0, w, h); g.fillStyle = '#63e4ff'; g.fillRect(12, 12, w - 24, 30);
+    g.font = 'bold 22px monospace'; g.textAlign = 'center';
+    for (let i = 0; i < 12; i++) { const r = Math.floor(i / 3), col = i % 3; g.fillStyle = '#3b464e'; g.fillRect(14 + col * 36, 56 + r * 33, 30, 27); g.fillStyle = '#e8e2d6'; g.fillText('123456789*0#'[i], 29 + col * 36, 77 + r * 33); }
+  });
+  panel(padTex, .3, .45, BX0 - .02, Ys + 1.35, DOOR.z0 - .55, -Math.PI / 2, outside);
+  const padLed = slab(BX0 - .04, BX0, Ys + 1.62, Ys + 1.65, DOOR.z0 - .62, DOOR.z0 - .48, M.red, outside, { shadow: false });
+
+  function nearClue(p) { return CLUES.find(c => Math.hypot(p.x - c.at[0], p.z - c.at[1]) < 2.4 && Math.abs(p.y - c.y) < 2.5) || null; }
+  function readClue(c) {
+    if (!saved.found.includes(c.id)) { saved.found.push(c.id); store(); }
+    return `<strong>📜 ${c.title}</strong><div>${c.text}</div><small>已找到線索 ${saved.found.length} / ${CLUES.length}</small>`;
+  }
+  function nearKeypad(p) { return !access() && p.x < BX0 + .2 && p.x > BX0 - 6 && Math.abs(p.z - CZ) < 4.5 && Math.abs(p.y - Ys) < 2; }
+
+  // Keypad dialog (Morandi palette, matching the room-search dialog).
+  const dlg = document.createElement('dialog'); dlg.id = 'lakeKeypad';
+  dlg.style.cssText = 'overflow:hidden;color:#f4f1ea;background:#56625d;border:1px solid #a39c8f;border-radius:20px;padding:18px;width:min(400px,94vw);box-shadow:0 20px 70px #0008';
+  dlg.innerHTML = `<form method="dialog" style="display:grid;gap:10px">
+    <div style="display:flex;justify-content:space-between;align-items:center"><strong style="font-size:18px">🔒 抽水站門禁</strong><button value="cancel" type="submit" style="padding:6px 12px;min-height:36px">✕</button></div>
+    <p style="margin:0;font-size:13px;line-height:1.6;color:#e8e2d6">請輸入 6 位數字門禁密碼。</p>
+    <input id="lakeCode" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]*" placeholder="••••••" aria-label="門禁密碼"
+      style="width:100%;min-width:0;box-sizing:border-box;font:inherit;font-size:26px;letter-spacing:10px;text-align:center;padding:10px;border-radius:11px;border:1px solid #a39c8f;background:#f4f6f2;color:#14232b">
+    <p id="lakeMsg" role="status" style="margin:0;min-height:20px;font-size:13px;color:#e8cfc2"></p>
+    <button id="lakeEnter" value="default" type="submit">確認</button>
+    <details><summary style="cursor:pointer;font-size:13px">📜 已找到的線索</summary><div id="lakeClues" style="font-size:12px;line-height:1.7;margin-top:6px"></div></details>
+  </form>`;
+  document.body.append(dlg);
+  dlg.addEventListener('keydown', e => e.stopPropagation());
+  dlg.addEventListener('keyup', e => e.stopPropagation());
+  const codeInput = dlg.querySelector('#lakeCode'), msg = dlg.querySelector('#lakeMsg');
+  let wrong = 0;
+  async function sha(text) {
+    if (!globalThis.crypto?.subtle) return null;
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  async function tryCode(code) {
+    if ((await sha(code.trim())) === CODE_HASH) { saved.unlocked = true; store(); return true; }
+    return false;
+  }
+  dlg.querySelector('form').addEventListener('submit', async e => {
+    if (e.submitter?.value === 'cancel') return;
+    e.preventDefault();
+    if (await tryCode(codeInput.value)) { dlg.close(); toast('🔓 密碼正確 · 鐵門開啟，歡迎來到湖底車庫', 3000); return; }
+    wrong++; codeInput.value = '';
+    msg.textContent = wrong >= 3 ? `密碼錯誤（${wrong} 次）· 提示：線索藏在大門、圖資大樓、歸燕食巢與湖邊小路` : '密碼錯誤';
+  });
+  function openKeypad() {
+    if (access()) return;
+    const list = CLUES.filter(c => saved.found.includes(c.id));
+    dlg.querySelector('#lakeClues').innerHTML = list.length ? list.map(c => `<div><b>${c.title}</b>：${c.text}</div>`).join('') : '還沒有找到任何線索。校園裡藏著幾張紙條……';
+    msg.textContent = ''; codeInput.value = ''; dlg.showModal(); codeInput.focus();
+  }
+
   // ======================= queries =======================
   function supportAt(x, z, y) {
     if (inRect(x, z, CAB)) return Math.abs(y - lift.y) < 1.0 && (!lift.moving || lift.carrying) ? lift.y : null;
@@ -428,7 +511,9 @@ export function createLakeGarage(THREE, scene, { walkHeight, garageCars, isDevel
     platform.position.y = lift.y; platform.rotation.y = lift.angle;
     const stroke = Math.max(.01, lift.y - Yg); piston.scale.y = stroke; piston.position.y = -.3 - stroke / 2;
     // Door sinks when someone is near at road level (or riding the lift).
-    const nearDoor = (Math.hypot(p.x - BX0, p.z - CZ) < 18 && Math.abs(p.y - Ys) < 4) || inRect(p.x, p.z, CAB);
+    const nearDoor = (access() && Math.hypot(p.x - BX0, p.z - CZ) < 18 && Math.abs(p.y - Ys) < 4) || inRect(p.x, p.z, CAB);
+    padLed.material = access() ? M.green : M.red;
+    for (const c of CLUES) c.spark.material.opacity = .35 + .3 * Math.sin(clock * 2.5 + c.at[0]);
     doorOpen = Math.max(0, Math.min(1, doorOpen + (nearDoor ? 1 : -1) * dt / .9));
     door.position.y = -smooth(doorOpen) * (DOOR.h + .1);
     beacon.visible = Math.sin(clock * 4) > 0;
@@ -463,7 +548,8 @@ export function createLakeGarage(THREE, scene, { walkHeight, garageCars, isDevel
     return inRect(px, pz, CAB) ? lift.y : Yg;
   }
   return {
-    supportAt, blocked, update, canDrive, cameraFloor, blockers, cars, allowed,
+    supportAt, blocked, update, canDrive, access, nearClue, readClue, nearKeypad, openKeypad, tryCode, dialogOpen: () => dlg.open,
+    clues: () => ({ found: [...saved.found], total: CLUES.length, unlocked: saved.unlocked === true }), cameraFloor, blockers, cars, allowed,
     inside: inGarage, underground,
     footprint: LAKE_GARAGE_CUT, levels: { surface: Ys, hall: Yg },
     lift: () => ({ ...lift }), doorOpen: () => doorOpen,
