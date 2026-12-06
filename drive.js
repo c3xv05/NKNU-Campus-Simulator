@@ -377,34 +377,61 @@ function stepTraffic(dt) {
   }
 }
 
-// Cross-street traffic at nearby urban signalized intersections (moves when our road has a red light).
-const crossCars = Array.from({ length: 6 }, (_, k) => ({ mesh: trafficMesh((k * 0.37 + 0.19) % 1, false), phase: k * 19.3 }));
+// Cross-street traffic at nearby urban signalized intersections: continuous motion with smooth braking and intersection clearing.
+const crossCars = Array.from({ length: 6 }, (_, k) => ({
+  mesh: trafficMesh((k * 0.37 + 0.19) % 1, false),
+  sigId: -1, side: k % 2 ? -1 : 1, d: -26 - (k % 3) * 10, v: 0, maxV: 9.5 + (k % 3) * 1.4,
+}));
 for (const cc of crossCars) cc.mesh.visible = false;
-function updateCrossTraffic() {
+function updateCrossTraffic(simDt) {
   const nearSigs = route.signals.filter(j => Math.abs(j.s - car.s) < 320 && j.legsGeo.length >= 2).slice(0, 3);
-  let idx = 0;
-  for (const j of nearSigs) {
+  const wantKeys = new Set();
+  const slotMap = new Map();
+  for (const j of nearSigs) for (const side of [1, -1]) { const key = j.i * 2 + (side > 0 ? 1 : 0); wantKeys.add(key); slotMap.set(key, { j, side }); }
+  const assigned = new Set();
+  const free = [];
+  for (const cc of crossCars) {
+    const key = cc.sigId * 2 + (cc.side > 0 ? 1 : 0);
+    if (cc.sigId >= 0 && wantKeys.has(key) && !assigned.has(key)) assigned.add(key);
+    else { cc.sigId = -1; free.push(cc); }
+  }
+  for (const [key, { j, side }] of slotMap) {
+    if (assigned.has(key) || !free.length) continue;
+    const cc = free.pop();
+    cc.sigId = j.i; cc.side = side;
+    cc.d = -22 - ((j.i * 13 + (side > 0 ? 7 : 19)) % 28);
+    cc.v = signalPhase(j, car.simTime).state === 'red' ? cc.maxV * 0.7 : 0;
+  }
+  const dt = Math.min(0.25, Math.max(0, simDt));
+  for (const cc of crossCars) {
+    const slot = cc.sigId >= 0 ? slotMap.get(cc.sigId * 2 + (cc.side > 0 ? 1 : 0)) : null;
+    if (!slot) { cc.mesh.visible = false; continue; }
+    const { j, side } = slot;
     const ph = signalPhase(j, car.simTime);
     const greenForCross = ph.state === 'red';
+    const playerInBox = Math.abs(car.s - j.s) < 12;
+    const stopD = -15.5;
+    let targetV = cc.maxV;
+    if ((!greenForCross || playerInBox) && cc.d < -13.0) {
+      targetV = Math.sqrt(2 * 4.5 * Math.max(0, stopD - cc.d));
+    }
+    const prevV = cc.v;
+    cc.v += Math.max(-6.5, Math.min(3.0, targetV - cc.v)) * Math.min(1, dt * 2.2);
+    cc.v = Math.max(0, Math.min(cc.maxV, cc.v));
+    cc.d += cc.v * dt;
+    if ((!greenForCross || playerInBox) && cc.d > stopD && cc.d < -13.0 && prevV < 1.5) { cc.d = stopD; cc.v = 0; }
+    if (cc.d > 58) { cc.d = -58; cc.v = greenForCross ? cc.maxV * 0.7 : 4; }
     const leg = j.legsGeo[0], jy = route.y[j.i];
     const [cx, cz] = [route.x[j.i], route.z[j.i]];
-    const yaw = Math.atan2(-leg.dx, -leg.dz);
-    for (const side of [1, -1]) {
-      if (idx >= crossCars.length) break;
-      const cc = crossCars[idx++];
-      const span = 54;
-      let dist = ((car.simTime * 11 + cc.phase) % (span * 2)) - span;
-      if (!greenForCross && Math.abs(dist) < 16) dist = dist >= 0 ? 16 : -16;
-      const lat = 2.0 * side;
-      const px = cx + leg.dx * dist * side - leg.dz * lat;
-      const pz = cz + leg.dz * dist * side + leg.dx * lat;
-      cc.mesh.visible = true;
-      cc.mesh.position.set(px - world.ox, jy + 0.03, pz - world.oz);
-      cc.mesh.rotation.set(0, side > 0 ? yaw : yaw + Math.PI, 0);
-      if (cc.mesh.userData.brake) cc.mesh.userData.brake.material = !greenForCross ? tBrakeBright : tBrakeDim;
-    }
+    const lat = 2.0 * side;
+    const px = cx + leg.dx * cc.d * side - leg.dz * lat;
+    const pz = cz + leg.dz * cc.d * side + leg.dx * lat;
+    const yaw = Math.atan2(-leg.dx * side, -leg.dz * side);
+    cc.mesh.visible = true;
+    cc.mesh.position.set(px - world.ox, jy + 0.03, pz - world.oz);
+    cc.mesh.rotation.set(0, yaw, 0);
+    if (cc.mesh.userData.brake) cc.mesh.userData.brake.material = (cc.v < prevV - 0.04 || (cc.v < 0.3 && !greenForCross)) ? tBrakeBright : tBrakeDim;
   }
-  for (; idx < crossCars.length; idx++) crossCars[idx].mesh.visible = false;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -436,9 +463,9 @@ function start(h, developerTest = false) {
   const built = h.vehicle === 'scooter' ? buildScooterMesh() : buildVehicleMesh(THREE, h.vehicle, h.color);
   if (!built) return;
   started = true;
-  car.spec = built.spec; car.mesh = built.mesh; car.color = h.color; scene.add(car.mesh);
+  car.spec = built.spec; car.mesh = built.mesh; car.color = h.color; car.lean = 0; scene.add(car.mesh);
   car.cockpit = createCockpit(THREE, car.spec, h.color ?? (car.spec.colors?.[0] || 0x5c6f78));
-  camera.add(car.cockpit.group);
+  scene.add(car.cockpit.group);
   car.developerTest = developerTest;
   car.passenger = !!(h.passenger || params.get('passenger') === '1');
   car.from = h.from === 'heping' ? 'heping' : 'yanchao';
@@ -499,15 +526,41 @@ let timeIdx = (() => {
   for (let i = 1; i < TIME_MODES.length; i++) { const d = Math.abs(TIME_MODES[i].hour - savedTime.hour); if (d < bd) { bd = d; best = i; } }
   return best;
 })();
+const look = { yaw: 0, pitch: 0, dragging: false, pid: null, x: 0, y: 0, releasedAt: 0 };
+function resetLook() { look.yaw = 0; look.pitch = 0; look.dragging = false; look.pid = null; }
+renderer.domElement.addEventListener('pointerdown', e => {
+  if (!started || car.done || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  look.dragging = true; look.pid = e.pointerId; look.x = e.clientX; look.y = e.clientY;
+  try { renderer.domElement.setPointerCapture(e.pointerId); } catch {}
+});
+renderer.domElement.addEventListener('pointermove', e => {
+  if (!look.dragging || e.pointerId !== look.pid) return;
+  const dx = e.clientX - look.x, dy = e.clientY - look.y;
+  look.x = e.clientX; look.y = e.clientY;
+  const maxYaw = car.view === 'chase' ? 2.8 : 1.35;
+  const minP = car.view === 'chase' ? -0.2 : -0.28, maxP = car.view === 'chase' ? 0.65 : 0.42;
+  look.yaw = Math.max(-maxYaw, Math.min(maxYaw, look.yaw - dx * 0.0055));
+  look.pitch = Math.max(minP, Math.min(maxP, look.pitch + dy * 0.0042));
+});
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  renderer.domElement.addEventListener(ev, e => {
+    if (!look.dragging || (e.pointerId != null && e.pointerId !== look.pid)) return;
+    look.dragging = false; look.pid = null; look.releasedAt = now();
+  });
+}
+renderer.domElement.addEventListener('dblclick', resetLook);
+
 function refreshHudTools() {
-  if ($('viewButton')) $('viewButton').textContent = car.view === 'window' ? '📷 窗邊' : car.view === 'driver' ? '📷 駕駛座' : '📷 車尾';
+  const viewLabels = { window: '📷 右窗', windowL: '📷 左窗', driver: '📷 駕駛座', chase: '📷 車尾' };
+  if ($('viewButton')) $('viewButton').textContent = viewLabels[car.view] || '📷 車尾';
   if ($('timeButton')) $('timeButton').textContent = TIME_MODES[timeIdx].label;
   if ($('weatherButton')) $('weatherButton').textContent = (WEATHER_MODES.find(w => w.id === weather) || WEATHER_MODES[0]).label;
   if ($('audioButton')) $('audioButton').textContent = audio.state.enabled ? '🔊 音效' : '🔇 靜音';
 }
 function toggleView() {
-  const order = car.spec && car.spec.bus ? ['window', 'chase', 'driver'] : ['chase', 'driver'];
+  const order = car.spec && car.spec.bus ? ['window', 'windowL', 'chase', 'driver'] : ['chase', 'driver'];
   car.view = order[(order.indexOf(car.view) + 1) % order.length];
+  resetLook();
   refreshHudTools();
 }
 function cycleTime() {
@@ -561,7 +614,9 @@ function refreshMultipliers() {
   }
   $('autoButton').setAttribute('aria-pressed', String(car.autopilot));
   $('autoButton').textContent = car.passenger ? '🚌 校車乘客模式' : (car.autopilot ? '🤖 自動駕駛：開' : '🤖 自動駕駛：關');
-  $('turnButton').disabled = car.passenger || !car.autopilot;
+  const oneWay = started && route.frame(clampS(car.s)).opp < 0.5;
+  $('turnButton').disabled = car.passenger || !car.autopilot || oneWay;
+  $('turnButton').title = oneWay ? '單向匝道無法折返' : '自動駕駛時折返（B）';
 }
 function setAutopilot(on, quiet = false) {
   if (car.passenger && !on) return;
@@ -576,12 +631,13 @@ function setAutopilot(on, quiet = false) {
   refreshMultipliers();
   if (!quiet) toast(on ? `自動駕駛：開（依實際速限行駛，${car.mult}× 時間）` : '自動駕駛：關 · 手動駕駛（1 倍速）');
 }
-// Turn back (autopilot): swap to the lanes of the other direction.
+// Turn back (autopilot): swap to the lanes of the other direction (blocked on one-way ramps).
 function turnBack() {
   if (car.passenger) return;
   if (!car.autopilot) { toast('手動駕駛請自行迴轉；自動駕駛時按 B 折返'); return; }
-  car.dir = -car.dir; car.v = Math.min(car.v, 20 * KMH);
   const f = route.frame(clampS(car.s));
+  if (f.opp < 0.5) { toast('單向匝道無法折返，請駛離匝道後再折返', 2200); return; }
+  car.dir = -car.dir; car.v = Math.min(car.v, 20 * KMH);
   const lanes = laneCentres(f, car.dir); car.lane = preferredLane(lanes); car.u = lanes[car.lane];
   lastSign = -1;
   seedTraffic();
@@ -593,12 +649,13 @@ function toast(html, ms = 2000) { const t = $('toast'); t.innerHTML = html; t.cl
 
 addEventListener('keydown', e => {
   if (!started || car.done) return;
+  if (e.code === 'Escape' && $('mapModal') && !$('mapModal').hidden) { closeMapModal(); return; }
   keys[e.code] = true;
   if (e.repeat) return;
   if (e.code === 'KeyC' && !car.passenger) setAutopilot(!car.autopilot);
   if (e.code === 'KeyB' && !car.passenger) turnBack();
   if (e.code === 'KeyV') toggleView();
-  if (e.code === 'KeyM') { minimap.zoom = !minimap.zoom; minimap.cacheKey = ''; }
+  if (e.code === 'KeyM') toggleMinimapMode();
   if (!car.passenger && car.autopilot && (e.code === 'KeyA' || e.code === 'ArrowLeft' || e.code === 'KeyD' || e.code === 'ArrowRight')) {
     const f = route.frame(clampS(car.s)), lanes = laneCentres(f, car.dir);
     const delta = (e.code === 'KeyD' || e.code === 'ArrowRight') ? 1 : -1;
@@ -622,8 +679,13 @@ if ($('timeButton')) $('timeButton').onclick = cycleTime;
 if ($('weatherButton')) $('weatherButton').onclick = cycleWeather;
 if ($('audioButton')) $('audioButton').onclick = toggleAudio;
 if ($('exitButton')) $('exitButton').onclick = exitToCampus;
-$('minimap').onclick = () => { minimap.zoom = !minimap.zoom; minimap.cacheKey = ''; };
-addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+$('minimap').onclick = () => toggleMinimapMode();
+if ($('mapModeBtn')) $('mapModeBtn').onclick = () => toggleMinimapMode();
+if ($('mapHeadingBtn')) $('mapHeadingBtn').onclick = () => toggleMinimapHeading();
+if ($('mapExpandBtn')) $('mapExpandBtn').onclick = () => openMapModal();
+if ($('mapCloseBtn')) $('mapCloseBtn').onclick = () => closeMapModal();
+if ($('mapModal')) $('mapModal').addEventListener('click', e => { if (e.target === $('mapModal')) closeMapModal(); });
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); minimap.cacheKey = ''; });
 
 function jumpTo(s) { placeAt(s); car.v = Math.min(car.v, 60 * KMH); rebase(car.x, car.z); seedTraffic(); lastSign = -1; }
 
@@ -847,6 +909,11 @@ function render(realDt) {
   const steer = (keys.KeyD || keys.ArrowRight || touch.right ? 1 : 0) - (keys.KeyA || keys.ArrowLeft || touch.left ? 1 : 0);
   const autoSteer = Math.max(-0.42, Math.min(0.42, -f.curv * car.dir * 38));
   car.steer += ((car.autopilot ? autoSteer : -steer * 0.42) - car.steer) * Math.min(1, realDt * 10);
+  if (car.spec.scooter) {
+    const targetLean = -car.steer * Math.min(1, Math.abs(car.v) / 14) * 0.55;
+    car.lean += (targetLean - car.lean) * Math.min(1, realDt * 8);
+    car.mesh.rotation.z = car.lean;
+  } else { car.lean = 0; }
   if (ud.frontPivots) for (const w of ud.frontPivots) w.rotation.y = car.steer;
   if (ud.headMat) ud.headMat.emissiveIntensity = 0.6 + Math.max(dayNight.state.night, weather === 'rain' ? 0.6 : 0) * 1.4;
   for (const t of traffic) {
@@ -855,7 +922,7 @@ function render(realDt) {
     t.mesh.visible = !(t.dir < 0 && tf.opp < 0.5) && !(car.view === 'chase' && t.dir === car.dir && behind > 0 && behind < 16 && Math.abs(u - car.u) < 2.5);
     placeMesh(t.mesh, t.s, u, headingFor(tf, t.dir), t.dir);
   }
-  updateCrossTraffic();
+  updateCrossTraffic(realDt * mult);
   updateChunks(car.s);
   for (const g of chunks.values()) updateSignals(g, car.simTime);
 
@@ -889,15 +956,26 @@ function render(realDt) {
   ground.position.set(Math.round(car.mesh.position.x / 50) * 50, Math.min(-10, f.groundY - 12), Math.round(car.mesh.position.z / 50) * 50);
   hills.position.set(car.mesh.position.x, f.groundY, car.mesh.position.z);
 
+  // Smooth auto-recenter after releasing drag-to-look
+  if (!look.dragging && (Math.abs(look.yaw) > 1e-3 || Math.abs(look.pitch) > 1e-3) && now() - look.releasedAt > 1200) {
+    const k = 1 - Math.exp(-realDt * 3.5);
+    look.yaw *= (1 - k); look.pitch *= (1 - k);
+    if (Math.abs(look.yaw) < 1e-3) look.yaw = 0;
+    if (Math.abs(look.pitch) < 1e-3) look.pitch = 0;
+  }
+
   const fwd = new THREE.Vector3(-Math.sin(car.heading), 0, -Math.cos(car.heading));
   const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
   const hasDebugCam = !!(debugView.cam || (debugView.eye && debugView.target) || debugView.top);
   const showCockpit = car.view === 'driver' && !hasDebugCam;
-  if (car.view === 'window' && car.spec.bus) {
-    // Panoramic bus passenger window view (right side, slightly angled forward-outward)
-    camPos.copy(car.mesh.position).addScaledVector(fwd, 0.8).addScaledVector(right, 1.38).add(new THREE.Vector3(0, 2.25, 0));
+  if ((car.view === 'window' || car.view === 'windowL') && car.spec.bus) {
+    // Panoramic bus passenger window view (right or left side) with free-look
+    const side = car.view === 'windowL' ? -1 : 1;
+    const baseHeading = car.heading - side * 0.57 + look.yaw;
+    const lookDir = new THREE.Vector3(-Math.sin(baseHeading), Math.sin(look.pitch) - 0.025, -Math.cos(baseHeading));
+    camPos.copy(car.mesh.position).addScaledVector(fwd, 0.8).addScaledVector(right, 1.38 * side).add(new THREE.Vector3(0, 2.25, 0));
     camera.position.copy(camPos);
-    camLook.copy(camPos).addScaledVector(fwd, 14).addScaledVector(right, 9).add(new THREE.Vector3(0, -0.4, 0));
+    camLook.copy(camPos).addScaledVector(lookDir, 18);
     car.mesh.visible = true;
   } else if (car.view === 'driver') {
     const eyeFwd = car.spec.scooter ? -0.1 : car.spec.bus ? 4.2 : 0.2;
@@ -905,23 +983,32 @@ function render(realDt) {
     camPos.copy(car.mesh.position).addScaledVector(fwd, eyeFwd).add(new THREE.Vector3(0, eyeY, 0));
     camPos.addScaledVector(right, car.spec.scooter ? 0 : car.spec.bus ? -0.65 : -0.35);
     camera.position.copy(camPos);
-    camLook.copy(camPos).addScaledVector(fwd, 20).add(new THREE.Vector3(0, f.grade * car.dir * 20, 0));
+    const hLook = car.heading + look.yaw;
+    const lookFwd = new THREE.Vector3(-Math.sin(hLook), 0, -Math.cos(hLook));
+    camLook.copy(camPos).addScaledVector(lookFwd, 20).add(new THREE.Vector3(0, (f.grade * car.dir + Math.sin(look.pitch)) * 20, 0));
     car.mesh.visible = false;
   } else {
     car.mesh.visible = true;
-    const chaseBack = car.spec.scooter ? -6 : car.spec.bus ? -14.5 : -9.5;
+    const chaseBack = car.spec.scooter ? 6 : car.spec.bus ? 14.5 : 9.5;
     const chaseUp = car.spec.scooter ? 2.6 : car.spec.bus ? 5.2 : 3.6;
-    const want = car.mesh.position.clone().addScaledVector(fwd, chaseBack).add(new THREE.Vector3(0, chaseUp, 0));
-    if (!camReady) { camPos.copy(want); camReady = true; }
-    camPos.lerp(want, 1 - Math.exp(-realDt * 5));
+    const orbitH = car.heading + look.yaw;
+    const orbitFwd = new THREE.Vector3(-Math.sin(orbitH), 0, -Math.cos(orbitH));
+    const up = Math.max(1.2, chaseUp + Math.sin(look.pitch) * chaseBack * 0.65);
+    const back = chaseBack * Math.cos(Math.max(0, look.pitch) * 0.7);
+    const want = car.mesh.position.clone().addScaledVector(orbitFwd, -back).add(new THREE.Vector3(0, up, 0));
+    if (!camReady || look.dragging) { camPos.copy(want); camReady = true; }
+    else camPos.lerp(want, 1 - Math.exp(-realDt * 5));
     camera.position.copy(camPos);
-    camLook.copy(car.mesh.position).addScaledVector(fwd, 6).add(new THREE.Vector3(0, car.spec.bus ? 2.0 : 1.2, 0));
+    camLook.copy(car.mesh.position).addScaledVector(fwd, look.yaw ? 1.5 : 6).add(new THREE.Vector3(0, car.spec.bus ? 2.0 : 1.2, 0));
   }
   const wantNear = showCockpit ? 0.08 : 0.5;
   if (camera.near !== wantNear) { camera.near = wantNear; camera.updateProjectionMatrix(); }
   if (car.cockpit) {
     car.cockpit.group.visible = showCockpit;
     if (showCockpit) {
+      car.cockpit.group.position.copy(camPos);
+      car.cockpit.group.rotation.order = 'YXZ';
+      car.cockpit.group.rotation.set(Math.atan(f.grade) * car.dir, car.heading, car.spec.scooter ? car.lean * 0.75 : 0);
       const gear = Math.abs(car.v) < 0.2 ? 'P' : car.v < 0 ? 'R' : 'D';
       car.cockpit.update({
         steer: car.steer,
@@ -947,15 +1034,16 @@ function render(realDt) {
 
 // Passing a landmark (OSM): a short toast with its name (schools, temples, hospitals, …).
 const passLandmarks = route.landmarks.filter(l => MAJOR_KINDS.has(l.kind) && l.dist < 160);
-let lastLandmarkS = null, landmarkToastAt = 0;
+let lastLandmarkS = null, landmarkToastAt = 0, signToastAt = 0;
 function announceLandmarks() {
   const s = car.s;
   if (lastLandmarkS === null || Math.abs(s - lastLandmarkS) > 300) { lastLandmarkS = s; return; }
   const a = Math.min(lastLandmarkS, s), b = Math.max(lastLandmarkS, s);
   lastLandmarkS = s;
+  const cd = car.autopilot && car.mult >= 10 ? 2800 : 1500;
   if (a === b || now() < landmarkToastAt) return;
   const l = passLandmarks.find(l => l.s > a && l.s <= b);
-  if (l) { toast(`途經 ${l.name}`, 1800); landmarkToastAt = now() + 1500; }
+  if (l) { toast(`途經 ${l.name}`, 1600); landmarkToastAt = now() + cd; }
 }
 
 function updateHud(f) {
@@ -974,18 +1062,22 @@ function updateHud(f) {
   const i = route.indexAt(clampS(car.s)), mult = car.autopilot ? car.mult : 1;
   const eta = (car.dir > 0 ? tToEnd[i] : tToStart[i]) / mult;
   $('progressText').textContent = `前往${CAMPUSES[dest].label} · 剩 ${(left / 1000).toFixed(1)} km · 依速限約 ${formatDuration(eta)}（${mult}×）`;
+  const signCd = car.autopilot && car.mult >= 10 ? 2600 : 0;
   if (car.dir > 0) {
     const next = data.signs.find(sg => sg.s > car.s + 2 && sg.kind !== 'gantry');
     $('nextSign').textContent = next ? `前方 ${formatDistance(next.s - car.s)} · ${next.kind === 'exit' ? '出口 ' : ''}${next.lines[0]}` : `前方 ${CAMPUSES[endCampus].label}`;
     const passed = data.signs.findIndex(sg => sg.s > car.s) - 1;
-    if (passed !== lastSign && passed >= 0) { lastSign = passed; const sg = data.signs[passed]; if (sg.kind === 'street') toast(`進入 ${sg.lines[0]}`, 1600); else if (sg.kind === 'exit') toast(`駛出 ${sg.lines[0]}`, 1800); }
+    if (passed !== lastSign && passed >= 0) { lastSign = passed; const sg = data.signs[passed]; if (now() >= signToastAt) { if (sg.kind === 'street') toast(`進入 ${sg.lines[0]}`, 1500); else if (sg.kind === 'exit') toast(`駛出 ${sg.lines[0]}`, 1700); signToastAt = now() + signCd; } }
   } else {
     const nSigns = data.northSigns || [];
     const next = nSigns.find(sg => sg.s < car.s - 2 && sg.kind !== 'gantry');
     $('nextSign').textContent = next ? `往${CAMPUSES[startCampus].label.slice(0, 2)} · 前方 ${formatDistance(car.s - next.s)} · ${next.kind === 'exit' ? '出口 ' : ''}${next.lines[0]}` : `往${CAMPUSES[startCampus].label.slice(0, 2)} · 前方 ${formatDistance(car.s)} ${CAMPUSES[startCampus].label}大門`;
     const passed = nSigns.findIndex(sg => sg.s < car.s) - 1;
-    if (passed !== lastSign && passed >= 0) { lastSign = passed; const sg = nSigns[passed]; if (sg.kind === 'street') toast(`進入 ${sg.lines[0]}`, 1600); else if (sg.kind === 'exit') toast(`駛出 ${sg.lines[0]}`, 1800); }
+    if (passed !== lastSign && passed >= 0) { lastSign = passed; const sg = nSigns[passed]; if (now() >= signToastAt) { if (sg.kind === 'street') toast(`進入 ${sg.lines[0]}`, 1500); else if (sg.kind === 'exit') toast(`駛出 ${sg.lines[0]}`, 1700); signToastAt = now() + signCd; } }
   }
+  const oneWay = f.opp < 0.5;
+  $('turnButton').disabled = car.passenger || !car.autopilot || oneWay;
+  $('turnButton').title = oneWay ? '單向匝道無法折返' : '自動駕駛時折返（B）';
   const j = nextSignal(car.s + car.dir * car.spec.len / 2, car.dir), hint = $('signalHint');
   const dj = j ? (stopLine(j, car.dir) - (car.s + car.dir * car.spec.len / 2)) * car.dir : Infinity;
   hint.hidden = !(dj < 220);
@@ -999,66 +1091,454 @@ const formatDistance = d => d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.rou
 function formatDuration(sec) { const m = Math.floor(sec / 60), s = Math.round(sec % 60); return m ? `${m} 分 ${s} 秒` : `${s} 秒`; }
 
 // ---------------------------------------------------------------------------------------------
-// Minimap: whole route (north up) or a 1.2 km view around the car (M / tap to switch)
+// Minimap & expandable full-route map (districts, key nodes, progress, labeled landmarks, live signals)
 // ---------------------------------------------------------------------------------------------
-const minimap = { zoom: false, cacheKey: '', cache: document.createElement('canvas'), at: 0 };
+const minimap = { zoom: false, headingUp: true, modalOpen: false, cacheKey: '', cache: document.createElement('canvas'), at: 0, modalAt: 0 };
 const routeBox = (() => {
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (let i = 0; i < route.n; i++) { x0 = Math.min(x0, route.x[i]); x1 = Math.max(x1, route.x[i]); z0 = Math.min(z0, route.z[i]); z1 = Math.max(z1, route.z[i]); }
   return { x0, x1, z0, z1 };
 })();
-const KIND_COLOUR = ['#e8cfc2', '#c9b6a2', '#b49c94'];
+const ORIGIN_LL = data.origin || [120.404314, 22.781771];
+const COS_LAT = Math.cos(ORIGIN_LL[1] * Math.PI / 180);
+const toLonLat = (x, z) => [ORIGIN_LL[0] + x / (111320 * COS_LAT), ORIGIN_LL[1] - z / 110940];
+const fromLonLat = (lon, lat) => [(lon - ORIGIN_LL[0]) * 111320 * COS_LAT, (ORIGIN_LL[1] - lat) * 110940];
+
+function districtAt(x, z) {
+  const [lon, lat] = toLonLat(x, z);
+  if (lat >= 22.748) return '燕巢區';
+  if (lat >= 22.718) return lon >= 120.343 ? '大社區' : '楠梓區';
+  if (lat >= 22.704) return lon >= 120.330 ? '仁武區' : '楠梓區';
+  if (lat >= 22.684) return lon >= 120.330 ? '仁武區' : '左營區';
+  if (lat >= 22.668) return lon >= 120.324 ? '三民區' : '左營區';
+  if (lat >= 22.634) return '三民區';
+  return '苓雅區';
+}
+
+const DISTRICT_ANCHORS = [
+  ['燕巢區', 120.382, 22.778],
+  ['大社區', 120.352, 22.732],
+  ['楠梓區', 120.312, 22.735],
+  ['仁武區', 120.354, 22.700],
+  ['左營區', 120.302, 22.688],
+  ['三民區', 120.328, 22.650],
+  ['苓雅區', 120.326, 22.624],
+].map(([name, lon, lat]) => {
+  const [x, z] = fromLonLat(lon, lat);
+  return { name, x, z };
+});
+
+function shortLandmarkName(name) {
+  let s = String(name || '').trim();
+  s = s.replace(/^高雄市(苓雅|三民|左營|楠梓|仁武|大社|燕巢)區/, '')
+    .replace(/^高雄市立/, '')
+    .replace(/^國立高雄師範大學和平校區$/, '高師大和平')
+    .replace(/^國立高雄師範大學附屬高級中學$/, '高師大附中')
+    .replace(/^私立/, '')
+    .replace(/國民小學$/, '國小')
+    .replace(/國民中學$/, '國中')
+    .replace(/高級中學$/, '高中');
+  return s.length > 7 ? s.slice(0, 7) + '…' : s;
+}
+
+const NODE_LABELS = [
+  ['燕巢交流道', '燕巢IC', 1],
+  ['高雄支線', '國10', 2],
+  ['鼎金系統', '鼎金系統', 1],
+  ['中山高速公路', '國1', 2],
+  ['高雄交流道', '高雄IC', 1],
+  ['橫山路', '台22橫山', 2],
+  ['旗楠路', '旗楠路', 2],
+  ['德民新橋', '德民新橋', 1],
+  ['高楠公路', '高楠公路', 2],
+  ['民族一路', '民族一路', 1],
+  ['建國一路', '建國一路', 2],
+];
+
+const routeNodes = (() => {
+  const out = [];
+  const used = new Set();
+  const secs = data.sections || [];
+  for (let k = 0; k < secs.length; k++) {
+    const sec = secs[k], nm = data.names[sec.name]?.name || '';
+    const nextS = k + 1 < secs.length ? secs[k + 1].s : route.length;
+    const match = NODE_LABELS.find(([key]) => nm.includes(key));
+    if (!match || used.has(match[1])) continue;
+    used.add(match[1]);
+    // Place highway/arterial labels near section midpoint; interchanges/bridges near entry
+    const sAt = match[2] === 2 ? (sec.s + nextS) * 0.5 : sec.s + Math.min(220, (nextS - sec.s) * 0.35);
+    const i = route.indexAt(clampS(sAt));
+    out.push({ s: sAt, i, x: route.x[i], z: route.z[i], label: match[1], prio: match[2], fullName: nm });
+  }
+  return out;
+})();
+
+const LANDMARK_COLOR = {
+  park: '#8fa478', school: '#6fa0a8', university: '#5c8fb0', hospital: '#d96b6b',
+  temple: '#d98a4a', church: '#b5c2cc', mall: '#d19ca4', station: '#5ca9d6',
+  sports: '#9ab08e', library: '#78a898',
+};
+const SIGNAL_COLOR = { red: '#e05a4f', yellow: '#e8c454', green: '#5ec483' };
+const KIND_AHEAD = ['#e8cfc2', '#e0be8a', '#f2da9d'];
+const KIND_DONE = ['#7d8a84', '#7d8a84', '#86948d'];
+
+function refreshMapButtons() {
+  if ($('mapModeBtn')) {
+    $('mapModeBtn').textContent = minimap.zoom ? '附近' : '全程';
+    $('mapModeBtn').setAttribute('aria-pressed', String(minimap.zoom));
+  }
+  if ($('mapHeadingBtn')) {
+    $('mapHeadingBtn').hidden = !minimap.zoom;
+    $('mapHeadingBtn').textContent = minimap.headingUp ? '車頭' : '北上';
+    $('mapHeadingBtn').setAttribute('aria-pressed', String(minimap.headingUp));
+  }
+}
+function toggleMinimapMode() {
+  minimap.zoom = !minimap.zoom;
+  minimap.cacheKey = '';
+  minimap.at = 0;
+  refreshMapButtons();
+}
+function toggleMinimapHeading() {
+  minimap.headingUp = !minimap.headingUp;
+  minimap.at = 0;
+  refreshMapButtons();
+}
+function openMapModal() {
+  const m = $('mapModal'); if (!m) return;
+  minimap.modalOpen = true;
+  m.hidden = false;
+  minimap.modalAt = 0;
+  drawBigMap();
+}
+function closeMapModal() {
+  const m = $('mapModal'); if (!m) return;
+  minimap.modalOpen = false;
+  m.hidden = true;
+}
+refreshMapButtons();
+
+function drawOutlinedText(ctx, text, x, y, fill = '#f4f1ea', stroke = '#2c3531', lineW = 3) {
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = lineW;
+  ctx.strokeStyle = stroke;
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = fill;
+  ctx.fillText(text, x, y);
+}
+
+function drawOverviewTo(ctx, W, H, opts = {}) {
+  const compact = !!opts.compact, detailed = !!opts.detailed;
+  const pad = detailed ? 32 : compact ? 14 : 20;
+  const scale = Math.min((W - 2 * pad) / Math.max(1, routeBox.x1 - routeBox.x0), (H - 2 * pad) / Math.max(1, routeBox.z1 - routeBox.z0));
+  const cx = (routeBox.x0 + routeBox.x1) / 2, cz = (routeBox.z0 + routeBox.z1) / 2;
+  const P = (x, z) => [W / 2 + (x - cx) * scale, H / 2 + (z - cz) * scale];
+
+  ctx.fillStyle = '#49544f';
+  ctx.fillRect(0, 0, W, H);
+  // Subtle coordinate grid
+  ctx.strokeStyle = '#ffffff0d'; ctx.lineWidth = 1;
+  const stepPx = detailed ? 56 : 36;
+  for (let gx = stepPx; gx < W; gx += stepPx) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); }
+  for (let gy = stepPx; gy < H; gy += stepPx) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }
+
+  // District watermark labels
+  ctx.font = `700 ${detailed ? 12 : compact ? 9 : 10}px "PingFang TC","Noto Sans TC",sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#d9d2c544';
+  for (const d of DISTRICT_ANCHORS) {
+    const [dx, dy] = P(d.x, d.z);
+    if (dx > 14 && dx < W - 14 && dy > 16 && dy < H - 14) ctx.fillText(d.name, dx, dy);
+  }
+
+  // Route polyline: split into traveled vs remaining
+  const carIdx = route.indexAt(clampS(car.s));
+  const stride = detailed ? 3 : 6;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (let i = 0; i < route.n - 1; i += stride) {
+    const j = Math.min(route.n - 1, i + stride);
+    const done = car.dir > 0 ? i < carIdx : i > carIdx;
+    ctx.strokeStyle = done ? KIND_DONE[route.kind[i]] : KIND_AHEAD[route.kind[i]];
+    ctx.lineWidth = detailed ? (route.kind[i] === 2 ? 5.5 : 4) : compact ? (route.kind[i] === 2 ? 3.2 : 2.4) : (route.kind[i] === 2 ? 4.2 : 3);
+    ctx.beginPath(); ctx.moveTo(...P(route.x[i], route.z[i])); ctx.lineTo(...P(route.x[j], route.z[j])); ctx.stroke();
+  }
+
+  // Major landmarks dots on detailed big map
+  if (detailed) {
+    for (const l of route.landmarks) {
+      if (!MAJOR_KINDS.has(l.kind)) continue;
+      const [lx, ly] = P(...(l.at || [route.x[route.indexAt(l.s)], route.z[route.indexAt(l.s)]]));
+      ctx.fillStyle = (LANDMARK_COLOR[l.kind] || '#d9d2c5') + 'bb';
+      ctx.beginPath(); ctx.arc(lx, ly, 2.4, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  // Key nodes & campus endpoints with label de-overlap
+  const placed = [];
+  const fits = (bx, by, bw, bh) => {
+    if (bx < 4 || bx + bw > W - 4 || by < 16 || by + bh > H - 4) return false;
+    return placed.every(([ox, oy, ow, oh]) => bx > ox + ow + 2 || bx + bw + 2 < ox || by > oy + oh + 1 || by + bh + 1 < oy);
+  };
+  const placeLabel = (text, px, py, fontPx, color, dotR, dotCol) => {
+    ctx.font = `700 ${fontPx}px "PingFang TC","Noto Sans TC",sans-serif`;
+    const tw = ctx.measureText(text).width, th = fontPx + 2;
+    ctx.fillStyle = dotCol; ctx.strokeStyle = '#2c3531'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(px, py, dotR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    const candidates = [
+      [px + dotR + 4, py - th / 2],
+      [px - dotR - 4 - tw, py - th / 2],
+      [px - tw / 2, py - dotR - th - 2],
+      [px - tw / 2, py + dotR + 2],
+    ];
+    for (const [lx, ly] of candidates) {
+      if (fits(lx, ly, tw, th)) {
+        placed.push([lx, ly, tw, th]);
+        ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+        drawOutlinedText(ctx, text, lx, ly, color, '#26302c', 3);
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const endFont = detailed ? 13 : compact ? 10 : 12;
+  for (const [label, i] of [[CAMPUSES[startCampus].label.slice(0, 2), 0], [CAMPUSES[endCampus].label.slice(0, 2), route.n - 1]]) {
+    const [px, pz] = P(route.x[i], route.z[i]);
+    placeLabel(label, px, pz, endFont, '#ffffff', detailed ? 5 : 4, '#e8cfc2');
+  }
+
+  const nodeFont = detailed ? 11 : compact ? 9 : 10;
+  const sortedNodes = [...routeNodes].sort((a, b) => a.prio - b.prio);
+  for (const nd of sortedNodes) {
+    if (compact && nd.prio > 1) continue;
+    const [px, pz] = P(nd.x, nd.z);
+    placeLabel(nd.label, px, pz, nodeFont, '#f4e6c8', detailed ? 3.5 : 2.8, '#f0d8a8');
+  }
+
+  // Car marker
+  const [px, pz] = P(car.x, car.z);
+  ctx.save(); ctx.translate(px, pz);
+  ctx.fillStyle = '#ffdf8a33'; ctx.beginPath(); ctx.arc(0, 0, detailed ? 12 : 9, 0, Math.PI * 2); ctx.fill();
+  ctx.rotate(-car.heading);
+  ctx.fillStyle = '#ffdf8a'; ctx.strokeStyle = '#26302c'; ctx.lineWidth = 2;
+  const sz = detailed ? 8.5 : compact ? 6 : 7.5;
+  ctx.beginPath(); ctx.moveTo(0, -sz); ctx.lineTo(sz * 0.72, sz * 0.78); ctx.lineTo(-sz * 0.72, sz * 0.78); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+
+  // Top corner tags
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.font = `700 ${compact ? 9 : 11}px sans-serif`;
+  drawOutlinedText(ctx, 'N ↑', 6, 5, '#f4f1ea', '#26302c', 2.5);
+  ctx.textAlign = 'right';
+  drawOutlinedText(ctx, `${(route.length / 1000).toFixed(1)} km`, W - 6, 5, '#e8cfc2', '#26302c', 2.5);
+  ctx.textAlign = 'left';
+}
+
+function drawNearbyTo(ctx, W, H, compact) {
+  const span = 1200, scale = W / span;
+  const rot = minimap.headingUp ? car.heading : 0;
+  const cosR = Math.cos(rot), sinR = Math.sin(rot);
+  const P = (x, z) => {
+    const dx = x - car.x, dz = z - car.z;
+    const rx = dx * cosR - dz * sinR, rz = dx * sinR + dz * cosR;
+    return [W / 2 + rx * scale, H / 2 + rz * scale];
+  };
+
+  ctx.fillStyle = '#49544f';
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle distance ring (300 m)
+  ctx.strokeStyle = '#ffffff12'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(W / 2, H / 2, 300 * scale, 0, Math.PI * 2); ctx.stroke();
+
+  // Ghost continuing mainlines (freeway ramps / diverges)
+  ctx.strokeStyle = '#8b9690aa'; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(2, 14 * scale);
+  for (const g of route.ghosts || []) {
+    if (Math.hypot(g.x[0] - car.x, g.z[0] - car.z) > 1200 && Math.hypot(g.x[g.n - 1] - car.x, g.z[g.n - 1] - car.z) > 1200) continue;
+    ctx.beginPath();
+    ctx.moveTo(...P(g.x[0], g.z[0]));
+    ctx.lineTo(...P(g.x[g.n - 1], g.z[g.n - 1]));
+    ctx.stroke();
+  }
+
+  // Nearby urban cross-street legs
+  ctx.strokeStyle = '#7e8a84cc'; ctx.lineWidth = Math.max(1.8, 12 * scale);
+  for (const j of route.junctions || []) {
+    if (Math.abs(j.s - car.s) > 700 || !j.legsGeo) continue;
+    const [jx, jz] = [route.x[j.i], route.z[j.i]];
+    for (const leg of j.legsGeo) {
+      const len = leg.len || 70;
+      ctx.beginPath();
+      ctx.moveTo(...P(jx, jz));
+      ctx.lineTo(...P(jx + leg.dx * len, jz + leg.dz * len));
+      ctx.stroke();
+    }
+  }
+
+  // Main route polyline around car
+  const carIdx = route.indexAt(clampS(car.s));
+  const lo = Math.max(0, carIdx - 220), hi = Math.min(route.n - 1, carIdx + 220);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (let i = lo; i < hi; i++) {
+    const done = car.dir > 0 ? i < carIdx : i > carIdx;
+    ctx.strokeStyle = done ? KIND_DONE[route.kind[i]] : KIND_AHEAD[route.kind[i]];
+    ctx.lineWidth = Math.max(2.5, (route.cs.outer[i] - route.cs.left[i]) * scale);
+    ctx.beginPath(); ctx.moveTo(...P(route.x[i], route.z[i])); ctx.lineTo(...P(route.x[i + 1], route.z[i + 1])); ctx.stroke();
+  }
+
+  // Landmarks (polygons + colored dots + non-overlapping short labels)
+  const placed = [];
+  const fits = (bx, by, bw, bh) => {
+    if (bx < 4 || bx + bw > W - 4 || by < 16 || by + bh > H - 4) return false;
+    return placed.every(([ox, oy, ow, oh]) => bx > ox + ow + 2 || bx + bw + 2 < ox || by > oy + oh + 1 || by + bh + 1 < oy);
+  };
+  const labelCandidates = [];
+  for (const l of route.landmarks) {
+    if (Math.abs(l.s - car.s) > 680) continue;
+    const col = LANDMARK_COLOR[l.kind] || '#d9d2c5';
+    ctx.fillStyle = col + '88';
+    let lx, ly;
+    if (l.poly && l.poly.length >= 3) {
+      let sx = 0, sz = 0;
+      ctx.beginPath();
+      l.poly.forEach(([x, z], k) => {
+        sx += x; sz += z;
+        const [px, pz] = P(x, z);
+        if (k) ctx.lineTo(px, pz); else ctx.moveTo(px, pz);
+      });
+      ctx.closePath(); ctx.fill();
+      [lx, ly] = P(sx / l.poly.length, sz / l.poly.length);
+    } else if (l.at) {
+      [lx, ly] = P(...l.at);
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(lx, ly, 3, 0, Math.PI * 2); ctx.fill();
+    } else continue;
+    if (MAJOR_KINDS.has(l.kind) || l.kind === 'park') {
+      labelCandidates.push({ name: shortLandmarkName(l.name), lx, ly, col, d: Math.abs(l.s - car.s) });
+    }
+  }
+  labelCandidates.sort((a, b) => a.d - b.d);
+  const lmFont = compact ? 8.5 : 10;
+  ctx.font = `700 ${lmFont}px "PingFang TC","Noto Sans TC",sans-serif`;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  for (const lc of labelCandidates) {
+    if (lc.lx < 6 || lc.lx > W - 6 || lc.ly < 16 || lc.ly > H - 6) continue;
+    const tw = ctx.measureText(lc.name).width, th = lmFont + 2;
+    const tx = Math.max(4, Math.min(W - tw - 4, lc.lx - tw / 2));
+    const ty = lc.ly - th / 2;
+    if (fits(tx, ty, tw, th)) {
+      placed.push([tx, ty, tw, th]);
+      drawOutlinedText(ctx, lc.name, tx, ty, '#f4f1ea', '#26302c', 2.8);
+    }
+  }
+
+  // Live traffic signals (real red/yellow/green state)
+  for (const j of route.signals) {
+    if (Math.abs(j.s - car.s) > 680) continue;
+    const [px, pz] = P(route.x[j.i], route.z[j.i]);
+    if (px < 0 || px > W || pz < 0 || pz > H) continue;
+    const ph = signalPhase(j, car.simTime);
+    ctx.fillStyle = SIGNAL_COLOR[ph.state] || '#f4f1ea';
+    ctx.strokeStyle = '#26302c'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(px, pz, compact ? 3.0 : 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+
+  // Nearby NPC traffic dots
+  ctx.fillStyle = '#dce4e6cc';
+  for (const t of traffic) {
+    if (Math.abs(t.s - car.s) > 580) continue;
+    const tf = route.frame(clampS(t.s)), u = laneU(t, tf);
+    const [px, pz] = P(tf.x - tf.tz * u, tf.z + tf.tx * u);
+    if (px < 2 || px > W - 2 || pz < 2 || pz > H - 2) continue;
+    ctx.beginPath(); ctx.arc(px, pz, 1.8, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Player arrow (always centered; points UP in headingUp mode, rotates in north-up mode)
+  ctx.save(); ctx.translate(W / 2, H / 2);
+  ctx.rotate(minimap.headingUp ? 0 : -car.heading);
+  ctx.fillStyle = '#ffdf8a'; ctx.strokeStyle = '#26302c'; ctx.lineWidth = 2;
+  const sz = compact ? 6.5 : 8;
+  ctx.beginPath(); ctx.moveTo(0, -sz); ctx.lineTo(sz * 0.72, sz * 0.78); ctx.lineTo(-sz * 0.72, sz * 0.78); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+
+  // Compass indicator & scale
+  ctx.save(); ctx.translate(15, 14);
+  ctx.rotate(rot);
+  ctx.fillStyle = '#e06c60'; ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(3, 1); ctx.lineTo(-3, 1); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#f4f1ea'; ctx.beginPath(); ctx.moveTo(0, 7); ctx.lineTo(3, 1); ctx.lineTo(-3, 1); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  ctx.font = `700 ${compact ? 9 : 10}px sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  drawOutlinedText(ctx, 'N', 24, 9, '#f4f1ea', '#26302c', 2.5);
+  ctx.textAlign = 'right';
+  drawOutlinedText(ctx, '1.2 km', W - 6, 6, '#e8cfc2', '#26302c', 2.5);
+  ctx.textAlign = 'left';
+}
+
+function drawBigMap() {
+  const cv = $('bigMap'); if (!cv) return;
+  const rect = cv.getBoundingClientRect();
+  const cssW = Math.max(260, Math.round(rect.width || 440));
+  const cssH = Math.max(260, Math.round(rect.height || cssW));
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  if (cv.width !== Math.round(cssW * dpr) || cv.height !== Math.round(cssH * dpr)) {
+    cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
+  }
+  const ctx = cv.getContext('2d');
+  ctx.save(); ctx.scale(dpr, dpr);
+  drawOverviewTo(ctx, cssW, cssH, { detailed: true });
+  ctx.restore();
+
+  const f = route.frame(clampS(car.s));
+  const distName = districtAt(car.x, car.z);
+  const doneKm = ((car.dir > 0 ? car.s : route.length - car.s) / 1000).toFixed(1);
+  const totalKm = (route.length / 1000).toFixed(1);
+  if ($('mapModalTitle')) $('mapModalTitle').textContent = `${routeInfo.short} · ${distName} ${f.name.name}（${doneKm}/${totalKm} km）`;
+
+  const list = $('mapMilestones');
+  if (!list) return;
+  const secs = data.sections || [];
+  const items = secs.map((sec, idx) => {
+    const nextS = idx + 1 < secs.length ? secs[idx + 1].s : route.length;
+    const nm = data.names[sec.name];
+    return { s0: sec.s, s1: nextS, label: (nm.ref ? nm.ref + ' ' : '') + nm.name };
+  });
+  const ordered = car.dir > 0 ? items : [...items].reverse();
+  list.innerHTML = ordered.map(it => {
+    const isCurrent = car.s >= it.s0 && car.s <= it.s1;
+    const isPassed = car.dir > 0 ? car.s > it.s1 : car.s < it.s0;
+    const rem = car.dir > 0 ? Math.max(0, it.s0 - car.s) : Math.max(0, car.s - it.s1);
+    const badge = isCurrent ? '▶ 目前' : isPassed ? '✓ 已過' : `剩 ${formatDistance(rem)}`;
+    return `<div class="ms-item${isCurrent ? ' current' : isPassed ? ' passed' : ''}"><span>${it.label}</span><small>${badge}</small></div>`;
+  }).join('');
+}
+
 function drawMinimap() {
   if (now() - minimap.at < 90) return;
   minimap.at = now();
-  const cv = $('minimap'), ctx = cv.getContext('2d'), W = cv.width, H = cv.height, pad = 16;
-  let scale, cx, cz;
-  if (minimap.zoom) { scale = W / 1200; cx = car.x; cz = car.z; }
-  else {
-    scale = Math.min((W - 2 * pad) / (routeBox.x1 - routeBox.x0), (H - 2 * pad) / (routeBox.z1 - routeBox.z0));
-    cx = (routeBox.x0 + routeBox.x1) / 2; cz = (routeBox.z0 + routeBox.z1) / 2;
+  const cv = $('minimap'); if (!cv) return;
+  const rect = cv.getBoundingClientRect();
+  const cssW = Math.round(rect.width || 220), cssH = Math.round(rect.height || 220);
+  const compact = cssW <= 150;
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  if (cv.width !== Math.round(cssW * dpr) || cv.height !== Math.round(cssH * dpr)) {
+    cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
   }
-  const P = (x, z) => [W / 2 + (x - cx) * scale, H / 2 + (z - cz) * scale];
-  const key = minimap.zoom ? '' : 'overview';
-  if (!key || minimap.cacheKey !== key) {
-    const c = minimap.cache; c.width = W; c.height = H;
-    const g = c.getContext('2d');
-    g.fillStyle = '#56625d'; g.fillRect(0, 0, W, H);
-    const stride = minimap.zoom ? 1 : 6;
-    const lo = minimap.zoom ? Math.max(0, route.indexAt(clampS(car.s)) - 220) : 0, hi = minimap.zoom ? Math.min(route.n - 1, route.indexAt(clampS(car.s)) + 220) : route.n - 1;
-    g.lineCap = 'round'; g.lineJoin = 'round';
-    for (let i = lo; i < hi; i += stride) {
-      const j = Math.min(hi, i + stride);
-      g.strokeStyle = KIND_COLOUR[route.kind[i]]; g.lineWidth = minimap.zoom ? Math.max(2, (route.cs.outer[i] - route.cs.left[i]) * scale) : (route.kind[i] === 2 ? 4 : 3);
-      g.beginPath(); g.moveTo(...P(route.x[i], route.z[i])); g.lineTo(...P(route.x[j], route.z[j])); g.stroke();
-    }
-    if (minimap.zoom) for (const l of route.landmarks) {
-      if (Math.abs(l.s - car.s) > 700) continue;
-      g.fillStyle = l.kind === 'park' ? '#8fa47888' : l.kind === 'temple' ? '#c7793acc' : '#d9d2c5aa';
-      if (l.poly) { g.beginPath(); l.poly.forEach(([x, z], k) => { const [px, pz] = P(x, z); if (k) g.lineTo(px, pz); else g.moveTo(px, pz); }); g.closePath(); g.fill(); }
-      else { const [px, pz] = P(...l.at); g.beginPath(); g.arc(px, pz, 2.5, 0, Math.PI * 2); g.fill(); }
-    }
-    if (minimap.zoom) for (const j of route.signals) { const [px, pz] = P(route.x[j.i], route.z[j.i]); g.fillStyle = '#f4f1ea'; g.beginPath(); g.arc(px, pz, 2.5, 0, Math.PI * 2); g.fill(); }
-    g.font = 'bold 12px "PingFang TC","Noto Sans TC",sans-serif'; g.fillStyle = '#f4f1ea';
-    for (const [label, i, dx, dy] of [[CAMPUSES[startCampus].label.slice(0, 2), 0, 6, 4], [CAMPUSES[endCampus].label.slice(0, 2), route.n - 1, 6, 4]]) {
-      const [px, pz] = P(route.x[i], route.z[i]);
-      g.beginPath(); g.arc(px, pz, 4, 0, Math.PI * 2); g.fill();
-      g.fillText(label, px + dx, pz + dy);
-    }
-    minimap.cacheKey = key;
-  }
-  ctx.drawImage(minimap.cache, 0, 0);
-  const [px, pz] = P(car.x, car.z);
-  ctx.save(); ctx.translate(px, pz); ctx.rotate(-car.heading);
-  ctx.fillStyle = '#ffdf8a'; ctx.strokeStyle = '#3a3f3d'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(6, 6); ctx.lineTo(-6, 6); ctx.closePath(); ctx.fill(); ctx.stroke();
+  const ctx = cv.getContext('2d');
+  ctx.save(); ctx.scale(dpr, dpr);
+  if (minimap.zoom) drawNearbyTo(ctx, cssW, cssH, compact);
+  else drawOverviewTo(ctx, cssW, cssH, { compact });
   ctx.restore();
-  ctx.fillStyle = '#f4f1ea'; ctx.font = 'bold 11px sans-serif'; ctx.fillText('N ↑', 6, 14);
-  ctx.textAlign = 'right'; ctx.fillText(minimap.zoom ? '1.2 km' : '全程', W - 6, 14); ctx.textAlign = 'left';
+
+  const f = route.frame(clampS(car.s));
+  const distName = districtAt(car.x, car.z);
+  const doneKm = ((car.dir > 0 ? car.s : route.length - car.s) / 1000).toFixed(1);
+  const totalKm = (route.length / 1000).toFixed(1);
+  if ($('mapInfo')) $('mapInfo').textContent = compact ? `${distName} · ${f.name.name}` : `${distName} · ${f.name.name} · ${doneKm}/${totalKm} km`;
+  if (minimap.modalOpen && now() - minimap.modalAt > 350) { minimap.modalAt = now(); drawBigMap(); }
 }
 
 const debugView = { top: 0, cam: null };
-window.driveDebug = { debugView, route, car, chunks, traffic, crossCars, jumpTo, start, setMultiplier, setAutopilot, turnBack, cycleWeather, get weather() { return weather; }, minimap, holdNavigation: false, entered: null, get world() { return world; } };
+window.driveDebug = { debugView, route, car, chunks, traffic, crossCars, jumpTo, start, setMultiplier, setAutopilot, turnBack, cycleWeather, get weather() { return weather; }, minimap, toggleMinimapMode, toggleMinimapHeading, openMapModal, closeMapModal, districtAt, look, resetLook, holdNavigation: false, entered: null, get world() { return world; } };
 
 if (handoff) start(handoff);
 else setupStart();
