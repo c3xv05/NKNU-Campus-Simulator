@@ -95,6 +95,15 @@
 - **手機防誤選與防雙擊縮放**：三頁（`index.html`、`heping.html`／`heping.css`、`drive.html`／`drive.css`）加上 `maximum-scale=1,user-scalable=no`、全域 `user-select: none`／`-webkit-touch-callout: none`／`touch-action: manipulation`（輸入框 `input, textarea, select` 保留 `user-select: text`）、觸控按鈕與 3D 畫布維持 `touch-action: none`，並在 `mobile-hud.js` 與 `drive.js` 攔截非輸入區的 `selectstart`、手機 `contextmenu` 與 iOS `gesturestart`。
 - **驗證**：Playwright（iPhone 13 390×844、iPhone SE 375×667、橫向 844×390、平板 768×1024）實測燕巢、和平與國道路程進度條單調至 100%、`#info` 位於畫面底部且與搖桿／按鈕零重疊、按鈕禁選／防雙擊縮放且輸入框仍可選取、0 錯誤；`tests/heping.mjs`、`tests/drive-route.mjs`、`tests/day-night.mjs` 通過。
 
+## 2026-12-06（生科東側坡道階梯拉長、梯腳銜接向陽路、外側花台抬高）
+
+使用者覺得坡道階梯太緊湊、看起來很陡。
+- **拉長**：`TERRACE_EXTEND = 3.0`，+0～+500 區沿軸線往 S01 拉長 3m（23.8→26.8m）。花瓣廣場端固定，梯級數不變。梯腳到路緣的平地最窄由約 3.5m 縮為約 0.5m，坡度約 48%→43%。
+- **重建**：`scripts/splice-biology-terraces.py`，只把 `bioConnection.stairs` 與 `biology-s01-apron` 接回 campus.json。
+- **梯腳銜接**（使用者：不要破圖）：biology-site 的地面帶沿坡道階梯區與梯腳平地外框精確切開，消除 T 形接縫，並用平滑法向量；外框高差處補封土面。
+- **外側花台**：最外側兩道牆邊花台比旁邊樓梯高 0.6m；斜坡間花台仍與踏階同高。
+- **測試**：biology-drawing、biology-drawing-geometry、biology-site、bio-interior、campus-corridors 通過。
+
 ## 2026-12-04 續（生科館擋土牆移除，改直接斜坡接向陽路）
 
 使用者：擋土牆太醜，改成順著高度做斜坡下來銜接向陽路，太斜沒關係。

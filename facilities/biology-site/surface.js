@@ -47,12 +47,31 @@ function build(campus,network,terrain,source){
  // Exact ground strips: S01 edge -> shoulder at road height, shoulder -> strip end blending into the graded mesh.
  const strips=[];
  for(const r of runs){const from=r[0].s-source.stripExtend,to=r.at(-1).s+source.stripExtend;for(let s=Math.max(core[0],from);s<to-1e-9;s+=source.step){const e=Math.min(to,s+source.step);strips.push([s,e]);}}
- // Strips stop short of the terrace and its S01 apron (their own surfaces own that ground).
- const avoid=[terrace?.ring,...(campus.campusTransitions||[]).filter(a=>a.id.startsWith('biology')).flatMap(a=>[...(a.regions||[]).map(r=>r[0]),...(a.footprints||[])])].filter(r=>r?.length>2);
+ // Strips are cut exactly along the terrace and its S01 apron (convex pieces), so the slope foot meets them edge to edge
+ // (user 2026-12-06: no broken ground at the stair foot). Other Bio transitions further up are simply avoided.
+ const apronTr=(campus.campusTransitions||[]).find(a=>a.id==='biology-s01-apron');
+ const cutters=[terrace?.ring,...(apronTr?.footprints||[])].filter(r=>r?.length>2);
+ const avoid=(campus.campusTransitions||[]).filter(a=>a.id.startsWith('biology')&&a!==apronTr).flatMap(a=>[...(a.regions||[]).map(r=>r[0]),...(a.footprints||[])]).filter(r=>r?.length>2);
  const clear=pts=>!pts.some(p=>avoid.some(r=>ringDistance(p[0],p[1],r)<.3));
- const lower=[],upper=[],footprints=[];
+ const near=poly=>cutters.some(r=>poly.some(p=>ringDistance(p[0],p[1],r)<2.5));
+ const lower=[],upper=[],footprints=[],lowerPolys=[],upperPolys=[];
+ const fan=(poly,out)=>{for(let i=1;i+1<poly.length;i++)out.push([poly[0],poly[i],poly[i+1]]);};
+ const pieces=poly=>near(poly)?cutters.reduce((list,cut)=>list.flatMap(piece=>subtractConvex(piece,cut)),[poly]):[poly];
  for(const [a,b] of strips){if(!clear([point(a,half-.05),point(b,half-.05),point(a,OFF+source.strip),point(b,OFF+source.strip),point((a+b)/2,OFF),point((a+b)/2,OFF+source.strip/2)]))continue;const q=[point(a,half-.05),point(b,half-.05),point(b,OFF),point(a,OFF)],u=[point(a,OFF),point(b,OFF),point(b,OFF+source.strip),point(a,OFF+source.strip)];
-  lower.push([q[0],q[1],q[2]],[q[0],q[2],q[3]]);upper.push([u[0],u[1],u[2]],[u[0],u[2],u[3]]);footprints.push([q[0],q[1],u[2]],[q[0],u[2],u[3]]);}
+  for(const piece of pieces(q))lowerPolys.push(piece);for(const piece of pieces(u))upperPolys.push(piece);}
+ // No T-junctions: every vertex lying on another piece's edge is inserted there, then each convex piece is fanned from its
+ // centroid (cut lines split neighbouring cells, and a crack would open where profile heights are not linear).
+ const all=[...lowerPolys,...upperPolys],grid=new Map(),key=(x,z)=>Math.floor(x)+','+Math.floor(z);
+ for(const poly of all)for(const p of poly){const k=key(...p);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(p);}
+ const onEdge=(a,b)=>{const found=[],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<1e-6)return found;const seen=new Set();
+  for(let i=Math.floor(Math.min(a[0],b[0]))-1;i<=Math.floor(Math.max(a[0],b[0]))+1;i++)for(let j=Math.floor(Math.min(a[1],b[1]))-1;j<=Math.floor(Math.max(a[1],b[1]))+1;j++)for(const p of grid.get(i+','+j)||[]){
+   const t=((p[0]-a[0])*(b[0]-a[0])+(p[1]-a[1])*(b[1]-a[1]))/(L*L),d=Math.abs((p[0]-a[0])*(b[1]-a[1])-(p[1]-a[1])*(b[0]-a[0]))/L;
+   if(t>1e-5&&t<1-1e-5&&d<2e-4){const k=p[0].toFixed(4)+','+p[1].toFixed(4);if(!seen.has(k)){seen.add(k);found.push([t,p]);}}}
+  return found.sort((u,v)=>u[0]-v[0]).map(v=>v[1]);};
+ const split=poly=>poly.flatMap((a,i)=>[a,...onEdge(a,poly[(i+1)%poly.length])]);
+ const centreFan=(poly,out)=>{const c=[poly.reduce((s,p)=>s+p[0],0)/poly.length,poly.reduce((s,p)=>s+p[1],0)/poly.length];for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length];if(Math.hypot(b[0]-a[0],b[1]-a[1])>1e-6)out.push([c,a,b]);}};
+ for(const poly of lowerPolys){const sp=split(poly);centreFan(sp,lower);centreFan(sp,footprints);}
+ for(const poly of upperPolys){const sp=split(poly);centreFan(sp,upper);centreFan(sp,footprints);}
  const lowerHeight=(x,z)=>{const q=at(project(x,z).s);return(q?q.H1:network.surfaceHeight(x,z))-.01;};
  const upperHeight=(x,z)=>{const t=target(x,z),mesh=terrain.height(x,z);if(!t)return mesh;const k=ease((t.w-OFF)/source.strip);return t.h+(mesh-t.h)*k;};
  // Built on first use: the upper strip blends into the *graded* mesh, so it must not be sampled during gradeBiologySite.
@@ -88,3 +107,10 @@ export function gradeBiologySite(terrain,campus,network,source=config){
   const i=row*mesh.columns+col;mesh.heights[i]+=(t.h-mesh.heights[i])*t.weight;changed++;}
  return changed;
 }
+// Convex polygon minus convex polygon -> convex pieces (exact; shared edges stay on the cutter's outline).
+function clipHalf(poly,f){const out=[];for(let i=0;i<poly.length;i++){const p=poly[i],q=poly[(i+1)%poly.length],fp=f(p),fq=f(q);if(fp>=0)out.push(p);if((fp>=0)!==(fq>=0)){const t=fp/(fp-fq);out.push([p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t]);}}return out;}
+const area=poly=>poly.reduce((s,p,i)=>{const q=poly[(i+1)%poly.length];return s+p[0]*q[1]-q[0]*p[1];},0)/2;
+export function subtractConvex(poly,cut){const sign=Math.sign(area(cut))||1,out=[];let rest=poly;
+ for(let i=0;i<cut.length&&rest.length>2;i++){const a=cut[i],b=cut[(i+1)%cut.length],side=p=>sign*((b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]));
+  const outside=clipHalf(rest,p=>-side(p));if(outside.length>2&&Math.abs(area(outside))>1e-6)out.push(outside);rest=clipHalf(rest,side);}
+ return out;}
