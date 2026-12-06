@@ -57,7 +57,6 @@ export function setupCampusMap({campus,places,player,visited,bounds,terrainHeigh
     if(!area.height)element('polygon',{points:polygon(area.holes[0]),fill:'#7db67e'});
   });
   for(const a of campus.places.filter(a=>a.passage))element('polygon',{points:polygon(a.passage.ring),fill:'#ecebe0','aria-label':'寰宇三樓穿堂通中央廣場二層'},svg);
-  for(const tank of campus.sideGate?.tanks||[])element('circle',{cx:tank.center[0],cy:tank.center[1],r:tank.radius,fill:'#a3b7b1',stroke:'#e0e6dc','stroke-width':.5},svg);
   element('text',{x:bounds.west+22,y:bounds.north+40,'font-size':28,'font-weight':800,fill:'#24382e'},svg,'N ↑');
   element('path',{d:`M ${bounds.east-135} ${bounds.south-30} h 100`,stroke:'#24382e','stroke-width':4});
   element('text',{x:bounds.east-85,y:bounds.south-45,'text-anchor':'middle','font-size':20,fill:'#24382e'},svg,'100 m');

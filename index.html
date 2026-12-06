@@ -632,7 +632,7 @@ places.forEach(area => {
   fillArea(overviewCtx, area, area.height ? '#33556c' : '#a55247');
 });
 for(const a of campus.places.filter(a=>a.passage))fillArea(overviewCtx,{ring:a.passage.ring},'#ecebe0');
-for(const tank of campus.sideGate?.tanks||[]){overviewCtx.beginPath();overviewCtx.arc(...tank.center,tank.radius,0,Math.PI*2);overviewCtx.fillStyle='#c5d5ce';overviewCtx.fill();}
+
 for(const a of campus.buildings.filter(a=>a.mapLabel)){const c=outlineCenter(a.ring);overviewCtx.font='bold 50px system-ui';overviewCtx.textAlign='center';overviewCtx.lineWidth=10;overviewCtx.strokeStyle='#fff';overviewCtx.strokeText(a.name,c.x,c.z);overviewCtx.fillStyle='#173c4d';overviewCtx.fillText(a.name,c.x,c.z);}
 const dorm=campus.places.find(b=>b.name==='詠絮樓');if(dorm){const c=outlineCenter(dorm.ring);overviewCtx.font='bold 55px system-ui';overviewCtx.textAlign='center';overviewCtx.lineWidth=12;overviewCtx.strokeStyle='#fff';overviewCtx.strokeText('詠絮',c.x,c.z-5);overviewCtx.fillStyle='#173c4d';overviewCtx.fillText('詠絮',c.x,c.z-5);}
 if(campus.levelLink){overviewCtx.beginPath();trace(overviewCtx,campus.levelLink.line,false);overviewCtx.lineWidth=5;overviewCtx.strokeStyle='#dfad4f';overviewCtx.stroke();}

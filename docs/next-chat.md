@@ -1,5 +1,12 @@
 # 新對話接續摘要
 
+## 2026-12-06（移除側門警衛室／回收場／水塔，開發者傳送整理）
+
+依使用者指示：
+- 地圖與 3D 場景刪除側門北側三處附屬設施：側門警衛室（`-2401`）、側門回收場（`397467190`）、側門雙圓水塔（`397467191`）。已刪除各自 `buildings/` 資料夾、`facilities/s24-sidegate/north-facilities.json`，並自 `data/campus.json` 移除；`sideGate.tanks`、`gate.json` 的 `guardhouse` 欄位、`buildings/renderer.js` 的 `water-towers` 樣式與地圖／總覽圖的水塔圓形一併移除。側門圍牆、門口與北短牆 reach 10.6 m 不變。**不要恢復這三棟。**
+- 開發者快速傳送不再列出未命名建築（`397467188`、`397467189`；建築本身仍保留在地圖），側門只保留一個「側門」傳送點（`travel.js` `id:'sidegate'`，取最接近 `sideGate.center` 的安全車道點）。
+- 測試：`developer-travel`、`campus-refinements`、`sidegate-west-wall(.mjs/-geometry.py)`、`spatial-corrections-geometry.py` 已改為斷言三棟已移除與單一側門傳送點。
+
 ## 2026-12-06（S11 籃球場南側人行道外移 3.6 m 與路側花圃，避開地下車庫車道）
 
 依使用者續指示，S11（`218881799`）籃球場旁既有南側人行道（`basketball-south-sidewalk`，`d = 0..67 m`，球場側 `side = -1`）同步向馬路反方向外移一個人行道寬度（`3.6 m`），並在馬路與外移人行道之間補設同款 3.6 m 路側花圃（僅草、樹、路燈），同時完整避開籃球場地下停車場車道（`courtParking.entrance`）：

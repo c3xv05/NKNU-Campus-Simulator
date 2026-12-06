@@ -26,12 +26,7 @@ export function addBuildings(THREE,scene,campus,terrain,profiles,network){
   // Zhili: walkable empty-room interior replaces the solid extrusion; facade details still apply.
   const zhiliInterior=(p.interiorKind==='zhili'||p.interiorKind==='plan')&&p.interiorData?addZhiliInterior(THREE,group,campus,terrain,p.interiorData,network):null;if(zhiliInterior)blockers.push(...zhiliInterior.blockers);
   let shell;
-  if(p.style==='water-towers'){
-   const concrete=material('#a7aaa2'),tankMat=material('#b9bcb7'),water=material('#687d7a');
-   shell=solid(shape,lowerBase,base+.3,'water-tower-platform');
-   for(const [i,t]of p.tanks.entries()){const tank=new THREE.Mesh(new THREE.CylinderGeometry(t.radius,t.radius,a.height-.3,24),tankMat);tank.position.set(t.center[0],base+(a.height+.3)/2,t.center[1]);tank.name='sidegate-water-tank-'+i;tank.castShadow=true;group.add(tank);blockers.push(tank);const lid=new THREE.Mesh(new THREE.CylinderGeometry(t.radius-.25,t.radius-.25,.14,24),water);lid.position.set(t.center[0],base+a.height+.06,t.center[1]);group.add(lid);const rim=new THREE.Mesh(new THREE.TorusGeometry(t.radius-.12,.16,6,24),concrete);rim.rotation.x=Math.PI/2;rim.position.set(t.center[0],base+a.height+.13,t.center[1]);group.add(rim);}
-   const detail=new THREE.Group();group.add(detail);entries.push({id:p.id,cx,cz,detail,shell,limit:p.detailDistance||145});continue;
-  }else if(zhiliInterior)shell=zhiliInterior.shell;
+  if(zhiliInterior)shell=zhiliInterior.shell;
   else if(a.passage){
    const level=passageLevel(a,terrain);shell=solid(shape,lowerBase,level,'building-shell-'+p.id);
    for(const [i,region]of a.passage.shellRegions.entries()){const part=outline(region[0]);part.holes=region.slice(1).map(outline);solid(part,level,level+a.passage.clearHeight,'building-passage-side-'+i);}
