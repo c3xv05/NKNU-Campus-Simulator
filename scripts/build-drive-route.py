@@ -579,29 +579,6 @@ def build(route_id):
             north_signs.append({'s': nxt['s'], 'kind': 'street', 'lines': [nm['name']]})
     north_signs.sort(key=lambda g: g['s'], reverse=True)
 
-    # --- ETC gantries (國10 / 國1 electronic toll collection, model positions) ----------------
-    etcs = []
-    for fwy_name, etc_label, toll in [('高雄支線', '國10 仁武段 ETC', 12), ('中山高速公路', '國1 鼎金—高雄段 ETC', 9)]:
-        idxs = [i for i, a in enumerate(out_attr) if a['name'] == fwy_name and a['kind'] == 'freeway']
-        if len(idxs) > 80:
-            mid = idxs[len(idxs) // 2]
-            etcs.append({'s': round(s[mid], 1), 'name': etc_label, 'toll': toll})
-    etcs.sort(key=lambda e: e['s'])
-
-    # --- Fixed speed cameras (model positions away from signalized intersections) ----------
-    cameras = []
-    cam_roads = ['橫山路', '旗楠路', '高楠公路', '民族一路', '高雄支線', '中山高速公路']
-    for rname in cam_roads:
-        idxs = [i for i, a in enumerate(out_attr) if a['name'] == rname]
-        if len(idxs) < 120:
-            continue
-        cand = idxs[int(len(idxs) * 0.62)]
-        # Keep away from intersections and ETC gantries
-        if any(abs(s[cand] - j['s']) < 70 for j in junctions) or any(abs(s[cand] - e['s']) < 250 for e in etcs):
-            cand = idxs[int(len(idxs) * 0.35)]
-        cameras.append({'s': round(s[cand], 1), 'limit': limits[cand], 'label': f'{rname} 測速照相'})
-    cameras.sort(key=lambda c: c['s'])
-
     result = {
         'version': 3,
         'id': route_id,
@@ -616,8 +593,6 @@ def build(route_id):
         'sections': sections,
         'signs': signs,
         'northSigns': north_signs,
-        'etcs': etcs,
-        'cameras': cameras,
         'junctions': junctions,
         'ghosts': ghosts,
         'gore': GORE,
@@ -630,7 +605,7 @@ def build(route_id):
     out_dir = ROOT / 'routes' / route_id
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / 'route.json').write_text(json.dumps(result, ensure_ascii=False, separators=(',', ':')) + '\n')
-    print(f'{route_id}: {len(result["landmarks"])} landmarks, {len(etcs)} ETCs, {len(cameras)} cameras')
+    print(f'{route_id}: {len(result["landmarks"])} landmarks')
     print(f'{route_id}: {n} samples, {s[-1]/1000:.2f} km, {len(names)} names, {len(signs)} signs, {len(junctions)} junctions ({sum(1 for j in junctions if j.get("signal"))} signals), {len(ghosts)} ghosts, max clearance {max(elev):.1f} m')
 
 

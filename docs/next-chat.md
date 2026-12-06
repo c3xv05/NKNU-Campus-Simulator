@@ -1,5 +1,22 @@
 # 新對話接續摘要
 
+## 2026-12-06（移除 ETC／測速照相、高速公路穿模全面排查修正、第一人稱駕駛艙 3D 實景）
+
+依使用者最新指示調整兩校區通行路程：
+- **移除 ETC 門架與固定式測速照相（`scripts/build-drive-route.py`、`routes/*/route.json`、`drive-world.js`、`drive.js`、`drive.html`、`drive.css`、`campus-link.js`、`tests/drive-route.mjs`）**：
+  - 移除路線生成、3D 門架／照相桿／預告牌模型、過點感應／閃光／罰鍰邏輯與結算欄位（保留校車乘客模式廣播 `checkPassengerPA`）。
+- **高速公路沿路穿模與幾何錯誤排查修正（`drive-world.js`、`drive.js`）**：
+  - **丘陵緩坡地面切穿路面**：改於每個串流區塊建置貼合 `route.groundY[i] - 0.16` 的連續斜坡地形帶（`B.terrain`），並將遠景平面下沉至 `Math.min(-10, f.groundY - 12)`，徹底消除燕巢下坡段平坦地面穿出瀝青的問題。
+  - **輔助主線（ghost）與交流道匝道重疊穿模**：新增 `maskStripAgainstRoute` 投影比對主線車道，凡重疊處自動遮蔽輔助主線的護欄（`noRailL`/`noRailR`）、中央分隔帶／路燈桿（`noMedian`）、高架橋墩（`noPier`）與重疊瀝青（`skipSurface`）。
+  - **鼎金系統高架橋墩穿過下層國道**：主線 `buildRoadBody` 傳入 `avoidMainPier`，跳過會貫穿下層輔助主線橋面的橋墩。
+  - **單向匝道門架立柱與橫樑方向錯誤**：單向匝道（`f.opp < 0.5`）改跨 `[f.left - 0.6, f.outer + 0.6]` 避免柱子落在車道內；修正門架橫樑 `beam.rotation.y = yaw`（原 `yaw + Math.PI / 2` 導致橫樑與牌面垂直突出）。
+  - **隔音牆匝道分流缺口**：改為左右兩側分別檢查 `noRailR`／`noRailL`。
+- **第一人稱駕駛艙 3D 實景（新增 `drive-cockpit.js`，整合至 `drive.js`）**：
+  - **一般汽／休旅／超跑**：3D 旋轉方向盤（隨手動轉向與自動駕駛過彎即時轉動，頂部附 12 點鐘紅色定位標）、即時 Canvas 儀表板（轉速弧、數位時速、檔位、AUTO 燈號）、中控導航螢幕（路名與速限標誌）、左右 A 柱與車頂棚、車內後視鏡、左側車外後視鏡、烤漆引擎蓋邊緣，以及雷陣雨時自動擺動的 3D 雨刷。
+  - **高師大校車**：全景大車前擋、寬大校車方向盤、客運按鍵面板、寬幅車內照後鏡與對開式雙雨刷。
+  - **機車**：開放式車頭烤漆外殼、會隨轉向擺動的龍頭把手與煞車拉桿、雙側照後鏡與數位時速表。
+- **驗證**：`node tests/drive-route.mjs`、`tests/heping.mjs`、`tests/day-night.mjs`、`tests/room-search.mjs` 全數通過；Playwright 無頭 Chromium 實機截圖驗證國道丘陵坡段、國10匯流、鼎金高架、高雄出口與三種載具第一人稱駕駛艙（含雨天雨刷），0 JS 錯誤。
+
 ## 2026-12-05（兩校區通行系統全面改善：Bug 修正、北上路牌、日夜／音效同步、高師大校車、校門牌樓、平面橋梁與禁行機車）
 
 依使用者要求逐項檢討並改善燕巢 ⇄ 和平通行系統：
