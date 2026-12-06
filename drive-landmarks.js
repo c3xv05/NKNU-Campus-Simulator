@@ -397,12 +397,47 @@ export function createLandmarkBuilder(THREE, route, mats) {
     plate.position.set(0, 2.9, -0.05); plate.rotation.y = Math.PI; g.add(plate);
   }
 
+  function addSignatureAccent(g, l, ox, oz) {
+    const [cx, cz] = l.centre, dir = toRoad(l, cx, cz), yaw = yawFacing(dir);
+    const acc = new THREE.Group(); acc.position.set(cx - ox, 0, cz - oz); acc.rotation.y = yaw;
+    if (l.name.includes('文藻')) {
+      // European-style clock tower & terracotta gable spire
+      mesh(unit, M.white, 0, 0, -4, 6.2, 16, 6.2, acc);
+      mesh(gable, M.temple, 0, 16, -4, 6.8, 5.2, 6.8, acc);
+      mesh(cyl, M.gold, 0, 21.2, -4, 0.35, 3.2, 0.35, acc);
+      const clock = new THREE.Mesh(new THREE.CircleGeometry(1.4, 20), M.gold);
+      clock.position.set(0, 13.2, -7.2); clock.rotation.y = Math.PI; acc.add(clock);
+      g.add(acc);
+    } else if (l.name.includes('大統百貨')) {
+      // Signature stepped colorful department store crown & rooftop billboard
+      mesh(unit, M.temple, 0, 18, 0, 24, 3.2, 18, acc);
+      mesh(unit, M.gold, 0, 21.2, 0, 18, 2.0, 14, acc);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(16, 3.2), signTexture(THREE, '大統百貨 和平店', ['#b85d4b', '#fff8eb']));
+      sign.position.set(0, 24.4, -7.2); sign.rotation.y = Math.PI; acc.add(sign);
+      g.add(acc);
+    } else if (l.name.includes('文化中心')) {
+      // Grand symmetrical colonnade & stepped cultural pavilion
+      mesh(unit, M.stone, 0, 0, 0, 34, 1.4, 24, acc);
+      mesh(unit, M.white, 0, 1.4, 2, 28, 11, 18, acc);
+      mesh(unit, M.slate, 0, 12.4, 2, 31, 1.6, 20, acc);
+      for (let x = -11; x <= 11; x += 4.4) mesh(cyl, M.white, x, 1.4, -9.2, 0.85, 11, 0.85, acc);
+      g.add(acc);
+    } else if (l.name.includes('中正高級中學')) {
+      // Main auditorium hall with pitched roof
+      mesh(unit, M.white, 0, 0, -6, 22, 10, 14, acc);
+      mesh(gable, M.temple, 0, 10, -6, 23, 3.6, 15, acc);
+      g.add(acc);
+    }
+  }
+
   return function addLandmarks(chunk, group, ox, oz, rand) {
     const list = byChunk.get(chunk); if (!list) return 0;
     for (const l of list) {
       if (l.view) guideSign(group, l, ox, oz);
       const other = (x, z) => { const h = route.landmarkOnly(x, z, 2, l); return !!h && h.kind !== 'park' && h.area < l.area; };
-      const g = new THREE.Group(); g.name = 'landmark:' + l.name; g.userData.landmark = l.id; group.add(g);
+      const g = new THREE.Group(); g.name = 'landmark:' + l.name; g.userData.landmark = l.id;
+      g.position.y = route.groundY ? route.groundY[l.i] : 0;
+      group.add(g);
       if ((l.kind === 'school' || l.kind === 'university') && l.poly && l.area > 2500) campus(g, l, ox, oz, rand, other);
       else if (l.kind === 'temple') temple(g, l, ox, oz);
       else if (l.kind === 'church') church(g, l, ox, oz);
@@ -411,6 +446,7 @@ export function createLandmarkBuilder(THREE, route, mats) {
       else if (l.kind === 'flag') flag(g, l, ox, oz);
       else if (l.kind === 'monument') monument(g, l, ox, oz);
       else building(g, l, ox, oz, rand);
+      addSignatureAccent(g, l, ox, oz);
     }
     return list.length;
   };

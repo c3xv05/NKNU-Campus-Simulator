@@ -84,7 +84,8 @@ import {buildRoomIndex,prepareIndex,searchRooms,roomSpot,findRoom} from './room-
 import {createDayNight,formatHour} from './day-night.js';
 import {addStreetLamps} from './street-lamps.js';
 import {createAmbientAudio} from './ambient-audio.js';
-import {CAMPUS_ARRIVAL,ROUTES,routeAllows,gateSide,withinGate,departCampus,readFresh} from './campus-link.js';
+import {CAMPUS_ARRIVAL,ROUTES,routeAllows,gateSide,withinGate,departCampus,readFresh,saveTimePref,readTimePref,saveAudioPref,readAudioPref,formatTripSummary} from './campus-link.js';
+import {mountShuttleUI} from './shuttle-ui.js';
 let active=false,loadPctNow=2;
 function setLoadProgress(pct,label){
  loadPctNow=Math.max(loadPctNow,Math.min(100,Math.round(pct)));
@@ -293,6 +294,7 @@ const player=new THREE.Group();scene.add(player);const avatar=createAvatar(THREE
 const {body,head,backpack}=avatar;const initialGate=roadNetwork.nearest(-279,512,true),initialX=initialGate.segment.a.x+initialGate.segment.dx*initialGate.t,initialZ=initialGate.segment.a.z+initialGate.segment.dz*initialGate.t;player.position.set(initialX,walkHeight(initialX,initialZ),initialZ);
 const scooter=createScooter(THREE);scooter.scale.setScalar(.62);player.add(scooter);
 const garageCars=createGarageCars(THREE,scene,campus,terrain);
+garageCars.spawnCampusBus(-254,walkHeight(-254,507),507,Math.PI);
 const lakeGarage=createLakeGarage(THREE,scene,{walkHeight,garageCars,isDeveloper,toast:(text,ms)=>showToast(text,ms)});cameraObstacles.push(...lakeGarage.blockers);
 let drivingCar=null,nearCar=null;
 const motion={riding:false,speed:0,heading:0,air:false,vy:0};
@@ -314,10 +316,16 @@ let toastUntil=0;
 // scooters. Turning back simply stays on campus.
 let gateOpen=false,gateRoute=null,gateLeaving=false,gateWarnAt=0;
 const gateVehicle=()=>drivingCar?drivingCar.spec.id:motion.riding?'scooter':null;
+const shuttleUI=mountShuttleUI({campus:'yanchao',onBoard(slot){
+ if(slot.hour!=null)saveTimePref('fixed',slot.hour);else saveTimePref(dayNight.state.mode,dayNight.state.hour);
+ saveAudioPref(audio.state.enabled,audio.state.volume);
+ departCampus('yanchao','highway',{vehicle:'school-bus',color:0xf2f0ea,passenger:true,scheduleLabel:slot.label});
+}});
 function updateDepart(){const box=document.getElementById('departHeping');const p=player.position,side=gateSide('yanchao',p.x,p.z),veh=gateVehicle();
  const near=withinGate('yanchao',p.x,p.z,.4)&&side.out>-30&&side.out<8;
+ shuttleUI.setVisible(active&&!aerial.enabled&&near&&!veh);
  if(gateOpen&&(!near||!veh||!routeAllows(gateRoute,veh))){gateOpen=false;gateRoute=null;if(veh)showToast('已離開大門，大門關閉');}
- if(gateOpen&&!gateLeaving&&side.out>3&&withinGate('yanchao',p.x,p.z)){gateLeaving=true;departCampus('yanchao',gateRoute,{vehicle:veh,color:drivingCar?drivingCar.color??drivingCar.spec.colors[0]:null,x:p.x,z:p.z,heading:motion.heading,speed:motion.speed});return;}
+ if(gateOpen&&!gateLeaving&&side.out>3&&withinGate('yanchao',p.x,p.z)){gateLeaving=true;saveTimePref(dayNight.state.mode,dayNight.state.hour);saveAudioPref(audio.state.enabled,audio.state.volume);departCampus('yanchao',gateRoute,{vehicle:veh,color:drivingCar?drivingCar.color??drivingCar.spec.colors[0]:null,x:p.x,z:p.z,heading:motion.heading,speed:motion.speed});return;}
  const show=active&&!aerial.enabled&&near&&!!veh;box.hidden=!show;if(!show)return;
  const note=document.getElementById('departHepingNote'),label=drivingCar?drivingCar.spec.label:'機車';
  for(const [id,route] of [['departHepingButton','highway'],['departSurfaceButton','surface']]){const b=document.getElementById(id),ok=routeAllows(route,veh);
@@ -329,16 +337,19 @@ function openGate(route){const veh=gateVehicle();if(!veh||!routeAllows(route,veh
 function gateBlocks(x0,z0,x1,z1){const a=gateSide('yanchao',x0,z0),b=gateSide('yanchao',x1,z1);
  if(!(a.out<=0&&b.out>0&&withinGate('yanchao',x1,z1,.08)))return false;
  const veh=gateVehicle();if(gateOpen&&veh&&routeAllows(gateRoute,veh))return false;
- if(performance.now()>gateWarnAt){gateWarnAt=performance.now()+2500;showToast(veh?'大門關閉中：靠近大門可選擇前往和平校區':'大門有空氣牆：步行無法離開校區');}
+ if(performance.now()>gateWarnAt){gateWarnAt=performance.now()+2500;showToast(veh?'大門關閉中：靠近大門可選擇前往和平校區':'大門有空氣牆：步行無法離開校區，可搭乘校車');}
  return true;}
 document.getElementById('departHepingButton').addEventListener('click',()=>openGate('highway'));
 document.getElementById('departSurfaceButton').addEventListener('click',()=>openGate('surface'));
 // Arriving from the drive: the car comes in through the gate where it left the road.
 const campusArrival=(()=>{const a=readFresh(CAMPUS_ARRIVAL);return a&&a.campus==='yanchao'?a:null;})();
 function arriveFromDrive(){const a=campusArrival;if(!a)return false;sessionStorage.removeItem(CAMPUS_ARRIVAL);
- if(a.vehicle==='scooter'){const [x,z]=a.pos;player.position.set(x,walkHeight(x,z),z);player.rotation.y=a.heading;yaw=a.heading;if(!motion.riding)toggleRide();motion.heading=a.heading;player.rotation.y=a.heading;motion.speed=Math.max(0,a.speed||0);showToast('已騎入燕巢校區',2600);return true;}
+ const resumeAudio=()=>{audio.start();};addEventListener('pointerdown',resumeAudio,{once:true});addEventListener('keydown',resumeAudio,{once:true});
+ const sum=formatTripSummary(a.trip);
+ if(a.passenger){const [x,z]=a.pos;player.position.set(x,walkHeight(x,z),z);player.rotation.y=a.heading;yaw=a.heading;showToast('🚌 校車已抵達燕巢校區（已下車步行）'+(sum?' · '+sum:''),sum?5500:3000);return true;}
+ if(a.vehicle==='scooter'){const [x,z]=a.pos;player.position.set(x,walkHeight(x,z),z);player.rotation.y=a.heading;yaw=a.heading;if(!motion.riding)toggleRide();motion.heading=a.heading;player.rotation.y=a.heading;motion.speed=Math.max(0,a.speed||0);showToast('已騎入燕巢校區'+(sum?' · '+sum:''),sum?5200:2600);return true;}
  const [x,z]=a.pos,y=walkHeight(x,z),car=garageCars.spawnVisitor(a.vehicle,a.color,x,y,z,a.heading);if(!car)return false;
- enterCar(car);motion.speed=Math.max(0,a.speed||0);showToast('已駛入燕巢校區：'+car.label,2600);return true;}
+ enterCar(car);motion.speed=Math.max(0,a.speed||0);showToast('已駛入燕巢校區：'+car.label+(sum?' · '+sum:''),sum?5200:2600);return true;}
 function showToast(text,ms=2200){const toast=document.getElementById('travelToast');toast.textContent=text;toast.classList.add('visible');toastUntil=performance.now()+ms;}
 function enterCar(car){
  if(!car||aerial.enabled||!active)return;
@@ -708,18 +719,18 @@ const lampPlans=planSurfaces(campus,terrain),lampJiyuan=createJiyuanSurface(camp
 const streetLamps=addStreetLamps(THREE,scene,{roads:campus.roads,heightAt:walkHeight,reject:(x,z)=>x<bounds.west||x>bounds.east||z<bounds.north||z>bounds.south||roadNetwork.onMotorRoad(x,z)||!!lakeAt(x,z,campus)||lampAreas.some(b=>distanceToRing(x,z,b.ring)<2)||lampPlans.some(s=>s.contains(x,z))||campus.plantCuts.some(r=>distanceToRing(x,z,r)<1)||!!lampJiyuan?.contains(x,z)||campus.courts.some(a=>distanceToRing(x,z,a.ring)<1.5)||landscapeLayout.blocked(x,z,.6)||siteDetails.blocked(x,z,.4,walkHeight(x,z))||welcomeBoard.blocked(x,z,1)});
 const dayNight=createDayNight(THREE,{scene,hemi,sun,camera:cam});dayNight.setLamps(streetLamps);
 dayNight.collectGlow(scene);
-{const t=urlParams.get('time');if(t!==null&&Number.isFinite(+t))dayNight.setMode('fixed',+t);else dayNight.setMode(settings.timeMode||'real',settings.hour??14.5);}
+{const t=urlParams.get('time'),tp=readTimePref();if(t!==null&&Number.isFinite(+t))dayNight.setMode('fixed',+t);else if(tp)dayNight.setMode(tp.mode,tp.hour);else dayNight.setMode(settings.timeMode||'real',settings.hour??14.5);}
 const timeMode=document.getElementById('timeMode'),timeHour=document.getElementById('timeHour'),timeHourValue=document.getElementById('timeHourValue');
 function refreshTimeUI(){frame.clockAt=0;if(dayNight.state.mode!=='real')document.getElementById('timeNow').textContent='';timeMode.value=dayNight.state.mode;timeHour.value=dayNight.state.hour;timeHourValue.value=formatHour(dayNight.state.hour);document.getElementById('timeFixed').hidden=dayNight.state.mode!=='fixed';}
 refreshTimeUI();
-timeMode.onchange=()=>{dayNight.setMode(timeMode.value,dayNight.state.mode==='real'?dayNight.hour():dayNight.state.hour);saveSettings({timeMode:dayNight.state.mode,hour:dayNight.state.hour});refreshTimeUI();};
-timeHour.oninput=()=>{dayNight.setMode('fixed',+timeHour.value);saveSettings({timeMode:'fixed',hour:dayNight.state.hour});refreshTimeUI();};
-document.querySelector('#envMenu .time-presets').addEventListener('click',e=>{const b=e.target.closest('[data-hour]');if(!b)return;dayNight.setMode('fixed',+b.dataset.hour);saveSettings({timeMode:'fixed',hour:dayNight.state.hour});refreshTimeUI();});
-const audio=createAmbientAudio();audio.state.enabled=settings.sound!==false;audio.setVolume(settings.volume??.6);
+timeMode.onchange=()=>{dayNight.setMode(timeMode.value,dayNight.state.mode==='real'?dayNight.hour():dayNight.state.hour);saveSettings({timeMode:dayNight.state.mode,hour:dayNight.state.hour});saveTimePref(dayNight.state.mode,dayNight.state.hour);refreshTimeUI();};
+timeHour.oninput=()=>{dayNight.setMode('fixed',+timeHour.value);saveSettings({timeMode:'fixed',hour:dayNight.state.hour});saveTimePref('fixed',dayNight.state.hour);refreshTimeUI();};
+document.querySelector('#envMenu .time-presets').addEventListener('click',e=>{const b=e.target.closest('[data-hour]');if(!b)return;dayNight.setMode('fixed',+b.dataset.hour);saveSettings({timeMode:'fixed',hour:dayNight.state.hour});saveTimePref('fixed',dayNight.state.hour);refreshTimeUI();});
+const audio=createAmbientAudio(),ap=readAudioPref();audio.state.enabled=ap?ap.enabled:(settings.sound!==false);audio.setVolume(ap?ap.volume:(settings.volume??.6));
 const soundToggle=document.getElementById('soundToggle'),soundVolume=document.getElementById('soundVolume');soundVolume.value=audio.state.volume;
 function refreshSound(){soundToggle.textContent=audio.state.enabled?'🔊 音效：開':'🔇 音效：關';soundToggle.setAttribute('aria-pressed',String(audio.state.enabled));}refreshSound();
-soundToggle.onclick=()=>{audio.setEnabled(!audio.state.enabled);if(audio.state.enabled)audio.start();saveSettings({sound:audio.state.enabled});refreshSound();};
-soundVolume.oninput=()=>{audio.setVolume(+soundVolume.value);saveSettings({volume:audio.state.volume});};
+soundToggle.onclick=()=>{audio.setEnabled(!audio.state.enabled);if(audio.state.enabled)audio.start();saveSettings({sound:audio.state.enabled});saveAudioPref(audio.state.enabled,audio.state.volume);refreshSound();};
+soundVolume.oninput=()=>{audio.setVolume(+soundVolume.value);saveSettings({volume:audio.state.volume});saveAudioPref(audio.state.enabled,audio.state.volume);};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)audio.suspend();else audio.resume();});
 let lastWalkSpeed=0;
 
