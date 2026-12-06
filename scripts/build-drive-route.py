@@ -9,7 +9,8 @@ APPROXIMATIONS keyed by road name (see routes/README.md); OSRM only gives the li
 
 Usage: python scripts/build-drive-route.py highway
 """
-import json, math, sys
+import json
+import re, math, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,9 +31,27 @@ RULES = {
         ('四維一路', 'urban', 2, 50), ('四維二路', 'urban', 2, 50), ('和平一路', 'urban', 2, 50),
         ('和平校區入口', 'urban', 1, 20),
     ],
+    # 平面道路 (user 2026-12-04: 民族路). Cars and scooters; no freeway. Lanes per direction are
+    # model approximations (OSM lanes where tagged); the planted median width is in MEDIAN below.
+    'surface': [
+        ('', 'urban', 1, 30),
+        ('深中路', 'urban', 2, 60), ('深興路', 'urban', 2, 60), ('大仁路', 'urban', 2, 60),
+        ('橫山路', 'urban', 2, 60), ('鳳東路', 'urban', 2, 50), ('鳳旗路', 'urban', 2, 50),
+        ('旗楠路', 'urban', 2, 60), ('檨仔橋', 'urban', 2, 60),
+        ('土庫一路', 'urban', 1, 50), ('德民新橋', 'urban', 2, 50), ('德民路', 'urban', 2, 50),
+        ('高楠公路', 'urban', 3, 60), ('民族一路', 'urban', 3, 50), ('建國一路', 'urban', 3, 50),
+        ('和平一路', 'urban', 2, 50), ('和平校區入口', 'urban', 1, 20),
+    ],
 }
+# OSRM step names that only describe a few metres of a side lane are folded into the main road.
+NAME_ALIAS = {'surface': {'高楠公路1003巷': '高楠公路'}}
+# Planted median island (m) on divided arterials (MODEL APPROXIMATION, not surveyed).
+MEDIAN = {'surface': {'高楠公路': 2.0, '民族一路': 2.4, '建國一路': 2.0}}
+# Roadside environment by latitude (rural north of the first value, urban south of the second).
+ENV_LAT = {'highway': (22.745, 22.690), 'surface': (22.755, 22.728)}
 # Model-display labels for refs.
 REF_LABEL = {'10': '國道10號', '1': '國道1號', '22': '台22線'}
+REF_LABEL_ROUTE = {'surface': {'1': '台1線', '1戊': '台1戊線', '22': '台22線', '22; 186': '台22線'}}
 # Gantry texts before each exit / system interchange (model text, simplified).
 EXIT_SIGNS = {
     'highway': [
@@ -59,9 +78,18 @@ UNTAGGED_RAMP_DEFAULT = 40
 # Campus frames joined at the route ends (user 2026-12-04: drive straight out of / into the
 # campus gates). campus = route + offset near that end (both are local east/south planes).
 CAMPUS_FRAMES = {'highway': {'yanchao': ('start', [120.407, 22.7865]), 'heping': ('end', [120.3213, 22.6255])}}
-ROUTE_TITLE = {'highway': '國道路線：燕巢 → 國10 → 國1 → 和平'}
+CAMPUS_FRAMES['surface'] = CAMPUS_FRAMES['highway']
+ROUTE_TITLE = {'highway': '國道路線：燕巢 → 國10 → 國1 → 和平', 'surface': '平面道路：燕巢 → 台22 → 高楠公路 → 民族一路 → 和平'}
 
 R = 6371008.8
+
+# Landmarks along the routes (user 2026-12-05): named OSM features from
+# routes/source/landmarks-osm.json (scripts/fetch-drive-landmarks.py) within LANDMARK_RANGE m of
+# the route line. Footprints and positions are OSM; heights default per kind (MODEL APPROXIMATION
+# where building:levels is missing); the models drawn for them are generic per kind.
+LANDMARK_RANGE = 260.0
+LANDMARK_EXCLUDE = {'中庭', '圖書館', 'Butterfly garden', '高雄市市有綠化閒置土地'}
+LANDMARK_LEVELS = {'hospital': 8, 'mall': 6, 'library': 4, 'tower': 15, 'attraction': 2, 'police': 3, 'fire': 3, 'civic': 6, 'school': 4, 'university': 6, 'sports': 2}
 
 
 def project(lon, lat, lon0, lat0):
@@ -128,6 +156,93 @@ def campus_links(route_id, out, lon0, lat0):
         cx, cz = project(lon, lat, origin[0], origin[1])
         links[campus] = {'end': end, 'offset': [round(cx - x, 2), round(cz - z, 2)]}
     return links
+
+
+def landmark_kind(tags):
+    a, name = tags.get('amenity'), tags.get('name', '')
+    if a in ('school', 'kindergarten'):
+        return 'school'
+    if a in ('university', 'college'):
+        return 'university'
+    if a == 'hospital':
+        return 'hospital'
+    if a == 'place_of_worship':
+        return 'church' if tags.get('religion') == 'christian' or '教會' in name or '堂' == name[-1:] and '天主' in name else 'temple'
+    if a == 'library':
+        return 'library'
+    if a == 'police':
+        return 'police'
+    if a == 'fire_station':
+        return 'fire'
+    if a == 'townhall':
+        return 'civic'
+    if tags.get('leisure') == 'park':
+        return 'park'
+    if tags.get('leisure') in ('stadium', 'sports_centre'):
+        return 'sports'
+    if tags.get('shop') in ('mall', 'department_store'):
+        return 'mall'
+    if tags.get('railway') == 'station':
+        return 'station'
+    if tags.get('tourism') in ('attraction', 'museum'):
+        return 'flag' if '國旗' in name else 'attraction'
+    if 'historic' in tags:
+        return 'monument'
+    return 'tower'
+
+
+def build_landmarks(route_id, out, s, lon0, lat0):
+    path = ROOT / 'routes/source/landmarks-osm.json'
+    if not path.exists():
+        return []
+    feats = json.loads(path.read_text())['features']
+    n = len(out)
+    def nearest(px, pz):
+        best, bi = 1e18, 0
+        for i in range(0, n, 2):
+            d = (out[i][0] - px) ** 2 + (out[i][1] - pz) ** 2
+            if d < best:
+                best, bi = d, i
+        for i in range(max(0, bi - 2), min(n, bi + 3)):
+            d = (out[i][0] - px) ** 2 + (out[i][1] - pz) ** 2
+            if d < best:
+                best, bi = d, i
+        return math.sqrt(best), bi
+    result = []
+    for fid, f in feats.items():
+        tags = f['tags']
+        name = tags.get('name', '')
+        if name in LANDMARK_EXCLUDE:
+            continue
+        kind = landmark_kind(tags)
+        pts = [project(lo, la, lon0, lat0) for lo, la in f['geom']]
+        if len(pts) > 2 and pts[0] == pts[-1]:
+            pts = pts[:-1]
+        cx, cz = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+        dc, ic = nearest(cx, cz)
+        dmin = min(nearest(px, pz)[0] for px, pz in pts[::max(1, len(pts) // 12)]) if len(pts) > 1 else dc
+        if dmin > LANDMARK_RANGE or dc > LANDMARK_RANGE + 200:
+            continue
+        i2 = min(n - 1, ic + 1); i1 = max(0, ic - 1)
+        tx, tz = out[i2][0] - out[i1][0], out[i2][1] - out[i1][1]
+        side = 1 if (cx - out[ic][0]) * -tz + (cz - out[ic][1]) * tx >= 0 else -1
+        lv = 0
+        m = re.match(r'\s*(\d+)', tags.get('building:levels') or '')
+        if m:
+            lv = int(m.group(1))
+        elif re.match(r'\s*[\d.]+', tags.get('height') or ''):
+            lv = max(1, round(float(re.match(r'\s*([\d.]+)', tags['height']).group(1)) / 3.2))
+        item = {'id': fid, 'name': name, 'kind': kind, 's': round(s[ic], 1), 'side': side, 'dist': round(dc, 1),
+                'levels': lv or LANDMARK_LEVELS.get(kind, 0)}
+        if tags.get('station'):
+            item['station'] = tags['station']
+        if len(pts) >= 3:
+            item['poly'] = [[round(x, 1), round(z, 1)] for x, z in pts]
+        else:
+            item['at'] = [round(pts[0][0], 1), round(pts[0][1], 1)]
+        result.append(item)
+    result.sort(key=lambda l: l['s'])
+    return result
 
 
 def rule_for(route_id, name):
@@ -199,10 +314,14 @@ def build(route_id):
         if len(coords) < 2:
             continue
         name = st.get('name', '')
+        ref = st.get('ref') or ''
+        if name in NAME_ALIAS.get(route_id, {}):
+            name = NAME_ALIAS[route_id][name]
+            ref = attrs[-1]['ref'] if attrs else ref
         if not name and si > len(steps) // 2:
             name = ARRIVAL_NAME
         kind, lanes, limit = rule_for(route_id, name)
-        a = dict(step=si, name=name, ref=st.get('ref') or '', kind=kind, lanes=lanes, limit=limit)
+        a = dict(step=si, name=name, ref=ref, kind=kind, lanes=lanes, limit=limit)
         for k, (lon, lat) in enumerate(coords):
             p = project(lon, lat, lon0, lat0)
             if pts and k == 0 and math.hypot(p[0] - pts[-1][0], p[1] - pts[-1][1]) < 0.01:
@@ -225,9 +344,10 @@ def build(route_id):
     def env_at(i):
         x, z = out[i]
         lat = lat0 - math.degrees(z / R)
-        if lat > 22.745:
+        north, south = ENV_LAT.get(route_id, ENV_LAT['highway'])
+        if lat > north:
             return 'rural'
-        if lat > 22.690:
+        if lat > south:
             return 'suburban'
         return 'urban'
 
@@ -240,7 +360,10 @@ def build(route_id):
         if key not in name_idx:
             name_idx[key] = len(names)
             label = a['name'] or '校區聯絡道'
-            names.append({'name': label, 'ref': REF_LABEL.get(a['ref'], a['ref']), 'kind': a['kind'], 'limit': a['limit']})
+            names.append({'name': label, 'ref': REF_LABEL_ROUTE.get(route_id, REF_LABEL).get(a['ref'], a['ref']), 'kind': a['kind'], 'limit': a['limit']})
+            med = MEDIAN.get(route_id, {}).get(a['name'])
+            if med:
+                names[-1]['median'] = med
         return name_idx[key]
 
     limits, limit_src = real_limits(route_id, out, out_attr, lon0, lat0)
@@ -397,13 +520,17 @@ def build(route_id):
         'gore': GORE,
         'elevation': 'MODEL APPROXIMATION: freeway viaducts %s, ramp peaks %s, max grade %.1f%%' % (ELEVATION.get(route_id), ELEVATION_PEAK.get(route_id), GRADE * 100),
         'campusLinks': campus_links(route_id, out, lon0, lat0),
+        'landmarks': build_landmarks(route_id, out, s, lon0, lat0),
+        'landmarkSource': 'routes/source/landmarks-osm.json (api.openstreetmap.org, © OpenStreetMap contributors, ODbL 1.0); models are generic per kind (model approximation)',
         'samples': samples,
     }
     out_dir = ROOT / 'routes' / route_id
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / 'route.json').write_text(json.dumps(result, ensure_ascii=False, separators=(',', ':')) + '\n')
+    print(f'{route_id}: {len(result["landmarks"])} landmarks')
     print(f'{route_id}: {n} samples, {s[-1]/1000:.2f} km, {len(names)} names, {len(signs)} signs, {len(junctions)} junctions ({sum(1 for j in junctions if j.get("signal"))} signals), {len(ghosts)} ghosts, max y {max(elev):.1f} m')
 
 
 if __name__ == '__main__':
-    build(sys.argv[1] if len(sys.argv) > 1 else 'highway')
+    for rid in (sys.argv[1:] or ['highway']):
+        build(rid)

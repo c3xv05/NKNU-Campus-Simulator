@@ -14,7 +14,7 @@ import {dockDeveloperTool} from './developer.js';
 import {mountMobileHud} from './mobile-hud.js';
 import {ringDistance} from './planar.js';
 import {buildVehicleMesh} from './vehicles/garage-cars.js';
-import {CAMPUS_ARRIVAL,gateSide,withinGate,departCampus,readFresh} from './campus-link.js';
+import {CAMPUS_ARRIVAL,ROUTES,routeAllows,gateSide,withinGate,departCampus,readFresh} from './campus-link.js';
 
 const $=id=>document.getElementById(id);
 const INTERIOR_OSMS=[179221556,179221553,179221555];
@@ -96,9 +96,10 @@ async function start(){
  }
  // Main gate (和平一路側入口) and a visiting car (user 2026-12-04): the boundary is the air wall;
  // a driver near the gate may agree to go to Yanchao, which opens it for that car.
- const gate={open:false,leaving:false};let vcar=null,driving=false;
+ const gate={open:false,leaving:false,route:null};let vcar=null,driving=false;
+ const gateVehicle=()=>driving&&vcar?vcar.spec.id:riding?'scooter':null;
  const world=createHepingWorld(data,planSurfaces,{
-  outsideOk:(x,z)=>gate.open&&driving&&withinGate('heping',x,z)&&gateSide('heping',x,z).out<6,
+  outsideOk:(x,z)=>gate.open&&!!gateVehicle()&&routeAllows(gate.route,gateVehicle())&&withinGate('heping',x,z)&&gateSide('heping',x,z).out<6,
   extraBlocked:(x,z,r)=>!!vcar&&!driving&&Math.hypot(x-vcar.x,z-vcar.z)<vcar.spec.len/2+r,
  });
  const hasInterior=new Set(planSurfaces.map(s=>String(s.osm)));
@@ -268,21 +269,26 @@ async function start(){
   if(ud.headMat)ud.headMat.emissiveIntensity=1.4;
   yaw+=Math.atan2(Math.sin(m.heading-yaw),Math.cos(m.heading-yaw))*Math.min(1,dt*2.5);
  }
- // Gate prompt / departure (the boundary is the air wall; only an opened gate lets the car out).
+ // Gate prompt / departure (the boundary is the air wall; only an opened gate lets the vehicle out).
+ // Highway: cars only; surface route (民族路): cars and scooters.
  function updateGate(){
-  const p=player.position,side=gateSide('heping',p.x,p.z),near=withinGate('heping',p.x,p.z,.4)&&side.out>-30&&side.out<8;
-  if(gate.open&&(!near||!driving))gate.open=false;
-  if(gate.open&&driving&&!gate.leaving&&side.out>3&&withinGate('heping',p.x,p.z)){
-   gate.leaving=true;const v=vcar;scene.remove(v.mesh);vcar=null;driving=false;saveCar();
-   departCampus('heping',{vehicle:v.spec.id,color:v.color,x:p.x,z:p.z,heading:carMotion.heading,speed:carMotion.speed});return;
+  const p=player.position,side=gateSide('heping',p.x,p.z),near=withinGate('heping',p.x,p.z,.4)&&side.out>-30&&side.out<8,veh=gateVehicle();
+  if(gate.open&&(!near||!veh||!routeAllows(gate.route,veh))){gate.open=false;gate.route=null;}
+  if(gate.open&&!gate.leaving&&side.out>3&&withinGate('heping',p.x,p.z)){
+   gate.leaving=true;
+   if(driving){const v=vcar;scene.remove(v.mesh);vcar=null;driving=false;saveCar();departCampus('heping',gate.route,{vehicle:v.spec.id,color:v.color,x:p.x,z:p.z,heading:carMotion.heading,speed:carMotion.speed});}
+   else departCampus('heping',gate.route,{vehicle:'scooter',color:null,x:p.x,z:p.z,heading:yaw,speed});
+   return;
   }
-  const show=active&&!aerial&&near&&(driving||riding);$('departBox').hidden=!show;if(!show)return;
-  const button=$('departButton'),note=$('departNote');
-  if(driving&&gate.open){button.disabled=true;button.textContent='🚧 大門已開啟';note.textContent='直接開出大門即上路前往燕巢校區 · 掉頭即留在校內';}
-  else if(driving){button.disabled=false;button.textContent='🛣 要前往燕巢校區嗎？（國道）';note.textContent=vcar.spec.label+' · 同意後大門開啟 · 平面道路（民族路）製作中';}
-  else{button.disabled=true;button.textContent='🛣 國道不能騎機車';note.textContent='開車才能走國道 · 機車可走的平面道路製作中';}
+  const show=active&&!aerial&&near&&!!veh;$('departBox').hidden=!show;if(!show)return;
+  for(const [id,route] of [['departButton','highway'],['departSurfaceButton','surface']]){const b=$(id),ok=routeAllows(route,veh);
+   b.hidden=gate.open&&gate.route!==route;b.disabled=!ok||gate.open;
+   b.textContent=gate.open?'🚧 大門已開啟（'+ROUTES[route].short+'）':!ok?'🛣 國道不能騎機車':(route==='highway'?'🛣 經國道前往燕巢校區':'🚦 經平面道路（民族路）前往燕巢校區');}
+  $('departNote').textContent=gate.open?'直接'+(driving?'開':'騎')+'出大門即上路前往燕巢校區 · 掉頭即留在校內':(driving?vcar.spec.label:'機車')+' · 要前往燕巢校區嗎？選擇路線後大門開啟';
  }
- $('departButton').onclick=()=>{if(!driving)return;gate.open=true;showToast('大門已開啟：開出大門即前往燕巢校區',2600);updateGate();};
+ function openGate(route){const veh=gateVehicle();if(!veh||!routeAllows(route,veh))return;gate.open=true;gate.route=route;showToast('大門已開啟：'+(driving?'開':'騎')+'出大門即經'+ROUTES[route].short+'前往燕巢校區',2600);updateGate();}
+ $('departButton').onclick=()=>openGate('highway');
+ $('departSurfaceButton').onclick=()=>openGate('surface');
  addEventListener('pagehide',()=>{if(vcar)saveCar();});
 
  function toggleRide(){if(driving){exitCar();return;}if(aerial)return;if(!riding&&(world.blocked(player.position.x,player.position.z,.8,player.position.y,true)||player.position.y>.5)){showInfo('請先移至地面寬闊空地再騎車');return;}riding=!riding;avatar.setRiding(riding);scooter.visible=riding;if(riding&&view.first)setFirstPerson(false);stop();$('ride').textContent=riding?'🚶 下車步行':'🛵 騎機車';$('ride').setAttribute('aria-pressed',String(riding));}
@@ -346,9 +352,10 @@ async function start(){
  const arrival=(()=>{const a=readFresh(CAMPUS_ARRIVAL);return a&&a.campus==='heping'?a:null;})();
  if(arrival){
   sessionStorage.removeItem(CAMPUS_ARRIVAL);active=true;$('start').hidden=true;stop();
-  if(makeCar(arrival.vehicle,arrival.color,arrival.pos[0],arrival.pos[1],arrival.heading)){enterCar();carMotion.speed=Math.max(0,arrival.speed||0);saveCar();showToast('已駛入和平校區：'+vcar.spec.label,2600);}
+  if(arrival.vehicle==='scooter'){const [x,z]=arrival.pos;player.position.set(x,0,z);orbit.set(x,0,z);if(!riding)toggleRide();yaw=arrival.heading;player.rotation.y=yaw;speed=Math.min(10,Math.max(0,arrival.speed||0));showToast('已騎入和平校區',2600);}
+  else if(makeCar(arrival.vehicle,arrival.color,arrival.pos[0],arrival.pos[1],arrival.heading)){enterCar();carMotion.speed=Math.max(0,arrival.speed||0);saveCar();showToast('已駛入和平校區：'+vcar.spec.label,2600);}
  }else{try{const pk=JSON.parse(sessionStorage.getItem(PARK_KEY)||'null');if(pk)makeCar(pk.vehicle,pk.color,pk.x,pk.z,pk.yaw);}catch{}}
- window.hepingDrive={get car(){return vcar;},get driving(){return driving;},gate,enterCar,exitCar,carMotion,openGate:()=>$('departButton').onclick(),player};
+ window.hepingDrive={get car(){return vcar;},get driving(){return driving;},gate,enterCar,exitCar,carMotion,openGate:(route='highway')=>openGate(route),get riding(){return riding;},toggleRide,get speed(){return speed;},set speed(v){speed=v;},get yaw(){return yaw;},set yaw(v){yaw=v;},player};
 
  // Map dialog
  const mapDialog=$('mapDialog');function openMap(){stop();drawMaps();mapDialog.showModal();}$('mapOpen').onclick=openMap;$('mapClose').onclick=()=>mapDialog.close();mapDialog.addEventListener('close',stop);
