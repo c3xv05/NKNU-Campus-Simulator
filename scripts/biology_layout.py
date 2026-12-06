@@ -52,6 +52,24 @@ def lane_pieces(F, lane, stations, side):
     return out
 
 
+class Stretched:
+    """F with the terrace zone's drawing y stretched toward S01 (D.TERRACE_EXTEND metres; plaza edge fixed)."""
+    def __init__(self, F):
+        top, bottom = D.TERRACE[3], D.TERRACE[1]
+        self.F, self.top = F, top
+        self.f = ((top - bottom) / D.A_SCALE + D.TERRACE_EXTEND) / ((top - bottom) / D.A_SCALE)
+
+    def y(self, y):
+        return y if y >= self.top else self.top - (self.top - y) * self.f
+
+    def a(self, x, y):
+        return self.F.a(x, self.y(y))
+
+    def rect(self, r):
+        x0, y0, x1, y1 = r
+        return [self.a(x0, y0), self.a(x1, y0), self.a(x1, y1), self.a(x0, y1)]
+
+
 def terraces(F):
     pieces = lane_pieces(F, 'left', D.LEFT, -1) + lane_pieces(F, 'right', D.RIGHT, 1)
     fx0, fx1 = D.FIELD; ext = .25 * D.A_SCALE; bands = []
@@ -64,7 +82,10 @@ def terraces(F):
         band = Polygon([(p2[0], p2[1] - half), (q2[0], q2[1] - half), (q2[0], q2[1] + half), (p2[0], p2[1] + half)])
         bands.append(band)
         a = (q[0] + ux * ext, q[1] + uy * ext); b = (p[0] - ux * ext, p[1] - uy * ext); total = length + 2 * ext
-        width = D.RAMP_BAND * abs(ux) / D.A_SCALE
+        # Width across the ramp in the (possibly stretched) world plan: the band's y thickness times cos of its direction.
+        sx, sy = dx, (F.y(q[1]) - F.y(p[1])) if hasattr(F, 'y') else dy
+        sf = F.f if hasattr(F, 'f') else 1
+        width = D.RAMP_BAND * sf * abs(sx) / math.hypot(sx, sy) / D.A_SCALE
         pieces.append({'id': f'biology-terrace-ramp-{k}', 'type': 'ramp', 'line': [F.a(*a), F.a(*b)], 'width': round(width, 4),
                        'steps': 1, 'hTop': h1, 'hBottom': h0, 'flat': [ext / total, 1 - ext / total]})
     bx0, by0, bx1, by1, bh = D.TOP_BAY
@@ -179,12 +200,13 @@ def derive_biology(c, source):
                                       'axis': [-north[0], -north[1]]},
                           'sidePlanters': [F.rect(r) for r in D.PLAZA_SIDE]}
     tx0, ty0, tx1, ty1 = D.TERRACE
-    pieces, planters, walls = terraces(F)
+    T = Stretched(F)
+    pieces, planters, walls = terraces(T)
     stairs = {'kind': 'terraces', 'name': '生科東側坡道階梯', 'road': cfg['stairs']['road'],
-              'line': [F.a(D.AXIS_X, ty1), F.a(D.AXIS_X, ty0)], 'width': (tx1 - tx0) / D.A_SCALE,
+              'line': [T.a(D.AXIS_X, ty1), T.a(D.AXIS_X, ty0)], 'width': (tx1 - tx0) / D.A_SCALE,
               'drawingTop': D.DRAWING_TOP, 'pieces': pieces, 'planters': planters, 'wallPlanters': walls,
               'desc': '依生物科技館1F平面圖：之字形坡道、兩側直梯與階梯式花台（+0～+500）；平面照圖，高差依使用者2026-11-23選擇等比例放大以接上模型S01。'}
-    stairs['ring'] = F.rect(D.TERRACE)
+    stairs['ring'] = T.rect(D.TERRACE)
     bio['stairs'] = stairs
     # A flat ground apron fills the skew between the terraces' S01 end and the road edge.
     road = next(r for r in c['roads'] if r['osm'] == cfg['stairs']['road']); roadshape = LineString(road['line']).buffer(road['width'] / 2)
