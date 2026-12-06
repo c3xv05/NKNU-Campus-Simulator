@@ -31,3 +31,7 @@ if (root/"facilities/jiyuan-access/layout.json").exists() and json.loads((root/"
 if (root/"facilities/library-junction/layout.json").exists():
  import subprocess,sys
  subprocess.run([sys.executable,str(root/"scripts/build-library-junction.py")],check=True)
+
+if (root/"scripts/build-s10-s11-junction.py").exists():
+ import subprocess,sys
+ subprocess.run([sys.executable,str(root/"scripts/build-s10-s11-junction.py")],check=True)
