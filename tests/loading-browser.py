@@ -35,7 +35,7 @@ with sync_playwright() as p:
    assert all(s in result['stages'] for s in ['讀取校園資料…','整理校園地形…','準備道路…','準備校園設施…','準備路面…','整理地表…','準備建築…','準備植栽…']),result['stages']
    assert page.evaluate("performance.getEntriesByName('campus-load-ready').length")==1
   page.get_by_role('button',name='開始探索',exact=True).click();before=page.evaluate('__startup.getPosition()');page.keyboard.down('KeyW');page.wait_for_function('(p)=>{const q=__startup.getPosition();return Math.hypot(q.x-p.x,q.z-p.z)>.01;}',arg=before,timeout=20000);page.keyboard.up('KeyW')
-  page.locator('#rideToggle').click();assert page.locator('#rideToggle').get_attribute('aria-pressed')=='true';page.locator('#rideToggle').click()
+  ride='#padRide' if mobile else '#rideToggle';page.locator(ride).click();(page.wait_for_function("document.getElementById('padRide').getAttribute('aria-label')==='下車步行'") if mobile else None);assert mobile or page.locator(ride).get_attribute('aria-pressed')=='true';page.locator(ride).click()
   (page.locator('#hudMenuButton').click() if page.locator('#hudMenuButton').is_visible() and page.locator('#hudMenuButton').get_attribute('aria-expanded')!='true' else None);page.locator('#travelMenu').evaluate('e=>e.open=true');page.locator('[data-travel=zhili]').click();page.locator('#mapOpen').click();assert page.locator('#mapDialog').is_visible();page.locator('#mapClose').click()
   page.screenshot(path=f'/tmp/nknu-loading-{variant}-{mobile}.png');assert not errors,errors
   results.append(result);context.close()

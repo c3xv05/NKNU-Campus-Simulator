@@ -20,7 +20,7 @@ with sync_playwright() as p:
   page.evaluate("async()=>{const auth=await import('./developer-auth.js');auth.logoutDeveloper();}");assert not page.locator('#developerCoordinates').is_visible()
   original=page.evaluate('({x:__heping.player.position.x,z:__heping.player.position.z})')
   page.keyboard.down('KeyW');page.wait_for_timeout(450);page.keyboard.up('KeyW');moved=page.evaluate('({x:__heping.player.position.x,z:__heping.player.position.z})');assert moved!=original
-  page.locator('#ride').click();assert page.evaluate('__heping.state.riding');page.locator('#ride').click()
+  ride='#padRide' if mobile else '#ride';page.locator(ride).click();assert page.evaluate('__heping.state.riding');page.locator(ride).click()
   (page.locator('#hudMenuButton').click() if page.locator('#hudMenuButton').is_visible() and page.locator('#hudMenuButton').get_attribute('aria-expanded')!='true' else None);page.locator('#aerial').click();assert page.evaluate('__heping.state.aerial');page.screenshot(path=f'/tmp/heping-{mobile}-air.png');(page.locator('#hudMenuButton').click() if page.locator('#hudMenuButton').is_visible() and page.locator('#hudMenuButton').get_attribute('aria-expanded')!='true' else None);page.locator('#aerial').click()
   page.locator('#mapOpen').click();page.get_by_role('button',name='教育大樓',exact=True).last.click();page.locator('#mapTravel').click();assert not page.locator('#mapDialog').is_visible()
   result=page.evaluate('''()=>{const r=[];for(const p of __heping.data.places){__heping.travel(p.id);if(__heping.world.blocked(__heping.player.position.x,__heping.player.position.z,.8))r.push(p.name);}return r;}''');assert not result,result
