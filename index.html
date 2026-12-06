@@ -276,7 +276,7 @@ places.forEach((place, index) => {
   labelMeshes.push(label);
   scene.add(label);
 });
-campus.buildings.forEach(building => {if(building.name&&building.osm!==397467187){const centre=outlineCenter(building.ring),label=textSprite(building.name);label.position.set(centre.x,terrain.platformHeight(building)+building.height+3,centre.z);labelMeshes.push(label);scene.add(label);}});
+campus.buildings.forEach(building => {if(building.name&&!building.hideLabel&&building.osm!==397467187){const centre=outlineCenter(building.ring),label=textSprite(building.name);label.position.set(centre.x,terrain.platformHeight(building)+building.height+3,centre.z);labelMeshes.push(label);scene.add(label);}});
 for(const facility of siteDetails.facilityLabels){const label=textSprite(facility.name);label.scale.set(13,2.8,1);label.position.set(facility.x,facility.y,facility.z);labelMeshes.push(label);scene.add(label);}
 
 const [gateX,gateZ]=campus.gatehouse.center;
