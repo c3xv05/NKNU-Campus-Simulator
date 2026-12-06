@@ -10,14 +10,17 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.m
 import { createRoute, createMaterials, createChunkBuilder, disposeGroup, updateSignals, signalPhase, CHUNK_SAMPLES } from './drive-world.js';
 import { DRIVE_MODELS, buildVehicleMesh } from './vehicles/garage-cars.js';
 import { isDeveloper } from './developer-auth.js';
-import { CAMPUSES, DRIVE_HANDOFF, CAMPUS_ARRIVAL, ROUTES, gateSide, toCampus, readFresh } from './campus-link.js';
+import { CAMPUSES, DRIVE_HANDOFF, DRIVE_PROGRESS, CAMPUS_ARRIVAL, PROGRESS_MAX_AGE, ROUTES, routeAllows, gateSide, toCampus, readFresh, saveTimePref, readTimePref, saveAudioPref, readAudioPref, saveWeatherPref, readWeatherPref } from './campus-link.js';
 import { createScooter, SCOOTER_OUTER_SCALE } from './scooter.js';
 import { createAvatar } from './avatar.js';
 import { MAJOR_KINDS } from './drive-landmarks.js';
+import { createDayNight } from './day-night.js';
+import { createAmbientAudio } from './ambient-audio.js';
 
 const MULTIPLIERS = [1, 2, 5, 10, 20];
 const KMH = 1 / 3.6;
 const ROUTE_TOP = 120 * KMH;   // top speed on the open road (campus caps do not apply here)
+const BUS_TOP = 100 * KMH;     // school bus freeway top speed
 const SCOOTER_TOP = 90 * KMH;  // scooters (平面道路 only)
 // The scooter (平面道路 only; the highway never allows scooters): campus scooter model with the rider.
 const SCOOTER = { id: 'scooter', label: '機車', len: 1.9, width: 0.8, accel: 3.4, topSpeed: SCOOTER_TOP, scooter: true, colors: [null] };
@@ -29,6 +32,7 @@ function buildScooterMesh() {
 }
 const LAT_ACC = 3.0;           // comfortable lateral acceleration for curve speeds (m/s²)
 const STOP_DECEL = 3.2;
+const MAX_SUB_DT = 0.05;       // fixed-timestep cap for high time multipliers (up to 20×)
 const $ = id => document.getElementById(id);
 const isEditable = el => !!(el && el.closest && el.closest('input,textarea,select,[contenteditable]'));
 document.addEventListener('selectstart', e => { if (!isEditable(e.target)) e.preventDefault(); });
@@ -38,18 +42,31 @@ document.addEventListener('gesturestart', e => e.preventDefault(), { passive: fa
 const params = new URLSearchParams(location.search);
 const routeId = ROUTES[params.get('route')] ? params.get('route') : 'highway';
 const routeInfo = ROUTES[routeId];
+const startCampus = routeInfo.startCampus || 'yanchao';
+const endCampus = routeInfo.endCampus || 'heping';
+const destFor = dir => dir > 0 ? endCampus : startCampus;
 
 function readHandoff() {
   const h = readFresh(DRIVE_HANDOFF);
   if (!h || h.route !== routeId) return null;
-  if (h.vehicle === 'scooter' ? !routeInfo.allows.includes('scooter') : !DRIVE_MODELS.some(m => m.id === h.vehicle)) return null;
+  if (!routeAllows(routeId, h.vehicle)) return null;
+  if (h.vehicle !== 'scooter' && !DRIVE_MODELS.some(m => m.id === h.vehicle)) return null;
   return h;
+}
+function readProgress() {
+  try {
+    const p = JSON.parse(sessionStorage.getItem(DRIVE_PROGRESS) || 'null');
+    if (!p || p.route !== routeId || Date.now() - (p.at || 0) > PROGRESS_MAX_AGE) return null;
+    if (!routeAllows(routeId, p.vehicle)) return null;
+    if (p.vehicle !== 'scooter' && !DRIVE_MODELS.some(m => m.id === p.vehicle)) return null;
+    return p;
+  } catch { return null; }
 }
 
 // ---------------------------------------------------------------------------------------------
 // Start panel (only shown without a handoff: visitors are sent to a campus, developers may test)
 // ---------------------------------------------------------------------------------------------
-const handoff = readHandoff();
+const handoff = readHandoff() || readProgress();
 let started = false;
 function setLoadProgress(pct, label) {
   const v = Math.max(0, Math.min(100, Math.round(pct)));
@@ -123,8 +140,18 @@ const SKY = new THREE.Color(0xc8d2d3);
 scene.background = SKY;
 scene.fog = new THREE.Fog(SKY, 260, 1500);
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.5, 4000);
-scene.add(new THREE.HemisphereLight(0xeef1ee, 0x6d6a5c, 1.15));
-const sun = new THREE.DirectionalLight(0xfff3e2, 1.5); sun.position.set(-0.4, 1, 0.3); scene.add(sun);
+const hemi = new THREE.HemisphereLight(0xeef1ee, 0x6d6a5c, 1.15);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff3e2, 1.5); sun.position.set(-0.4, 1, 0.3); scene.add(sun); scene.add(sun.target);
+const dayNight = createDayNight(THREE, { scene, hemi, sun, camera });
+const savedTime = readTimePref();
+if (savedTime) dayNight.setMode(savedTime.mode, savedTime.hour);
+const audio = createAmbientAudio();
+const savedAudio = readAudioPref();
+if (savedAudio) { audio.setEnabled(savedAudio.enabled); audio.setVolume(savedAudio.volume); }
+const startAudioOnce = () => { audio.start(); };
+addEventListener('pointerdown', startAudioOnce, { once: true });
+addEventListener('keydown', startAudioOnce, { once: true });
 
 const groundColours = [new THREE.Color(0x8f9a76), new THREE.Color(0x98987f), new THREE.Color(0x9e9a90)];
 const groundMat = new THREE.MeshLambertMaterial({ color: groundColours[0].clone(), polygonOffset: true, polygonOffsetFactor: 6, polygonOffsetUnits: 6 });
@@ -147,9 +174,42 @@ const hills = (() => {
 })();
 
 const mats = createMaterials(THREE);
+const lampDay = new THREE.Color(0xf3eedf), lampNight = new THREE.Color(0xffe094);
+const hillsDay = new THREE.Color(0x9aa7a8), hillsNight = new THREE.Color(0x1f2b3a);
+dayNight.setLamps({
+  setNight(n) {
+    mats.lampHead.color.copy(lampDay).lerp(lampNight, n);
+    hills.material.color.copy(hillsDay).lerp(hillsNight, n);
+    mats.building.emissive.setHex(0xffd59a);
+    mats.building.emissiveIntensity = n * 0.25;
+  },
+});
 const buildChunk = createChunkBuilder(THREE, route, mats);
 const chunks = new Map();
 const world = { ox: 0, oz: 0 };
+
+// Weather: clear / cloudy / rain (Kaohsiung afternoon thunderstorm)
+const WEATHER_MODES = [
+  { id: 'clear', label: '☀ 晴天' },
+  { id: 'cloudy', label: '☁ 陰天' },
+  { id: 'rain', label: '🌧 雷陣雨' },
+];
+let weather = readWeatherPref();
+let nextThunderAt = 0;
+const rainSystem = (() => {
+  const count = 480, pos = new Float32Array(count * 6);
+  for (let i = 0; i < count; i++) {
+    const x = (Math.random() - 0.5) * 60, y = Math.random() * 26, z = (Math.random() - 0.5) * 60;
+    pos[i * 6] = x; pos[i * 6 + 1] = y; pos[i * 6 + 2] = z;
+    pos[i * 6 + 3] = x - 0.15; pos[i * 6 + 4] = y - 1.1; pos[i * 6 + 5] = z;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const m = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xd0dce4, transparent: true, opacity: 0.45 }));
+  m.frustumCulled = false; m.visible = false; scene.add(m);
+  return { mesh: m, pos, count };
+})();
+const cloudyTint = new THREE.Color(0x8e9699), rainTint = new THREE.Color(0x525c64);
 
 function placeChunk(g) { g.position.set(g.userData.ox - world.ox, 0, g.userData.oz - world.oz); g.updateMatrixWorld(true); }
 function updateChunks(sCar) {
@@ -158,10 +218,11 @@ function updateChunks(sCar) {
   const want = new Set();
   for (let c = cur + ahead[0]; c <= cur + ahead[1]; c++) if (c >= 0 && c * CHUNK_SAMPLES < route.n - 1) want.add(c);
   for (const [c, g] of chunks) if (!want.has(c)) { scene.remove(g); disposeGroup(g); chunks.delete(c); }
+  const maxBuild = car.autopilot && car.mult >= 5 ? 5 : 2;
   let built = 0;
   for (const c of [...want].sort((a, b) => Math.abs(a - cur) - Math.abs(b - cur))) {
     if (chunks.has(c)) continue;
-    if (built >= 2 && Math.abs(c - cur) > 1) break;
+    if (built >= maxBuild && Math.abs(c - cur) > 1) break;
     const g = buildChunk(c); if (!g) continue;
     placeChunk(g); scene.add(g); chunks.set(c, g); built++;
   }
@@ -174,9 +235,9 @@ function rebase(x, z) {
 // ---------------------------------------------------------------------------------------------
 // Player vehicle. Free position (x, z, heading like the campus pages: forward = (-sin h, -cos h))
 // projected onto the route each frame as s (along) / u (lateral, + = right). dir = +1 travelling
-// towards 和平 (increasing s), -1 towards 燕巢.
+// towards endCampus (increasing s), -1 towards startCampus.
 // ---------------------------------------------------------------------------------------------
-const car = { x: 0, z: 0, heading: 0, v: 0, s: 4, u: 0, dir: 1, lane: 0, steer: 0, spec: null, mesh: null, autopilot: false, view: 'chase', mult: 5, simTime: 0, realTime: 0, done: false, redRuns: 0 };
+const car = { x: 0, z: 0, heading: 0, v: 0, s: 4, u: 0, dir: 1, lane: 0, steer: 0, spec: null, mesh: null, autopilot: false, passenger: false, view: 'chase', mult: 5, simTime: 0, realTime: 0, done: false, redRuns: 0, etcToll: 0, speedTickets: 0, fineTotal: 0, maxKmh: 0, distance: 0, noScooterWarns: 0, overtakeAt: 0 };
 const keys = {};
 const touch = { left: false, right: false, gas: false, brake: false };
 
@@ -201,7 +262,7 @@ function laneCentres(f, dir = 1) {
   return out;
 }
 const headingFor = (f, dir) => Math.atan2(-f.tx * dir, -f.tz * dir);
-function topSpeed() { return car.spec.scooter ? SCOOTER_TOP : Math.max(car.spec.topSpeed, car.spec.limited ? 130 * KMH : ROUTE_TOP); }
+function topSpeed() { return car.spec.scooter ? SCOOTER_TOP : car.spec.bus ? BUS_TOP : Math.max(car.spec.topSpeed, car.spec.limited ? 130 * KMH : ROUTE_TOP); }
 // Scooters keep to the outermost lane (機慢車道 side) on the autopilot.
 const preferredLane = lanes => car.spec && car.spec.scooter ? lanes.length - 1 : 0;
 
@@ -226,7 +287,7 @@ function signalLimit(front, v, dir = 1) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Traffic (simple boxes in both directions)
+// Traffic (simple boxes in both directions, with brake lights and lane-drop overlap protection)
 // ---------------------------------------------------------------------------------------------
 const trafficColours = [0xf1f1ef, 0x2b2f33, 0x8e969e, 0x5d6870, 0x9b2d30, 0x3f6478, 0xc9b99b, 0xdfe3e8];
 const tBody = new THREE.BoxGeometry(1.8, 0.8, 4.4); tBody.translate(0, 0.65, 0);
@@ -234,6 +295,11 @@ const tCab = new THREE.BoxGeometry(1.6, 0.6, 2.2); tCab.translate(0, 1.35, 0.2);
 const tBusBody = new THREE.BoxGeometry(2.5, 2.9, 11); tBusBody.translate(0, 1.75, 0);
 const tScooter = new THREE.BoxGeometry(0.6, 0.75, 1.8); tScooter.translate(0, 0.55, 0);
 const tRider = new THREE.BoxGeometry(0.5, 0.75, 0.45); tRider.translate(0, 1.3, 0.1);
+const tBrakeGeo = new THREE.BoxGeometry(1.5, 0.18, 0.08);
+const tHeadGeo = new THREE.BoxGeometry(1.5, 0.18, 0.08);
+const tHeadMat = new THREE.MeshBasicMaterial({ color: 0xfff5d6 });
+const tBrakeDim = new THREE.MeshBasicMaterial({ color: 0x7a1c1c });
+const tBrakeBright = new THREE.MeshBasicMaterial({ color: 0xff2b2b });
 const riderMats = [0x3f6478, 0x9b2d30, 0xc9b99b, 0x2b2f33].map(c => new THREE.MeshLambertMaterial({ color: c }));
 const SCOOTER_SHARE = routeInfo.allows.includes('scooter') ? 0.3 : 0;   // scooters only where they may ride
 const glassMat = new THREE.MeshLambertMaterial({ color: 0x2c3a44 });
@@ -241,9 +307,14 @@ const bodyMats = trafficColours.map(c => new THREE.MeshLambertMaterial({ color: 
 const traffic = [];
 function trafficMesh(rand, scooter = false) {
   const g = new THREE.Group();
-  if (scooter) { g.add(new THREE.Mesh(tScooter, bodyMats[Math.floor(rand * 997) % bodyMats.length]), new THREE.Mesh(tRider, riderMats[Math.floor(rand * 89) % riderMats.length])); g.userData.len = 1.8; }
-  else if (rand < 0.08) { g.add(new THREE.Mesh(tBusBody, bodyMats[Math.floor(rand * 97) % bodyMats.length])); g.userData.len = 11; }
-  else { g.add(new THREE.Mesh(tBody, bodyMats[Math.floor(rand * 997) % bodyMats.length]), new THREE.Mesh(tCab, glassMat)); g.userData.len = 4.4; }
+  let len = 4.4, ly = 0.72, lz = 2.22, sx = 1;
+  if (scooter) { g.add(new THREE.Mesh(tScooter, bodyMats[Math.floor(rand * 997) % bodyMats.length]), new THREE.Mesh(tRider, riderMats[Math.floor(rand * 89) % riderMats.length])); len = 1.8; ly = 0.62; lz = 0.92; sx = 0.32; }
+  else if (rand < 0.08) { g.add(new THREE.Mesh(tBusBody, bodyMats[Math.floor(rand * 97) % bodyMats.length])); len = 11; ly = 1.0; lz = 5.52; sx = 1.35; }
+  else { g.add(new THREE.Mesh(tBody, bodyMats[Math.floor(rand * 997) % bodyMats.length]), new THREE.Mesh(tCab, glassMat)); }
+  const head = new THREE.Mesh(tHeadGeo, tHeadMat); head.scale.x = sx; head.position.set(0, ly, -lz);
+  const brake = new THREE.Mesh(tBrakeGeo, tBrakeDim); brake.scale.x = sx; brake.position.set(0, ly, lz);
+  g.add(head, brake);
+  g.userData.len = len; g.userData.brake = brake;
   scene.add(g); return g;
 }
 function spawnTraffic(s, dir) {
@@ -260,8 +331,9 @@ function seedTraffic() {
   for (const dir of [1, -1]) for (let d = -150; d < 1000; d += (dir === car.dir ? 45 : 70) + Math.random() * 70) spawnTraffic(car.s + car.dir * d, dir);
   for (const t of traffic) if (Math.abs(t.s - car.s) < 25 && t.dir === car.dir) t.s += car.dir * 40;
 }
+const effLane = (t, lanesCount) => t.scooter ? lanesCount - 1 : Math.min(t.lane, lanesCount - 1);
 function laneU(t, f) {
-  const lanes = laneCentres(f), k = t.scooter ? lanes.length - 1 : Math.min(t.lane, lanes.length - 1);
+  const lanes = laneCentres(f), k = effLane(t, lanes.length);
   const u = lanes[k] + (t.scooter ? (t.side ?? 0.9) : 0);
   return t.dir > 0 ? u : -u;
 }
@@ -271,16 +343,18 @@ function stepTraffic(dt) {
     for (let k = 0; k < list.length; k++) {
       const t = list[k], half = t.mesh.userData.len / 2, f = route.frame(clampS(t.s));
       if (dir < 0 && f.opp < 0.5) { t.s -= t.v * dt; continue; }
+      const nLanes = Math.max(1, Math.round(f.lanes)), myLane = effLane(t, nLanes);
       let v = f.limit * KMH * t.want;
       v = Math.min(v, curveLimit(t.s, 40, dir));
       const front = t.s + dir * half, lim = signalLimit(front, t.v, dir);
       v = Math.min(v, lim);
-      const lead = list.slice(k + 1).find(o => o.lane === t.lane);
+      const lead = list.slice(k + 1).find(o => effLane(o, Math.max(1, Math.round(route.frame(clampS(o.s)).lanes))) === myLane);
       const gapLead = lead ? (lead.s - t.s) * dir : Infinity;
       if (gapLead < 30) v = Math.min(v, lead.v * (gapLead < 12 ? 0.7 : 1));
       // the player in this lane: follow it, or stop for it when it comes the wrong way
       const du = Math.abs(car.u - laneU(t, f)), gapCar = (car.s - t.s) * dir;
       if (du < 2 && gapCar > 0 && gapCar < 40) v = car.dir === dir ? Math.min(v, Math.abs(car.v)) : 0;
+      const prevV = t.v;
       t.v += Math.max(-6, Math.min(2.5, v - t.v)) * Math.min(1, dt);
       t.v = Math.max(0, t.v);
       t.s += dir * t.v * dt;
@@ -288,6 +362,7 @@ function stepTraffic(dt) {
       if (lead) { const need = (lead.mesh.userData.len + t.mesh.userData.len) / 2 + 1.5; if ((lead.s - t.s) * dir < need) { t.s = lead.s - dir * need; t.v = Math.min(t.v, lead.v); } }
       const needCar = (car.spec.len + t.mesh.userData.len) / 2 + 1.5;
       if (du < 2 && (car.s - t.s) * dir < needCar && (car.s - t.s) * dir > -needCar * 0.5) { t.s = car.s - dir * needCar; t.v = Math.min(t.v, Math.abs(car.v)); }
+      if (t.mesh.userData.brake) t.mesh.userData.brake.material = (t.v < prevV - 0.05 || (t.v < 0.3 && lim < 1)) ? tBrakeBright : tBrakeDim;
     }
   }
   for (let k = traffic.length - 1; k >= 0; k--) {
@@ -300,9 +375,60 @@ function stepTraffic(dt) {
   }
 }
 
+// Cross-street traffic at nearby urban signalized intersections (moves when our road has a red light).
+const crossCars = Array.from({ length: 6 }, (_, k) => ({ mesh: trafficMesh((k * 0.37 + 0.19) % 1, false), phase: k * 19.3 }));
+for (const cc of crossCars) cc.mesh.visible = false;
+function updateCrossTraffic() {
+  const nearSigs = route.signals.filter(j => Math.abs(j.s - car.s) < 320 && j.legsGeo.length >= 2).slice(0, 3);
+  let idx = 0;
+  for (const j of nearSigs) {
+    const ph = signalPhase(j, car.simTime);
+    const greenForCross = ph.state === 'red';
+    const leg = j.legsGeo[0], jy = route.y[j.i];
+    const [cx, cz] = [route.x[j.i], route.z[j.i]];
+    const yaw = Math.atan2(-leg.dx, -leg.dz);
+    for (const side of [1, -1]) {
+      if (idx >= crossCars.length) break;
+      const cc = crossCars[idx++];
+      const span = 54;
+      let dist = ((car.simTime * 11 + cc.phase) % (span * 2)) - span;
+      if (!greenForCross && Math.abs(dist) < 16) dist = dist >= 0 ? 16 : -16;
+      const lat = 2.0 * side;
+      const px = cx + leg.dx * dist * side - leg.dz * lat;
+      const pz = cz + leg.dz * dist * side + leg.dx * lat;
+      cc.mesh.visible = true;
+      cc.mesh.position.set(px - world.ox, jy + 0.03, pz - world.oz);
+      cc.mesh.rotation.set(0, side > 0 ? yaw : yaw + Math.PI, 0);
+      if (cc.mesh.userData.brake) cc.mesh.userData.brake.material = !greenForCross ? tBrakeBright : tBrakeDim;
+    }
+  }
+  for (; idx < crossCars.length; idx++) crossCars[idx].mesh.visible = false;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Start
 // ---------------------------------------------------------------------------------------------
+function saveProgress() {
+  if (!started || car.done || !car.spec || car.developerTest) return;
+  try {
+    sessionStorage.setItem(DRIVE_PROGRESS, JSON.stringify({
+      route: routeId, vehicle: car.spec.id, color: car.color, from: car.from, passenger: car.passenger,
+      pos: [car.x, car.z], heading: car.heading, speed: car.v, s: car.s, u: car.u, dir: car.dir,
+      simTime: car.simTime, realTime: car.realTime, redRuns: car.redRuns, etcToll: car.etcToll,
+      speedTickets: car.speedTickets, fineTotal: car.fineTotal, maxKmh: car.maxKmh, distance: car.distance,
+      autopilot: car.autopilot, mult: car.mult, at: Date.now(), resumed: true,
+    }));
+  } catch {}
+}
+addEventListener('pagehide', saveProgress);
+
+let paTimer = 0, paMidDone = false, paNearDone = false;
+function showPA(text, ms = 4200) {
+  const b = $('paBanner'); if (!b) return;
+  b.textContent = '🔊 校車廣播：' + text; b.hidden = false;
+  clearTimeout(paTimer); paTimer = setTimeout(() => { b.hidden = true; }, ms);
+}
+
 function start(h, developerTest = false) {
   if (started) return;
   const built = h.vehicle === 'scooter' ? buildScooterMesh() : buildVehicleMesh(THREE, h.vehicle, h.color);
@@ -310,24 +436,41 @@ function start(h, developerTest = false) {
   started = true;
   car.spec = built.spec; car.mesh = built.mesh; car.color = h.color; scene.add(car.mesh);
   car.developerTest = developerTest;
+  car.passenger = !!(h.passenger || params.get('passenger') === '1');
   car.from = h.from === 'heping' ? 'heping' : 'yanchao';
   if (h.pos) {
     car.x = h.pos[0]; car.z = h.pos[1]; car.heading = h.heading || 0; car.v = Math.max(0, h.speed || 0);
-    const p = route.project(car.x, car.z); car.s = p.s; car.u = p.u;
+    const p = route.project(car.x, car.z, h.s ?? null); car.s = p.s; car.u = p.u;
     const f = route.frame(clampS(car.s));
-    car.dir = (-Math.sin(car.heading) * f.tx - Math.cos(car.heading) * f.tz) >= 0 ? 1 : -1;
+    car.dir = h.dir === 1 || h.dir === -1 ? h.dir : ((-Math.sin(car.heading) * f.tx - Math.cos(car.heading) * f.tz) >= 0 ? 1 : -1);
   } else {
-    car.dir = car.from === 'heping' ? -1 : 1;
+    car.dir = car.from === startCampus ? 1 : -1;
     placeAt(car.dir > 0 ? 6 : route.length - 6);
   }
+  if (h.resumed) {
+    car.simTime = h.simTime || 0; car.realTime = h.realTime || 0; car.redRuns = h.redRuns || 0;
+    car.etcToll = h.etcToll || 0; car.speedTickets = h.speedTickets || 0; car.fineTotal = h.fineTotal || 0;
+    car.maxKmh = h.maxKmh || 0; car.distance = h.distance || 0;
+    if (MULTIPLIERS.includes(h.mult)) car.mult = h.mult;
+  }
+  if (car.passenger) car.view = 'window';
   car.lane = preferredLane(laneCentres(route.frame(clampS(car.s)), car.dir));
   rebase(car.x, car.z);
   updateChunks(car.s); updateChunks(car.s);
   seedTraffic();
   $('start').hidden = true; $('hud').hidden = false; $('minimapBox').hidden = false;
-  $('hint').hidden = matchMedia('(pointer:coarse)').matches; $('touch').hidden = !matchMedia('(pointer:coarse)').matches;
-  buildMultiplierButtons(); setAutopilot(false, true);
-  toast(`${car.spec.label} · ${routeInfo.short} · 前往${CAMPUSES[car.dir > 0 ? 'heping' : 'yanchao'].label}<br>按 C 自動駕駛（可加速），手動${car.spec.scooter ? '騎乘' : '駕駛'}為 1 倍速`, 3000);
+  $('hint').hidden = car.passenger || matchMedia('(pointer:coarse)').matches;
+  $('touch').hidden = car.passenger || !matchMedia('(pointer:coarse)').matches;
+  buildMultiplierButtons(); setAutopilot(car.passenger || (!!h.resumed && !!h.autopilot), true);
+  if (car.passenger) { $('autoButton').disabled = true; $('turnButton').disabled = true; }
+  refreshHudTools();
+  if (!developerTest) { sessionStorage.removeItem(DRIVE_HANDOFF); saveProgress(); }
+  const destLabel = CAMPUSES[destFor(car.dir)].label;
+  if (car.passenger) {
+    showPA(`各位同學您好，本班高師大校車${h.scheduleLabel ? '（' + h.scheduleLabel + '）' : ''}開往${destLabel}，預計行駛 ${(route.length / 1000).toFixed(1)} 公里，祝您旅途愉快。`, 5500);
+  } else {
+    toast(`${car.spec.label} · ${routeInfo.short} · ${h.resumed ? '已接續路程 · ' : ''}前往${destLabel}<br>按 C 自動駕駛（可加速），手動${car.spec.scooter ? '騎乘' : '駕駛'}為 1 倍速`, 3000);
+  }
   last = performance.now();
   requestAnimationFrame(loop);
 }
@@ -339,6 +482,60 @@ function placeAt(s) {
   const g = route.frame(car.s); const uc = route.clampU(g.i, car.u);
   car.x = g.x - g.tz * uc; car.z = g.z + g.tx * uc;
   car.heading = headingFor(g, car.dir);
+}
+
+const TIME_MODES = [
+  { mode: 'real', hour: 14.5, label: '🌗 即時' },
+  { mode: 'fixed', hour: 14.0, label: '☀ 白天' },
+  { mode: 'fixed', hour: 17.75, label: '🌇 黃昏' },
+  { mode: 'fixed', hour: 21.0, label: '🌙 夜晚' },
+];
+let timeIdx = (() => {
+  if (!savedTime || savedTime.mode === 'real') return 0;
+  let best = 1, bd = 99;
+  for (let i = 1; i < TIME_MODES.length; i++) { const d = Math.abs(TIME_MODES[i].hour - savedTime.hour); if (d < bd) { bd = d; best = i; } }
+  return best;
+})();
+function refreshHudTools() {
+  if ($('viewButton')) $('viewButton').textContent = car.view === 'window' ? '📷 窗邊' : car.view === 'driver' ? '📷 駕駛座' : '📷 車尾';
+  if ($('timeButton')) $('timeButton').textContent = TIME_MODES[timeIdx].label;
+  if ($('weatherButton')) $('weatherButton').textContent = (WEATHER_MODES.find(w => w.id === weather) || WEATHER_MODES[0]).label;
+  if ($('audioButton')) $('audioButton').textContent = audio.state.enabled ? '🔊 音效' : '🔇 靜音';
+}
+function toggleView() {
+  const order = car.spec && car.spec.bus ? ['window', 'chase', 'driver'] : ['chase', 'driver'];
+  car.view = order[(order.indexOf(car.view) + 1) % order.length];
+  refreshHudTools();
+}
+function cycleTime() {
+  timeIdx = (timeIdx + 1) % TIME_MODES.length;
+  const tm = TIME_MODES[timeIdx];
+  dayNight.setMode(tm.mode, tm.hour);
+  saveTimePref(tm.mode, tm.hour);
+  refreshHudTools();
+  toast(`時間切換：${tm.label}`, 1500);
+}
+function cycleWeather() {
+  const idx = (WEATHER_MODES.findIndex(w => w.id === weather) + 1) % WEATHER_MODES.length;
+  weather = WEATHER_MODES[idx].id;
+  saveWeatherPref(weather);
+  refreshHudTools();
+  toast(weather === 'rain' ? '🌧 高雄午後雷陣雨 · 路面濕滑請減速慢行' : `天氣切換：${WEATHER_MODES[idx].label}`, 2000);
+}
+function toggleAudio() {
+  audio.start();
+  const next = !audio.state.enabled;
+  audio.setEnabled(next);
+  saveAudioPref(next, audio.state.volume);
+  refreshHudTools();
+  toast(next ? '🔊 音效已開啟' : '🔇 音效已靜音', 1400);
+}
+function exitToCampus() {
+  const target = CAMPUSES[car.from] || CAMPUSES.yanchao;
+  sessionStorage.removeItem(DRIVE_PROGRESS);
+  sessionStorage.removeItem(DRIVE_HANDOFF);
+  car.done = true;
+  location.assign(target.page);
 }
 
 function buildMultiplierButtons() {
@@ -360,10 +557,11 @@ function refreshMultipliers() {
     b.disabled = !car.autopilot && b.textContent !== '1×';
   }
   $('autoButton').setAttribute('aria-pressed', String(car.autopilot));
-  $('autoButton').textContent = car.autopilot ? '🤖 自動駕駛：開' : '🤖 自動駕駛：關';
-  $('turnButton').disabled = !car.autopilot;
+  $('autoButton').textContent = car.passenger ? '🚌 校車乘客模式' : (car.autopilot ? '🤖 自動駕駛：開' : '🤖 自動駕駛：關');
+  $('turnButton').disabled = car.passenger || !car.autopilot;
 }
 function setAutopilot(on, quiet = false) {
+  if (car.passenger && !on) return;
   if (on) {
     if (car.v < 0) car.v = 0;
     const f = route.frame(clampS(car.s));
@@ -377,12 +575,14 @@ function setAutopilot(on, quiet = false) {
 }
 // Turn back (autopilot): swap to the lanes of the other direction.
 function turnBack() {
+  if (car.passenger) return;
   if (!car.autopilot) { toast('手動駕駛請自行迴轉；自動駕駛時按 B 折返'); return; }
   car.dir = -car.dir; car.v = Math.min(car.v, 20 * KMH);
   const f = route.frame(clampS(car.s));
   const lanes = laneCentres(f, car.dir); car.lane = preferredLane(lanes); car.u = lanes[car.lane];
+  lastSign = -1;
   seedTraffic();
-  toast(`折返 · 前往${CAMPUSES[car.dir > 0 ? 'heping' : 'yanchao'].label}`);
+  toast(`折返 · 前往${CAMPUSES[destFor(car.dir)].label}`);
 }
 
 let toastTimer = 0;
@@ -392,10 +592,16 @@ addEventListener('keydown', e => {
   if (!started || car.done) return;
   keys[e.code] = true;
   if (e.repeat) return;
-  if (e.code === 'KeyC') setAutopilot(!car.autopilot);
-  if (e.code === 'KeyB') turnBack();
-  if (e.code === 'KeyV') car.view = car.view === 'chase' ? 'driver' : 'chase';
+  if (e.code === 'KeyC' && !car.passenger) setAutopilot(!car.autopilot);
+  if (e.code === 'KeyB' && !car.passenger) turnBack();
+  if (e.code === 'KeyV') toggleView();
   if (e.code === 'KeyM') { minimap.zoom = !minimap.zoom; minimap.cacheKey = ''; }
+  if (!car.passenger && car.autopilot && (e.code === 'KeyA' || e.code === 'ArrowLeft' || e.code === 'KeyD' || e.code === 'ArrowRight')) {
+    const f = route.frame(clampS(car.s)), lanes = laneCentres(f, car.dir);
+    const delta = (e.code === 'KeyD' || e.code === 'ArrowRight') ? 1 : -1;
+    car.lane = Math.max(0, Math.min(lanes.length - 1, car.lane + delta));
+    car.laneAt = now();
+  }
   const n = Number(e.key); if (n >= 1 && n <= MULTIPLIERS.length) setMultiplier(MULTIPLIERS[n - 1]);
   if (isDeveloper() && (e.code === 'BracketRight' || e.code === 'BracketLeft')) jumpTo(car.s + (e.code === 'BracketRight' ? 1000 : -1000));
   if (['ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
@@ -406,14 +612,19 @@ for (const [id, k] of [['tLeft', 'left'], ['tRight', 'right'], ['tGas', 'gas'], 
   b.addEventListener('pointerdown', e => { touch[k] = true; b.setPointerCapture(e.pointerId); });
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => { touch[k] = false; });
 }
-$('autoButton').onclick = () => setAutopilot(!car.autopilot);
+$('autoButton').onclick = () => { if (!car.passenger) setAutopilot(!car.autopilot); };
 $('turnButton').onclick = turnBack;
+if ($('viewButton')) $('viewButton').onclick = toggleView;
+if ($('timeButton')) $('timeButton').onclick = cycleTime;
+if ($('weatherButton')) $('weatherButton').onclick = cycleWeather;
+if ($('audioButton')) $('audioButton').onclick = toggleAudio;
+if ($('exitButton')) $('exitButton').onclick = exitToCampus;
 $('minimap').onclick = () => { minimap.zoom = !minimap.zoom; minimap.cacheKey = ''; };
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
-function jumpTo(s) { placeAt(s); car.v = Math.min(car.v, 60 * KMH); rebase(car.x, car.z); seedTraffic(); }
+function jumpTo(s) { placeAt(s); car.v = Math.min(car.v, 60 * KMH); rebase(car.x, car.z); seedTraffic(); lastSign = -1; }
 
-let last = performance.now();
+let last = performance.now(), lastSaveAt = 0;
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 let camReady = false, lastSign = -1, lastBump = 0;
 const now = () => performance.now();
@@ -434,80 +645,178 @@ function roadBounds(f, u) {
   return [f.left + m, f.outer - m];
 }
 
+function tryAutopilotOvertake(f, lanes, target) {
+  if (car.spec.scooter || lanes.length < 2 || now() - car.overtakeAt < 2800) return;
+  const frontSig = nextSignal(car.s + car.dir * car.spec.len / 2, car.dir);
+  if (frontSig && (stopLine(frontSig, car.dir) - car.s) * car.dir < 90) return;
+  let blocker = null;
+  for (const t of traffic) {
+    if (t.dir !== car.dir) continue;
+    const gap = (t.s - car.s) * car.dir;
+    if (gap <= 0 || gap > 30) continue;
+    const tf = route.frame(clampS(t.s));
+    if (Math.abs(laneU(t, tf) - car.u) < 1.9 && t.v < target - 2.2) { blocker = t; break; }
+  }
+  if (!blocker) return;
+  for (const delta of [-1, 1]) {
+    const nl = car.lane + delta;
+    if (nl < 0 || nl >= lanes.length) continue;
+    const uCand = lanes[nl];
+    const clear = traffic.every(t => {
+      if (t.dir !== car.dir) return true;
+      const gap = (t.s - car.s) * car.dir;
+      if (gap < -15 || gap > 34) return true;
+      return Math.abs(laneU(t, route.frame(clampS(t.s))) - uCand) > 2.2;
+    });
+    if (clear) { car.lane = nl; car.overtakeAt = now(); return; }
+  }
+}
+
+const passedEtcs = new Set(), passedCams = new Set();
+function triggerCameraFlash() {
+  const el = $('cameraFlash'); if (!el) return;
+  el.classList.add('flash');
+  setTimeout(() => el.classList.remove('flash'), 60);
+}
+function checkEtcsAndCameras(sA, sB) {
+  const lo = Math.min(sA, sB), hi = Math.max(sA, sB);
+  if (hi - lo > 400) return; // ignore developer jumps
+  for (const etc of data.etcs || []) {
+    if (etc.s >= lo && etc.s <= hi && !passedEtcs.has(etc.s)) {
+      passedEtcs.add(etc.s);
+      car.etcToll += etc.toll;
+      audio.playBeep(1850, 0.11);
+      toast(`📡 ETC 感應 · ${etc.name} NT$${etc.toll}（累計 NT$${car.etcToll}）`, 2400);
+    }
+  }
+  for (const cam of data.cameras || []) {
+    if (cam.s >= lo && cam.s <= hi && !passedCams.has(cam.s)) {
+      passedCams.add(cam.s);
+      const kmh = Math.round(Math.abs(car.v) * 3.6);
+      if (kmh > cam.limit + 10) {
+        car.speedTickets++;
+        car.fineTotal += 1800;
+        triggerCameraFlash();
+        audio.playShutter();
+        toast(`📸 ${cam.label}！時速 ${kmh} km/h（速限 ${cam.limit}）罰鍰 NT$1,800`, 3200);
+      }
+    }
+  }
+  if (car.passenger) {
+    const destLabel = CAMPUSES[destFor(car.dir)].label;
+    const rem = car.dir > 0 ? route.length - car.s : car.s;
+    if (!paMidDone && rem < route.length * 0.52 && rem > 1200) {
+      paMidDone = true;
+      showPA(`目前已行駛過半，前方持續前往${destLabel}，請繫好安全帶。`, 4500);
+    }
+    if (!paNearDone && rem < 650 && rem > 40) {
+      paNearDone = true;
+      showPA(`即將抵達${destLabel}大門，請各位同學準備隨身物品下車。`, 4800);
+    }
+  }
+}
+
 function step(realDt) {
-  const gas = keys.KeyW || keys.ArrowUp || touch.gas, brake = keys.KeyS || keys.ArrowDown || touch.brake;
-  const steer = (keys.KeyD || keys.ArrowRight || touch.right ? 1 : 0) - (keys.KeyA || keys.ArrowLeft || touch.left ? 1 : 0);
-  const mult = car.autopilot ? car.mult : 1, dt = realDt * mult;
-  car.realTime += realDt; car.simTime += dt;
-  const sBefore = car.s, frontBefore = car.s + car.dir * car.spec.len / 2;
-  const jAhead = nextSignal(frontBefore, car.dir);
+  const gas = !car.passenger && (keys.KeyW || keys.ArrowUp || touch.gas), brake = !car.passenger && (keys.KeyS || keys.ArrowDown || touch.brake);
+  const steer = car.passenger ? 0 : ((keys.KeyD || keys.ArrowRight || touch.right ? 1 : 0) - (keys.KeyA || keys.ArrowLeft || touch.left ? 1 : 0));
+  const mult = car.autopilot ? car.mult : 1, totalDt = realDt * mult;
+  car.realTime += realDt;
+  if (now() - lastSaveAt > 1200) { lastSaveAt = now(); saveProgress(); }
 
   if (car.autopilot) {
-    if (brake) { setAutopilot(false); return; }
-    const f = route.frame(clampS(car.s));
-    const lanes = laneCentres(f, car.dir);
-    if (steer && now() - (car.laneAt || 0) > 350) { car.lane = Math.max(0, Math.min(lanes.length - 1, car.lane + steer * car.dir)); car.laneAt = now(); }
-    car.lane = Math.min(car.lane, lanes.length - 1);
-    const target = Math.min(f.limit * KMH, curveLimit(car.s, 70, car.dir), signalLimit(frontBefore, car.v, car.dir), topSpeed());
-    const accel = Math.min(car.spec.accel, 9) * 0.55;
-    car.v += Math.max(-7, Math.min(accel, (target - car.v) * 1.5)) * dt;
-    car.v = Math.max(0, car.v);
-    blockByTraffic(dt);
-    car.s += car.dir * car.v * dt;
-    const want = lanes[car.lane] + (car.spec.scooter && car.lane === lanes.length - 1 ? car.dir * 0.8 : 0);
-    car.u += (want - car.u) * Math.min(1, realDt * 2.2);
-    const g = route.frame(clampS(car.s)), uc = route.clampU(g.i, car.u);
-    car.x = g.x - g.tz * uc; car.z = g.z + g.tx * uc; car.heading = headingFor(g, car.dir);
-    if (jAhead && (stopLine(jAhead, car.dir) - (car.s + car.dir * car.spec.len / 2)) * car.dir < -0 && signalPhase(jAhead, car.simTime).state === 'red' && (stopLine(jAhead, car.dir) - frontBefore) * car.dir >= 0) {
-      car.s = stopLine(jAhead, car.dir) - car.dir * car.spec.len / 2; car.v = 0;
+    if (brake && !car.passenger) { setAutopilot(false); return; }
+    // Handle lane change input once per frame: D (+1) always moves right (outer), A (-1) always moves left (inner)
+    const f0 = route.frame(clampS(car.s)), lanes0 = laneCentres(f0, car.dir);
+    if (steer && now() - (car.laneAt || 0) > 350) { car.lane = Math.max(0, Math.min(lanes0.length - 1, car.lane + steer)); car.laneAt = now(); }
+    // Fixed-timestep sub-stepping so 10×/20× never overshoots signals, curves, or traffic
+    const steps = Math.max(1, Math.ceil(totalDt / MAX_SUB_DT));
+    const dt = totalDt / steps, subReal = realDt / steps;
+    for (let st = 0; st < steps && !car.done; st++) {
+      car.simTime += dt;
+      const sBefore = car.s, frontBefore = car.s + car.dir * car.spec.len / 2;
+      const jAhead = nextSignal(frontBefore, car.dir);
+      const f = route.frame(clampS(car.s)), lanes = laneCentres(f, car.dir);
+      car.lane = Math.min(car.lane, lanes.length - 1);
+      const rainCap = weather === 'rain' ? 0.88 : 1.0;
+      const target = Math.min(f.limit * KMH * rainCap, curveLimit(car.s, 70, car.dir), signalLimit(frontBefore, car.v, car.dir), topSpeed());
+      if (st === 0) tryAutopilotOvertake(f, lanes, target);
+      const accel = Math.min(car.spec.accel, 9) * 0.55;
+      car.v += Math.max(-7, Math.min(accel, (target - car.v) * 1.5)) * dt;
+      car.v = Math.max(0, car.v);
+      blockByTraffic(dt);
+      car.s += car.dir * car.v * dt;
+      car.distance += Math.abs(car.s - sBefore);
+      car.maxKmh = Math.max(car.maxKmh, Math.abs(car.v) * 3.6);
+      const want = lanes[car.lane] + (car.spec.scooter && car.lane === lanes.length - 1 ? car.dir * 0.8 : 0);
+      car.u += (want - car.u) * Math.min(1, subReal * 2.4);
+      const g = route.frame(clampS(car.s)), uc = route.clampU(g.i, car.u);
+      car.x = g.x - g.tz * uc; car.z = g.z + g.tx * uc; car.heading = headingFor(g, car.dir);
+      if (jAhead && (stopLine(jAhead, car.dir) - (car.s + car.dir * car.spec.len / 2)) * car.dir < 0 && signalPhase(jAhead, car.simTime).state === 'red' && (stopLine(jAhead, car.dir) - frontBefore) * car.dir >= 0) {
+        car.s = stopLine(jAhead, car.dir) - car.dir * car.spec.len / 2; car.v = 0;
+      }
+      checkEtcsAndCameras(sBefore, car.s);
+      stepTraffic(dt);
+      checkGates(sBefore);
     }
-  } else {
-    // Same handling as the campus cars (garage-cars.js stepCar), with the open-road top speed;
-    // steering softens at highway speed.
-    const throttle = (gas ? 1 : 0) - (brake ? 1 : 0), cap = topSpeed();
-    if (throttle > 0.05) car.v = Math.min(cap, car.v + car.spec.accel * throttle * realDt);
-    else if (throttle < -0.05) car.v = car.v > 0.4 ? Math.max(0, car.v + 18 * throttle * realDt) : Math.max(-5.5, car.v + 7.5 * throttle * realDt);
-    else car.v -= Math.sign(car.v) * Math.min(Math.abs(car.v), (Math.abs(car.v) > 8 ? 1.2 : 5.5) * realDt);
-    if (Math.abs(car.v) > 0.15) {
-      const turnRate = 1.95 * Math.min(1, Math.abs(car.v) / 3.2) * Math.min(1, 14 / Math.abs(car.v));
-      car.heading -= steer * turnRate * Math.sign(car.v) * realDt;
-    }
-    blockByTraffic(realDt);
-    const nx = car.x - Math.sin(car.heading) * car.v * realDt, nz = car.z - Math.cos(car.heading) * car.v * realDt;
-    const p = route.project(nx, nz, car.s);
-    const f = route.frame(clampS(p.s));
-    const [lo, hi] = roadBounds(f, car.u);
-    let u = p.u;
-    if (u < lo || u > hi) {
-      u = Math.max(lo, Math.min(hi, u));
-      // scrape along the kerb / barrier: lose speed and turn with the road
-      car.v *= Math.max(0, 1 - 1.6 * realDt);
-      const along = (-Math.sin(car.heading) * f.tx - Math.cos(car.heading) * f.tz) * Math.sign(car.v || 1) >= 0 ? 1 : -1;
-      const want = headingFor(f, along * Math.sign(car.v || 1));
-      car.heading += Math.atan2(Math.sin(want - car.heading), Math.cos(want - car.heading)) * Math.min(1, realDt * 3);
-      if (Math.abs(car.v) > 4 && now() - lastBump > 1800) { toast(f.median > 0.5 || f.rail > 0.5 ? '擦撞護欄' : f.island > 0.6 && Math.abs(u) < f.island ? '前方為分隔島，請在路口迴轉' : '靠近路緣，請回到車道'); lastBump = now(); }
-    }
-    const uc = route.clampU(f.i, u);
-    car.s = p.s; car.u = u; car.x = f.x - f.tz * uc; car.z = f.z + f.tx * uc;
-    // travel direction follows the motion along the road
-    const along = (-Math.sin(car.heading) * f.tx - Math.cos(car.heading) * f.tz) * Math.sign(car.v);
-    if (Math.abs(car.v) > 0.5 && Math.abs(along) > 0.3) {
-      const d = along > 0 ? 1 : -1;
-      if (d !== car.dir) { car.dir = d; seedTraffic(); toast(`折返 · 前往${CAMPUSES[d > 0 ? 'heping' : 'yanchao'].label}`); }
-    }
-    // driving against the lanes of a divided road
-    const wrongWay = f.opp > 0.5 && Math.abs(car.v) > 2 && car.dir * Math.sign(car.u) < 0 && Math.abs(car.u) > 1.5;
-    if (wrongWay && now() - (car.wrongAt || 0) > 4000) { toast('⚠️ 逆向行駛！請回到右側車道', 2400); car.wrongAt = now(); }
+    return;
   }
 
+  // Manual driving (always 1×): same handling as campus cars, steering softens at highway speed.
+  car.simTime += realDt;
+  const sBefore = car.s, frontBefore = car.s + car.dir * car.spec.len / 2;
+  const jAhead = nextSignal(frontBefore, car.dir);
+  const throttle = (gas ? 1 : 0) - (brake ? 1 : 0), cap = topSpeed();
+  if (throttle > 0.05) car.v = Math.min(cap, car.v + car.spec.accel * throttle * realDt);
+  else if (throttle < -0.05) car.v = car.v > 0.4 ? Math.max(0, car.v + 18 * throttle * realDt) : Math.max(-5.5, car.v + 7.5 * throttle * realDt);
+  else car.v -= Math.sign(car.v) * Math.min(Math.abs(car.v), (Math.abs(car.v) > 8 ? 1.2 : 5.5) * realDt);
+  if (Math.abs(car.v) > 0.15) {
+    const turnRate = 1.95 * Math.min(1, Math.abs(car.v) / 3.2) * Math.min(1, 14 / Math.abs(car.v));
+    car.heading -= steer * turnRate * Math.sign(car.v) * realDt;
+  }
+  blockByTraffic(realDt);
+  const nx = car.x - Math.sin(car.heading) * car.v * realDt, nz = car.z - Math.cos(car.heading) * car.v * realDt;
+  const p = route.project(nx, nz, car.s);
+  const f = route.frame(clampS(p.s));
+  const [lo, hi] = roadBounds(f, car.u);
+  let u = p.u;
+  if (u < lo || u > hi) {
+    u = Math.max(lo, Math.min(hi, u));
+    // scrape along the kerb / barrier: lose speed and turn with the road
+    car.v *= Math.max(0, 1 - 1.6 * realDt);
+    const along = (-Math.sin(car.heading) * f.tx - Math.cos(car.heading) * f.tz) * Math.sign(car.v || 1) >= 0 ? 1 : -1;
+    const want = headingFor(f, along * Math.sign(car.v || 1));
+    car.heading += Math.atan2(Math.sin(want - car.heading), Math.cos(want - car.heading)) * Math.min(1, realDt * 3);
+    if (Math.abs(car.v) > 4 && now() - lastBump > 1800) { toast(f.median > 0.5 || f.rail > 0.5 ? '擦撞護欄' : f.island > 0.6 && Math.abs(u) < f.island ? '前方為分隔島，請在路口迴轉' : '靠近路緣，請回到車道'); lastBump = now(); }
+  }
+  const uc = route.clampU(f.i, u);
+  car.s = p.s; car.u = u; car.x = f.x - f.tz * uc; car.z = f.z + f.tx * uc;
+  car.distance += Math.abs(car.s - sBefore);
+  car.maxKmh = Math.max(car.maxKmh, Math.abs(car.v) * 3.6);
+  // travel direction follows the motion along the road
+  const along = (-Math.sin(car.heading) * f.tx - Math.cos(car.heading) * f.tz) * Math.sign(car.v);
+  if (Math.abs(car.v) > 0.5 && Math.abs(along) > 0.3) {
+    const d = along > 0 ? 1 : -1;
+    if (d !== car.dir) { car.dir = d; lastSign = -1; seedTraffic(); toast(`折返 · 前往${CAMPUSES[destFor(d)].label}`); }
+  }
+  // driving against the lanes of a divided road
+  const wrongWay = f.opp > 0.5 && Math.abs(car.v) > 2 && car.dir * Math.sign(car.u) < 0 && Math.abs(car.u) > 1.5;
+  if (wrongWay && now() - (car.wrongAt || 0) > 4000) { toast('⚠️ 逆向行駛！請回到右側車道', 2400); car.wrongAt = now(); }
+  // scooter entering innermost 禁行機車 lane on 3-lane divided arterials
+  if (car.spec.scooter && f.island > 0.6 && Math.round(f.lanes) >= 3 && Math.abs(car.v) > 2 && car.dir * car.u > 0) {
+    const lat = Math.abs(car.u);
+    if (lat >= f.ownA && lat < f.ownA + f.laneW && now() - (car.noScooterAt || 0) > 4500) {
+      toast('⚠️ 內側車道禁行機車，請靠外側行駛', 2400); car.noScooterAt = now(); car.noScooterWarns++;
+    }
+  }
   // red light crossed in manual driving
-  if (jAhead && !car.autopilot) {
+  if (jAhead) {
     const line = stopLine(jAhead, car.dir), frontNow = car.s + car.dir * car.spec.len / 2;
     if ((line - frontBefore) * car.dir >= 0 && (frontNow - line) * car.dir > 0 && signalPhase(jAhead, car.simTime).state === 'red') {
       toast('⚠️ 闖紅燈！請在停止線前停車', 2400); car.redRuns++;
     }
   }
-  stepTraffic(dt);
+  checkEtcsAndCameras(sBefore, car.s);
+  stepTraffic(realDt);
   checkGates(sBefore);
 }
 
@@ -526,10 +835,9 @@ function blockByTraffic(dt) {
 
 // Reaching either campus gate drives straight into that campus page.
 function checkGates() {
-  for (const campus of ['yanchao', 'heping']) {
-    const near = campus === 'yanchao' ? car.s < 40 : car.s > route.length - 40;
+  for (const [campus, near] of [[startCampus, car.s < 40], [endCampus, car.s > route.length - 40]]) {
     if (!near) continue;
-    const [cx, cz] = toCampus(campus, car.x, car.z);
+    const [cx, cz] = toCampus(campus, car.x, car.z, routeId);
     const side = gateSide(campus, cx, cz);
     if (side.out < 0.3 && side.along > -0.2 && side.along < 1.2) { enterCampus(campus, cx, cz, side.out); return; }
   }
@@ -539,8 +847,10 @@ function enterCampus(campus, cx, cz, out) {
   const g = CAMPUSES[campus].gate, push = Math.max(0, out + CAMPUSES[campus].arriveDepth);   // come in past the gate line
   const pos = [cx - g.out[0] * push, cz - g.out[1] * push];
   sessionStorage.removeItem(DRIVE_HANDOFF);
-  sessionStorage.setItem(CAMPUS_ARRIVAL, JSON.stringify({ campus, vehicle: car.spec.id, color: car.color, pos, heading: car.heading, speed: Math.max(0, Math.min(car.v, 12)), from: 'drive', at: Date.now() }));
-  $('transitText').textContent = `駛入${CAMPUSES[campus].label}`;
+  sessionStorage.removeItem(DRIVE_PROGRESS);
+  const trip = { route: routeId, routeLabel: routeInfo.short, km: Number((car.distance / 1000).toFixed(1)), simSec: Math.round(car.simTime), realSec: Math.round(car.realTime), maxKmh: Math.round(car.maxKmh), redRuns: car.redRuns, etcToll: car.etcToll, speedTickets: car.speedTickets, fineTotal: car.fineTotal };
+  sessionStorage.setItem(CAMPUS_ARRIVAL, JSON.stringify({ campus, vehicle: car.spec.id, color: car.color, pos, heading: car.heading, speed: Math.max(0, Math.min(car.v, 12)), passenger: car.passenger, from: 'drive', trip, at: Date.now() }));
+  $('transitText').textContent = car.passenger ? `校車抵達${CAMPUSES[campus].label}` : `駛入${CAMPUSES[campus].label}`;
   $('transit').hidden = false;
   window.driveDebug.entered = campus;
   if (!window.driveDebug.holdNavigation) setTimeout(() => location.assign(CAMPUSES[campus].page), 250);
@@ -564,32 +874,70 @@ function render(realDt) {
   const steer = (keys.KeyD || keys.ArrowRight || touch.right ? 1 : 0) - (keys.KeyA || keys.ArrowLeft || touch.left ? 1 : 0);
   car.steer += ((car.autopilot ? 0 : -steer * 0.42) - car.steer) * Math.min(1, realDt * 10);
   if (ud.frontPivots) for (const w of ud.frontPivots) w.rotation.y = car.steer;
+  if (ud.headMat) ud.headMat.emissiveIntensity = 0.6 + Math.max(dayNight.state.night, weather === 'rain' ? 0.6 : 0) * 1.4;
   for (const t of traffic) {
     const tf = route.frame(clampS(t.s));
     const u = laneU(t, tf), behind = (car.s - t.s) * car.dir;
     t.mesh.visible = !(t.dir < 0 && tf.opp < 0.5) && !(car.view === 'chase' && t.dir === car.dir && behind > 0 && behind < 16 && Math.abs(u - car.u) < 2.5);
     placeMesh(t.mesh, t.s, u, headingFor(tf, t.dir), t.dir);
   }
+  updateCrossTraffic();
   updateChunks(car.s);
   for (const g of chunks.values()) updateSignals(g, car.simTime);
 
+  dayNight.update(car.mesh.position, f.y);
+  // Weather adjustments: tint sky/fog, animate 3D rain streaks, trigger distant thunder
+  if (weather === 'cloudy') {
+    scene.background.lerp(cloudyTint, 0.42); scene.fog.color.copy(scene.background); scene.fog.near = 200; scene.fog.far = 1150;
+    sun.intensity *= 0.55;
+  } else if (weather === 'rain') {
+    scene.background.lerp(rainTint, 0.62); scene.fog.color.copy(scene.background); scene.fog.near = 110; scene.fog.far = 680;
+    sun.intensity *= 0.32;
+    if (now() > nextThunderAt) { nextThunderAt = now() + 9000 + Math.random() * 14000; audio.playThunder(); }
+  } else {
+    scene.fog.near = 260; scene.fog.far = 1500;
+  }
+  rainSystem.mesh.visible = weather === 'rain';
+  if (weather === 'rain') {
+    const pos = rainSystem.pos, drop = realDt * 28;
+    for (let i = 0; i < rainSystem.count; i++) {
+      let y = pos[i * 6 + 1] - drop;
+      if (y < 0) y += 26;
+      pos[i * 6 + 1] = y; pos[i * 6 + 4] = y - 1.15;
+    }
+    rainSystem.mesh.geometry.attributes.position.needsUpdate = true;
+    rainSystem.mesh.position.set(car.mesh.position.x, f.y, car.mesh.position.z);
+  }
+  audio.update({ dt: realDt, daylight: dayNight.state.daylight, indoor: false, height: f.y, nearWater: null, rain: weather === 'rain' ? 1 : 0, walkSpeed: 0, ground: 'road', vehicle: car.spec.scooter ? 'scooter' : 'car', speed: car.v });
+
   groundMat.color.lerp(groundColours[f.env], Math.min(1, realDt * 0.6));
-  ground.position.set(Math.round(car.mesh.position.x / 50) * 50, -0.3, Math.round(car.mesh.position.z / 50) * 50);
-  hills.position.set(car.mesh.position.x, 0, car.mesh.position.z);
+  ground.position.set(Math.round(car.mesh.position.x / 50) * 50, f.groundY - 0.3, Math.round(car.mesh.position.z / 50) * 50);
+  hills.position.set(car.mesh.position.x, f.groundY, car.mesh.position.z);
 
   const fwd = new THREE.Vector3(-Math.sin(car.heading), 0, -Math.cos(car.heading));
-  if (car.view === 'driver') {
-    camPos.copy(car.mesh.position).addScaledVector(fwd, car.spec.scooter ? -0.1 : 0.2).add(new THREE.Vector3(0, car.spec.scooter ? 1.55 : 1.25, 0));
-    const right = new THREE.Vector3(-fwd.z, 0, fwd.x); camPos.addScaledVector(right, car.spec.scooter ? 0 : -0.35);
+  const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+  if (car.view === 'window' && car.spec.bus) {
+    // Panoramic bus passenger window view (right side, slightly angled forward-outward)
+    camPos.copy(car.mesh.position).addScaledVector(fwd, 0.8).addScaledVector(right, 1.38).add(new THREE.Vector3(0, 2.25, 0));
+    camera.position.copy(camPos);
+    camLook.copy(camPos).addScaledVector(fwd, 14).addScaledVector(right, 9).add(new THREE.Vector3(0, -0.4, 0));
+    car.mesh.visible = true;
+  } else if (car.view === 'driver') {
+    const eyeFwd = car.spec.scooter ? -0.1 : car.spec.bus ? 4.2 : 0.2;
+    const eyeY = car.spec.scooter ? 1.55 : car.spec.bus ? 2.35 : 1.25;
+    camPos.copy(car.mesh.position).addScaledVector(fwd, eyeFwd).add(new THREE.Vector3(0, eyeY, 0));
+    camPos.addScaledVector(right, car.spec.scooter ? 0 : car.spec.bus ? -0.65 : -0.35);
     camera.position.copy(camPos); camLook.copy(camPos).addScaledVector(fwd, 20);
     car.mesh.visible = false;
   } else {
     car.mesh.visible = true;
-    const want = car.mesh.position.clone().addScaledVector(fwd, car.spec.scooter ? -6 : -9.5).add(new THREE.Vector3(0, car.spec.scooter ? 2.6 : 3.6, 0));
+    const chaseBack = car.spec.scooter ? -6 : car.spec.bus ? -14.5 : -9.5;
+    const chaseUp = car.spec.scooter ? 2.6 : car.spec.bus ? 5.2 : 3.6;
+    const want = car.mesh.position.clone().addScaledVector(fwd, chaseBack).add(new THREE.Vector3(0, chaseUp, 0));
     if (!camReady) { camPos.copy(want); camReady = true; }
     camPos.lerp(want, 1 - Math.exp(-realDt * 5));
     camera.position.copy(camPos);
-    camLook.copy(car.mesh.position).addScaledVector(fwd, 6).add(new THREE.Vector3(0, 1.2, 0));
+    camLook.copy(car.mesh.position).addScaledVector(fwd, 6).add(new THREE.Vector3(0, car.spec.bus ? 2.0 : 1.2, 0));
   }
   if (debugView.cam) { camera.position.copy(car.mesh.position).add(new THREE.Vector3(...debugView.cam)); camLook.copy(car.mesh.position); }
   if (debugView.eye && debugView.target) { camera.position.set(debugView.eye[0] - world.ox, debugView.eye[1], debugView.eye[2] - world.oz); camLook.set(debugView.target[0] - world.ox, debugView.target[1], debugView.target[2] - world.oz); }
@@ -622,7 +970,7 @@ function updateHud(f) {
   $('limit').classList.toggle('over', kmh > f.limit + 5);
   $('roadName').textContent = f.name.name;
   $('roadRef').hidden = !f.name.ref; $('roadRef').textContent = f.name.ref;
-  const dest = car.dir > 0 ? 'heping' : 'yanchao';
+  const dest = destFor(car.dir);
   const left = car.dir > 0 ? Math.max(0, route.length - car.s) : Math.max(0, car.s);
   const done = car.dir > 0 ? car.s / route.length : 1 - car.s / route.length;
   $('progressFill').style.width = (100 * Math.max(0, Math.min(1, done))).toFixed(1) + '%';
@@ -631,11 +979,15 @@ function updateHud(f) {
   $('progressText').textContent = `前往${CAMPUSES[dest].label} · 剩 ${(left / 1000).toFixed(1)} km · 依速限約 ${formatDuration(eta)}（${mult}×）`;
   if (car.dir > 0) {
     const next = data.signs.find(sg => sg.s > car.s + 2 && sg.kind !== 'gantry');
-    $('nextSign').textContent = next ? `前方 ${formatDistance(next.s - car.s)} · ${next.kind === 'exit' ? '出口 ' : ''}${next.lines[0]}` : '前方 和平校區';
+    $('nextSign').textContent = next ? `前方 ${formatDistance(next.s - car.s)} · ${next.kind === 'exit' ? '出口 ' : ''}${next.lines[0]}` : `前方 ${CAMPUSES[endCampus].label}`;
     const passed = data.signs.findIndex(sg => sg.s > car.s) - 1;
     if (passed !== lastSign && passed >= 0) { lastSign = passed; const sg = data.signs[passed]; if (sg.kind === 'street') toast(`進入 ${sg.lines[0]}`, 1600); else if (sg.kind === 'exit') toast(`駛出 ${sg.lines[0]}`, 1800); }
   } else {
-    $('nextSign').textContent = `往燕巢 · 前方 ${formatDistance(car.s)} 燕巢校區大門`;
+    const nSigns = data.northSigns || [];
+    const next = nSigns.find(sg => sg.s < car.s - 2 && sg.kind !== 'gantry');
+    $('nextSign').textContent = next ? `往${CAMPUSES[startCampus].label.slice(0, 2)} · 前方 ${formatDistance(car.s - next.s)} · ${next.kind === 'exit' ? '出口 ' : ''}${next.lines[0]}` : `往${CAMPUSES[startCampus].label.slice(0, 2)} · 前方 ${formatDistance(car.s)} ${CAMPUSES[startCampus].label}大門`;
+    const passed = nSigns.findIndex(sg => sg.s < car.s) - 1;
+    if (passed !== lastSign && passed >= 0) { lastSign = passed; const sg = nSigns[passed]; if (sg.kind === 'street') toast(`進入 ${sg.lines[0]}`, 1600); else if (sg.kind === 'exit') toast(`駛出 ${sg.lines[0]}`, 1800); }
   }
   const j = nextSignal(car.s + car.dir * car.spec.len / 2, car.dir), hint = $('signalHint');
   const dj = j ? (stopLine(j, car.dir) - (car.s + car.dir * car.spec.len / 2)) * car.dir : Infinity;
@@ -691,7 +1043,7 @@ function drawMinimap() {
     }
     if (minimap.zoom) for (const j of route.signals) { const [px, pz] = P(route.x[j.i], route.z[j.i]); g.fillStyle = '#f4f1ea'; g.beginPath(); g.arc(px, pz, 2.5, 0, Math.PI * 2); g.fill(); }
     g.font = 'bold 12px "PingFang TC","Noto Sans TC",sans-serif'; g.fillStyle = '#f4f1ea';
-    for (const [label, i, dx, dy] of [['燕巢', 0, 6, 4], ['和平', route.n - 1, 6, 4]]) {
+    for (const [label, i, dx, dy] of [[CAMPUSES[startCampus].label.slice(0, 2), 0, 6, 4], [CAMPUSES[endCampus].label.slice(0, 2), route.n - 1, 6, 4]]) {
       const [px, pz] = P(route.x[i], route.z[i]);
       g.beginPath(); g.arc(px, pz, 4, 0, Math.PI * 2); g.fill();
       g.fillText(label, px + dx, pz + dy);
@@ -709,7 +1061,7 @@ function drawMinimap() {
 }
 
 const debugView = { top: 0, cam: null };
-window.driveDebug = { debugView, route, car, chunks, traffic, jumpTo, start, setMultiplier, setAutopilot, turnBack, minimap, holdNavigation: false, entered: null, get world() { return world; } };
+window.driveDebug = { debugView, route, car, chunks, traffic, crossCars, jumpTo, start, setMultiplier, setAutopilot, turnBack, cycleWeather, get weather() { return weather; }, minimap, holdNavigation: false, entered: null, get world() { return world; } };
 
 if (handoff) start(handoff);
 else setupStart();

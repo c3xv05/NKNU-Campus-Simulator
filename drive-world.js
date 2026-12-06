@@ -75,20 +75,20 @@ function crossSection(kindName, lanes, island = 0) {
   return { ownA: -W / 2, ownB: W / 2, outer: W / 2 + 1.6, opp: 0, sidewalk: 0, median: 0, rail: 1, laneW: w, island: 0 };
 }
 
-function makeStraight({ x0, z0, dx, dz, length, kindName, lanes, height, step = 4, roadOffset = 0 }) {
+function makeStraight({ x0, z0, dx, dz, length, kindName, lanes, height, groundHeight = null, step = 4, roadOffset = 0 }) {
   const n = Math.max(2, Math.round(length / step) + 1);
-  const x = new Float64Array(n), z = new Float64Array(n), s = new Float64Array(n), y = new Float32Array(n);
+  const x = new Float64Array(n), z = new Float64Array(n), s = new Float64Array(n), y = new Float32Array(n), groundY = new Float32Array(n);
   const tx = new Float32Array(n).fill(dx), tz = new Float32Array(n).fill(dz);
   for (let i = 0; i < n; i++) {
     const t = (i / (n - 1)) * length;
-    x[i] = x0 + dx * t; z[i] = z0 + dz * t; s[i] = t; y[i] = height(t);
+    x[i] = x0 + dx * t; z[i] = z0 + dz * t; s[i] = t; y[i] = height(t); groundY[i] = groundHeight ? groundHeight(t) : 0;
   }
   const c = crossSection(kindName, lanes), cs = {};
   for (const k of Object.keys(c)) cs[k] = new Float32Array(n).fill(c[k]);
   cs.left = new Float32Array(n).fill(-c.outer);
   const kind = new Uint8Array(n).fill(KIND.indexOf(kindName));
   return {
-    n, s, x, z, y, tx, tz, cs, kind, lanes: new Float32Array(n).fill(lanes), env: new Uint8Array(n), flags: flags(n), roadOffset,
+    n, s, x, z, y, groundY, tx, tz, cs, kind, lanes: new Float32Array(n).fill(lanes), env: new Uint8Array(n), flags: flags(n), roadOffset,
     point: (i, u) => [x[i] - tz[i] * u, z[i] + tx[i] * u],
   };
 }
@@ -101,6 +101,7 @@ export function createRoute(data) {
   const S = data.samples, n = S.x.length, step = data.step;
   const x = Float64Array.from(S.x), z = Float64Array.from(S.z);
   const y = S.y ? Float32Array.from(S.y) : new Float32Array(n);
+  const groundY = S.groundY ? Float32Array.from(S.groundY) : new Float32Array(n);
   const s = new Float64Array(n);
   for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1]);
   const tx = new Float32Array(n), tz = new Float32Array(n);
@@ -243,7 +244,7 @@ export function createRoute(data) {
     const lerp = (arr) => arr[i] + (arr[i + 1] - arr[i]) * t;
     const fx = tx[i] + (tx[i + 1] - tx[i]) * t, fz = tz[i] + (tz[i + 1] - tz[i]) * t, l = Math.hypot(fx, fz) || 1;
     return {
-      i, t, x: x[i] + (x[i + 1] - x[i]) * t, z: z[i] + (z[i + 1] - z[i]) * t, y: lerp(y), tx: fx / l, tz: fz / l,
+      i, t, x: x[i] + (x[i + 1] - x[i]) * t, z: z[i] + (z[i + 1] - z[i]) * t, y: lerp(y), groundY: lerp(groundY), tx: fx / l, tz: fz / l,
       grade: (y[i + 1] - y[i]) / ((s[i + 1] - s[i]) || 1),
       curv: lerp(curv), ownA: lerp(cs.ownA), ownB: lerp(cs.ownB), outer: lerp(cs.outer), left: lerp(cs.left),
       opp: lerp(cs.opp), median: lerp(cs.median), rail: lerp(cs.rail), sidewalk: lerp(cs.sidewalk), laneW: lerp(cs.laneW), lanes: lanes[t < 0.5 ? i : i + 1],
@@ -268,7 +269,7 @@ export function createRoute(data) {
     }
     return out;
   }
-  const out = { data, n, step, length: s[n - 1], x, z, y, s, tx, tz, curv, kind, lanes, cs, env: S.env, flags: fl, junctions, signals, ghosts, clearance, indexAt, point, clampU, frame, project };
+  const out = { data, n, step, length: s[n - 1], x, z, y, groundY, s, tx, tz, curv, kind, lanes, cs, env: S.env, flags: fl, junctions, signals, ghosts, clearance, indexAt, point, clampU, frame, project };
   // Landmarks (OSM footprints / points; drive-landmarks.js): procedural scenery keeps out of them.
   const lm = indexLandmarks(out);
   out.landmarks = lm.list; out.landmarkHit = (x, z, pad = 0, except = null) => lm.hit(x, z, pad, except) || (except === null && lm.viewHit(x, z, pad)) || null;
@@ -302,7 +303,17 @@ export function createMaterials(THREE) {
     g.fillStyle = '#5c6468'; g.fillRect(0, 6, 64, 8);
   });
   factory.wrapS = factory.wrapT = THREE.RepeatWrapping;
+  const noScooterTex = canvasTexture(THREE, 128, 320, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.fillStyle = 'rgba(236, 234, 226, 0.88)';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = 'bold 64px "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif';
+    ['禁', '行', '機', '車'].forEach((ch, idx) => g.fillText(ch, w / 2, 46 + idx * 76));
+  });
   const offset = (m, f) => Object.assign(m, { polygonOffset: true, polygonOffsetFactor: f, polygonOffsetUnits: f });
+  const buildingMat = new THREE.MeshLambertMaterial({ map: facade, vertexColors: true, emissive: new THREE.Color(0x000000), emissiveIntensity: 0 });
+  buildingMat.userData.nightGlow = true; buildingMat.userData.glowStrength = 0.22;
+  const lampHeadMat = new THREE.MeshBasicMaterial({ color: 0xf3eedf });
   return {
     asphalt: new THREE.MeshLambertMaterial({ color: 0x55585a }),
     asphaltFreeway: new THREE.MeshLambertMaterial({ color: 0x5d6062 }),
@@ -311,6 +322,7 @@ export function createMaterials(THREE) {
     curb: new THREE.MeshLambertMaterial({ color: 0x9c978f }),
     white: offset(new THREE.MeshBasicMaterial({ color: 0xe9e7e1 }), -2),
     yellow: offset(new THREE.MeshBasicMaterial({ color: 0xd9b54a }), -2),
+    noScooter: offset(new THREE.MeshBasicMaterial({ map: noScooterTex, transparent: true, depthWrite: false }), -3),
     concrete: new THREE.MeshLambertMaterial({ color: 0xbdb9b0 }),
     deck: new THREE.MeshLambertMaterial({ color: 0xa8a49b }),
     deckUnder: new THREE.MeshLambertMaterial({ color: 0x9b978f, side: THREE.DoubleSide }),
@@ -318,7 +330,7 @@ export function createMaterials(THREE) {
     post: new THREE.MeshLambertMaterial({ color: 0x6f7477 }),
     noise: new THREE.MeshLambertMaterial({ color: 0x8f9c92, side: THREE.DoubleSide }),
     noiseTop: new THREE.MeshLambertMaterial({ color: 0xb9c6c4, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }),
-    building: new THREE.MeshLambertMaterial({ map: facade, vertexColors: true }),
+    building: buildingMat,
     factory: new THREE.MeshLambertMaterial({ map: factory, vertexColors: true }),
     roof: new THREE.MeshLambertMaterial({ vertexColors: true }),
     arcade: new THREE.MeshLambertMaterial({ color: 0x3e4245 }),
@@ -328,9 +340,15 @@ export function createMaterials(THREE) {
     field: offset(new THREE.MeshLambertMaterial({ color: 0x9aa877 }), 2),
     island: new THREE.MeshLambertMaterial({ color: 0x7f9467 }),
     lamp: new THREE.MeshLambertMaterial({ color: 0x8d9295 }),
-    lampHead: new THREE.MeshBasicMaterial({ color: 0xf3eedf }),
+    lampHead: lampHeadMat,
     signGreen: new THREE.MeshLambertMaterial({ color: 0x2f6b4f }),
     signalBody: new THREE.MeshLambertMaterial({ color: 0x2b2e30 }),
+    gateStone: new THREE.MeshLambertMaterial({ color: 0xd8d2c7 }),
+    gateAccent: new THREE.MeshLambertMaterial({ color: 0x4e6b5c }),
+    etcBlue: new THREE.MeshLambertMaterial({ color: 0x235a9c }),
+    etcWhite: new THREE.MeshLambertMaterial({ color: 0xeef2f5 }),
+    camYellow: new THREE.MeshLambertMaterial({ color: 0xe3b938 }),
+    camBlack: new THREE.MeshLambertMaterial({ color: 0x232629 }),
   };
 }
 
@@ -423,8 +441,9 @@ function roadQuad(B, r, sA, sB, u0, u1, yOff, ox, oz) {
 // Road body for any strip: surface, sidewalks, markings, median, rails / parapets, viaduct.
 // ---------------------------------------------------------------------------------------------
 function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
-  const cs = r.cs, f = r.flags, Y = r.y;
-  const elevated = i => Y[i] > 0.8;
+  const cs = r.cs, f = r.flags, Y = r.y, GY = r.groundY || new Float32Array(r.n);
+  const clr = i => Y[i] - GY[i];
+  const elevated = i => clr(i) > 0.8;
   // surface
   ribbon(opt.under ? B.under : (r.kind[i0] === 2 ? B.roadFreeway : B.road), r, i0, i1, i => cs.left[i], i => cs.outer[i], 0.02 + (r.roadOffset || 0), ox, oz);
   // sidewalks & curbs
@@ -493,18 +512,18 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
     wall(B.concrete, r, i0, i1, uIn, i => Y[i], i => Y[i] + 0.95, ox, oz, -sd.sgn, para);
     ribbon(B.concrete, r, i0, i1, sd.sgn > 0 ? uIn : uOut, sd.sgn > 0 ? uOut : uIn, 0.95, ox, oz, para);
     // deck fascia (outer face) down to the deck underside, or to the ground on low ramps
-    wall(B.deck, r, i0, i1, uOut, i => Math.max(0, Y[i] - DECK), i => Y[i] + 0.95, ox, oz, sd.sgn, i => Y[i] < 0.25);
+    wall(B.deck, r, i0, i1, uOut, i => Math.max(GY[i], Y[i] - DECK), i => Y[i] + 0.95, ox, oz, sd.sgn, i => clr(i) < 0.25);
   }
   // deck underside
-  ribbon(B.deckUnder, r, i0, i1, i => cs.left[i] - 0.4, i => cs.outer[i] + 0.4, -DECK, ox, oz, i => Y[i] < DECK + 0.4, true);
+  ribbon(B.deckUnder, r, i0, i1, i => cs.left[i] - 0.4, i => cs.outer[i] + 0.4, -DECK, ox, oz, i => clr(i) < DECK + 0.4, true);
   // piers
   for (let i = i0; i < i1; i++) {
-    if (Y[i] < DECK + 1.2 || (r.s[i] % PIER_SPACING) >= (r.s[i + 1] - r.s[i])) continue;
+    if (clr(i) < DECK + 1.2 || (r.s[i] % PIER_SPACING) >= (r.s[i + 1] - r.s[i])) continue;
     const yaw = Math.atan2(r.tx[i], r.tz[i]);
     const cols = cs.opp[i] > 0.5 ? [(cs.ownA[i] + cs.outer[i]) / 2, -(cs.ownA[i] + cs.outer[i]) / 2] : [(cs.left[i] + cs.outer[i]) / 2];
     for (const u of cols) {
       const [px, pz] = r.point(i, u);
-      inst.piers.push([px - ox, 0, pz - oz, yaw, 1.5, Y[i] - DECK, 1.5]);
+      inst.piers.push([px - ox, GY[i], pz - oz, yaw, 1.5, clr(i) - DECK, 1.5]);
     }
     const [cx, cz] = r.point(i, (cs.left[i] + cs.outer[i]) / 2);
     inst.piers.push([cx - ox, Y[i] - DECK - 0.8, cz - oz, yaw, (cs.outer[i] - cs.left[i]) * 0.8, 0.8, 1.8]);
@@ -544,7 +563,8 @@ export function createChunkBuilder(THREE, route, mats) {
   const lampHeadGeo = new THREE.BoxGeometry(0.9, 0.18, 0.35);
   const unitBox = new THREE.BoxGeometry(1, 1, 1); unitBox.translate(0, 0.5, 0);
   const lensGeo = new THREE.CircleGeometry(0.15, 12);
-  for (const g of [cylinder, crown, trunkGeo, lampHeadGeo, unitBox, lensGeo]) g.userData.shared = true;
+  const noScooterGeo = new THREE.PlaneGeometry(1.75, 4.4); noScooterGeo.rotateX(-Math.PI / 2);
+  for (const g of [cylinder, crown, trunkGeo, lampHeadGeo, unitBox, lensGeo, noScooterGeo]) g.userData.shared = true;
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v3 = new THREE.Vector3(), sc = new THREE.Vector3();
 
   function trs([x, y, z, yaw, sx, sy, sz]) {
@@ -601,7 +621,8 @@ export function createChunkBuilder(THREE, route, mats) {
       if (g.s < route.s[i0] || g.s >= route.s[i1]) continue;
       const sign = g.mode === 'continue' ? 1 : -1;
       const start = sign > 0 ? [g.x, g.z] : [g.x - g.tx * g.length, g.z - g.tz * g.length];
-      const strip = makeStraight({ x0: start[0], z0: start[1], dx: g.tx, dz: g.tz, length: g.length, kindName: 'freeway', lanes: g.lanes, height: () => g.y, roadOffset: -0.004 });
+      const gGround = g.groundY ?? 0;
+      const strip = makeStraight({ x0: start[0], z0: start[1], dx: g.tx, dz: g.tz, length: g.length, kindName: 'freeway', lanes: g.lanes, height: () => g.y, groundHeight: () => gGround, roadOffset: -0.004 });
       // its outer guardrail would cross our ramp in the gore
       for (let i = 0; i < strip.n; i++) if (sign > 0 ? strip.s[i] < 260 : strip.s[i] > g.length - 260) strip.flags.noRailR[i] = 1;
       buildRoadBody(B, strip, 0, strip.n - 1, ox, oz, inst, { under: true });
@@ -614,15 +635,15 @@ export function createChunkBuilder(THREE, route, mats) {
     // --- junctions ---------------------------------------------------------------------------
     for (const j of route.junctions) {
       if (j.s < route.s[i0] || j.s >= route.s[i1]) continue;
-      const jy = route.y[j.i];
+      const jy = route.y[j.i], jgy = route.groundY[j.i];
       if (j.kind === 'interchange') {
         for (const leg of j.legsGeo) {
           const base = route.frame(j.s);
           const [sx, sz] = route.point(j.i, base.outer - 2.2);
           const L = 320;
-          const height = leg.exit ? t => Math.max(0, jy - 0.045 * Math.max(0, t - 60)) : t => Math.max(0, jy - 0.045 * Math.max(0, L - t - 60));
+          const height = leg.exit ? t => Math.max(jgy, jy - 0.045 * Math.max(0, t - 60)) : t => Math.max(jgy, jy - 0.045 * Math.max(0, L - t - 60));
           const x0 = leg.exit ? sx : sx + leg.dx * L, z0 = leg.exit ? sz : sz + leg.dz * L;
-          const strip = makeStraight({ x0, z0, dx: leg.exit ? leg.dx : -leg.dx, dz: leg.exit ? leg.dz : -leg.dz, length: L, kindName: 'ramp', lanes: 1, height, roadOffset: -0.004 });
+          const strip = makeStraight({ x0, z0, dx: leg.exit ? leg.dx : -leg.dx, dz: leg.exit ? leg.dz : -leg.dz, length: L, kindName: 'ramp', lanes: 1, height, groundHeight: () => jgy, roadOffset: -0.004 });
           for (let i = 0; i < strip.n; i++) if (leg.exit ? strip.s[i] < 150 : strip.s[i] > L - 150) strip.flags.noRailL[i] = 1;
           buildRoadBody(B, strip, 0, strip.n - 1, ox, oz, inst, { under: true });
         }
@@ -631,7 +652,7 @@ export function createChunkBuilder(THREE, route, mats) {
       // urban cross streets
       for (const leg of j.legsGeo) {
         const t0 = Math.max(0, leg.t0 - CROSS_HALF * Math.abs(leg.cn / leg.sn) - 1.5);
-        const strip = makeStraight({ x0: route.x[j.i] + leg.dx * t0, z0: route.z[j.i] + leg.dz * t0, dx: leg.dx, dz: leg.dz, length: 64, kindName: 'urban', lanes: 2, height: () => jy, roadOffset: -0.004 });
+        const strip = makeStraight({ x0: route.x[j.i] + leg.dx * t0, z0: route.z[j.i] + leg.dz * t0, dx: leg.dx, dz: leg.dz, length: 64, kindName: 'urban', lanes: 2, height: () => jy, groundHeight: () => jgy, roadOffset: -0.004 });
         const markFrom = leg.t0 - t0 + 1.5, walkFrom = markFrom + CROSS_WALK / leg.sn;
         for (let i = 0; i < strip.n; i++) if (strip.s[i] < walkFrom) { strip.flags.noWalkL[i] = 1; strip.flags.noWalkR[i] = 1; }
         buildRoadBody(B, strip, 0, strip.n - 1, ox, oz, inst, { under: true, markFrom: markFrom + 4 });
@@ -651,6 +672,25 @@ export function createChunkBuilder(THREE, route, mats) {
       }
       roadQuad(B.white, route, j.stopS, j.stopS + 0.4, f.ownA, f.ownB, 0.05, ox, oz);
       roadQuad(B.white, route, j.oppStopS - 0.4, j.oppStopS, -f.ownB, -f.ownA, 0.05, ox, oz);
+      // Scooter waiting box (機車停等區) ahead of the stop line on urban signalized junctions
+      const boxLen = 3.2;
+      for (const [sA, sB, u0, u1] of [[j.stopS - boxLen, j.stopS, f.ownB - f.laneW, f.ownB], [j.oppStopS, j.oppStopS + boxLen, -f.ownB, -f.ownB + f.laneW]]) {
+        roadQuad(B.white, route, sA, sA + 0.2, u0, u1, 0.05, ox, oz);
+        roadQuad(B.white, route, sA, sB, u0, u0 + 0.2, 0.05, ox, oz);
+        roadQuad(B.white, route, sA, sB, u1 - 0.2, u1, 0.05, ox, oz);
+      }
+      // Two-stage scooter left-turn waiting box (機慢車兩段式左轉待轉區) at 4-way divided arterials
+      if (j.size >= 4 && cs.island[j.i] > 0.6) {
+        for (const [sA, sB, u0, u1] of [
+          [j.s + j.boxHalf - 3.6, j.s + j.boxHalf - 0.6, f.outer - 2.6, f.outer - 0.3],
+          [j.s - j.boxHalf + 0.6, j.s - j.boxHalf + 3.6, f.left + 0.3, f.left + 2.6],
+        ]) {
+          roadQuad(B.white, route, sA, sA + 0.22, u0, u1, 0.055, ox, oz);
+          roadQuad(B.white, route, sB - 0.22, sB, u0, u1, 0.055, ox, oz);
+          roadQuad(B.white, route, sA, sB, u0, u0 + 0.22, 0.055, ox, oz);
+          roadQuad(B.white, route, sA, sB, u1 - 0.22, u1, 0.055, ox, oz);
+        }
+      }
       const lamps = { r: new THREE.MeshBasicMaterial({ color: 0x4a2020 }), y: new THREE.MeshBasicMaterial({ color: 0x4a4020 }), g: new THREE.MeshBasicMaterial({ color: 0x1f3a2a }) };
       const yawOurs = Math.atan2(-f.tx, -f.tz); // lenses (local +z) face the drivers approaching the stop line
       signalAssembly(group, route, j.stopS - 1, f.outer + 0.8, (f.ownA + f.ownB) / 2 - 0.5, yawOurs, lamps, ox, oz);
@@ -702,15 +742,15 @@ export function createChunkBuilder(THREE, route, mats) {
     // --- roadside: buildings, fields, trees -------------------------------------------------
     const bld = new Builder(), fac = new Builder(), roofs = new Builder(), arcade = new Builder(), fieldB = new Builder();
     const trunks = [], crowns = [], crownsDark = [];
-    const placeTree = (px, pz, scale) => {
-      trunks.push([px - ox, 0, pz - oz, 0, scale, 2.2 * scale, scale]);
-      (rand() < 0.5 ? crowns : crownsDark).push([px - ox, 2.2 * scale + 1.6 * scale, pz - oz, rand() * 6, 2.3 * scale, 2.0 * scale, 2.3 * scale]);
+    const placeTree = (px, pz, scale, gy = 0) => {
+      trunks.push([px - ox, gy, pz - oz, 0, scale, 2.2 * scale, scale]);
+      (rand() < 0.5 ? crowns : crownsDark).push([px - ox, gy + 2.2 * scale + 1.6 * scale, pz - oz, rand() * 6, 2.3 * scale, 2.0 * scale, 2.3 * scale]);
     };
     for (const side of [1, -1]) {
       let i = i0 + Math.floor(rand() * 3);
       while (i < i1) {
         const urban = cs.sidewalk[i] > 2.5 && route.kind[i] === 0;
-        const env = route.env[i];
+        const env = route.env[i], gy = route.groundY[i];
         if (urban && route.data.names[route.data.samples.name[i]].name !== '校區聯絡道') {
           const w = env === 2 ? 4.5 + rand() * 4.5 : 6 + rand() * 10;
           const gap = env === 2 ? (rand() < 0.12 ? 6 + rand() * 10 : 0.2) : 4 + rand() * 22;
@@ -726,13 +766,13 @@ export function createChunkBuilder(THREE, route, mats) {
             const ok = [[0, 0], [w / 2, -d / 2], [-w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].every(([p, qd]) => route.clearance(px + ax * p - az * qd * side, pz + az * p + ax * qd * side) > -0.5 && !route.landmarkHit(px + ax * p - az * qd * side, pz + az * p + ax * qd * side, 3)) && route.clearance(px, pz) > d / 2 - 1;
             if (ok) {
               const col = FACADE_COLOURS[Math.floor(rand() * FACADE_COLOURS.length)];
-              box(bld, px - ox, pz - oz, 3.4, w, d, h - 3.4, ax, az, col, [3, 3.2], roofs);
+              box(bld, px - ox, pz - oz, gy + 3.4, w, d, h - 3.4, ax, az, col, [3, 3.2], roofs);
               const [qx, qz] = route.point(i, u + side * (env === 2 ? 1.6 : 0));
-              box(arcade, qx - ox, qz - oz, 0, w * 0.98, d - (env === 2 ? 3.2 : 0), 3.4, ax, az, [1, 1, 1]);
+              box(arcade, qx - ox, qz - oz, gy, w * 0.98, d - (env === 2 ? 3.2 : 0), 3.4, ax, az, [1, 1, 1]);
             }
           } else if (rand() < 0.6) {
             const [px, pz] = route.point(i, side * (edge + 3 + rand() * 6));
-            if (route.clearance(px, pz) > 1.5 && !route.landmarkHit(px, pz, 1)) placeTree(px, pz, 0.8 + rand() * 0.5);
+            if (route.clearance(px, pz) > 1.5 && !route.landmarkHit(px, pz, 1)) placeTree(px, pz, 0.8 + rand() * 0.5, gy);
           }
           i += Math.max(1, Math.round((w + gap) / route.step));
           continue;
@@ -740,11 +780,11 @@ export function createChunkBuilder(THREE, route, mats) {
         i += 2 + Math.floor(rand() * 4);
         if (i >= i1) break;
         const near = side > 0 ? cs.outer[i] + 6 : -cs.left[i] + 6;
-        const env2 = route.env[i];
+        const env2 = route.env[i], gy2 = route.groundY[i];
         const r = rand();
         if (r < 0.55) {
           const [px, pz] = route.point(i, side * (near + rand() * 70));
-          if (route.clearance(px, pz) > 3 && !route.landmarkHit(px, pz, 1)) placeTree(px, pz, 0.9 + rand() * 0.8);
+          if (route.clearance(px, pz) > 3 && !route.landmarkHit(px, pz, 1)) placeTree(px, pz, 0.9 + rand() * 0.8, gy2);
         } else if (r < 0.62 + env2 * 0.12) {
           const big = env2 > 0 || rand() < 0.4;
           const w = big ? 20 + rand() * 40 : 8 + rand() * 6, d = big ? 15 + rand() * 25 : 7 + rand() * 4;
@@ -752,14 +792,14 @@ export function createChunkBuilder(THREE, route, mats) {
           const [px, pz] = route.point(i, side * (near + 25 + rand() * 120 + d / 2));
           if (route.clearance(px, pz) > Math.max(w, d) / 2 + 4 && !route.landmarkHit(px, pz, Math.max(w, d) / 2 + 3)) {
             const col = big ? [0.78 + rand() * 0.1, 0.80 + rand() * 0.08, 0.80 + rand() * 0.08] : FACADE_COLOURS[Math.floor(rand() * FACADE_COLOURS.length)];
-            box(big ? fac : bld, px - ox, pz - oz, 0, w, d, h, route.tx[i], route.tz[i], col, big ? [4, 8] : [3, 3.2], roofs);
+            box(big ? fac : bld, px - ox, pz - oz, gy2, w, d, h, route.tx[i], route.tz[i], col, big ? [4, 8] : [3, 3.2], roofs);
           }
         } else if (env2 === 0 && r < 0.8) {
           const [px, pz] = route.point(i, side * (near + 10 + rand() * 60));
           const w = 30 + rand() * 40, d = 20 + rand() * 30;
           if (route.clearance(px, pz) > Math.max(w, d) / 2 && !route.landmarkHit(px, pz, Math.max(w, d) / 2)) {
             const ax = route.tx[i], az = route.tz[i], bx = -az, bz = ax;
-            const cs4 = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([p, qq]) => fieldB.vertex(px - ox + ax * p + bx * qq, -0.12, pz - oz + az * p + bz * qq, 0, 1, 0));
+            const cs4 = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([p, qq]) => fieldB.vertex(px - ox + ax * p + bx * qq, gy2 - 0.12, pz - oz + az * p + bz * qq, 0, 1, 0));
             fieldB.quad(cs4[0], cs4[3], cs4[2], cs4[1]);
           }
         }
@@ -769,36 +809,135 @@ export function createChunkBuilder(THREE, route, mats) {
     // --- landmarks (schools, temples, hospitals, … from OSM) --------------------------------
     addLandmarks(c, group, ox, oz, rand);
 
-    // --- signs ------------------------------------------------------------------------------
-    for (const sg of signs) {
-      if (sg.s < route.s[i0] || sg.s >= route.s[i1]) continue;
-      const f = route.frame(sg.s), yaw = Math.atan2(-f.tx, -f.tz);
-      const sgn = new THREE.Group();
-      if (sg.kind === 'gantry' || sg.kind === 'exit') {
-        const a = f.ownA - 0.6, b = f.outer + 0.6, mid = (a + b) / 2, span = b - a;
-        for (const u of [a, b]) {
-          const [px, pz] = route.point(f.i, u);
-          const pole = new THREE.Mesh(cylinder, mats.post); pole.scale.set(2.2, 7.6, 2.2); pole.position.set(px - ox, f.y, pz - oz); sgn.add(pole);
+    // --- signs (southbound + northbound) ----------------------------------------------------
+    function addSignList(list, dir) {
+      for (const sg of list || []) {
+        if (sg.s < route.s[i0] || sg.s >= route.s[i1]) continue;
+        const f = route.frame(sg.s), yaw = Math.atan2(-f.tx * dir, -f.tz * dir);
+        const sgn = new THREE.Group();
+        if (sg.kind === 'gantry' || sg.kind === 'exit') {
+          const a = dir > 0 ? f.ownA - 0.6 : -(f.outer + 0.6);
+          const b = dir > 0 ? f.outer + 0.6 : -(f.ownA - 0.6);
+          const mid = (a + b) / 2, span = Math.abs(b - a);
+          for (const u of [a, b]) {
+            const [px, pz] = route.point(f.i, u);
+            const pole = new THREE.Mesh(cylinder, mats.post); pole.scale.set(2.2, 7.6, 2.2); pole.position.set(px - ox, f.y, pz - oz); sgn.add(pole);
+          }
+          const [mx, mz] = route.point(f.i, mid);
+          const beam = new THREE.Mesh(new THREE.BoxGeometry(span, 0.35, 0.35), mats.post);
+          beam.position.set(mx - ox, f.y + 7.3, mz - oz); beam.rotation.y = yaw + Math.PI / 2; sgn.add(beam);
+          const [px, pz] = route.point(f.i, dir * (f.ownB - 2.6));
+          const panelW = sg.kind === 'exit' ? 4.2 : 5.2, panelH = sg.kind === 'exit' ? 1.6 : 2.6;
+          const mat = sg.kind === 'exit' ? textSign(THREE, ['出口 ' + sg.lines[0]], { width: 512 }) : textSign(THREE, sg.lines, { sub: sg.distance });
+          const panel = new THREE.Mesh(new THREE.PlaneGeometry(panelW, panelH), mat);
+          panel.position.set(px - ox, f.y + 7.3 + panelH / 2 - 0.4, pz - oz); panel.rotation.y = yaw; sgn.add(panel);
+          const back = new THREE.Mesh(new THREE.PlaneGeometry(panelW, panelH), mats.signGreen);
+          back.position.copy(panel.position); back.rotation.y = yaw + Math.PI; sgn.add(back);
+        } else if (sg.kind === 'street') {
+          const edge = dir > 0 ? f.outer + Math.max(0.8, route.cs.sidewalk[f.i] * 0.5) : f.left - Math.max(0.8, route.cs.sidewalk[f.i] * 0.5);
+          const [px, pz] = route.point(f.i, edge);
+          const pole = new THREE.Mesh(cylinder, mats.post); pole.scale.set(0.8, 3.4, 0.8); pole.position.set(px - ox, f.y, pz - oz); sgn.add(pole);
+          const panel = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.62), textSign(THREE, [sg.lines[0]], { bg: '#2b5d7a', width: 512 }));
+          panel.position.set(px - ox, f.y + 3.2, pz - oz); panel.rotation.y = yaw; sgn.add(panel);
         }
-        const [mx, mz] = route.point(f.i, mid);
-        const beam = new THREE.Mesh(new THREE.BoxGeometry(span, 0.35, 0.35), mats.post);
-        beam.position.set(mx - ox, f.y + 7.3, mz - oz); beam.rotation.y = yaw + Math.PI / 2; sgn.add(beam);
-        const [px, pz] = route.point(f.i, f.ownB - 2.6);
-        const panelW = sg.kind === 'exit' ? 4.2 : 5.2, panelH = sg.kind === 'exit' ? 1.6 : 2.6;
-        const mat = sg.kind === 'exit' ? textSign(THREE, ['出口 ' + sg.lines[0]], { width: 512 }) : textSign(THREE, sg.lines, { sub: sg.distance });
-        const panel = new THREE.Mesh(new THREE.PlaneGeometry(panelW, panelH), mat);
-        panel.position.set(px - ox, f.y + 7.3 + panelH / 2 - 0.4, pz - oz); panel.rotation.y = yaw; sgn.add(panel);
-        const back = new THREE.Mesh(new THREE.PlaneGeometry(panelW, panelH), mats.signGreen);
-        back.position.copy(panel.position); back.rotation.y = yaw + Math.PI; sgn.add(back);
-      } else if (sg.kind === 'street') {
-        const u = f.outer + Math.max(0.8, route.cs.sidewalk[f.i] * 0.5);
-        const [px, pz] = route.point(f.i, u);
-        const pole = new THREE.Mesh(cylinder, mats.post); pole.scale.set(0.8, 3.4, 0.8); pole.position.set(px - ox, f.y, pz - oz); sgn.add(pole);
-        const panel = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.62), textSign(THREE, [sg.lines[0]], { bg: '#2b5d7a', width: 512 }));
-        panel.position.set(px - ox, f.y + 3.2, pz - oz); panel.rotation.y = yaw; sgn.add(panel);
+        group.add(sgn);
       }
-      group.add(sgn);
     }
+    addSignList(signs, 1);
+    addSignList(route.data.northSigns, -1);
+
+    // --- ETC eTag gantries (blue/white steel truss across freeway) --------------------------
+    for (const etc of route.data.etcs || []) {
+      if (etc.s < route.s[i0] || etc.s >= route.s[i1]) continue;
+      const f = route.frame(etc.s), yaw = Math.atan2(-f.tx, -f.tz);
+      const eg = new THREE.Group();
+      const [cx, cz] = route.point(f.i, 0);
+      eg.position.set(cx - ox, f.y, cz - oz); eg.rotation.y = yaw;
+      const span = f.outer - f.left + 1.6;
+      for (const xPole of [f.left - 0.7, f.outer + 0.7]) {
+        const p = new THREE.Mesh(unitBox, mats.etcWhite); p.scale.set(0.55, 7.6, 0.55); p.position.set(xPole, 0, 0); eg.add(p);
+      }
+      const truss = new THREE.Mesh(unitBox, mats.etcBlue); truss.scale.set(span, 0.85, 0.9); truss.position.set((f.left + f.outer) / 2, 6.7, 0); eg.add(truss);
+      const etcMat = textSign(THREE, ['ETC eTag', etc.name], { bg: '#1e5294', fg: '#ffffff', width: 512 });
+      for (const side of [1, -1]) {
+        const board = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.5), etcMat);
+        board.position.set((f.ownA + f.ownB) / 2 * side, 7.45, side * 0.48);
+        if (side < 0) board.rotation.y = Math.PI;
+        eg.add(board);
+      }
+      group.add(eg);
+    }
+
+    // --- Fixed speed cameras (yellow-black pole + radar box + 150 m warning sign) -----------
+    for (const cam of route.data.cameras || []) {
+      if (cam.s >= route.s[i0] && cam.s < route.s[i1]) {
+        const f = route.frame(cam.s), yaw = Math.atan2(-f.tx, -f.tz);
+        const [px, pz] = route.point(f.i, f.outer + 1.1);
+        const cg = new THREE.Group(); cg.position.set(px - ox, f.y, pz - oz); cg.rotation.y = yaw;
+        for (let k = 0; k < 6; k++) {
+          const seg = new THREE.Mesh(unitBox, k % 2 ? mats.camBlack : mats.camYellow);
+          seg.scale.set(0.24, 0.52, 0.24); seg.position.set(0, k * 0.52, 0); cg.add(seg);
+        }
+        const head = new THREE.Mesh(unitBox, mats.etcWhite); head.scale.set(0.48, 0.58, 0.42); head.position.set(0, 3.12, 0); cg.add(head);
+        const lens = new THREE.Mesh(unitBox, mats.camBlack); lens.scale.set(0.24, 0.24, 0.08); lens.position.set(0, 3.35, 0.22); cg.add(lens);
+        group.add(cg);
+      }
+      const warnS = cam.s - 150;
+      if (warnS >= route.s[i0] && warnS < route.s[i1]) {
+        const f = route.frame(warnS), yaw = Math.atan2(-f.tx, -f.tz);
+        const [px, pz] = route.point(f.i, f.outer + 1.0);
+        const wg = new THREE.Group(); wg.position.set(px - ox, f.y, pz - oz); wg.rotation.y = yaw;
+        const pole = new THREE.Mesh(cylinder, mats.post); pole.scale.set(0.7, 3.1, 0.7); wg.add(pole);
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.0), textSign(THREE, ['前方測速照相', `速限 ${cam.limit}`], { bg: '#e3b938', fg: '#1d2022', width: 384 }));
+        sign.position.set(0, 2.9, 0.06); wg.add(sign);
+        group.add(wg);
+      }
+    }
+
+    // --- 禁行機車 inner-lane stencils on 3-lane divided arterials ---------------------------
+    for (let i = i0; i < i1; i++) {
+      if (cs.island[i] < 0.6 || Math.round(route.lanes[i]) < 3 || route.flags.box[i]) continue;
+      if (route.s[i] % 140 >= route.step) continue;
+      const uIn = cs.ownA[i] + 0.5 * cs.laneW[i];
+      for (const dir of [1, -1]) {
+        const [px, pz] = route.point(i, dir * uIn);
+        const m = new THREE.Mesh(noScooterGeo, mats.noScooter);
+        m.position.set(px - ox, route.y[i] + 0.055, pz - oz);
+        m.rotation.y = Math.atan2(-route.tx[i] * dir, -route.tz[i] * dir);
+        group.add(m);
+      }
+    }
+
+    // --- campus gate archways at route ends (dynamic from campusLinks) ----------------------
+    function addCampusGate(sAt, label, dir) {
+      const f = route.frame(sAt), yaw = Math.atan2(-f.tx * dir, -f.tz * dir);
+      const gate = new THREE.Group();
+      const [cx, cz] = route.point(f.i, 0);
+      gate.position.set(cx - ox, f.y, cz - oz); gate.rotation.y = yaw;
+      const halfSpan = Math.max(f.outer, -f.left) + 2.2;
+      for (const sgn of [-1, 1]) {
+        const pillar = new THREE.Mesh(unitBox, mats.gateStone);
+        pillar.scale.set(1.6, 5.4, 1.8); pillar.position.set(sgn * halfSpan, 0, 0); gate.add(pillar);
+        const cap = new THREE.Mesh(unitBox, mats.gateAccent);
+        cap.scale.set(1.9, 0.35, 2.1); cap.position.set(sgn * halfSpan, 5.4, 0); gate.add(cap);
+      }
+      const lintel = new THREE.Mesh(unitBox, mats.gateStone);
+      lintel.scale.set(halfSpan * 2 + 2.0, 1.35, 1.2); lintel.position.set(0, 5.45, 0); gate.add(lintel);
+      const signMat = textSign(THREE, ['國立高雄師範大學', label], { bg: '#4e6b5c', fg: '#f4f1ea', width: 640 });
+      for (const side of [1, -1]) {
+        const p = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(10, halfSpan * 1.4), 1.2), signMat);
+        p.position.set(0, 6.12, side * 0.62); if (side < 0) p.rotation.y = Math.PI; gate.add(p);
+      }
+      const booth = new THREE.Mesh(unitBox, mats.gateStone);
+      booth.scale.set(2.4, 2.8, 3.2); booth.position.set(halfSpan + 2.4, 0, -0.5); gate.add(booth);
+      const roof = new THREE.Mesh(unitBox, mats.gateAccent);
+      roof.scale.set(2.8, 0.25, 3.6); roof.position.set(halfSpan + 2.4, 2.8, -0.5); gate.add(roof);
+      group.add(gate);
+    }
+    const startCampus = route.data.campusLinks?.heping?.end === 'start' ? '和平校區' : '燕巢校區';
+    const endCampus = startCampus === '和平校區' ? '燕巢校區' : '和平校區';
+    if (i0 === 0) addCampusGate(1, startCampus, -1);
+    if (i1 === route.n - 1) addCampusGate(route.length - 1, endCampus, 1);
 
     // --- assemble ---------------------------------------------------------------------------
     add(B.road.build(THREE), mats.asphalt, 'road');

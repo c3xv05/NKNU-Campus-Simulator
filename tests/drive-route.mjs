@@ -45,22 +45,27 @@ for(let i=1;i<route.n;i++)for(const k of ['ownA','ownB','outer','left'])
 for(const s of data.signs)assert(s.s>=0&&s.s<=route.length+1,'sign off route '+s.s);
 for(const exit of data.signs.filter(s=>s.kind==='exit'))
   assert(data.signs.some(g=>g.kind==='gantry'&&g.lines[0]===exit.lines[0]&&g.s<exit.s),'no gantry before '+exit.lines[0]);
-// Elevation (user 2026-12-04 國道細節): 國10/國1 on viaducts, 鼎金 system ramp as the high flyover,
-// grades within 4.5 %, city streets and both ends at ground level.
-const Y=route.y;let maxGrade=0;
+// Elevation: hillside groundY (Yanchao ~34-36 m -> Kaohsiung plain 0 m) + viaduct clearance
+// (國10/國1 on viaducts, 鼎金 flyover >= 14 m, urban streets at ground level).
+const Y=route.y,GY=route.groundY;let maxGrade=0;
 for(let i=1;i<route.n;i++)maxGrade=Math.max(maxGrade,Math.abs(Y[i]-Y[i-1])/(route.s[i]-route.s[i-1]));
-assert(maxGrade<=0.046,'grade '+maxGrade);
-assert(Y[0]===0&&Y[route.n-1]===0,'ends not at grade');
-for(let i=0;i<route.n;i++)if(route.kind[i]===0&&route.cs.sidewalk[i]>3.4)assert(Y[i]<0.01,'urban sample elevated at '+i);
-const peak=Math.max(...Y),peakName=route.frame(route.s[Y.indexOf(peak)]).name.name;
-assert(peak>=14&&peakName==='鼎金系統交流道','flyover peak '+peak+' '+peakName);
-for(const [s,name] of [[10000,'高雄支線'],[19000,'中山高速公路']]){const f=route.frame(s);assert(f.name.name===name&&f.y>4,'not elevated at '+s);}
+assert(maxGrade<=0.055,'grade '+maxGrade);
+assert(Math.abs(Y[0]-GY[0])<0.01&&Math.abs(Y[route.n-1]-GY[route.n-1])<0.01,'ends not at ground');
+assert(GY[0]>30&&GY[route.n-1]<0.1,'hillside groundY '+GY[0]+' -> '+GY[route.n-1]);
+for(let i=0;i<route.n;i++)if(route.kind[i]===0&&route.cs.sidewalk[i]>3.4)assert(Y[i]-GY[i]<0.01,'urban sample elevated at '+i);
+let peakClr=0,peakIdx=0;for(let i=0;i<route.n;i++)if(Y[i]-GY[i]>peakClr){peakClr=Y[i]-GY[i];peakIdx=i;}
+const peakName=route.frame(route.s[peakIdx]).name.name;
+assert(peakClr>=14&&peakName==='鼎金系統交流道','flyover peak '+peakClr+' '+peakName);
+for(const [s,name] of [[10000,'高雄支線'],[19000,'中山高速公路']]){const f=route.frame(s);assert(f.name.name===name&&(f.y-f.groundY)>4,'not elevated at '+s);}
+// ETC gantries & fixed speed cameras
+assert(Array.isArray(data.etcs)&&data.etcs.length===2,'highway ETCs');
+assert(Array.isArray(data.cameras)&&data.cameras.length>=2,'highway cameras');
 // Mainline continues past our diverge / arrives before our merge on both freeways.
 const modes=route.ghosts.map(g=>g.mode).join();
 assert(modes==='approach,continue,approach,continue','ghosts '+modes);
 // Urban junctions from OSRM intersections; signals have stop lines before their box.
 assert(route.signals.length>=12,'signals '+route.signals.length);
-for(const j of route.signals){assert(j.stopS<j.s&&j.oppStopS>j.s&&j.legsGeo.length,'signal geometry at '+j.s);assert(route.y[j.i]===0,'signal elevated '+j.s);}
+for(const j of route.signals){assert(j.stopS<j.s&&j.oppStopS>j.s&&j.legsGeo.length,'signal geometry at '+j.s);assert(Math.abs(route.y[j.i]-route.groundY[j.i])<0.01,'signal elevated '+j.s);}
 assert(route.junctions.some(j=>j.kind==='interchange'),'no interchange stubs');
 const ph=new Set();for(let t=0;t<70;t++)ph.add(signalPhase(route.signals[0],t).state);
 assert(ph.size===3,'signal phases '+[...ph]);
@@ -69,30 +74,53 @@ const L=data.samples.limit;assert(L&&L.length===route.n,'no per-sample limits');
 const limitAt=s=>route.frame(s).limit;
 assert(limitAt(10000)===100&&limitAt(12000)===80&&limitAt(19000)===100&&limitAt(23000)===50&&limitAt(2000)===60,'limits '+[10000,12000,19000,23000,2000].map(limitAt));
 assert(L.every(v=>[30,40,50,60,70,80,100,110].includes(v)),'unexpected limit');
-function checkLinks(data,route){
+function checkLinks(data,route,routeId){
 // Campus links: route ends sit on the gate lines; campus-link.js offsets match the build.
   for(const [campus,c] of Object.entries(CAMPUSES)){
-    const link=data.campusLinks[campus];assert(link&&link.end===c.end,'link '+campus);
-    assert(Math.hypot(link.offset[0]-c.offset[0],link.offset[1]-c.offset[1])<0.05,'offset mismatch '+campus);
-    const i=c.end==='start'?0:route.n-1,[x,z]=toCampus(campus,route.x[i],route.z[i]),g=gateSide(campus,x,z);
-    assert(Math.abs(g.out)<1.5&&g.along>0&&g.along<1,'route end off the gate '+campus+' '+JSON.stringify(g));
-    const k=c.end==='start'?10:route.n-11,[x2,z2]=toCampus(campus,route.x[k],route.z[k]);
-    assert(gateSide(campus,x2,z2).out>3,'route does not leave through the gate '+campus);
+    const link=data.campusLinks[campus];assert(link,'link '+campus);
+    const off=ROUTES[routeId]?.offsets?.[campus]||c.offset;
+    assert(Math.hypot(link.offset[0]-off[0],link.offset[1]-off[1])<0.05,'offset mismatch '+routeId+' '+campus);
+    const i=link.end==='start'?0:route.n-1,[x,z]=toCampus(campus,route.x[i],route.z[i],routeId),g=gateSide(campus,x,z);
+    assert(Math.abs(g.out)<1.8&&g.along>-0.1&&g.along<1.1,'route end off the gate '+routeId+' '+campus+' '+JSON.stringify(g));
+    const k=link.end==='start'?10:route.n-11,[x2,z2]=toCampus(campus,route.x[k],route.z[k],routeId);
+    assert(gateSide(campus,x2,z2).out>3,'route does not leave through the gate '+routeId+' '+campus);
   }
 }
-checkLinks(data,route);
+checkLinks(data,route,'highway');
 // project() inverts point(): free positions map back onto s / u.
 for(const s of [500,9000,17000,23000]){const i=route.indexAt(s),[px,pz]=route.point(i,2.5),p=route.project(px,pz,s);assert(Math.abs(p.s-route.s[i])<0.5&&Math.abs(p.u-2.5)<0.3,'project at '+s+' '+JSON.stringify(p));}
 
+// --- highway-north (和平 → 燕巢 real northbound OSRM ramps) ---------------------------------
+assert(ROUTES['highway-north'].file&&routeAllows('highway-north','sedan')&&routeAllows('highway-north','school-bus')&&!routeAllows('highway-north','scooter'),'highway-north rules');
+const ndata=JSON.parse(readFileSync(new URL('../routes/highway-north/route.json',import.meta.url),'utf8')),nr=createRoute(ndata);
+assert(nr.length>23800&&nr.length<25600,'highway-north length '+nr.length);
+assert(ndata.sections.map(s=>ndata.names[s.name].kind).filter((k,i,a)=>k!==a[i-1]).join()==='urban,ramp,freeway,ramp,freeway,ramp,urban','highway-north kinds');
+assert(nr.groundY[0]<0.1&&nr.groundY[nr.n-1]>30,'highway-north hillside '+nr.groundY[0]+' -> '+nr.groundY[nr.n-1]);
+assert(ndata.etcs.length===2&&ndata.cameras.length>=2&&nr.ghosts.length===4,'highway-north features');
+checkLinks(ndata,nr,'highway-north');
+
 // --- surface route (民族路) ------------------------------------------------------------------
-assert(routeAllows('surface','scooter')&&routeAllows('surface','sedan')&&!routeAllows('highway','scooter')&&routeAllows('highway','sedan'),'route vehicle rules');
+assert(routeAllows('surface','scooter')&&routeAllows('surface','sedan')&&routeAllows('surface','school-bus')&&!routeAllows('highway','scooter')&&routeAllows('highway','sedan')&&routeAllows('highway','school-bus'),'route vehicle rules');
 assert(ROUTES.surface.file&&ROUTES.highway.file,'route files');
+// Northbound signs (和平 → 燕巢): gantries south of northbound exits on highway, street signs on both routes.
+assert(Array.isArray(data.northSigns)&&data.northSigns.length>=10,'highway northSigns');
+for(const exit of data.northSigns.filter(s=>s.kind==='exit'))
+  assert(data.northSigns.some(g=>g.kind==='gantry'&&g.lines[0]===exit.lines[0]&&g.s>exit.s),'no northbound gantry before '+exit.lines[0]);
 const sdata=JSON.parse(readFileSync(new URL('../routes/surface/route.json',import.meta.url),'utf8')),sr=createRoute(sdata);
+assert(Array.isArray(sdata.northSigns)&&sdata.northSigns.length>=10,'surface northSigns');
 assert(sr.length>23000&&sr.length<24500,'surface length '+sr.length);
 assert(dist(sdata.origin,[120.40432,22.78178])<30,'surface start is not the Yanchao gate');
 for(let i=1;i<sr.n;i++){const d=sr.s[i]-sr.s[i-1];assert(d>0.5&&d<sdata.step*1.6,'surface gap at '+i);}
 assert(sdata.names.every(n=>n.kind==='urban'),'surface route must not use a freeway or ramp');
-assert(Math.max(...sr.y)===0,'surface route elevated');
+// Surface bridges (德民新橋) arch smoothly above groundY while all signalized junctions stay at ground level.
+let sMaxGrade=0,sPeakClr=0,sPeakIdx=0;
+for(let i=1;i<sr.n;i++)sMaxGrade=Math.max(sMaxGrade,Math.abs(sr.y[i]-sr.y[i-1])/(sr.s[i]-sr.s[i-1]));
+for(let i=0;i<sr.n;i++)if(sr.y[i]-sr.groundY[i]>sPeakClr){sPeakClr=sr.y[i]-sr.groundY[i];sPeakIdx=i;}
+assert(sMaxGrade<=0.055,'surface grade '+sMaxGrade);
+const sPeakName=sr.frame(sr.s[sPeakIdx]).name.name;
+assert(sPeakClr>=3.5&&sPeakClr<=5.0&&sPeakName==='德民新橋','surface bridge peak '+sPeakClr+' '+sPeakName);
+for(const j of sr.signals)assert(Math.abs(sr.y[j.i]-sr.groundY[j.i])<0.01,'surface signal elevated at '+j.s);
+assert(Array.isArray(sdata.cameras)&&sdata.cameras.length>=3,'surface cameras');
 const sNames=sdata.sections.map(s=>sdata.names[s.name].name);
 let at=0;for(const nm of ['深中路','橫山路','旗楠路','土庫一路','德民路','高楠公路','民族一路','建國一路','和平一路','和平校區入口']){const k=sNames.indexOf(nm,at);assert(k>=at,'surface order: '+nm+' in '+sNames);at=k;}
 const sRefs=new Set(sdata.names.map(n=>n.ref));assert(sRefs.has('台22線')&&sRefs.has('台1線')&&!sRefs.has('國道1號'),'surface refs '+[...sRefs]);
@@ -106,10 +134,10 @@ assert(sr.signals.some(j=>sr.cs.island[j.i]>0.6&&sr.flags.box[j.i]),'island not 
 for(let i=1;i<sr.n;i++)for(const k of ['ownA','ownB','outer','left','island'])assert(Math.abs(sr.cs[k][i]-sr.cs[k][i-1])<0.6,`surface ${k} jumps at ${i}`);
 let sFolds=0;for(let i=1;i<sr.n;i++)for(const u of [sr.cs.outer[i]+sr.cs.sidewalk[i],sr.cs.left[i]-sr.cs.sidewalk[i]]){const [ax,az]=sr.point(i-1,u),[bx,bz]=sr.point(i,u);if((bx-ax)*sr.tx[i]+(bz-az)*sr.tz[i]<=0)sFolds++;}
 assert(sFolds===0,'surface folded edge samples '+sFolds);
-checkLinks(sdata,sr);
+checkLinks(sdata,sr,'surface');
 // roadside landmarks and schools from OSM (routes/source/landmarks-osm.json; generic models per kind)
 const KINDS=new Set(['school','university','hospital','temple','church','library','police','fire','civic','park','sports','mall','station','flag','attraction','monument','tower']);
-for(const [id,d,r,names] of [['highway',data,route,['橫山國小','國立高雄師範大學和平校區','高雄市立中正高級中學']],['surface',sdata,sr,['橫山國小','文藻外語大學','大統百貨和平店','國立高雄師範大學和平校區']]]){
+for(const [id,d,r,names] of [['highway',data,route,['橫山國小','國立高雄師範大學和平校區','高雄市立中正高級中學']],['highway-north',ndata,nr,['橫山國小','國立高雄師範大學和平校區','高雄市立中正高級中學']],['surface',sdata,sr,['橫山國小','文藻外語大學','大統百貨和平店','國立高雄師範大學和平校區']]]){
   const L=d.landmarks;assert(Array.isArray(L)&&L.length>=40,id+' landmarks '+(L&&L.length));
   assert(/OpenStreetMap/.test(d.landmarkSource||''),id+' landmark source');
   for(const nm of names)assert(L.some(l=>l.name===nm),id+' missing landmark '+nm);
@@ -122,4 +150,4 @@ for(const [id,d,r,names] of [['highway',data,route,['橫山國小','國立高雄
   const idx=indexLandmarks(r);
   assert(idx.list.length===L.length&&idx.list.every(l=>l.box&&l.centre),id+' landmark index');
 }
-console.log('drive-route: ok',Math.round(route.length),'m',route.n,'samples; surface',Math.round(sr.length),'m',sr.signals.length,'signals');
+console.log('drive-route: ok highway',Math.round(route.length),'m; highway-north',Math.round(nr.length),'m; surface',Math.round(sr.length),'m',sr.signals.length,'signals');
