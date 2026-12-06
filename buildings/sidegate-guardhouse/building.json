@@ -44,7 +44,7 @@
       ],
       "height": 3.2
     },
-    "mapLabel": true,
+    "mapLabel": false,
     "beforeWallRoadAlignment": [
       [
         -351,
@@ -62,7 +62,8 @@
         -351,
         -21
       ]
-    ]
+    ],
+    "hideLabel": true
   },
   "appearance": {
     "id": "sidegate-guardhouse",
