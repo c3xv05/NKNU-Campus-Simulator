@@ -14,8 +14,21 @@
  <div id="signalHint" class="hud-signal" hidden></div>
 </header>
 <div id="paBanner" role="status" hidden></div>
-<div id="hint" hidden>W／S 油門・煞車（停下後倒車）· A／D 轉向 · C 自動駕駛（A／D 換車道、B 折返、1–5 倍數）· V 視角 · M 地圖範圍</div>
-<div id="minimapBox" hidden><canvas id="minimap" width="200" height="200" aria-label="目前位置小地圖（點擊切換全程／附近）"></canvas></div>
+<div id="hint" hidden>W／S 油門・煞車（停下後倒車）· A／D 轉向 · C 自動駕駛（A／D 換車道、B 折返、1–5 倍數）· V 視角 · 拖曳環看 · M 地圖範圍</div>
+<div id="minimapBox" hidden>
+ <div class="map-bar"><button id="mapModeBtn" type="button" title="切換全程／附近（M）">全程</button><button id="mapHeadingBtn" type="button" title="切換車頭朝上／北朝上" hidden>車頭</button><button id="mapExpandBtn" type="button" title="展開完整路線圖">展開</button></div>
+ <canvas id="minimap" width="220" height="220" aria-label="目前位置小地圖（點擊切換全程／附近）"></canvas>
+ <div id="mapInfo">—</div>
+</div>
+<div id="mapModal" hidden role="dialog" aria-modal="true" aria-label="完整路線圖">
+ <div class="map-modal-card">
+  <div class="map-modal-head"><strong id="mapModalTitle">完整路線圖</strong><button id="mapCloseBtn" type="button" class="secondary">關閉</button></div>
+  <div class="map-modal-body">
+   <canvas id="bigMap" width="460" height="460"></canvas>
+   <div id="mapMilestones"></div>
+  </div>
+ </div>
+</div>
 <div id="transit" hidden><p id="transitText">駛入校區</p></div>
 <div id="toast" role="status"></div>
 <div id="touch" hidden><div class="pad-left"><button id="tLeft" aria-label="向左">◀</button><button id="tRight" aria-label="向右">▶</button></div><div class="pad-right"><button id="tBrake" aria-label="煞車">煞車</button><button id="tGas" aria-label="油門">油門</button></div></div>
