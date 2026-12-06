@@ -13,8 +13,9 @@ import {mountDeveloperCoordinates} from './developer-coordinates.js';
 import {dockDeveloperTool} from './developer.js';
 import {mountMobileHud} from './mobile-hud.js';
 import {ringDistance} from './planar.js';
-import {buildVehicleMesh} from './vehicles/garage-cars.js';
-import {CAMPUS_ARRIVAL,ROUTES,routeAllows,gateSide,withinGate,departCampus,readFresh} from './campus-link.js';
+import {buildVehicleMesh,SCHOOL_BUS} from './vehicles/garage-cars.js';
+import {CAMPUS_ARRIVAL,ROUTES,routeAllows,gateSide,withinGate,departCampus,readFresh,saveTimePref,readTimePref,saveAudioPref,readAudioPref,formatTripSummary} from './campus-link.js';
+import {mountShuttleUI} from './shuttle-ui.js';
 
 const $=id=>document.getElementById(id);
 const INTERIOR_OSMS=[179221556,179221553,179221555];
@@ -155,17 +156,17 @@ async function start(){
  const saveSettings=patch=>{try{localStorage.setItem(ENV_KEY,JSON.stringify({...loadSettings(),...patch}));}catch{}};
  const settings=loadSettings(),urlParams=new URLSearchParams(location.search);
  const dayNight=createDayNight(THREE,{scene,hemi,sun,camera});dayNight.collectGlow(scene);
- {const t=urlParams.get('time');if(t!==null&&Number.isFinite(+t))dayNight.setMode('fixed',+t);else dayNight.setMode(settings.timeMode||'real',settings.hour??14.5);}
+ {const t=urlParams.get('time'),tp=readTimePref();if(t!==null&&Number.isFinite(+t))dayNight.setMode('fixed',+t);else if(tp)dayNight.setMode(tp.mode,tp.hour);else dayNight.setMode(settings.timeMode||'real',settings.hour??14.5);}
  function refreshTimeUI(){clockAt=0;if(dayNight.state.mode!=='real')$('timeNow').textContent='';$('timeMode').value=dayNight.state.mode;$('timeHour').value=dayNight.state.hour;$('timeHourValue').value=formatHour(dayNight.state.hour);$('timeFixed').hidden=dayNight.state.mode!=='fixed';}
  refreshTimeUI();
- $('timeMode').onchange=()=>{dayNight.setMode($('timeMode').value,dayNight.state.mode==='real'?dayNight.hour():dayNight.state.hour);saveSettings({timeMode:dayNight.state.mode,hour:dayNight.state.hour});refreshTimeUI();};
- $('timeHour').oninput=()=>{dayNight.setMode('fixed',+$('timeHour').value);saveSettings({timeMode:dayNight.state.mode,hour:dayNight.state.hour});refreshTimeUI();};
- document.querySelector('#envMenu .time-presets').addEventListener('click',e=>{const b=e.target.closest('[data-hour]');if(!b)return;dayNight.setMode('fixed',+b.dataset.hour);saveSettings({timeMode:dayNight.state.mode,hour:dayNight.state.hour});refreshTimeUI();});
- const audio=createAmbientAudio();audio.setEnabled(settings.sound??true);audio.setVolume(settings.volume??.6);
+ $('timeMode').onchange=()=>{dayNight.setMode($('timeMode').value,dayNight.state.mode==='real'?dayNight.hour():dayNight.state.hour);saveSettings({timeMode:dayNight.state.mode,hour:dayNight.state.hour});saveTimePref(dayNight.state.mode,dayNight.state.hour);refreshTimeUI();};
+ $('timeHour').oninput=()=>{dayNight.setMode('fixed',+$('timeHour').value);saveSettings({timeMode:dayNight.state.mode,hour:dayNight.state.hour});saveTimePref(dayNight.state.mode,dayNight.state.hour);refreshTimeUI();};
+ document.querySelector('#envMenu .time-presets').addEventListener('click',e=>{const b=e.target.closest('[data-hour]');if(!b)return;dayNight.setMode('fixed',+b.dataset.hour);saveSettings({timeMode:dayNight.state.mode,hour:dayNight.state.hour});saveTimePref(dayNight.state.mode,dayNight.state.hour);refreshTimeUI();});
+ const audio=createAmbientAudio(),ap=readAudioPref();audio.setEnabled(ap?ap.enabled:(settings.sound??true));audio.setVolume(ap?ap.volume:(settings.volume??.6));
  const refreshSoundUI=()=>{$('soundToggle').textContent=audio.state.enabled?'🔊 音效：開':'🔇 音效：關';$('soundToggle').setAttribute('aria-pressed',String(audio.state.enabled));$('soundVolume').value=audio.state.volume;};
  refreshSoundUI();
- $('soundToggle').onclick=()=>{audio.start();audio.setEnabled(!audio.state.enabled);saveSettings({sound:audio.state.enabled});refreshSoundUI();};
- $('soundVolume').oninput=()=>{audio.setVolume(+$('soundVolume').value);saveSettings({volume:audio.state.volume});};
+ $('soundToggle').onclick=()=>{audio.start();audio.setEnabled(!audio.state.enabled);saveSettings({sound:audio.state.enabled});saveAudioPref(audio.state.enabled,audio.state.volume);refreshSoundUI();};
+ $('soundVolume').oninput=()=>{audio.setVolume(+$('soundVolume').value);saveSettings({volume:audio.state.volume});saveAudioPref(audio.state.enabled,audio.state.volume);};
 
  // Developer context & tools
  window.campusDeveloperContext=()=>({campus:'heping',page:'和平校區',position:{x:player.position.x,y:player.position.y,z:player.position.z},mode:aerial?'aerial':riding?'scooter':'walk',view:{yaw,pitch},...(aerial?{aerial:{center:{x:orbit.x,y:orbit.y,z:orbit.z},height:aerialHeight}}:{})});
@@ -271,11 +272,18 @@ async function start(){
  }
  // Gate prompt / departure (the boundary is the air wall; only an opened gate lets the vehicle out).
  // Highway: cars only; surface route (民族路): cars and scooters.
+ const shuttleUI=mountShuttleUI({campus:'heping',onBoard(slot){
+  if(slot.hour!=null)saveTimePref('fixed',slot.hour);else saveTimePref(dayNight.state.mode,dayNight.state.hour);
+  saveAudioPref(audio.state.enabled,audio.state.volume);
+  departCampus('heping','highway',{vehicle:'school-bus',color:0xf2f0ea,passenger:true,scheduleLabel:slot.label});
+ }});
  function updateGate(){
   const p=player.position,side=gateSide('heping',p.x,p.z),near=withinGate('heping',p.x,p.z,.4)&&side.out>-30&&side.out<8,veh=gateVehicle();
+  shuttleUI.setVisible(active&&!aerial&&near&&!veh);
   if(gate.open&&(!near||!veh||!routeAllows(gate.route,veh))){gate.open=false;gate.route=null;}
   if(gate.open&&!gate.leaving&&side.out>3&&withinGate('heping',p.x,p.z)){
    gate.leaving=true;
+   saveTimePref(dayNight.state.mode,dayNight.state.hour);saveAudioPref(audio.state.enabled,audio.state.volume);
    if(driving){const v=vcar;scene.remove(v.mesh);vcar=null;driving=false;saveCar();departCampus('heping',gate.route,{vehicle:v.spec.id,color:v.color,x:p.x,z:p.z,heading:carMotion.heading,speed:carMotion.speed});}
    else departCampus('heping',gate.route,{vehicle:'scooter',color:null,x:p.x,z:p.z,heading:yaw,speed});
    return;
@@ -352,9 +360,16 @@ async function start(){
  const arrival=(()=>{const a=readFresh(CAMPUS_ARRIVAL);return a&&a.campus==='heping'?a:null;})();
  if(arrival){
   sessionStorage.removeItem(CAMPUS_ARRIVAL);active=true;$('start').hidden=true;stop();
-  if(arrival.vehicle==='scooter'){const [x,z]=arrival.pos;player.position.set(x,0,z);orbit.set(x,0,z);if(!riding)toggleRide();yaw=arrival.heading;player.rotation.y=yaw;speed=Math.min(10,Math.max(0,arrival.speed||0));showToast('已騎入和平校區',2600);}
-  else if(makeCar(arrival.vehicle,arrival.color,arrival.pos[0],arrival.pos[1],arrival.heading)){enterCar();carMotion.speed=Math.max(0,arrival.speed||0);saveCar();showToast('已駛入和平校區：'+vcar.spec.label,2600);}
- }else{try{const pk=JSON.parse(sessionStorage.getItem(PARK_KEY)||'null');if(pk)makeCar(pk.vehicle,pk.color,pk.x,pk.z,pk.yaw);}catch{}}
+  const resumeAudio=()=>{audio.start();};addEventListener('pointerdown',resumeAudio,{once:true});addEventListener('keydown',resumeAudio,{once:true});
+  const sum=formatTripSummary(arrival.trip);
+  if(arrival.passenger){const [x,z]=arrival.pos;player.position.set(x,0,z);orbit.set(x,0,z);yaw=arrival.heading;player.rotation.y=yaw;makeCar(SCHOOL_BUS.id,SCHOOL_BUS.colors[0],-122,-10,1.933);showToast('🚌 校車已抵達和平校區（已下車步行）'+(sum?' · '+sum:''),sum?5500:3000);}
+  else if(arrival.vehicle==='scooter'){const [x,z]=arrival.pos;player.position.set(x,0,z);orbit.set(x,0,z);if(!riding)toggleRide();yaw=arrival.heading;player.rotation.y=yaw;speed=Math.min(10,Math.max(0,arrival.speed||0));showToast('已騎入和平校區'+(sum?' · '+sum:''),sum?5200:2600);}
+  else if(makeCar(arrival.vehicle,arrival.color,arrival.pos[0],arrival.pos[1],arrival.heading)){enterCar();carMotion.speed=Math.max(0,arrival.speed||0);saveCar();showToast('已駛入和平校區：'+vcar.spec.label+(sum?' · '+sum:''),sum?5200:2600);}
+ }else{
+  let pk=null;try{pk=JSON.parse(sessionStorage.getItem(PARK_KEY)||'null');}catch{}
+  if(pk)makeCar(pk.vehicle,pk.color,pk.x,pk.z,pk.yaw);
+  else makeCar(SCHOOL_BUS.id,SCHOOL_BUS.colors[0],-122,-10,1.933);
+ }
  window.hepingDrive={get car(){return vcar;},get driving(){return driving;},gate,enterCar,exitCar,carMotion,openGate:(route='highway')=>openGate(route),get riding(){return riding;},toggleRide,get speed(){return speed;},set speed(v){speed=v;},get yaw(){return yaw;},set yaw(v){yaw=v;},player};
 
  // Map dialog

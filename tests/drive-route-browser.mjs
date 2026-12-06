@@ -107,16 +107,16 @@ assert(await drive("JSON.parse(sessionStorage.getItem('nknu-heping-car')).vehicl
 await page.keyboard.press('e');await page.waitForTimeout(300);
 assert(await drive('hepingDrive.driving'),'cannot re-enter the car at Heping');
 
-// 5. Heping gate: closed boundary until agreed; then out onto the road, back to Yanchao.
+// 5. Heping gate: closed boundary until agreed; then out onto the real northbound highway route, back to Yanchao.
 await drive('hepingDrive.player.position.set(-141,0,-12)');await page.waitForTimeout(500);
 assert((await page.locator('#departNote').innerText()).includes('要前往燕巢校區')&&await page.locator('#departButton').isEnabled(),'no question at the Heping gate');
 await drive('hepingDrive.carMotion.heading=1.933;hepingDrive.openGate()');
-await Promise.all([page.waitForURL(/drive\.html/,{timeout:20000}),drive('hepingDrive.player.position.set(-145,0,-10)')]);
+await Promise.all([page.waitForURL(/drive\.html\?route=highway-north/,{timeout:20000}),drive('hepingDrive.player.position.set(-145,0,-10)')]);
 await page.waitForFunction('window.driveDebug&&driveDebug.car.spec',null,{timeout:60000});await page.waitForTimeout(600);
 const back=await drive('({dir:driveDebug.car.dir,s:driveDebug.car.s,len:driveDebug.route.length,id:driveDebug.car.spec.id})');
-assert(back.dir===-1&&back.s>back.len-15&&back.id===model,'trip back '+JSON.stringify(back));
+assert(back.dir===1&&back.s<20&&back.id===model,'trip back '+JSON.stringify(back));
 assert((await page.locator('#progressText').innerText()).includes('燕巢'),'destination not Yanchao');
-await drive('driveDebug.setAutopilot(true,true);driveDebug.jumpTo(80)');
+await drive('driveDebug.setAutopilot(true,true);driveDebug.jumpTo(driveDebug.route.length-80)');
 await page.waitForURL(/index\.html/,{timeout:60000});
 await page.waitForFunction('window.__drive&&window.__drive.state().driving',null,{timeout:180000});
 const yc=await drive('window.__drive.state()');

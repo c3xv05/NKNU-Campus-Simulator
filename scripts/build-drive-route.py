@@ -31,6 +31,19 @@ RULES = {
         ('四維一路', 'urban', 2, 50), ('四維二路', 'urban', 2, 50), ('和平一路', 'urban', 2, 50),
         ('和平校區入口', 'urban', 1, 20),
     ],
+    'highway-north': [
+        ('', 'urban', 1, 20),            # campus access road (Heping entrance / Yanchao gate)
+        ('和平一路', 'urban', 2, 50), ('四維二路', 'urban', 2, 50), ('四維一路', 'urban', 2, 50),
+        ('輔仁路', 'urban', 1, 40), ('中正一路', 'urban', 3, 50),
+        ('高雄交流道', 'ramp', 2, 40),
+        ('中山高速公路', 'freeway', 3, 100),
+        ('鼎金系統交流道', 'ramp', 2, 60),
+        ('高雄支線', 'freeway', 2, 100),
+        ('燕巢交流道', 'ramp', 1, 40),
+        ('嘉保路', 'urban', 1, 50),
+        ('橫山路', 'urban', 2, 60), ('大仁路', 'urban', 2, 60), ('深興路', 'urban', 2, 60), ('深中路', 'urban', 2, 60),
+        ('燕巢校區入口', 'urban', 1, 30),
+    ],
     # 平面道路 (user 2026-12-04: 民族路). Cars and scooters; no freeway. Lanes per direction are
     # model approximations (OSM lanes where tagged); the planted median width is in MEDIAN below.
     'surface': [
@@ -48,7 +61,7 @@ NAME_ALIAS = {'surface': {'高楠公路1003巷': '高楠公路'}}
 # Planted median island (m) on divided arterials (MODEL APPROXIMATION, not surveyed).
 MEDIAN = {'surface': {'高楠公路': 2.0, '民族一路': 2.4, '建國一路': 2.0}}
 # Roadside environment by latitude (rural north of the first value, urban south of the second).
-ENV_LAT = {'highway': (22.745, 22.690), 'surface': (22.755, 22.728)}
+ENV_LAT = {'highway': (22.745, 22.690), 'highway-north': (22.745, 22.690), 'surface': (22.755, 22.728)}
 # Model-display labels for refs.
 REF_LABEL = {'10': '國道10號', '1': '國道1號', '22': '台22線'}
 REF_LABEL_ROUTE = {'surface': {'1': '台1線', '1戊': '台1戊線', '22': '台22線', '22; 186': '台22線'}}
@@ -59,12 +72,35 @@ EXIT_SIGNS = {
         ('鼎金系統交流道', ['鼎金系統', '國道1號 南下 高雄']),
         ('高雄交流道', ['高雄', '中正一路 出口']),
     ],
+    'highway-north': [
+        ('鼎金系統交流道', ['鼎金系統', '國道10號 東向 燕巢']),
+        ('燕巢交流道', ['燕巢', '台22線 出口']),
+    ],
 }
-ARRIVAL_NAME = '和平校區入口'
+# Reverse-direction gantry/exit texts (for turning back mid-trip).
+NORTH_EXIT_SIGNS = {
+    'highway': [
+        ('鼎金系統交流道', ['鼎金系統', '國道10號 東向 燕巢']),
+        ('燕巢交流道', ['燕巢', '台22線 出口']),
+    ],
+    'highway-north': [
+        ('鼎金系統交流道', ['鼎金系統', '國道1號 南下 高雄']),
+        ('高雄交流道', ['高雄', '中正一路 出口']),
+    ],
+}
+ARRIVAL_NAME = {'highway': '和平校區入口', 'surface': '和平校區入口', 'highway-north': '燕巢校區入口'}
+DEPART_NAME = {'highway': '校區聯絡道', 'surface': '校區聯絡道', 'highway-north': '和平校區入口'}
 # Vertical profile (MODEL APPROXIMATION, not surveyed): freeway mainlines on viaducts, the
-# system interchange ramp flies over at a higher level, ramps climb at <= GRADE.
-ELEVATION = {'highway': {'高雄支線': 6.0, '中山高速公路': 8.0}}
-ELEVATION_PEAK = {'highway': {'鼎金系統交流道': 16.0}}
+# system interchange ramp flies over at a higher level, surface bridges arch modestly, ramps climb at <= GRADE.
+ELEVATION = {
+    'highway': {'高雄支線': 6.0, '中山高速公路': 8.0},
+    'highway-north': {'中山高速公路': 8.0, '高雄支線': 6.0},
+}
+ELEVATION_PEAK = {
+    'highway': {'鼎金系統交流道': 16.0},
+    'highway-north': {'鼎金系統交流道': 16.0},
+    'surface': {'德民新橋': 4.5, '檨仔橋': 3.2},
+}
 GRADE = 0.045
 GHOST_LENGTH = 700.0   # mainline drawn beyond our diverge / before our merge
 GORE = 300.0           # ramp distance near a diverge / merge without the inner guardrail
@@ -77,9 +113,16 @@ UNTAGGED_RAMP = {'鼎金系統交流道': 60}
 UNTAGGED_RAMP_DEFAULT = 40
 # Campus frames joined at the route ends (user 2026-12-04: drive straight out of / into the
 # campus gates). campus = route + offset near that end (both are local east/south planes).
-CAMPUS_FRAMES = {'highway': {'yanchao': ('start', [120.407, 22.7865]), 'heping': ('end', [120.3213, 22.6255])}}
-CAMPUS_FRAMES['surface'] = CAMPUS_FRAMES['highway']
-ROUTE_TITLE = {'highway': '國道路線：燕巢 → 國10 → 國1 → 和平', 'surface': '平面道路：燕巢 → 台22 → 高楠公路 → 民族一路 → 和平'}
+CAMPUS_FRAMES = {
+    'highway': {'yanchao': ('start', [120.407, 22.7865]), 'heping': ('end', [120.3213, 22.6255])},
+    'highway-north': {'heping': ('start', [120.3213, 22.6255]), 'yanchao': ('end', [120.407, 22.7865])},
+    'surface': {'yanchao': ('start', [120.407, 22.7865]), 'heping': ('end', [120.3213, 22.6255])},
+}
+ROUTE_TITLE = {
+    'highway': '國道路線：燕巢 → 國10 → 國1 → 和平',
+    'highway-north': '國道北上：和平 → 國1 → 國10 → 燕巢',
+    'surface': '平面道路：燕巢 → 台22 → 高楠公路 → 民族一路 → 和平',
+}
 
 R = 6371008.8
 
@@ -319,7 +362,7 @@ def build(route_id):
             name = NAME_ALIAS[route_id][name]
             ref = attrs[-1]['ref'] if attrs else ref
         if not name and si > len(steps) // 2:
-            name = ARRIVAL_NAME
+            name = ARRIVAL_NAME.get(route_id, '和平校區入口')
         kind, lanes, limit = rule_for(route_id, name)
         a = dict(step=si, name=name, ref=ref, kind=kind, lanes=lanes, limit=limit)
         for k, (lon, lat) in enumerate(coords):
@@ -359,7 +402,7 @@ def build(route_id):
         key = (a['name'], a['ref'])
         if key not in name_idx:
             name_idx[key] = len(names)
-            label = a['name'] or '校區聯絡道'
+            label = a['name'] or DEPART_NAME.get(route_id, '校區聯絡道')
             names.append({'name': label, 'ref': REF_LABEL_ROUTE.get(route_id, REF_LABEL).get(a['ref'], a['ref']), 'kind': a['kind'], 'limit': a['limit']})
             med = MEDIAN.get(route_id, {}).get(a['name'])
             if med:
@@ -367,6 +410,9 @@ def build(route_id):
         return name_idx[key]
 
     limits, limit_src = real_limits(route_id, out, out_attr, lon0, lat0)
+    if not limits:
+        limits = [a['limit'] for a in out_attr]
+        limit_src = [0] * n
 
     envs = ['rural', 'suburban', 'urban']
     samples = {
@@ -376,18 +422,31 @@ def build(route_id):
         'freeway': [round(v, 3) for v in freeway_w],
         'name': [nid(a) for a in out_attr],
         'env': [envs.index(env_at(i)) for i in range(n)],
+        'limit': limits,
+        'limitOsm': limit_src,
     }
-    if limits:
-        samples['limit'] = limits
-        samples['limitOsm'] = limit_src
 
-    # --- vertical profile ------------------------------------------------------------------
+    # --- terrain elevation (Yanchao foothills ~36 m sloping smoothly down to Kaohsiung plain 0 m) ---
+    ground_y = []
+    for x, z in out:
+        lat = lat0 - math.degrees(z / R)
+        t = max(0.0, min(1.0, (lat - 22.725) / (22.785 - 22.725)))
+        # Smoothstep foothills profile (max grade ~0.7%)
+        ground_y.append(36.0 * t * t * (3.0 - 2.0 * t))
+    samples['groundY'] = [round(v, 3) for v in ground_y]
+
+    # --- vertical clearance profile above ground (viaducts & bridges) ----------------------
     level = ELEVATION.get(route_id, {})
     peaks = ELEVATION_PEAK.get(route_id, {})
     target = [0.0] * n
     for i, a in enumerate(out_attr):
         if a['kind'] == 'freeway':
             target[i] = level.get(a['name'], 6.0)
+        elif a['name'] in peaks and a['kind'] == 'urban':
+            # Keep bridge ramps inside the bridge span so adjacent intersections stay at ground level.
+            margin = 7
+            if i >= margin and i < n - margin and out_attr[i - margin]['name'] == a['name'] and out_attr[i + margin]['name'] == a['name']:
+                target[i] = peaks[a['name']]
     i = 0
     while i < n:  # ramps: interpolate between the levels on either side (+ optional peak)
         if out_attr[i]['kind'] != 'ramp':
@@ -411,7 +470,7 @@ def build(route_id):
         elev[i] = min(elev[i], elev[i + 1] + GRADE * STEP)
     elev = blend(elev, 6)          # ~50 m vertical curves
     elev = [0.0 if target[i] == 0 and out_attr[i]['kind'] == 'urban' and v < 0.05 else max(0.0, v) for i, v in enumerate(elev)]
-    samples['y'] = [round(v, 3) for v in elev]
+    samples['y'] = [round(ground_y[i] + elev[i], 3) for i in range(n)]
 
     # --- junctions from OSRM intersections (real locations and leg bearings) --------------
     def bearing_at(i):
@@ -479,7 +538,7 @@ def build(route_id):
             continue
         tx, tz = tangent_at(k)
         ghosts.append({'s': round(s[i], 1), 'mode': mode, 'x': round(out[i][0], 2), 'z': round(out[i][1], 2), 'tx': round(tx, 5), 'tz': round(tz, 5),
-                       'y': round(elev[i], 2), 'lanes': src['lanes'], 'length': GHOST_LENGTH, 'name': src['name']})
+                       'y': round(ground_y[i] + elev[i], 2), 'groundY': round(ground_y[i], 2), 'lanes': src['lanes'], 'length': GHOST_LENGTH, 'name': src['name']})
 
     # Sections (first sample of each new road name) for HUD and street signs.
     sections = []
@@ -502,23 +561,67 @@ def build(route_id):
             signs.append({'s': sec['s'], 'kind': 'street', 'lines': [nm['name']]})
     signs.sort(key=lambda g: g['s'])
 
+    # Reverse-direction signs: gantries + street signs at section far ends.
+    north_signs = []
+    for step_name, lines in NORTH_EXIT_SIGNS.get(route_id, []):
+        end_i = next((i for i in range(n - 1, -1, -1) if out_attr[i]['name'] == step_name), None)
+        if end_i is None:
+            continue
+        for before in (1500, 500):
+            if s[end_i] + before < s[-1]:
+                north_signs.append({'s': round(s[end_i] + before, 1), 'kind': 'gantry', 'lines': lines, 'distance': f'{before/1000:g} km' if before >= 1000 else f'{before} m'})
+        north_signs.append({'s': round(s[end_i], 1), 'kind': 'exit', 'lines': lines})
+    for idx_s in range(len(sections) - 1):
+        sec = sections[idx_s]
+        nxt = sections[idx_s + 1]
+        nm = names[sec['name']]
+        if nm['kind'] == 'urban' and nm['name'] != ARRIVAL_NAME.get(route_id):
+            north_signs.append({'s': nxt['s'], 'kind': 'street', 'lines': [nm['name']]})
+    north_signs.sort(key=lambda g: g['s'], reverse=True)
+
+    # --- ETC gantries (國10 / 國1 electronic toll collection, model positions) ----------------
+    etcs = []
+    for fwy_name, etc_label, toll in [('高雄支線', '國10 仁武段 ETC', 12), ('中山高速公路', '國1 鼎金—高雄段 ETC', 9)]:
+        idxs = [i for i, a in enumerate(out_attr) if a['name'] == fwy_name and a['kind'] == 'freeway']
+        if len(idxs) > 80:
+            mid = idxs[len(idxs) // 2]
+            etcs.append({'s': round(s[mid], 1), 'name': etc_label, 'toll': toll})
+    etcs.sort(key=lambda e: e['s'])
+
+    # --- Fixed speed cameras (model positions away from signalized intersections) ----------
+    cameras = []
+    cam_roads = ['橫山路', '旗楠路', '高楠公路', '民族一路', '高雄支線', '中山高速公路']
+    for rname in cam_roads:
+        idxs = [i for i, a in enumerate(out_attr) if a['name'] == rname]
+        if len(idxs) < 120:
+            continue
+        cand = idxs[int(len(idxs) * 0.62)]
+        # Keep away from intersections and ETC gantries
+        if any(abs(s[cand] - j['s']) < 70 for j in junctions) or any(abs(s[cand] - e['s']) < 250 for e in etcs):
+            cand = idxs[int(len(idxs) * 0.35)]
+        cameras.append({'s': round(s[cand], 1), 'limit': limits[cand], 'label': f'{rname} 測速照相'})
+    cameras.sort(key=lambda c: c['s'])
+
     result = {
-        'version': 2,
+        'version': 3,
         'id': route_id,
         'title': ROUTE_TITLE.get(route_id, route_id),
         'origin': [lon0, lat0],
-        'frame': 'local tangent plane at origin; x east, z south, metres; ground y=0, road height samples.y (model)',
+        'frame': 'local tangent plane at origin; x east, z south, metres; terrain samples.groundY, road height samples.y (model)',
         'step': STEP,
         'length': round(s[-1], 1),
         'source': 'routes/source/%s-osrm.json (OSRM, © OpenStreetMap contributors, ODbL 1.0)' % route_id,
-        'approximation': 'Smoothed line, lanes, widths, limits and roadside environment are model approximations, not surveyed.',
+        'approximation': 'Smoothed line, lanes, widths, limits, terrain and roadside environment are model approximations, not surveyed.',
         'names': names,
         'sections': sections,
         'signs': signs,
+        'northSigns': north_signs,
+        'etcs': etcs,
+        'cameras': cameras,
         'junctions': junctions,
         'ghosts': ghosts,
         'gore': GORE,
-        'elevation': 'MODEL APPROXIMATION: freeway viaducts %s, ramp peaks %s, max grade %.1f%%' % (ELEVATION.get(route_id), ELEVATION_PEAK.get(route_id), GRADE * 100),
+        'elevation': 'MODEL APPROXIMATION: foothills groundY 0..36 m + freeway viaducts %s, ramp/bridge peaks %s, max grade %.1f%%' % (ELEVATION.get(route_id), ELEVATION_PEAK.get(route_id), GRADE * 100),
         'campusLinks': campus_links(route_id, out, lon0, lat0),
         'landmarks': build_landmarks(route_id, out, s, lon0, lat0),
         'landmarkSource': 'routes/source/landmarks-osm.json (api.openstreetmap.org, © OpenStreetMap contributors, ODbL 1.0); models are generic per kind (model approximation)',
@@ -527,8 +630,8 @@ def build(route_id):
     out_dir = ROOT / 'routes' / route_id
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / 'route.json').write_text(json.dumps(result, ensure_ascii=False, separators=(',', ':')) + '\n')
-    print(f'{route_id}: {len(result["landmarks"])} landmarks')
-    print(f'{route_id}: {n} samples, {s[-1]/1000:.2f} km, {len(names)} names, {len(signs)} signs, {len(junctions)} junctions ({sum(1 for j in junctions if j.get("signal"))} signals), {len(ghosts)} ghosts, max y {max(elev):.1f} m')
+    print(f'{route_id}: {len(result["landmarks"])} landmarks, {len(etcs)} ETCs, {len(cameras)} cameras')
+    print(f'{route_id}: {n} samples, {s[-1]/1000:.2f} km, {len(names)} names, {len(signs)} signs, {len(junctions)} junctions ({sum(1 for j in junctions if j.get("signal"))} signals), {len(ghosts)} ghosts, max clearance {max(elev):.1f} m')
 
 
 if __name__ == '__main__':

@@ -1,0 +1,15 @@
+{
+  "reference": "使用者 2026-12-06：「基本上目前燕巢校區以外都是樹」。校界（campus.boundary）以外、到地形網格邊緣的範圍改為樹林；樹距與空地範圍為模型配置。",
+  "spacing": 8.5,
+  "seed": 20261206,
+  "boundaryClearance": 2.5,
+  "roadClearance": 3,
+  "areaClearance": 3,
+  "edgeInset": 4,
+  "clearings": [
+    {"id": "main-gate-drive-out", "note": "大門往校外的行車通道（campus-link 出入口）", "box": [-300, 512, -236, 600]},
+    {"id": "side-gate", "note": "側門外", "circle": [-355, -8, 15]},
+    {"id": "road-218881799-exit", "note": "環手星月大道往校外的端點", "circle": [109, -489, 15]},
+    {"id": "road-293423736-exit", "note": "北側道路往校外的端點", "circle": [-50, -523, 15]}
+  ]
+}

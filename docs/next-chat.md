@@ -1,5 +1,32 @@
 # 新對話接續摘要
 
+## 2026-12-05（兩校區通行系統全面改善：Bug 修正、北上路牌、日夜／音效同步、高師大校車、校門牌樓、平面橋梁與禁行機車）
+
+依使用者要求逐項檢討並改善燕巢 ⇄ 和平通行系統：
+- **程式 Bug 與模擬穩定度（`drive.js`）**：
+  - 修正北上（和平 → 燕巢）自動駕駛 A／D 換車道方向反轉（移除多餘 `* car.dir`），並於 `keydown` 即時觸發單次點按換道，低幀率裝置也不會漏判。
+  - 修正車道縮減時 NPC 車輛穿模重疊（`stepTraffic` 改用截斷後的有效車道 `effLane` 比對前車），並為 NPC 車輛加上頭燈與減速／停紅燈時亮起的煞車燈。
+  - 20× 高倍速自動駕駛改採固定細分步長（`MAX_SUB_DT = 0.05 s`），同時提高高倍速每幀串流區塊上限，避免過彎／紅燈抖動與前方道路來不及生成。
+  - 自動駕駛新增自動超車（前方慢車阻擋且相鄰車道淨空時主動換道，機車維持最外側車道）。
+  - 路程進度持久化（`sessionStorage` `nknu-drive-progress`，30 分鐘有效；啟動時消耗一次性 `nknu-drive-handoff`），中途按 F5 重新整理直接從原地接續，不再重置回起點或跳回禁止召喚畫面。
+- **雙向完整度與高師大校車（`scripts/build-drive-route.py`、`drive-world.js`、`vehicles/garage-cars.js`、`campus-link.js`、`index.html`、`heping.js`）**：
+  - 新增北上路牌資料 `northSigns`（國道北上鼎金系統／燕巢交流道門架與出口牌＋兩線市區路名牌），`drive-world.js` 依北上側與朝向繪製，`drive.js` 北上 HUD 同步預告前方路口／出口並顯示進入提示。
+  - 實作「**高師大校車**」（`SCHOOL_BUS` / `buildSchoolBusMesh`，含校車塗裝與「高師大校車 燕巢 ⇄ 和平」LED 行先板，開放國道與平面道路、國道極速 100 km/h）；於燕巢大門內側（`[-254, 507]`）與和平入口內側（`[-122, -10]`，無訪客停放車時）常駐停放，訪客於和平校區也能直接開校車上國道回燕巢。
+  - 於兩端終點（`s = 0` 與 `s = route.length`）繪製 3D 校門牌樓與警衛室（國立高雄師範大學 燕巢校區／和平校區）。
+- **無縫銜接、介面與台灣道路細節（`drive.html`、`drive.css`、`drive.js`、`drive-world.js`、`index.html`、`heping.js`）**：
+  - 日夜循環（`day-night.js`）與環境／引擎音效（`ambient-audio.js`）透過 `nknu-time-pref`／`nknu-audio-pref` 在燕巢 ⇄ 路程 ⇄ 和平間同步；路程夜間自動點亮路燈、街屋微光、星空與車頭燈；修正和平抵達後未啟動音效的問題。
+  - HUD 新增四顆快捷鈕：`📷 車尾／駕駛座`（手機也能切視角）、`🌗 即時／白天／黃昏／夜晚`、`🔊 音效`、`🏠 返回`（中途中止返回出發校區並清除進度）。
+  - 抵達校區時於通知顯示路程結算摘要（路線、里程、模擬耗時、最高時速、違規次數）。
+  - 平面道路補建「德民新橋」4.5 m 平順拱橋高程（坡度 ≤ 4.5%，相鄰號誌路口維持 `y = 0`）；三線分隔島幹道（高楠公路、民族一路、建國一路）內側車道繪製「禁行機車」標字，市區號誌路口繪製「機車停等區」，手動騎機車誤闖內側車道會跳警示。
+- **第二階段六項新功能（依使用者「全都做」一次完成）**：
+  - **北上獨立國道 OSRM 路線（`routes/highway-north/route.json`）**：抓取真實和平 → 高雄交流道北上 → 國1 → 鼎金系統 → 國10東 → 燕巢交流道 → 台22 → 燕巢 24.49 km 路線，`campus-link.js` 從和平開上國道自動切換至 `highway-north`（`dir = +1` 順行真實北上匝道），兩端校門牌樓與小地圖動態標示起終點。
+  - **校車乘客模式＋時刻表（`shuttle-ui.js`、`index.html`、`heping.js`、`drive.js`）**：步行靠近兩校大門顯示「🚌 搭乘校車」按鈕與時刻表彈窗（立即發車／07:20／09:30／12:15／17:30／20:30），選班次自動對齊時段並以乘客窗邊視角（`window`）＋車內廣播（`#paBanner`）自動駕駛前往另一校區，抵達後直接於大門內下車步行。
+  - **天氣系統（`clear` 晴天／`cloudy` 陰天／`rain` 高雄午後雷陣雨）**：HUD 新增天氣切換鈕並跨頁同步；雷陣雨具 3D 雨絲粒子（`THREE.LineSegments`）、陰暗霧距、雨聲合成與遠雷音效（`ambient-audio.js`）及自動駕駛雨天減速。
+  - **ETC 門架＋固定式測速照相（`build-drive-route.py`、`drive-world.js`、`drive.js`）**：國10／國1 增設藍白 eTag ETC 門架（通過時「嗶」聲＋扣款累計）；主要幹道與國道增設黃黑條紋測速照相桿與前 150 m 預告牌（超速 > 10 km/h 觸發白光閃爍 `#cameraFlash`、快門聲與罰鍰累計，並納入抵達結算）。
+  - **橫向道路車流＋機慢車兩段式左轉待轉區**：市區號誌路口於本路紅燈時讓橫向車輛通行；四叉分隔島幹道大路口繪製「待轉區」白框。
+  - **燕巢丘陵緩坡高程＋代表性地標專屬外觀**：`samples.groundY` 呈現燕巢約 +36 m 緩降至高雄市區 0 m 的真實地形起伏（高架橋墩與路旁街屋／樹木／地標皆貼合 `groundY`）；`drive-landmarks.js` 為文藻外語大學（歐式鐘樓尖塔）、大統百貨和平店、高雄文化中心（列柱大廳）與中正高中補上專屬 3D 建築特色。
+- **驗證**：`tests/drive-route.mjs`（三條路線、`northSigns`、`groundY`、`德民新橋`、`etcs`、`cameras`、校車規則）、`tests/heping.mjs`、`tests/day-night.mjs`、`tests/room-search.mjs` 全數通過；無頭 Chrome Playwright 實機驗證全套第一＋第二階段功能並截圖確認，0 JS 錯誤。
+
 ## 2026-12-04（手機版提示面板移至畫面底部＋載入進度條）
 
 - **手機版提示面板移至底部**：原本直向手機上 `body.phone-hud #info` 為了避開右下按鈕區（`--thumb-h + 10px`）被推到離底 ~274 px，在小螢幕上會擋在畫面中央。燕巢（`index.html`）與和平（`heping.css`）直向手機改為將 `#info` 固定在最底部（`bottom: max(8px, env(safe-area-inset-bottom))`、精簡字級與行高），並將 `#touch` 上移 54 px（移除燕巢 `#touchright` 多餘的 `padding-bottom: 18px`）保留清楚間距、不隨提示出現跳動；橫向（`max-height: 500px`）與平板（`min-width: 601px`）`#info` 維持在底部中央的搖桿與按鈕之間。燕巢手機版 `#travelToast` 亦改置於頂部標題列下方，避免遮擋中央；`#start` 加上 `z-index: 10` 完整蓋住載入時的底部提示與選單鈕。
@@ -1018,3 +1045,19 @@ S06（293423729）里程 182.5（寰宇T橫段後）～285 m（S21 路口）之�
 - 2026-11-28（致理全棟 B1～2F 逐格排查與穿模／缺牆／假門全面修正，合併至 main）：將 B1、1F、2F 切分為 12 個分區逐格對照原圖並執行自動化幾何檢查，完成 14 項修正：①B1 補回乙梯西門南側 L 形牆（封閉 B01 漏通乙梯／東南廁所缺口）、瘦身 SW 門廳北牆 `zb-s-12`（0.64→0.28 m）、對齊丁梯旁蓄水池門；②1F 補開演講廳空調機房原圖北門、移除北走廊／丁梯／北出口 3 處浮空與重複假門、清除郵局東側與正門門廳東側誤判厚牆塊、補平 1F 庚梯正上方輕鋼架天花板（不再露出深色開孔）；③2F 清除丙梯箭頭與己梯旁 2 處浮空假門、補齊 201 北牆門口東側與 202 南牆柱位未接牆縫、補開 206 西北側原圖門並加寬東門（0.65→0.80 m）、從 `zhiliCurbCuts.railings` 排除 2F 東／南露台消除灰欄杆重疊女兒牆穿模；④`build-zhili-interior.py` 新增家具／設備貼牆防穿模裁切（1F／2F 穿牆數由 20 降至 0）。測試：`zhili-interior`、`gauss-interior`、`campus-plazas`、`teaching-quarter`、`campus-corridors`、`spatial-corrections` 全數通過。待使用者醒來確認：1F 全家超商 B 區（`y=50.25` 手繪外牆目前無對外門，是否開門或維持）；3F～8F 是否繼續建置。
 - 2026-11-28（續2，使用者確認全家南牆與乙梯三角窗接縫，已推送至 main）：①1F 全家超商 B 區南牆（`y=50.25`）改為整面落地玻璃（`fm-south-win-w`/`fm-south-win-e`，窗台 0.1 m、窗頂 3.0 m）＋正中間 1.95 m 自動門（`MANUAL_EXITS['1']` `x=11.4..13.35`，可由學生休憩廣場進出）；②乙梯三角凸窗 1F～8F 側牆接縫修正：`BAY_GLASS` 兩端延伸至側牆角 `x=65.70`、斜窗裁切改用 `LineString.buffer(0.32)` 不再吃掉南北直牆，並補齊 2F 兩角直牆（`aud-2f-bay-n`/`s`），1F～8F 牆與玻璃完全無縫接合。`zhili-interior.mjs`（1F manual exits 4→5）與 `gauss-interior.mjs` 通過；3F～8F 依使用者指示暫不做。
 - 2026-11-29（致理消除牆門重疊閃爍與樓層間斷層，已推送至 main）：①`build-zhili-interior.py` 先將 `fill_door_gaps` 併入 `wf`、清掉門洞與出入口內牆後再扣門楣，並將關門 `doorLeaves` 縮進門洞內（9 cm 厚），全棟 B1/1F/2F 牆-牆（原 346）、牆-門楣（原 160）、牆-門洞（原 2）、牆-出入口（原 3）、牆-關門（原 6）重疊數全數歸零；②`buildings/zhili/interior.js` 門框立柱止於 `y+2.17`、門頭止於 `y+2.248`（與門楣錯開 2 mm）且厚於牆面各 2.5 cm，徹底消除門框閃爍；③`interior.js` 外牆磚面延伸封齊 20 cm 樓板厚度（室內白牆仍嚴格留在該樓層內），並為 `slab()` 補上所有樓板外緣與梯井開孔的 20 cm 垂直側面，消除樓層間與梯間 20 cm 斷層。`zhili-interior.mjs` 與 `gauss-interior.mjs` 通過。
+
+## 2026-12-05：碧茵湖周邊樹林
+- 使用者：「基本上碧茵湖周圍都是樹」。新增 `facilities/biyin-shore-forest/`（README）、`scripts/build-biyin-shore-forest.mjs` → `data/biyin-shore-forest.js`、`biyin-shore-forest.js`。湖岸外 35 m、校界內、不越過湖邊道路的範圍改為樹林（`coverAt` 非 legacy），`landscape.js` 以獨立種子加種 194 棵（6.5 m 格距）；原有 2,451 棵樹與花海位置完全不變，林帶內雜草 −357。南岸道路貼湖＋校界，無樹。
+- 驗證：`tests/biyin-shore-forest.mjs`（新）、`travel-landscape` 等 `tests/*.mjs` 通過（photo-buildings、zones、jiyuan-interior 在 main 上即失敗，與本次無關）。瀏覽器截圖本次未能執行，待使用者在遊戲中確認湖邊樹林密度與林帶寬度。
+- 同日使用者更正：湖西側步道外面那片地**不是樹林**（曾短暫說是，隨即撤回；延伸版未提交）。維持林帶只在步道內側。
+
+## 2026-12-06：燕巢校區外圍樹林
+- 使用者說：「基本上目前燕巢校區以外都是樹」。
+- 新增的檔案：`facilities/yanchao-outside-forest/`（含 README）、`scripts/build-yanchao-outside-forest.mjs`、`data/yanchao-outside-forest.js`、`yanchao-outside-forest.js`。
+- 範圍：校界外到地形網格邊緣都是樹林，樹距 8.5 m，加種約 8,400 棵。
+  - 外圍的樹不投陰影。
+  - 留空的地方：大門行車通道、側門外、校外道路端點、警衛室和湖邊。
+  - 校內植栽位置不變。
+- 待確認：
+  - 瀏覽器效能和外觀還沒實測，請使用者確認低階筆電的流暢度。
+  - 校外道路目前只畫到校界外一小段，樹林會在路端外留 15 m 空地。
