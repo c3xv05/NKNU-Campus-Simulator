@@ -71,10 +71,8 @@ export function formatTripSummary(trip) {
   const m = Math.floor((trip.simSec || 0) / 60), s = Math.round((trip.simSec || 0) % 60);
   const dur = m ? `${m} 分 ${s} 秒` : `${s} 秒`;
   const parts = [`${trip.routeLabel || ''} ${trip.km.toFixed(1)} km`, `模擬 ${dur}`, `極速 ${trip.maxKmh || 0} km/h`];
-  if (trip.etcToll > 0) parts.push(`ETC NT$${trip.etcToll}`);
   if (trip.redRuns > 0) parts.push(`闖紅燈 ${trip.redRuns} 次`);
-  if (trip.speedTickets > 0) parts.push(`測速照相 ${trip.speedTickets} 張（罰鍰 NT$${trip.fineTotal || trip.speedTickets * 1800}）`);
-  if (!trip.redRuns && !trip.speedTickets) parts.push('零違規');
+  else parts.push('零違規');
   return parts.join(' · ');
 }
 

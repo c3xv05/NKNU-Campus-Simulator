@@ -175,7 +175,7 @@ function buildDetailedWheel(THREE, R, width, style, mats) {
 }
 
 export const LIMITED_MODELS = [
-  // 1. Lamborghini Aventador (大牛)
+  // 1. 大牛
   {
     id: 'big-bull', label: '大牛', len: 4.78, wid: 2.03, h: 1.14,
     wheelR: 0.36, axle: [0.19, 0.77], cl: 0.11, faceted: true,
@@ -211,7 +211,7 @@ export const LIMITED_MODELS = [
         // Deep angular front bumper air intakes
         box(0.46, 0.18, 0.12, m.dark, s * 0.46, 0.24, z(0.025), 0, s * 0.22, 0);
         box(0.40, 0.022, 0.14, m.paint, s * 0.46, 0.24, z(0.020), 0, s * 0.22, s * 0.04);
-        // Flush swept-back angular Lamborghini headlights (negative rx pitches nose DOWN!)
+        // Flush swept-back angular headlights (negative rx pitches nose DOWN!)
         const hy = surfY(0.075, 0.58);
         box(0.28, 0.045, 0.34, m.dark, s * 0.58, hy - 0.015, z(0.075), -0.38, s * 0.24, s * 0.06);
         box(0.24, 0.022, 0.28, m.head, s * 0.58, hy - 0.002, z(0.072), -0.38, s * 0.24, s * 0.06);
@@ -256,7 +256,7 @@ export const LIMITED_MODELS = [
     },
   },
 
-  // 2. Mercedes-AMG GT Coupé (賓賓哥跑車)
+  // 2. 賓賓哥跑車
   {
     id: 'benben-gt', label: '賓賓哥跑車', len: 4.55, wid: 1.94, h: 1.29,
     wheelR: 0.35, axle: [0.21, 0.80], cl: 0.12, faceted: false,
@@ -283,7 +283,7 @@ export const LIMITED_MODELS = [
     ],
     features(k) {
       const { box, cyl, z, surfY, sideX, m, W } = k;
-      // Flush integrated Panamericana vertical-slat grille
+      // Flush integrated vertical-slat grille
       box(0.78, 0.28, 0.08, m.dark, 0, 0.38, z(0.008));
       box(0.81, 0.024, 0.09, m.chrome, 0, 0.52, z(0.006));
       box(0.76, 0.022, 0.09, m.chrome, 0, 0.24, z(0.006));
@@ -294,11 +294,11 @@ export const LIMITED_MODELS = [
       box(W * 0.74, 0.036, 0.18, m.carbon, 0, 0.125, z(0.035));
       for (const s of [-1, 1]) {
         box(0.30, 0.14, 0.08, m.dark, s * 0.56, 0.25, z(0.028), 0, s * 0.26, 0);
-        // Flush swept-back AMG GT teardrop LED headlights (negative rx!)
+        // Flush swept-back teardrop LED headlights (negative rx!)
         const hy = surfY(0.072, 0.60);
         box(0.25, 0.06, 0.34, m.dark, s * 0.60, hy - 0.028, z(0.072), -0.34, s * 0.26, s * 0.10);
         box(0.22, 0.03, 0.28, m.head, s * 0.60, hy - 0.012, z(0.068), -0.34, s * 0.26, s * 0.10);
-        // Front fender AMG side gill vent with twin chrome fins
+        // Front fender side gill vent with twin chrome fins
         const fx = sideX(0.32, 0.62);
         box(0.04, 0.14, 0.30, m.dark, s * (fx - 0.005), 0.62, z(0.32));
         box(0.05, 0.018, 0.26, m.chrome, s * (fx + 0.002), 0.65, z(0.32));
@@ -307,7 +307,7 @@ export const LIMITED_MODELS = [
         const mx = sideX(0.46, 0.82);
         box(0.16, 0.075, 0.11, m.paint, s * (mx + 0.10), 0.89, z(0.46), 0, s * 0.15, 0);
         box(0.09, 0.025, 0.04, m.dark, s * (mx + 0.03), 0.86, z(0.46), 0, 0, s * 0.3);
-        // Slim horizontal wrap-around AMG GT taillights
+        // Slim horizontal wrap-around taillights
         box(0.46, 0.052, 0.08, m.tail, s * 0.52, 0.72, z(0.992), 0, -s * 0.16, 0);
         // Quad chrome exhaust tips
         for (const dx of [0.46, 0.59]) {
@@ -322,7 +322,7 @@ export const LIMITED_MODELS = [
     },
   },
 
-  // 3. BMW 4 Coupé M Racing Edition (寶寶馬 — M4 G82)
+  // 3. 寶寶馬
   {
     id: 'baobao-ma', label: '寶寶馬', len: 4.79, wid: 1.89, h: 1.39,
     wheelR: 0.35, axle: [0.18, 0.78], cl: 0.13, faceted: false,
@@ -347,7 +347,7 @@ export const LIMITED_MODELS = [
     ],
     features(k) {
       const { box, cyl, z, surfY, sideX, m, W } = k;
-      // Flush tall frameless vertical double-kidney grille (M4 G82 horizontal slats)
+      // Flush tall frameless vertical double-kidney grille (horizontal slats)
       for (const s of [-1, 1]) {
         box(0.26, 0.44, 0.07, m.dark, s * 0.155, 0.44, z(0.008));
         box(0.28, 0.020, 0.075, m.carbon, s * 0.155, 0.66, z(0.007));
@@ -357,7 +357,7 @@ export const LIMITED_MODELS = [
         }
         // Outer M front bumper air intakes tucked into bumper corners
         box(0.28, 0.22, 0.08, m.dark, s * 0.56, 0.33, z(0.025), 0, s * 0.24, 0);
-        // Flush slim angular M4 twin-L LED headlights (negative rx!)
+        // Flush slim angular twin-L LED headlights (negative rx!)
         const hy = surfY(0.045, 0.58);
         box(0.36, 0.07, 0.20, m.dark, s * 0.58, hy - 0.045, z(0.045), -0.18, s * 0.22, 0);
         box(0.32, 0.026, 0.16, m.head, s * 0.58, hy - 0.048, z(0.036), -0.18, s * 0.22, 0);
@@ -387,7 +387,7 @@ export const LIMITED_MODELS = [
     },
   },
 
-  // 4. Bugatti Veyron 16.4 (威孟龍)
+  // 4. 威孟龍
   {
     id: 'weimeng-long', label: '威孟龍', len: 4.46, wid: 2.00, h: 1.20,
     wheelR: 0.36, axle: [0.20, 0.80], cl: 0.11, faceted: false,
@@ -415,7 +415,7 @@ export const LIMITED_MODELS = [
     ],
     features(k) {
       const { THREE, add, box, cyl, z, surfY, sideX, m } = k;
-      // Iconic UPRIGHT Bugatti horseshoe grille flush in front nose
+      // Iconic UPRIGHT horseshoe grille flush in front nose
       const hs = new THREE.Shape();
       hs.moveTo(-0.15, -0.17);
       hs.lineTo(0.15, -0.17);
@@ -443,11 +443,11 @@ export const LIMITED_MODELS = [
       for (const s of [-1, 1]) {
         // Flanking lower horizontal front air intakes tucked flush into bumper
         box(0.42, 0.14, 0.08, m.dark, s * 0.52, 0.26, z(0.024), 0, s * 0.22, 0);
-        // Flush slim rectangular-rounded Veyron headlights (negative rx!)
+        // Flush slim rectangular-rounded headlights (negative rx!)
         const hy = surfY(0.075, 0.62);
         box(0.32, 0.06, 0.20, m.dark, s * 0.62, hy - 0.025, z(0.075), -0.28, s * 0.24, s * 0.06);
         box(0.28, 0.036, 0.15, m.head, s * 0.62, hy - 0.015, z(0.068), -0.28, s * 0.24, s * 0.06);
-        // Signature chrome Bugatti C-line cleanly framed along the door-to-rear-quarter transition
+        // Signature chrome C-line cleanly framed along the door-to-rear-quarter transition
         const cx = sideX(0.56, 0.52);
         const cCurve = new THREE.TorusGeometry(0.31, 0.018, 8, 22, Math.PI * 0.96);
         const cMesh = add(cCurve, m.chrome);
@@ -458,16 +458,16 @@ export const LIMITED_MODELS = [
         // Side mirrors
         const mx = sideX(0.36, 0.80);
         box(0.16, 0.07, 0.10, m.paint, s * (mx + 0.09), 0.86, z(0.36), 0, s * 0.15, 0);
-        // Twin polished-aluminum W16 roof air intake scoops
+        // Twin polished-aluminum roof air intake scoops
         cyl(0.115, 0.66, m.chrome, s * 0.27, 1.15, z(0.67), 'z', 18);
         cyl(0.088, 0.08, m.dark, s * 0.27, 1.15, z(0.595), 'z', 14);
-        // Iconic 4 ROUND red Veyron taillights (2 per side)
+        // Iconic 4 ROUND red taillights (2 per side)
         for (const dx of [0.46, 0.66]) {
           cyl(0.072, 0.06, m.tail, s * dx, 0.67, z(0.996), 'z', 20);
           cyl(0.045, 0.068, m.dark, s * dx, 0.67, z(0.999), 'z', 16);
         }
       }
-      // Exposed metallic W16 engine manifold fins
+      // Exposed metallic engine manifold fins
       box(0.42, 0.05, 0.80, m.dark, 0, 0.99, z(0.75));
       for (let i = -2; i <= 2; i++) box(0.035, 0.04, 0.72, m.chrome, i * 0.08, 1.01, z(0.75));
       box(1.56, 0.24, 0.06, m.dark, 0, 0.65, z(0.988));
@@ -479,7 +479,7 @@ export const LIMITED_MODELS = [
     },
   },
 
-  // 5. McLaren 720S (老麥)
+  // 5. 老麥
   {
     id: 'old-mac', label: '老麥', len: 4.54, wid: 1.93, h: 1.20,
     wheelR: 0.35, axle: [0.19, 0.78], cl: 0.11, faceted: false,
@@ -510,7 +510,7 @@ export const LIMITED_MODELS = [
       box(W * 0.74, 0.036, 0.20, m.carbon, 0, 0.12, z(0.035));
       box(1.12, 0.13, 0.10, m.dark, 0, 0.22, z(0.022));
       for (const s of [-1, 1]) {
-        // Flush sculpted 720S dark "eye-socket" headlight pods + razor-thin white LED blade (negative rx!)
+        // Flush sculpted dark "eye-socket" headlight pods + razor-thin white LED blade (negative rx!)
         const hy = surfY(0.075, 0.58);
         box(0.32, 0.12, 0.30, m.dark, s * 0.58, hy - 0.055, z(0.075), -0.38, s * 0.28, s * 0.08);
         box(0.28, 0.022, 0.24, m.head, s * 0.58, hy - 0.028, z(0.064), -0.38, s * 0.28, s * 0.08);
@@ -523,7 +523,7 @@ export const LIMITED_MODELS = [
         const mx = sideX(0.35, 0.74);
         box(0.14, 0.022, 0.035, m.carbon, s * (mx + 0.04), 0.79, z(0.35), 0, 0, s * 0.25);
         box(0.16, 0.06, 0.10, m.paint, s * (mx + 0.11), 0.82, z(0.36), 0, s * 0.18, 0);
-        // Ultra-slim curved McLaren LED blade taillights
+        // Ultra-slim curved LED blade taillights
         box(0.50, 0.024, 0.07, m.tail, s * 0.56, 0.74, z(0.996), 0, -s * 0.14, s * 0.06);
         box(0.18, 0.022, 0.07, m.tail, s * 0.78, 0.71, z(0.985), 0, -s * 0.42, -s * 0.18);
         // High-mounted dual round titanium exhausts
@@ -538,7 +538,7 @@ export const LIMITED_MODELS = [
     },
   },
 
-  // 6. Porsche 911 GT3 (992) (寶傑)
+  // 6. 寶傑
   {
     id: 'bao-jie', label: '寶傑', len: 4.57, wid: 1.85, h: 1.28,
     wheelR: 0.34, axle: [0.18, 0.74], cl: 0.12, faceted: false,
@@ -566,14 +566,14 @@ export const LIMITED_MODELS = [
     ],
     features(k) {
       const { box, cyl, sph, z, surfY, sideX, m, W } = k;
-      // Wide dark 992 GT3 front radiator mouth + tapered front splitter
+      // Wide dark front radiator mouth + tapered front splitter
       box(1.26, 0.17, 0.10, m.dark, 0, 0.25, z(0.015));
       box(W * 0.76, 0.036, 0.18, m.carbon, 0, 0.13, z(0.03));
       for (const s of [-1, 1]) {
-        // Dual GT3 hood nostrils flush on the sloped front hood (negative rx!)
+        // Dual hood nostrils flush on the sloped front hood (negative rx!)
         const ny = surfY(0.11, 0.23);
         box(0.22, 0.022, 0.20, m.dark, s * 0.23, ny - 0.004, z(0.11), -0.34, 0, 0);
-        // Iconic sloped oval 911 headlights NESTLED FLUSH in the raised front fenders (negative rx!)
+        // Iconic sloped oval headlights NESTLED FLUSH in the raised front fenders (negative rx!)
         const hy = surfY(0.088, 0.59);
         const pod = sph(0.125, m.head, s * 0.59, hy - 0.038, z(0.088), 0.90, 0.50, 1.42);
         pod.rotation.x = -0.45;
@@ -586,11 +586,11 @@ export const LIMITED_MODELS = [
         // Side mirrors
         const mx = sideX(0.36, 0.82);
         box(0.15, 0.07, 0.10, m.paint, s * (mx + 0.09), 0.89, z(0.36), 0, s * 0.14, 0);
-        // 992 GT3 SWAN-NECK rear wing pylons (top-mounted!)
+        // SWAN-NECK rear wing pylons (top-mounted!)
         box(0.028, 0.26, 0.10, m.dark, s * 0.32, 0.98, z(0.90), -0.25, 0, 0);
         box(0.028, 0.06, 0.26, m.dark, s * 0.32, 1.11, z(0.945), 0.08, 0, 0);
         box(0.025, 0.13, 0.30, m.carbon, s * 0.78, 1.07, z(0.96));
-        // Central dual GT3 round exhausts
+        // Central dual round exhausts
         cyl(0.052, 0.12, m.chrome, s * 0.085, 0.25, z(0.995), 'z', 16);
         cyl(0.038, 0.13, m.dark, s * 0.085, 0.25, z(1.00), 'z', 14);
       }
@@ -600,7 +600,7 @@ export const LIMITED_MODELS = [
         const zf = 0.77 + i * 0.028;
         box(0.76 - i * 0.03, 0.022, 0.06, m.dark, 0, surfY(zf, 0) + 0.07 - i * 0.018, z(zf), 0.35, 0, 0);
       }
-      // Signature 992 razor-thin full-width red LED light bar
+      // Signature razor-thin full-width red LED light bar
       box(1.56, 0.032, 0.07, m.tail, 0, 0.74, z(0.996));
       box(1.58, 0.065, 0.05, m.dark, 0, 0.74, z(0.988));
       box(1.42, 0.17, 0.16, m.dark, 0, 0.22, z(0.985));
@@ -608,9 +608,9 @@ export const LIMITED_MODELS = [
     },
   },
 
-  // 7. LaFerrari (拉完了法)
+  // 7. 馬金
   {
-    id: 'lawan-fa', label: '拉完了法', len: 4.70, wid: 1.99, h: 1.12,
+    id: 'ma-jin', label: '馬金', len: 4.70, wid: 1.99, h: 1.12,
     wheelR: 0.36, axle: [0.20, 0.77], cl: 0.10, faceted: false,
     maxKmh: 98, accel: 18.2,
     paint: 0xcc1122, paint2: 0x121417, roofCarbon: true, rimColor: 0xd0d6dc, caliperColor: 0xe5b80b, wheelStyle: 'star5',
@@ -645,7 +645,7 @@ export const LIMITED_MODELS = [
       box(0.44, 0.025, 0.30, m.dark, 0, hvy - 0.004, z(0.14), -0.32, 0, 0);
 
       for (const s of [-1, 1]) {
-        // Long swept-back diagonal LaFerrari LED headlights flush along front fender crests (negative rx!)
+        // Long swept-back diagonal LED headlights flush along front fender crests (negative rx!)
         const hy = surfY(0.105, 0.60);
         box(0.13, 0.045, 0.50, m.dark, s * 0.60, hy - 0.024, z(0.105), -0.38, s * 0.16, s * 0.12);
         box(0.075, 0.024, 0.44, m.head, s * 0.60, hy - 0.010, z(0.100), -0.38, s * 0.16, s * 0.12);
@@ -654,16 +654,16 @@ export const LIMITED_MODELS = [
         box(0.09, 0.28, 0.84, m.dark, s * (sx - 0.055), 0.50, z(0.56), 0, -s * 0.06, -s * 0.08);
         // Flush carbon lower side aero sill blade
         box(0.065, 0.05, 1.78, m.carbon, s * (W * 0.44), 0.125, z(0.49));
-        // Iconic LaFerrari long slender stalk-mounted wing mirrors
+        // Iconic long slender stalk-mounted wing mirrors
         const mx = sideX(0.32, 0.72);
         box(0.20, 0.022, 0.032, m.carbon, s * (mx + 0.08), 0.80, z(0.32), 0, 0, s * 0.36);
         box(0.15, 0.06, 0.095, m.paint, s * (mx + 0.18), 0.84, z(0.33), 0, s * 0.16, 0);
-        // Iconic LaFerrari SINGLE round red taillight per side (2 total)
+        // Iconic SINGLE round red taillight per side (2 total)
         cyl(0.082, 0.065, m.tail, s * 0.66, 0.66, z(0.996), 'z', 22);
         cyl(0.048, 0.072, m.dark, s * 0.66, 0.66, z(1.00), 'z', 16);
         // Recessed black rear mesh grille below each taillight
         box(0.54, 0.18, 0.05, m.dark, s * 0.54, 0.46, z(0.994));
-        // Iconic LaFerrari QUAD exhausts (twin duals: 2 left + 2 right)
+        // Iconic QUAD exhausts (twin duals: 2 left + 2 right)
         for (const dx of [0.46, 0.60]) {
           cyl(0.046, 0.12, m.chrome, s * dx, 0.25, z(0.995), 'z', 14);
           cyl(0.035, 0.13, m.dark, s * dx, 0.25, z(1.00), 'z', 12);
