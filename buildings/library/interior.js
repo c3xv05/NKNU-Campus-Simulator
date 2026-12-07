@@ -28,7 +28,7 @@ export function createLibrarySurface(campus,terrain){
  const result={osm:LIBRARY_OSM,base,supportAt,blocked,contains:(x,z)=>ringDistance(x,z,data.outline)===0};prepared.set(campus,result);return result;
 }
 const COLORS={outer:0xc9ccc4,trim:0xe1e0d4,inner:0xece6d6,column:0xd9d6cb,ceiling:0xe9e7df,floor:0xd3cfc4,tread:0xc9c5b8,rail:0x8f979c,steel:0x7f898b,wood:0xa87c50,
- paving:0xcfc8b8,planter:0x9a8f80,soil:0x5f8a3e,pebble:0xb9b1a2,water:0x3f7d94,portal:0xe8e6de,paint:0xf2f2ec,roof:0xb7b8b1,frame:0x6f7a7d,glass:0x6f98a3,asphalt:0x4b4e50};
+ paving:0xcfc8b8,planter:0x9a8f80,soil:0x5f8a3e,pebble:0xb9b1a2,water:0x3f7d94,portal:0xe8e6de,paint:0xf2f2ec,roof:0xb7b8b1,frame:0x6f7a7d,glass:0x6f98a3,asphalt:0x4b4e50,road:0x3d4248,lawn:0x8d9c66};
 export function addLibraryInterior(THREE,parent,campus,terrain,data){
  campus.libraryInterior=data;(campus.planInteriors??={})[LIBRARY_OSM]=data;
  const building=[...campus.places,...campus.buildings].find(b=>b.osm===LIBRARY_OSM),base=terrain.platformHeight(building);
@@ -37,9 +37,9 @@ export function addLibraryInterior(THREE,parent,campus,terrain,data){
  const tex=(draw,size=256)=>{const c=document.createElement('canvas');c.width=c.height=size;draw(c.getContext('2d'),size);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;t.colorSpace=THREE.SRGBColorSpace;return t;};
  const grid=(bg,line,n,lw,noise=0)=>tex((g,s)=>{g.fillStyle=bg;g.fillRect(0,0,s,s);for(let k=0;k<noise;k++){g.fillStyle=`rgba(90,85,75,${Math.random()*.08})`;g.fillRect(Math.random()*s,Math.random()*s,2,2);}g.fillStyle=line;for(let i=0;i<n;i++){g.fillRect(i*s/n,0,lw,s);g.fillRect(0,i*s/n,s,lw);}});
  const maps={floor:()=>grid('#d6d2c8','#aaa498',4,3,1200),ceiling:()=>tex((g,s)=>{g.fillStyle='#e2e1da';g.fillRect(0,0,s,s);g.fillStyle='#ffffff';g.fillRect(s/4+4,s/4+4,s/2-8,s/4-8);g.fillStyle='#a9aaa5';for(let i=0;i<4;i++){g.fillRect(i*s/4-1,0,3,s);g.fillRect(0,i*s/4-1,s,3);}}),
-  paving:()=>grid('#cbc3b2','#a99f8c',6,2,1500),asphalt:()=>grid('#4b4e50','#4b4e50',1,0,3000),outer:()=>grid('#cfd2cb','#b3b7af',3,2,600),tread:()=>grid('#cdc9bc','#b1ad9f',2,2,800),roof:()=>grid('#b9bab3','#a3a49c',2,2,1500)};
+  paving:()=>grid('#cbc3b2','#a99f8c',6,2,1500),asphalt:()=>grid('#4b4e50','#4b4e50',1,0,3000),road:()=>tex((g,s)=>{const im=g.createImageData(s,s);let r=38197;for(let i=0;i<im.data.length;i+=4){r=(r*1664525+1013904223)>>>0;const v=182+(r%37);im.data[i]=Math.round(v*0x3d/255);im.data[i+1]=Math.round(v*0x42/255);im.data[i+2]=Math.round(v*0x48/255);im.data[i+3]=255;}g.putImageData(im,0,0);},128),outer:()=>grid('#cfd2cb','#b3b7af',3,2,600),tread:()=>grid('#cdc9bc','#b1ad9f',2,2,800),roof:()=>grid('#b9bab3','#a3a49c',2,2,1500)};
  const mats={};const mat=k=>{if(!mats[k]){const c=COLORS[k]??0xcccccc,lit=['inner','floor','column','tread'].includes(k),map=maps[k]?.();
-   mats[k]=k==='ceiling'?new THREE.MeshBasicMaterial({map,color:0xf4f2ea,side:THREE.DoubleSide}):new THREE.MeshStandardMaterial({color:map?0xffffff:c,map,roughness:k==='glass'||k==='water'?.25:.88,side:THREE.DoubleSide,...(k==='glass'?{transparent:true,opacity:.45,depthWrite:false}:{}),...(k==='water'?{transparent:true,opacity:.8}:{}),...(lit?{emissive:map?0xffffff:c,emissiveMap:map||null,emissiveIntensity:.62}:{})});if(k==='glass'){mats[k].userData.nightGlow=true;mats[k].userData.glowStrength=.5;}}return mats[k];};
+   mats[k]=k==='ceiling'?new THREE.MeshBasicMaterial({map,color:0xf4f2ea,side:THREE.DoubleSide}):new THREE.MeshStandardMaterial({color:map?0xffffff:c,map,roughness:k==='glass'||k==='water'?.25:k==='road'?1:.88,side:THREE.DoubleSide,...(k==='glass'?{transparent:true,opacity:.45,depthWrite:false}:{}),...(k==='water'?{transparent:true,opacity:.8}:{}),...(lit?{emissive:map?0xffffff:c,emissiveMap:map||null,emissiveIntensity:.62}:{})});if(k==='glass'){mats[k].userData.nightGlow=true;mats[k].userData.glowStrength=.5;}}return mats[k];};
  // Prisms merged per material: top, bottom and side faces of each polygon (with holes), world-aligned UVs.
  const buffers=new Map();const buf=k=>{if(!buffers.has(k))buffers.set(k,{p:[],u:[]});return buffers.get(k);};
  const V=(x,z)=>new THREE.Vector2(x,z),R=2.4;

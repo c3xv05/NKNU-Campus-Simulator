@@ -598,19 +598,92 @@ for k in range(nw_steps):
     cx1 = NW_X0 + (58.1 - NW_X0) * t1
     hw0 = 3.8 + 1.4 * max(0.0, 1.0 - t0 * 2.5) ** 2
     hw1 = 3.8 + 1.4 * max(0.0, 1.0 - t1 * 2.5) ** 2
-    strip = Polygon([(cx0 - hw0, y0), (cx0 + hw0, y0), (cx1 + hw1, y1), (cx1 - hw1, y1)])
+    # 2026-12-07: the west edge steps in 0.9 m past the mouth (6.7 m two-way drive) so the lawn can fall to the
+    # S11 sidewalk, which runs 0.5 m lower and only 0.25 m away, at no more than about 1:2
+    wl0 = hw0 - .9 * max(0.0, min(1.0, (y0 - 8.0) / 3.0)); wl1 = hw1 - .9 * max(0.0, min(1.0, (y1 - 8.0) / 3.0))
+    strip = Polygon([(cx0 - wl0, y0), (cx0 + hw0, y0), (cx1 + hw1, y1), (cx1 - wl1, y1)])
     nw_polys.append(strip)
-    z0, z1 = nw_rel_at(y0), nw_rel_at(y1)
-    for side_pts in [((cx0 - hw0, y0), (cx1 - hw1, y1)), ((cx1 + hw1, y1), (cx0 + hw0, y0))]:
-        (ax, ay), (bx, by) = side_pts
-        wa, wb = W((ax, ay)), W((bx, by))
-        ya = z0 if ay == y0 else z1
-        yb = z1 if by == y1 else z0
-        skirts.append({'a': wa, 'b': wb, 'y0': -2.8, 'ya': round(ya, 4), 'yb': round(yb, 4), 'm': 'trim'})
-NW_DRIVE = unary_union(nw_polys).buffer(0)
-_nwt = tris(NW_DRIVE)
-_nwyv = [round(nw_rel_at(_inv((_nwt[2 * i], _nwt[2 * i + 1]))[1]), 4) for i in range(len(_nwt) // 2)]
-walks.append({'t': _nwt, 'y': round((nw_rel_start + nw_rel_end) / 2, 4), 'yv': _nwyv, 'm': 'asphalt', 'k': 'parking-driveway'})
+NW_RAW = unary_union(nw_polys).buffer(0)
+
+# 2026-12-07 user: tidy where the driveway meets the road. The mouth gets R3 m kerb returns flaring into the
+# S10/S11 apron, the driveway is surfaced like the road (no colour change at the kerb; it stops 0.3 m inside the
+# carriageway instead of painting over it) and its heights ease into the shared road surface within 4 m of the kerb.
+# Its sides become lawn slopes (at most 1:2) down to the graded terrain, ending before any sidewalk tile, instead of
+# grey retaining walls standing up to 1.3 m out of the lawn.
+_mpt = (root / 'data/motor-pavement-plan.js').read_text()
+_mp = json.loads(_mpt[_mpt.index('motorPavementPlan=') + len('motorPavementPlan='):].strip().rstrip(';'))
+_near = lambda r: min(x for x, z in r) < 64 and max(x for x, z in r) > 18 and min(z for x, z in r) < -116 and max(z for x, z in r) > -152   # bbox overlap: long regions have few vertices
+_road = [Polygon([_inv(q) for q in reg[0]], [[_inv(q) for q in h] for h in reg[1:]]).buffer(0) for reg in _mp['regions'] if _near(reg[0])]
+_road += [Polygon([_inv(q) for q in f['ring']]).buffer(0) for f in json.loads((root / 'data/campus.json').read_text())['junctionFillets'] if _near(f['ring'])]
+ROAD_D = unary_union(_road).buffer(0)
+_zone = box(NW_X0 - 14, NW_START - 8, NW_X0 + 14, NW_START + 10)
+_closed = unary_union([NW_RAW, ROAD_D]).buffer(3.0, 32).buffer(-3.0, 32)
+_ret = [q for q in parts(_closed.intersection(_zone).difference(ROAD_D).difference(NW_RAW))
+        if .05 < q.area < 25 and q.distance(NW_RAW) < .02 and q.distance(ROAD_D) < .02]
+NW_DRIVE = unary_union([NW_RAW, *_ret]).buffer(0)
+NW_PAVE = NW_DRIVE.difference(ROAD_D.buffer(-.3))
+_nwt = tris(NW_PAVE)
+_nwp = [_inv((_nwt[2 * i], _nwt[2 * i + 1])) for i in range(len(_nwt) // 2)]
+from shapely.ops import nearest_points
+_kerb = lambda d: (lambda q: W((q.x, q.y)))(nearest_points(ROAD_D, Point(d))[0])   # road height where the drive meets it
+_rq = {f'v{i}': _kerb(d) for i, d in enumerate(_nwp)}
+_rh = json.loads(subprocess.run(['node', str(root / 'scripts/library-heights.mjs'), json.dumps({'road': _rq})], capture_output=True, text=True, check=True).stdout)
+def nw_height(d, road_rel):
+    k = max(0.0, min(1.0, ROAD_D.distance(Point(d)) / 4.0)); k = k * k * (3 - 2 * k)
+    return road_rel + (nw_rel_at(d[1]) - road_rel) * k
+_nwyv = [round(nw_height(d, _rh[f'v{i}'] + .04 - BASE), 4) for i, d in enumerate(_nwp)]
+walks.append({'t': _nwt, 'y': round((nw_rel_start + nw_rel_end) / 2, 4), 'yv': _nwyv, 'm': 'road', 'k': 'parking-driveway'})
+
+# Side slopes: walk the driveway outline every 0.5 m (off the carriageway and the lot end edge), find the nearest offset
+# where a 1:2 lawn slope meets the graded terrain, and stop before sidewalk tiles.
+_ring = LineString(NW_DRIVE.exterior.coords)
+_corners = {round(_ring.project(Point(c)), 4) for c in NW_DRIVE.exterior.coords[:-1] if c[1] > NW_END - .05}
+_dists = sorted({round(i * .5, 4) for i in range(int(_ring.length / .5))} | _corners)
+_samples = []
+for dd in _dists:
+    P = _ring.interpolate(dd); Pa = _ring.interpolate(dd - .2); Pb = _ring.interpolate(dd + .2)
+    tx, ty = Pb.x - Pa.x, Pb.y - Pa.y; l = math.hypot(tx, ty) or 1; nx, ny = ty / l, -tx / l
+    if NW_DRIVE.contains(Point(P.x + nx * .3, P.y + ny * .3)): nx, ny = -nx, -ny
+    # skip the part over the road and the lot end edge, but keep the two end corners: their slope (diagonal, tucked
+    # under the lot) closes the last half metre to the lot rim
+    if ROAD_D.distance(P) < .05 or (P.y > NW_END - .05 and dd not in _corners): continue
+    _samples.append(((P.x, P.y), (nx, ny)))
+_OFF = [.25 * j for j in range(1, 21)]
+_gq = {f's{i}_{j}': W((p[0] + n[0] * o, p[1] + n[1] * o)) for i, (p, n) in enumerate(_samples) for j, o in enumerate(_OFF)}
+_gh = json.loads(subprocess.run(['node', str(root / 'scripts/library-heights.mjs'), json.dumps({
+    'ground': _gq, 'road': {f'r{i}': _kerb(p) for i, (p, n) in enumerate(_samples)}})], capture_output=True, text=True, check=True).stdout)
+_slope_t, _slope_yv, _slope_polys, _prof = [], [], [], []
+for i, (p, n) in enumerate(_samples):
+    hin = nw_height(p, _gh[f'r{i}'] + .04 - BASE)
+    best = None
+    for j, o in enumerate(_OFF):
+        g, tile, top = _gh[f's{i}_{j}']
+        q = (p[0] + n[0] * o, p[1] + n[1] * o)
+        if ROAD_D.distance(Point(q)) < .3 or ROAD_D.distance(Point(p)) < .4: break   # under the lot it is hidden
+        if tile:   # a sidewalk tile or raised planter: the lawn meets its top edge (it is cut back to the slope)
+            best = (max(o - .125, .1), top - BASE, True); break
+        best = (o, g - BASE, False)
+        if abs(hin - (g - BASE)) <= o * .5:
+            # a tile or planter just beyond: run the lawn on to its top edge so its cut side never shows
+            for jj in range(j + 1, min(j + 5, len(_OFF))):
+                if _gh[f's{i}_{jj}'][1]: best = (_OFF[jj] - .125, _gh[f's{i}_{jj}'][2] - BASE, True); break
+            break
+    _prof.append((p, n, hin, best))
+for (p0, n0, h0, b0), (p1, n1, h1, b1) in zip(_prof, _prof[1:]):
+    if math.dist(p0, p1) > .8: continue
+    # a thin trim skirt just under every driveway side edge closes the terrain cut from below
+    skirts.append({'a': W(p0), 'b': W(p1), 'y0': -2.8, 'ya': round(h0 - .02, 4), 'yb': round(h1 - .02, 4), 'm': 'trim'})
+    if b0 is None or b1 is None: continue
+    if abs(h0 - b0[1]) < .03 and abs(h1 - b1[1]) < .03: continue
+    # the lawn runs 0.15 m past the terrain-cut rim along the same gradient, so no slit shows at the cut edge
+    q0, q1 = [(p[0] + n[0] * (b[0] + .15), p[1] + n[1] * (b[0] + .15)) for p, n, b in ((p0, n0, b0), (p1, n1, b1))]
+    # (onto a tile / planter edge the overhang stays 1 cm under its top instead)
+    g0, g1 = [b[1] - .01 if b[2] else b[1] + (b[1] - h) * .15 / b[0] for b, h in ((b0, h0), (b1, h1))]
+    for tri in ((p0, p1, q1, h0, h1, g1), (p0, q1, q0, h0, g1, g0)):
+        _slope_t += [c for v in tri[:3] for c in W(v)]; _slope_yv += [round(v, 4) for v in tri[3:]]
+    _slope_polys.append(Polygon([p0, p1, (p1[0] + n1[0] * b1[0], p1[1] + n1[1] * b1[0]), (p0[0] + n0[0] * b0[0], p0[1] + n0[1] * b0[0])]).buffer(0))
+walks.append({'t': [round(v, 3) for v in _slope_t], 'y': round(nw_rel_start, 4), 'yv': _slope_yv, 'm': 'lawn', 'k': 'driveway-slope'})
+NW_SLOPES = unary_union(_slope_polys).buffer(.02) if _slope_polys else Polygon()
 
 apron = unary_union([E1.buffer(2.2, join_style=2).difference(E1), PARK, box(40.2, 45.8, 42.1, 47.9)]).difference(deck.buffer(.3)).difference(fan.buffer(.3))
 apron = apron.difference(box(85.9, 56.6, 88.4, 71.0)).difference(box(41.9, 45.5, 54.0, 47.85))
@@ -662,7 +735,7 @@ paint.append(LineString([(63.0, 25.8), (88.0, 25.8)]).buffer(.06))
 prism(unary_union(paint).intersection(PARK), .0, .03, 'paint', False)
 
 # ------------------------------------------------------------------ terrain / ground cut
-ground = unary_union([E1, deck, fan, p203, apron, PARK, EAST_PATH, NW_DRIVE, approach_raw, EAST_OUT_1F.intersection(E2)]).buffer(.05)
+ground = unary_union([E1, deck, fan, p203, apron, PARK, EAST_PATH, NW_DRIVE, NW_SLOPES, approach_raw, EAST_OUT_1F.intersection(E2)]).buffer(.05)
 site_ring = unary_union([E1.buffer(2.4), deck.buffer(1.0), box(40, 28, 90.5, 48), box(48, 25, 90.5, 29), EAST_PATH.buffer(0.6), box(85.6, 55, 89, 72)]).buffer(0)
 site_ring = max(parts(site_ring), key=lambda p: p.area).simplify(.3)
 

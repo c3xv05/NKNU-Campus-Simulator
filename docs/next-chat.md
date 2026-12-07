@@ -1,5 +1,23 @@
 # 新對話接續摘要
 
+## 2026-12-07（圖資大樓西北停車場車道口接路：R3 轉角、路面同色、兩側草坡）
+
+使用者：停車場入口接到道路的部分處理一下。修改都在 `scripts/build-library-interior.py`（`NW_DRIVE` 一段）：
+- **入口轉角**：車道與 S10／S11 路口的柏油（`motor-pavement-plan.js` regions 加 `junctionFillets`）做 R3 m 圓角收邊（closing 後只保留同時貼著車道與馬路的小塊）。車道鋪面只伸進車道內 0.3 m，不再整片蓋在馬路上。
+- **路面**：車道改用新材質 `road`（`interior.js`，0x3d4248，雜訊和 `road-renderer.js` 相同），接口沒有色差。停車場本身仍是 `asphalt`，顏色在停車場邊界才變。
+- **高度**：車道距路緣 4 m 內緩接到最近路緣點的 `surfaceHeight + 0.04`，接口高差 ≤ 2 cm。`library-heights.mjs` 新增 `road` 查詢。
+- **兩側**：原本最高 1.3 m 的灰色護牆改成草坡（新材質 `lawn`，walk kind `driveway-slope`）：
+  - 坡度最陡約 1:2，接到整坡後的地形；遇到人行道磚或路側花圃就接在它們的頂緣，不讓切開的側面露出來。
+  - 草坡外緣比地形挖除多 0.15 m；車道邊下方保留細的 trim 裙邊。
+  - `library-heights.mjs` 新增 `ground` 查詢，回傳 [地形高, 是否為磚／花圃, 頂高]。
+- **車道寬度**：西緣過了入口後內縮 0.9 m（車道寬 6.7 m）。S11 人行道比車道低 0.5 m、原本只隔 0.25 m，內縮後草坡才能維持約 1:2。
+- 重建順序與 2026-12-06 相同：`REBUILD_WINDOW=20,-180,105,-50`，跑 pedestrian-patches → sidewalk-plan → motor-pavement-plan → road-regions，再跑 `build-library-interior.py` 和 `build-building-catalog.py`。groundOutline 會改變 sidewalk-plan，所以 library interior 要前後各跑一次。
+- 驗證：
+  - `tests/library-interior.mjs` 新增斷言：車道為 road 材質、草坡存在、陡於 1:0.83 的三角形不超過 5%。
+  - 以下測試都通過：library-interior、library-junction、roads、road-markings、sidewalk-level、frontage-alignment、arrival-landscape、roadside-planters、relocation-window、travel-landscape、s05-frontage-grade、selected-road-widths、developer-travel、campus-plazas、court-access、garage-s11。
+  - 已用 Playwright 從空拍與地面截圖檢查接縫。
+- 未處理：停車場本身南／西緣仍是灰色護牆（停車場比草地高約 1 m）。
+
 ## 2026-12-06（圖資大樓北側停車場比照正射影像、東側弧線改為人行步道、S10／S11 路口南緣）
 
 使用者走查 NLSC 2023 正射影像比對後的決定：1. 東北角繞到東側的弧線是**人行步道**，通到圖資大樓一樓（遊戲 B1）圓弧玻璃外的 129 戶外區；2. 處理 S10／S11 路口南緣；3. 停車場比照現實；4. 缺的樓梯不處理。此條取代同日前一條「東側弧形聯絡車道」與停車場範圍的描述。
