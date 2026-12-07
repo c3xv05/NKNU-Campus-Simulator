@@ -549,6 +549,9 @@ export function createLakeGarage(THREE, scene, { walkHeight, garageCars, isDevel
   }
   return {
     supportAt, blocked, update, canDrive, access, nearClue, readClue, nearKeypad, openKeypad, tryCode, dialogOpen: () => dlg.open,
+    // For the 抽水站之謎 quest (npcs.js): where the notes stand and where to type the code.
+    clueSpots: () => CLUES.map(c => ({ id: c.id, title: c.title, x: c.at[0], y: c.y, z: c.at[1], found: saved.found.includes(c.id) })),
+    keypadSpot: { x: BX0 - 2, y: Ys, z: CZ },
     clues: () => ({ found: [...saved.found], total: CLUES.length, unlocked: saved.unlocked === true }), cameraFloor, blockers, cars, allowed,
     inside: inGarage, underground,
     footprint: LAKE_GARAGE_CUT, levels: { surface: Ys, hall: Yg },

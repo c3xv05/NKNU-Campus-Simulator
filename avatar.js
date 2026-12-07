@@ -1,10 +1,12 @@
 import {createToonKit} from './toon.js';
 // Player: close-to-real body proportions (~7.3 heads, 1.76m) in a bright, rounded cartoon style.
 // Front is -z (matches the scooter and camera). update(dt,speed) drives the walk cycle.
-export function createAvatar(THREE){
+// NPCs (npcs.js, 2026-12-07) reuse the same body: options.colors overrides parts of the palette,
+// options.backpack=false drops the bag. The player calls it with no options (unchanged).
+export function createAvatar(THREE,{colors={},backpack:withBag=true}={}){
  const group=new THREE.Group();group.name='human-avatar';
  const {part,pivot}=createToonKit(THREE);
- const C={skin:0xf2c6a2,hair:0x3a2720,shirt:0x3d8fd8,collar:0xf4f1ea,pants:0x2e3d5e,shoe:0xf5f3ee,sole:0xe2493b,bag:0xf2b233,strap:0x9a6a1c,eye:0x231b18,helmet:0xffffff,stripe:0xe2493b};
+ const C={skin:0xf2c6a2,hair:0x3a2720,shirt:0x3d8fd8,collar:0xf4f1ea,pants:0x2e3d5e,shoe:0xf5f3ee,sole:0xe2493b,bag:0xf2b233,strap:0x9a6a1c,eye:0x231b18,helmet:0xffffff,stripe:0xe2493b,...colors};
  const cap=(r,len,seg=10)=>new THREE.CapsuleGeometry(r,len,4,seg),ball=(r,w=14,h=10)=>new THREE.SphereGeometry(r,w,h);
 
  // Torso and hips.
@@ -12,8 +14,8 @@ export function createAvatar(THREE){
  const body=part(torso,cap(.15,.26),C.shirt,{y:1.22,sx:1.12,sz:.72,name:'body'});
  part(torso,new THREE.TorusGeometry(.06,.018,6,14),C.collar,{y:1.44,rx:Math.PI/2,sx:1.2,outline:false});
  const hips=part(torso,cap(.13,.08),C.pants,{y:.98,rz:Math.PI/2,sx:1,sy:1.05,sz:.85,name:'hips'});
- const backpack=part(torso,cap(.11,.16),C.bag,{y:1.22,z:.16,sx:1.35,sz:.62,name:'backpack'});
- for(const s of [-1,1])part(torso,cap(.018,.32,6),C.strap,{x:s*.1,y:1.25,z:-.01,rz:s*.12,outline:false});
+ const backpack=withBag?part(torso,cap(.11,.16),C.bag,{y:1.22,z:.16,sx:1.35,sz:.62,name:'backpack'}):null;
+ if(withBag)for(const s of [-1,1])part(torso,cap(.018,.32,6),C.strap,{x:s*.1,y:1.25,z:-.01,rz:s*.12,outline:false});
 
  // Head.
  const headPivot=pivot(torso,0,1.47,0,'head-pivot');
@@ -51,5 +53,5 @@ export function createAvatar(THREE){
  // speed in m/s; stride length ~1.4m so the cycle matches ground speed.
  function update(dt,speed=0){const target=riding?0:Math.min(1,speed/4);swing+=(target-swing)*Math.min(1,dt*10);if(swing>.01)phase+=dt*Math.max(speed,1)/1.4*Math.PI;else phase=0;pose();}
  pose();
- return{group,body,head,backpack,setRiding,update,height:1.76};
+ return{group,body,head,headPivot,torso,backpack,setRiding,update,height:1.76};
 }

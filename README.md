@@ -139,7 +139,7 @@ python scripts/build-building-catalog.py
 - 校門兩側採共同高程，整片入口瀝青以花圃輪廓作孔洞；不規則入口圓弧不畫標線。
 - 圖資大樓依官方工程資料修正為地上2層、地下1層；其餘建築研究及待確認項目見 [外觀研究](docs/research/buildings.md)。
 
-[故事備忘](docs/research/story-seeds.md) 保存六項新聞／Dcard 素材，僅供未來討論，沒有新增 NPC 或事件。
+[故事備忘](docs/research/story-seeds.md) 保存六項新聞／Dcard 素材。其中新生問路與火雞觀察已改編成燕巢任務（2026-12-07，`npcs.js`／`quests.js`，角色全為虛構）。按 J 或「📋 任務」開啟任務清單，按 E 與 NPC 對話。
 新增驗證：`node tests/campus-connections.mjs`、`node tests/developer-store.mjs`、
 `python tests/developer-browser.py`、`python tests/connected-campus-browser.py`。
 

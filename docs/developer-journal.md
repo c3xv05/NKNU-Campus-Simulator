@@ -141,7 +141,7 @@ GitHub 紀錄是公開的；不儲存 GitHub token，入口碼不代替 GitHub �
 其餘建築調整依據：[外觀研究紀錄](research/buildings.md)。圖資大樓已依官方工程資料改為地上二層，並有地下一層；不能套用「所有教學大樓五層以上」。
 未核對的寰宇、燕窩細部與附屬設施保持近似並標記待確認，沒有混用高科大或臺師大的照片。
 
-故事種子只記錄於 [故事備忘](research/story-seeds.md)，尚未加入 NPC、任務或隨機事件。
+故事種子記錄於 [故事備忘](research/story-seeds.md)；2026-12-07 起燕巢有第一批 NPC 與任務（見文末同日條目）。
 
 ## 2026-11-11：道路街廓分區與手機地圖
 
@@ -802,3 +802,15 @@ floor_spaces 在每個空間遮罩做小閉運算（走廊5格、其他3格，0.
 ## 2026-12-04：開發者限定車種加入七台超跑
 
 依使用者指定的外型與化名（大牛、賓賓哥跑車、寶寶馬、威孟龍、老麥、寶傑、馬金），極速 86–100 km/h，與超級卡車同在開發者「🚚 限定車種」選單、同時只出現一台。模型在 `vehicles/limited-cars.js`，不含品牌標誌。詳見 docs/next-chat.md 同日條目；測試 `tests/limited-cars-browser.mjs`。
+
+## 2026-12-07：燕巢第一批 NPC 與任務
+
+使用者要開始做玩法與 NPC，選定形式：任務／導覽＋解謎、少量定點 NPC、沿用角色模型、只做燕巢。
+- `quests.js`：純資料與狀態，Node 可直接測。進度存在 localStorage `nknu-quests-v1`。也包含跟隨用的足跡 `createTrail`。
+- `npcs.js`：NPC 用 `createAvatar(THREE,{colors,backpack})` 建立，玩家本身沒有改。另外有莫蘭迪對話框 `#npcDialog`、任務清單 `#questDialog`（J／📋 任務）、火雞模型與行為、拍照閃光。
+- NPC 站點以快速傳送點的相對位置（右／前方公尺）定義；火雞草地 `TURKEY_ZONE` 是模型示意。
+- 小禾沿玩家走過的足跡跟隨，不需要尋路，樓梯與室內也能跟。玩家騎車、開車或傳送時，小禾會先到圖資大樓等。
+- 導引擴充成通用點位 `setGuidePoint({x,y,z,label,arrive,floors,owner,quiet})`；找教室仍走原本的 `setGuide(entry)`。
+- `lake-garage.js` 新增 `clueSpots()` 與 `keypadSpot`，供抽水站之謎任務使用。
+驗證：`tests/quests.mjs`、`tests/npcs-browser.mjs`（桌機白天／手機夜晚）、`room-search`、`day-night` 通過。`lake-garage-browser.mjs` 在未修改的程式上同樣逾時，是既有問題。
+
