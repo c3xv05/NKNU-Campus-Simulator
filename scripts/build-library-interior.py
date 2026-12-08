@@ -649,39 +649,68 @@ for dd in _dists:
     if ROAD_D.distance(P) < .05 or (P.y > NW_END - .05 and dd not in _corners): continue
     _samples.append(((P.x, P.y), (nx, ny)))
 _OFF = [.25 * j for j in range(1, 21)]
-_gq = {f's{i}_{j}': W((p[0] + n[0] * o, p[1] + n[1] * o)) for i, (p, n) in enumerate(_samples) for j, o in enumerate(_OFF)}
-_gh = json.loads(subprocess.run(['node', str(root / 'scripts/library-heights.mjs'), json.dumps({
-    'ground': _gq, 'road': {f'r{i}': _kerb(p) for i, (p, n) in enumerate(_samples)}})], capture_output=True, text=True, check=True).stdout)
-_slope_t, _slope_yv, _slope_polys, _prof = [], [], [], []
-for i, (p, n) in enumerate(_samples):
-    hin = nw_height(p, _gh[f'r{i}'] + .04 - BASE)
-    best = None
-    for j, o in enumerate(_OFF):
-        g, tile, top = _gh[f's{i}_{j}']
-        q = (p[0] + n[0] * o, p[1] + n[1] * o)
-        if ROAD_D.distance(Point(q)) < .3 or ROAD_D.distance(Point(p)) < .4: break   # under the lot it is hidden
-        if tile:   # a sidewalk tile or raised planter: the lawn meets its top edge (it is cut back to the slope)
-            best = (max(o - .125, .1), top - BASE, True); break
-        best = (o, g - BASE, False)
-        if abs(hin - (g - BASE)) <= o * .5:
-            # a tile or planter just beyond: run the lawn on to its top edge so its cut side never shows
-            for jj in range(j + 1, min(j + 5, len(_OFF))):
-                if _gh[f's{i}_{jj}'][1]: best = (_OFF[jj] - .125, _gh[f's{i}_{jj}'][2] - BASE, True); break
-            break
-    _prof.append((p, n, hin, best))
+def lawn_slopes(samples, inner_height, blocked, kerb_query=None, smooth=0, closed=False):
+    """Lawn slopes (at most about 1:2) from a paved edge down/up to the graded terrain.
+    samples: [(point, outward unit normal)] along the edge in order; inner_height(i, point) gives the edge height
+    (relative to BASE); blocked(i, q) stops the search outward. A sidewalk tile or roadside planter met on the way
+    (or just beyond) ends the lawn on its top edge, so its cut side never shows. Returns (tris, yv, polys, profile)."""
+    offs = _OFF + [_OFF[-1] + .25]   # one sample past the last offset: the overhang's terrain gradient
+    gq = {f's{i}_{j}': W((p[0] + n[0] * o, p[1] + n[1] * o)) for i, (p, n) in enumerate(samples) for j, o in enumerate(offs)}
+    gh = json.loads(subprocess.run(['node', str(root / 'scripts/library-heights.mjs'), '-'], input=json.dumps({
+        'ground': gq, 'road': kerb_query or {}}), capture_output=True, text=True, check=True).stdout)
+    prof = []
+    for i, (p, n) in enumerate(samples):
+        hin = inner_height(i, p, gh)
+        best = None; gentlest = None
+        for j, o in enumerate(_OFF):
+            g, tile, top = gh[f's{i}_{j}']
+            q = (p[0] + n[0] * o, p[1] + n[1] * o)
+            if blocked(i, p, q): break
+            if tile:
+                best = (max(o - .125, .1), top - BASE, True, None); break
+            # terrain just beyond the end: the lawn's 0.15 m overhang follows the terrain's own gradient there
+            gn = gh[f's{i}_{j + 1}'][0] - BASE if not gh[f's{i}_{j + 1}'][1] else g - BASE
+            best = (o, g - BASE, False, gn, j)
+            # where the hillside itself falls faster than 1:2 the lawn never catches it: keep the gentlest meeting point
+            if gentlest is None or abs(hin - (g - BASE)) / o < gentlest[0] - 1e-6: gentlest = (abs(hin - (g - BASE)) / o, best)
+            if abs(hin - (g - BASE)) <= o * .5:
+                for jj in range(j + 1, min(j + 5, len(_OFF))):
+                    if gh[f's{i}_{jj}'][1]: best = (_OFF[jj] - .125, gh[f's{i}_{jj}'][2] - BASE, True, None); break
+                break
+        else:
+            if gentlest: best = gentlest[1]
+        prof.append((p, n, hin, best))
+    if smooth:   # even out the lawn width along the edge (noisy widths read as streaks); heights re-read at the new offset
+        sm = []
+        for k, (p, n, hin, b) in enumerate(prof):
+            if b is None or b[2]: sm.append(b); continue
+            near = [prof[m][3][4] for m in range(max(0, k - smooth), min(len(prof), k + smooth + 1))
+                    if prof[m][3] is not None and not prof[m][3][2] and math.dist(prof[m][0], p) <= .55 * smooth + .05]
+            j = int(round(sum(near) / len(near)))
+            g = gh[f's{k}_{j}'][0] - BASE; gn = gh[f's{k}_{j + 1}'][0] - BASE if not gh[f's{k}_{j + 1}'][1] else g
+            sm.append(b if gh[f's{k}_{j}'][1] else (_OFF[j], g, False, gn, j))
+        prof = [(p, n, h, b) for (p, n, h, _), b in zip(prof, sm)]
+    tris_, yv, polys = [], [], []
+    for (p0, n0, h0, b0), (p1, n1, h1, b1) in zip(prof, prof[1:] + (prof[:1] if closed else [])):
+        if math.dist(p0, p1) > .8 or b0 is None or b1 is None: continue
+        if abs(h0 - b0[1]) < .03 and abs(h1 - b1[1]) < .03: continue
+        # the lawn runs past the terrain-cut rim along the terrain's gradient, so no slit shows at the cut edge
+        # (onto a tile / planter edge the overhang stays 1 cm under its top instead)
+        ov = [.15 if b[2] else .3 for b in (b0, b1)]   # tiles: 0.15 m just under their top; terrain: 0.3 m along its gradient
+        q0, q1 = [(p[0] + n[0] * (b[0] + o), p[1] + n[1] * (b[0] + o)) for p, n, b, o in ((p0, n0, b0, ov[0]), (p1, n1, b1, ov[1]))]
+        g0, g1 = [b[1] - .01 if b[2] else b[1] + (b[3] - b[1]) * o / .25 for b, o in ((b0, ov[0]), (b1, ov[1]))]
+        for tri in ((p0, p1, q1, h0, h1, g1), (p0, q1, q0, h0, g1, g0)):
+            tris_ += [c for v in tri[:3] for c in W(v)]; yv += [round(v, 4) for v in tri[3:]]
+        polys.append(Polygon([p0, p1, (p1[0] + n1[0] * b1[0], p1[1] + n1[1] * b1[0]), (p0[0] + n0[0] * b0[0], p0[1] + n0[1] * b0[0])]).buffer(0))
+    return tris_, yv, polys, prof
+
+_slope_t, _slope_yv, _slope_polys, _prof = lawn_slopes(
+    _samples, lambda i, p, gh: nw_height(p, gh[f'r{i}'] + .04 - BASE),
+    lambda i, p, q: ROAD_D.distance(Point(q)) < .3 or ROAD_D.distance(Point(p)) < .4,   # under the lot it is hidden
+    {f'r{i}': _kerb(p) for i, (p, n) in enumerate(_samples)})
 for (p0, n0, h0, b0), (p1, n1, h1, b1) in zip(_prof, _prof[1:]):
-    if math.dist(p0, p1) > .8: continue
-    # a thin trim skirt just under every driveway side edge closes the terrain cut from below
-    skirts.append({'a': W(p0), 'b': W(p1), 'y0': -2.8, 'ya': round(h0 - .02, 4), 'yb': round(h1 - .02, 4), 'm': 'trim'})
-    if b0 is None or b1 is None: continue
-    if abs(h0 - b0[1]) < .03 and abs(h1 - b1[1]) < .03: continue
-    # the lawn runs 0.15 m past the terrain-cut rim along the same gradient, so no slit shows at the cut edge
-    q0, q1 = [(p[0] + n[0] * (b[0] + .15), p[1] + n[1] * (b[0] + .15)) for p, n, b in ((p0, n0, b0), (p1, n1, b1))]
-    # (onto a tile / planter edge the overhang stays 1 cm under its top instead)
-    g0, g1 = [b[1] - .01 if b[2] else b[1] + (b[1] - h) * .15 / b[0] for b, h in ((b0, h0), (b1, h1))]
-    for tri in ((p0, p1, q1, h0, h1, g1), (p0, q1, q0, h0, g1, g0)):
-        _slope_t += [c for v in tri[:3] for c in W(v)]; _slope_yv += [round(v, 4) for v in tri[3:]]
-    _slope_polys.append(Polygon([p0, p1, (p1[0] + n1[0] * b1[0], p1[1] + n1[1] * b1[0]), (p0[0] + n0[0] * b0[0], p0[1] + n0[1] * b0[0])]).buffer(0))
+    if math.dist(p0, p1) <= .8:   # a thin trim skirt just under every driveway side edge closes the terrain cut from below
+        skirts.append({'a': W(p0), 'b': W(p1), 'y0': -2.8, 'ya': round(h0 - .02, 4), 'yb': round(h1 - .02, 4), 'm': 'trim'})
 walks.append({'t': [round(v, 3) for v in _slope_t], 'y': round(nw_rel_start, 4), 'yv': _slope_yv, 'm': 'lawn', 'k': 'driveway-slope'})
 NW_SLOPES = unary_union(_slope_polys).buffer(.02) if _slope_polys else Polygon()
 
@@ -703,6 +732,36 @@ for ring_coords in [list(p.exterior.coords) for p in parts(park_east_union.simpl
         if E1.distance(Point(mx, my)) < 0.4 or NW_DRIVE.distance(Point(mx, my)) < 0.4:
             continue
         skirts.append({'a': W(a), 'b': W(b), 'y0': -2.8, 'ya': 0.012, 'yb': 0.012, 'm': 'trim'})
+
+# 2026-12-07 user (好的): the lot's own rims stand up to 2 m above the lawn on the west and south (grey walls); they
+# get the same lawn slopes as the driveway sides. Edges against paving (apron, building, east path, driveway) are left.
+# The driveway's own lawn slopes are not paving: the two lawns overlap there and the higher one shows (both are fills
+# above the terrain), so the lot rim beside the driveway slope gets no grey wall and no slit.
+_paved = unary_union([apron.difference(PARK), E1, EAST_PATH, NW_DRIVE, EAST_OUT_1F, deck, fan]).buffer(.05)
+_lc = list(PARK.exterior.simplify(.01).coords)[:-1]
+def _out(a, b):
+    dx, dy = b[0] - a[0], b[1] - a[1]; l = math.hypot(dx, dy); n = (dy / l, -dx / l)
+    m = ((a[0] + b[0]) / 2 + n[0] * .3, (a[1] + b[1]) / 2 + n[1] * .3)
+    return n if not PARK.contains(Point(m)) else (-n[0], -n[1])
+_lsamples = []
+for _k in range(len(_lc)):
+    _a, _b = _lc[_k], _lc[(_k + 1) % len(_lc)]; _n = _out(_a, _b); _n0 = _out(_lc[_k - 1], _a)
+    _ang = math.atan2(_n0[0] * _n[1] - _n0[1] * _n[0], _n0[0] * _n[0] + _n0[1] * _n[1])
+    _bis = (_n0[0] + _n[0], _n0[1] + _n[1]); _bl = math.hypot(*_bis) or 1
+    if not PARK.contains(Point(_a[0] + _bis[0] / _bl * .3, _a[1] + _bis[1] / _bl * .3)) and abs(_ang) > .05:
+        # convex corner: a fan of normals turning from the previous edge's to this edge's, so the lawn rounds it
+        _st = max(2, int(math.ceil(abs(_ang) / math.radians(15)))); _a0 = math.atan2(_n0[1], _n0[0])
+        _fan = [(math.cos(_a0 + _ang * t / _st), math.sin(_a0 + _ang * t / _st)) for t in range(_st + 1)]
+    else:
+        _fan = [(_bis[0] / _bl, _bis[1] / _bl)]
+    _cnt = max(1, int(math.dist(_a, _b) / .5))
+    for _P, _nn in [(_a, f) for f in _fan] + [((_a[0] + (_b[0] - _a[0]) * t / _cnt, _a[1] + (_b[1] - _a[1]) * t / _cnt), _n) for t in range(1, _cnt)]:
+        if _paved.contains(Point(_P[0] + _nn[0] * .3, _P[1] + _nn[1] * .3)): continue
+        _lsamples.append((_P, _nn))
+_lt, _lyv, _lpolys, _ = lawn_slopes(_lsamples, lambda i, p, gh: .012,
+                                    lambda i, p, q: _paved.contains(Point(q)) or ROAD_D.distance(Point(q)) < .3, smooth=2, closed=True)
+walks.append({'t': [round(v, 3) for v in _lt], 'y': .012, 'yv': _lyv, 'm': 'lawn', 'k': 'parking-slope'})
+LOT_SLOPES = unary_union(_lpolys).buffer(.02) if _lpolys else Polygon()
 
 # East footpath edges: thin trim skirts below the paving close the terrain-cut rim (otherwise sky shows through as
 # light-blue slivers from a low viewpoint, 2026-12-06 first-person check).
@@ -736,6 +795,10 @@ prism(unary_union(paint).intersection(PARK), .0, .03, 'paint', False)
 
 # ------------------------------------------------------------------ terrain / ground cut
 ground = unary_union([E1, deck, fan, p203, apron, PARK, EAST_PATH, NW_DRIVE, NW_SLOPES, approach_raw, EAST_OUT_1F.intersection(E2)]).buffer(.05)
+# The lot's lawn slopes only cut the terrain (site.cuts). They stay out of groundOutline, which also trims the sidewalk
+# tiles (build-sidewalk-plan.py): the slopes end on the tiles' top edge, and cutting the tiles would let the next rebuild
+# run the slopes further over where the tiles were. The driveway slopes stay in it as committed on 2026-12-07.
+ground_cut = unary_union([ground, NW_SLOPES.buffer(.05), LOT_SLOPES.buffer(.05)])
 site_ring = unary_union([E1.buffer(2.4), deck.buffer(1.0), box(40, 28, 90.5, 48), box(48, 25, 90.5, 29), EAST_PATH.buffer(0.6), box(85.6, 55, 89, 72)]).buffer(0)
 site_ring = max(parts(site_ring), key=lambda p: p.area).simplify(.3)
 
@@ -751,7 +814,7 @@ def _rim_fill():
             ys = [w['yv'][o // 2 + j] for j in range(3)] if w.get('yv') else [w['y']] * 3
             wtris.append((_P([(t[o], t[o + 1]), (t[o + 2], t[o + 3]), (t[o + 4], t[o + 5])]), ys))
     cover = unary_union([p for p, _ in wtris if p.area > 1e-9] + [_P(p['p'][0], p['p'][1:]).buffer(0) for p in prisms])
-    gw = unary_union([_P([W(q) for q in list(p.simplify(.05).exterior.coords)]).buffer(0) for p in parts(ground)])
+    gw = unary_union([_P([W(q) for q in list(p.simplify(.05).exterior.coords)]).buffer(0) for p in parts(ground_cut)])
     rim = gw.difference(gw.buffer(-.3, join_style=2)).difference(cover)
     n = 0
     for piece in parts(rim):
@@ -771,7 +834,7 @@ out = {'version': 1, 'building': 381963953, 'key': 'library', 'signText': '圖�
        'outline': wring(unary_union([E1, E2]).buffer(0) if unary_union([E1, E2]).geom_type == 'Polygon' else max(parts(unary_union([E1, E2])), key=lambda p: p.area)),
        'floors': floors_meta, 'prisms': prisms, 'walks': walks, 'skirts': skirts, 'domes': domes, 'labels': labels,
        'site': {'groundOutline': wring(ground if ground.geom_type == 'Polygon' else max(parts(ground), key=lambda p: p.area)),
-                'cuts': [[W(q) for q in list(tr.exterior.coords)[:3]] for p in parts(ground.simplify(.05)) for tr in constrained_delaunay_triangles(p).geoms if tr.area > 1e-4],   # convex pieces (road-ground.js subtracts convex footprints)
+                'cuts': [[W(q) for q in list(tr.exterior.coords)[:3]] for p in parts(ground_cut.simplify(.05)) for tr in constrained_delaunay_triangles(p).geoms if tr.area > 1e-4],   # convex pieces (road-ground.js subtracts convex footprints)
                 'outlineRings': [wring(p) for p in parts(ground)], 'terrainRing': wring(site_ring), 'anchor': W(E1.centroid.coords[0])},
        'source': {'drawings': ['buildings/library/source/floor-1F.pdf', 'buildings/library/source/floor-2F.pdf'],
                   'basis': '使用者2026-11-25提供之一層、二層平面圖（圖面1F＝遊戲B1、圖面2F＝遊戲1F，無其他樓層）；牆由向量雙線判讀，弧牆以細帶判讀，門弧開門洞；比例8m柱距，依NLSC 2023正射影像定位；層高4.5m為使用者確認之預設。'}}

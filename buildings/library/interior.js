@@ -53,8 +53,12 @@ export function addLibraryInterior(THREE,parent,campus,terrain,data){
  for(const sk of data.skirts||[]){const out=buf(sk.m||'trim'),[ax,az]=sk.a,[bx,bz]=sk.b,y0=base+sk.y0,ya=base+sk.ya,yb=base+sk.yb,l=Math.hypot(bx-ax,bz-az);
   out.p.push(ax,y0,az,bx,y0,bz,bx,yb,bz,ax,y0,az,bx,yb,bz,ax,ya,az);out.u.push(0,y0/R,l/R,y0/R,l/R,yb/R,0,y0/R,l/R,yb/R,0,ya/R);}
  for(const w of data.walks){if(!w.m)continue;const out=buf(w.m),y=base+w.y+.004;for(let o=0;o<w.t.length;o+=6)for(let j=0;j<6;j+=2){out.p.push(w.t[o+j],w.yv?base+w.yv[(o+j)/2]+.004:y,w.t[o+j+1]);out.u.push(w.t[o+j]/R,w.t[o+j+1]/R);}}
+ // Lawn slopes are long thin triangles; per-face shading reads as stripes, so normals are averaged per shared vertex.
+ const smoothNormals=g=>{const p=g.attributes.position.array,n=g.attributes.normal.array,acc=new Map(),key=i=>Math.round(p[i]*50)+','+Math.round(p[i+2]*50);
+  for(let i=0;i<p.length;i+=3){const k=key(i),a=acc.get(k)||[0,0,0];a[0]+=n[i];a[1]+=n[i+1];a[2]+=n[i+2];acc.set(k,a);}
+  for(let i=0;i<p.length;i+=3){const a=acc.get(key(i)),l=Math.hypot(...a)||1;n[i]=a[0]/l;n[i+1]=a[1]/l;n[i+2]=a[2]/l;}g.attributes.normal.needsUpdate=true;};
  const blockers=[];
- for(const[k,arr]of buffers){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(arr.p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(arr.u,2));g.computeVertexNormals();const m=new THREE.Mesh(g,mat(k));m.name='library-'+k;m.receiveShadow=true;m.castShadow=['outer','portal'].includes(k);if(k==='glass'||k==='water')m.renderOrder=2;group.add(m);if(['outer','inner','portal','column','roof','ceiling'].includes(k))blockers.push(m);}
+ for(const[k,arr]of buffers){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(arr.p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(arr.u,2));g.computeVertexNormals();if(k==='lawn')smoothNormals(g);const m=new THREE.Mesh(g,mat(k));m.name='library-'+k;m.receiveShadow=true;m.castShadow=['outer','portal'].includes(k);if(k==='glass'||k==='water')m.renderOrder=2;group.add(m);if(['outer','inner','portal','column','roof','ceiling'].includes(k))blockers.push(m);}
  // Atrium dome (glass) over the pool.
  for(const d of data.domes||[]){const s=new THREE.Mesh(new THREE.SphereGeometry(d.r,40,10,0,Math.PI*2,0,Math.PI/2),mat('glass'));s.scale.y=.35;s.position.set(d.c[0],base+d.y,d.c[1]);s.name='library-dome';group.add(s);
   for(let i=0;i<12;i++){const rib=new THREE.Mesh(new THREE.TorusGeometry(d.r,.05,4,24,Math.PI),mat('frame'));rib.rotation.y=i/12*Math.PI;const holder=new THREE.Group();holder.position.set(d.c[0],base+d.y,d.c[1]);holder.scale.y=.35;holder.add(rib);group.add(holder);}}

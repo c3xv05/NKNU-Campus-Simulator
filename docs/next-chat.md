@@ -1,5 +1,27 @@
 # 新對話接續摘要
 
+## 2026-12-08（圖資大樓西北停車場外緣改草坡）
+
+使用者回答「好的」：停車場本身的南、西緣原本是比草地高約 1～2 m 的灰色護牆，改成和車道兩側一樣的草坡。
+- **作法**：`scripts/build-library-interior.py`
+  - 草坡邏輯抽成共用函式 `lawn_slopes()`，車道兩側與停車場共用。
+  - 停車場用 walk kind `parking-slope`。取樣點沿 `PARK` 外框每 0.5 m 一個，凸角以 ≤15° 的扇形法線繞過去。
+  - 寬度做鄰點平滑（`smooth=2`），環狀相接（`closed=True`）。
+  - 山坡比 1:2 還陡時，草坡接在最緩的點，外緣再沿地形坡度多伸出 0.3 m。
+  - 貼著鋪面（apron、建築、東側步道、車道）的邊不做草坡。車道草坡不算鋪面：兩片草坡在西北角重疊，較高的那片會顯示出來，所以停車場邊沒有灰牆也沒有縫。
+- **地形與人行道磚**：
+  - 停車場草坡只放進 `site.cuts`（`ground_cut`），用來挖地形。
+  - 不放進 `groundOutline`，因為它也會裁掉 sidewalk-plan 的人行道磚。草坡會接在磚的頂緣，要是磚被裁掉，下一次重建草坡就會跑得更遠，形成循環。
+  - 車道草坡仍和 12-07 一樣放在 `groundOutline` 裡。
+  - 如果重建後 `data/sidewalk-plan.js` 在車道西側多出磚，先 `git checkout` 這兩個 plan 檔，再照順序重建。
+- **高度查詢**：`library-heights.mjs` 的 `ground` 查詢加上 `gradeCampusCorridors` 與 `gradeTeachingAccess`，與實際地形相差 ≤2 cm。查詢資料可以從 stdin 讀（參數 `-`）。
+- **繪圖**：`interior.js` 對 `lawn` 做 xz 同點法線平均（`smoothNormals`），草坡上不會出現條紋。
+- **驗證**：
+  - `tests/library-interior.mjs` 新增斷言：草坡存在，停車場南緣外 0.15／0.6／1.2 m 都有 walk 面覆蓋。
+  - 16 項測試同 12-07，都通過。
+  - 空拍與地面截圖沒有透空。
+- **未處理**：圖資大樓西側 apron 樓梯下方有一處透空，HEAD 就有，不是這次造成的。
+
 ## 2026-12-07（圖資大樓西北停車場車道口接路：R3 轉角、路面同色、兩側草坡）
 
 使用者：停車場入口接到道路的部分處理一下。修改都在 `scripts/build-library-interior.py`（`NW_DRIVE` 一段）：
@@ -16,7 +38,7 @@
   - `tests/library-interior.mjs` 新增斷言：車道為 road 材質、草坡存在、陡於 1:0.83 的三角形不超過 5%。
   - 以下測試都通過：library-interior、library-junction、roads、road-markings、sidewalk-level、frontage-alignment、arrival-landscape、roadside-planters、relocation-window、travel-landscape、s05-frontage-grade、selected-road-widths、developer-travel、campus-plazas、court-access、garage-s11。
   - 已用 Playwright 從空拍與地面截圖檢查接縫。
-- 未處理：停車場本身南／西緣仍是灰色護牆（停車場比草地高約 1 m）。
+- 未處理：停車場本身南／西緣仍是灰色護牆（停車場比草地高約 1 m）。→ 2026-12-08 已改草坡。
 
 ## 2026-12-06（圖資大樓北側停車場比照正射影像、東側弧線改為人行步道、S10／S11 路口南緣）
 

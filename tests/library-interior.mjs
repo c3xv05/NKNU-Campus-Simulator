@@ -69,4 +69,12 @@ assert((d.skirts||[]).length>20,'sloped approach perimeter skirts present');
   const u=[0,1,2].map(k=>P[1][k]-P[0][k]),v=[0,1,2].map(k=>P[2][k]-P[0][k]),n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],h=Math.hypot(n[0],n[2]);
   if(Math.abs(n[1])>1e-9&&h/Math.abs(n[1])>1.2)steep++;}
  assert(steep<=sl[0].yv.length/3*.05,`driveway side slopes too steep (${steep} triangles over 1:0.83)`);}
+// 2026-12-08 user (好的): the lot's own south/west rims are lawn slopes too; outside the lot south rim (also beside the
+// driveway slope, where the two lawns overlap) every point is covered by a walk surface, so no slit opens to the sky.
+{const ls=d.walks.filter(w=>w.k==='parking-slope');assert(ls.length&&ls[0].t.length>=600,'lot lawn rim slopes present');
+ const cover=(x,z)=>d.walks.some(w=>{for(let o=0;o<w.t.length;o+=6){const [ax,az,bx,bz,cx,cz]=w.t.slice(o,o+6),
+  d1=(x-bx)*(az-bz)-(ax-bx)*(z-bz),d2=(x-cx)*(bz-cz)-(bx-cx)*(z-cz),d3=(x-ax)*(cz-az)-(cx-ax)*(z-az);
+  if(!((d1<0||d2<0||d3<0)&&(d1>0||d2>0||d3>0)))return true;}return false;});
+ for(let x=31.2;x<=37.2;x+=.5)for(const dz of [.15,.6,1.2])assert(cover(x,-116.47+(x-30.93)*.035-dz),`lawn covers outside the lot south rim at x=${x.toFixed(1)}`);
+}
 console.log(JSON.stringify({result:'PASS',base:+base.toFixed(2),prisms:d.prisms.length,walks:d.walks.length,skirts:(d.skirts||[]).length,labels:d.labels.length}));
