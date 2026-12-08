@@ -1,5 +1,14 @@
 # 新對話接續摘要
 
+## 2026-12-08（S02／S03 西側人行道止於映月湖，不到大門）
+
+使用者更正：現實中師大路西側人行道沒有到大門，映月湖以南的西側人行道要拿掉。
+- **新增 `data/sidewalk-gaps.js`**（`sidewalkGaps`／`inSidewalkGap`）：以「道路＋側邊（路線法向 `(-dz, dx)`，S02／S03 的 `side = 1` 為西側）＋路線里程區間」標記沒有人行道的路段。目前為 S03（`399030881`）西側 `d ≥ 209 m`（映月湖南端約 `d = 201 m`，保留到湖邊步道 `396000114` 的路口，讓人行道接上湖邊步道），以及 S02（`399030880`）西側全段。東側人行道與花圃不變。
+- 這些路段**人行道與 3.6 m 路側花圃一起移除**（花圃只存在於馬路和外移人行道之間）：`site-physics.js` `sidewalkSections` 跳過、`facilities/roadside-planters/layout.js` 的 `hasRoadsidePlanter`／`roadsideSetback`／斑馬線穿越通道都會排除；`roads.js` 地形整坡不再外推花圃寬度；`landscape.js` 不再保留人行道與花圃走廊（凍結種子序列不變，原本被過濾掉的森林樹木會自然長回路邊）。
+- **重建**：`node scripts/sidewalk-gap-window.mjs` 輸出空缺帶狀多邊形，`scripts/rebuild_window.py` 的 `REBUILD_WINDOW` 現在也接受 JSON 多邊形。用它只重建帶狀範圍內的 `data/sidewalk-plan.js`（移除約 1,093 m² 人行道與 1,067 m² 花圃，範圍外 0 變動）與 `data/motor-pavement-plan.js`。原本藏在花圃下的分段柏油外框有 3–11 cm 鋸齒，`build-motor-pavement-plan.py` 會沿空缺路段補上一條 0.14 m 的平順柏油邊（約 31 m²，成為路緣填補）。
+- `data/sidewalk-sections.js` 的 S02 改為「只有東側」（`left`），S03 備註補上西側終點。`tests/roadside-planters.mjs` 新增斷言：湖北側（S03 `d = 150`／`195`）仍有人行道，湖南側（S03 `d ≈ 209.8`、S02 `d = 5`／`120`／`280`）沒有人行道、花圃或行道樹。
+- **驗證**：roadside-planters、roads、road-markings、sidewalk-level、sidewalk-upgrade、frontage-alignment、arrival-landscape、selected-road-widths、campus-realism、map-review、library-junction、court-access 等 Node 測試全數通過；Playwright 實機截圖確認湖邊人行道接到湖邊步道、S02 西緣柏油平順、大門端沒有殘留。
+
 ## 2026-12-06（燕巢 ⇄ 和平小地圖資訊強化、展開式路線總覽、手機版 HUD 防重疊與單向匝道折返防呆）
 
 依使用者回饋升級兩校區往返頁（`drive.html`、`drive.css`、`drive.js`）：
