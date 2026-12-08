@@ -1,11 +1,14 @@
 import {createToonKit} from './toon.js';
+import {AVATAR_STYLES,avatarStyle} from './avatar.js';
 // Original retro-round small scooter in the shared cartoon style (no brand names or logos).
 // Modelled in real metres (≈1.75m long, 0.76m seat) inside a holder that cancels the
 // 0.62 scale index.html/heping.js apply to the returned group. Front is -z.
 export const SCOOTER_OUTER_SCALE=.62;
-export function createScooter(THREE){
+// Sized to the avatar look (avatar.js scooterScale): the 五頭身 rider gets a 0.93× scooter (user 2026-12-08).
+export function createScooter(THREE,{style=avatarStyle()}={}){
+ const size=(AVATAR_STYLES[style]??AVATAR_STYLES.semi).scooterScale;
  const scooter=new THREE.Group();scooter.name='scooter';scooter.visible=false;
- const body=new THREE.Group();body.scale.setScalar(1/SCOOTER_OUTER_SCALE);scooter.add(body);
+ const body=new THREE.Group();body.scale.setScalar(size/SCOOTER_OUTER_SCALE);scooter.add(body);
  const {part,pivot}=createToonKit(THREE,{outlineWidth:.01});
  const C={paint:0x8fd3c4,cream:0xf6ecd4,chrome:0xd6dcdf,tire:0x2b2b2d,rim:0xb9c2c6,seat:0x5b3b2c,lamp:0xfff3c4,tail:0xe2493b,dark:0x3a3f44};
  const cap=(r,len,seg=12)=>new THREE.CapsuleGeometry(r,len,6,seg),ball=(r,w=18,h=12)=>new THREE.SphereGeometry(r,w,h);

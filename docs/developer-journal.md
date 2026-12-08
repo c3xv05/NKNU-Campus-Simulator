@@ -814,3 +814,7 @@ floor_spaces 在每個空間遮罩做小閉運算（走廊5格、其他3格，0.
 - `lake-garage.js` 新增 `clueSpots()` 與 `keypadSpot`，供抽水站之謎任務使用。
 驗證：`tests/quests.mjs`、`tests/npcs-browser.mjs`（桌機白天／手機夜晚）、`room-search`、`day-night` 通過。`lake-garage-browser.mjs` 在未修改的程式上同樣逾時，是既有問題。
 
+## 2026-12-08：人物外觀與跑步動作
+
+人物預設改為五頭身半Q（1.63 m），原版卡通保留在 `avatar.js`，可切回。兩種外觀共用一套步態：依速度把走路混合成跑步，跑步有前傾、抬膝、後腳跟折起、擺臂、騰空起伏和軀幹扭轉。機車依外觀縮放（`scooterScale`）。外觀選擇存在 localStorage `nknu-avatar-style`，也可用 `?avatar=` 指定，燕巢 🌗 選單可以切換。
+

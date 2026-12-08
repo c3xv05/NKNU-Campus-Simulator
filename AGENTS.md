@@ -87,3 +87,7 @@ drive.html / drive.js / drive-world.js stream roadside scenery along routes/<id>
 
 Yanchao has a first batch of fixed NPCs and quests (npcs.js, quests.js; user choice: quests/tour + puzzle, a few fixed NPCs reusing the avatar model, Yanchao only). All characters are fictional; never use real names, posts, club brands or likenesses from docs/research/story-seeds.md. Keep the turkey quest's rules (photograph from >= 5 m, no chasing or feeding, daytime only). The 抽水站之謎 quest only reads the lake-garage notes/code; do not change the code or clue texts for it. Ask the user before adding more NPCs, quests or random events. Run tests/quests.mjs and tests/npcs-browser.mjs after changes.
 
+## Avatar look (2026-12-08)
+
+The player/NPC body is the 五頭身半Q look (avatar.js 'semi', 1.63 m, smooth shapes, black outline); the original cartoon stays as 'classic' because the user may switch back — do not delete it. Both looks share the walk/run gait (running must stay a distinct motion, not a faster walk). The scooter is sized per look (AVATAR_STYLES.scooterScale); refit the ride pose if either changes. Avoid faceted/low-poly styling (user preference).
+

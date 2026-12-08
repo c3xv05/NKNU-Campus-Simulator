@@ -115,8 +115,8 @@ export function createGameplay(THREE, scene, deps) {
     const avatar = createAvatar(THREE, { colors: def.colors, backpack: def.backpack !== false });
     const root = new THREE.Group(); root.name = 'npc-' + def.id; root.add(avatar.group); scene.add(root);
     const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTexture(THREE, def.name), depthWrite: false }));
-    tag.scale.set(1.9, .43, 1); tag.position.y = 2.18; root.add(tag);
-    const mark = new THREE.Sprite(markerMats['！']); mark.scale.setScalar(.5); mark.position.y = 2.72; root.add(mark);
+    tag.scale.set(1.9, .43, 1); tag.position.y = avatar.height + .4; root.add(tag);
+    const mark = new THREE.Sprite(markerMats['！']); mark.scale.setScalar(.5); mark.position.y = avatar.height + .94; root.add(mark);
     const home = { x: spot.x, y: walkHeight(spot.x, spot.z), z: spot.z };
     const npc = { ...def, avatar, root, tag, mark, home, pos: { ...home }, facing: d.yaw + Math.PI, mode: 'idle', speed: 0, phase: Math.random() * 6 };
     root.position.set(home.x, home.y, home.z);
@@ -297,7 +297,7 @@ export function createGameplay(THREE, scene, deps) {
     n.avatar.torso.scale.y = 1 + Math.sin(clock * 2.2 + n.phase) * .008;
     // Quest marker.
     const glyph = markerFor(n.id);
-    n.mark.visible = !!glyph; if (glyph) { n.mark.material = markerMats[glyph]; n.mark.position.y = 2.72 + Math.sin(clock * 2.6 + n.phase) * .07; }
+    n.mark.visible = !!glyph; if (glyph) { n.mark.material = markerMats[glyph]; n.mark.position.y = n.avatar.height + .94 + Math.sin(clock * 2.6 + n.phase) * .07; }
     n.tag.visible = d < 28;
   }
   function markerFor(id) {
