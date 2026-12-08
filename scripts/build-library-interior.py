@@ -563,11 +563,13 @@ prism(box(53.7, 45.6, 53.9, 47.9), 0, H + 1.0, 'outer')                # E梯 ea
 # and the lot reaches x 90 on the east; the east arc is a pedestrian path (user: 人行步道, ~2 m, palms on its inner
 # side) from the lot's NE corner to the paving outside the B1 glass arc (129), not a service driveway.
 PARK = unary_union([box(40.0, 28.2, 90.0, 47.85), box(48.5, 25.3, 90.0, 28.3)]).difference(box(41.4, 45.5, 54.1, 47.95))
-# 2026-12-08 user: the lot's NW corner ran into the S11 sidewalk. The stalls west of the driveway turn crosswise (long
-# axis east-west, entered from the driveway lane) with their east ends on the driveway's west edge (x 55.2 where it
-# meets the lot), and the lot steps back to 0.4 m behind their west ends; the aisle and the south row stay.
-NW_STALL_E = 55.2; NW_STALL_W = NW_STALL_E - 5.5
-PARK = PARK.difference(box(39.0, 24.0, NW_STALL_W - .4, 34.4))
+# 2026-12-08 user: the lot's NW corner ran into the S11 sidewalk. All stalls west of the driveway turn crosswise (long
+# axis east-west, entered from the north-south driveway lane) with their east ends on the driveway's west edge (x 55.2
+# where it meets the lot), and the whole west side of the lot steps back to 0.4 m behind their west ends (follow-up:
+# 西側全部改成橫向). A paved walk north of the E stair parapet keeps the E stair foot joined to the lot.
+NW_STALL_E = 55.2; NW_STALL_W = NW_STALL_E - 5.5; NW_STALL_N = 26.9; NW_STALLS = 6
+PARK = PARK.difference(box(39.0, 24.0, NW_STALL_W - .4, 48.0))
+E_STAIR_WALK = box(40.2, 43.8, NW_STALL_W - .35, 45.8)
 EAST_PATH_LINE = LineString([
     (89.0, 40.8), (91.6, 43.4), (94.6, 47.4), (96.6, 52.0), (97.8, 58.0), (97.4, 63.5), (95.8, 69.0), (93.0, 74.5),
     (89.0, 79.5), (85.5, 84.0), (84.0, 86.5)
@@ -719,7 +721,7 @@ for (p0, n0, h0, b0), (p1, n1, h1, b1) in zip(_prof, _prof[1:]):
 walks.append({'t': [round(v, 3) for v in _slope_t], 'y': round(nw_rel_start, 4), 'yv': _slope_yv, 'm': 'lawn', 'k': 'driveway-slope'})
 NW_SLOPES = unary_union(_slope_polys).buffer(.02) if _slope_polys else Polygon()
 
-apron = unary_union([E1.buffer(2.2, join_style=2).difference(E1), PARK, box(40.2, 45.8, 42.1, 47.9)]).difference(deck.buffer(.3)).difference(fan.buffer(.3))
+apron = unary_union([E1.buffer(2.2, join_style=2).difference(E1), PARK, box(40.2, 45.8, 42.1, 47.9), E_STAIR_WALK]).difference(deck.buffer(.3)).difference(fan.buffer(.3))
 apron = apron.difference(box(85.9, 56.6, 88.4, 71.0)).difference(box(41.9, 45.5, 54.0, 47.85))
 walk(apron.difference(PARK).difference(EAST_PATH), .0, 'paving', kind='apron')
 walk(EAST_PATH.buffer(.15).difference(apron).difference(PARK).difference(E1.buffer(.2)), .0, 'paving', kind='east-path')   # paving 15 cm past the terrain-cut rim
@@ -742,18 +744,23 @@ for ring_coords in [list(p.exterior.coords) for p in parts(park_east_union.simpl
 # get the same lawn slopes as the driveway sides. Edges against paving (apron, building, east path, driveway) are left.
 # The driveway's own lawn slopes are not paving: the two lawns overlap there and the higher one shows (both are fills
 # above the terrain), so the lot rim beside the driveway slope gets no grey wall and no slit.
-_paved = unary_union([apron.difference(PARK), E1, EAST_PATH, NW_DRIVE, EAST_OUT_1F, deck, fan]).buffer(.05)
-_lc = list(PARK.exterior.simplify(.01).coords)[:-1]
+# The walk from the E stair foot to the lot (E_STAIR_WALK, paving at 0) shares the lot's outline and lawn slopes.
+# The apron round the building's NW corner (beside the E stair foot) joins it too, so its free rim gets the same lawn.
+_APRON_NW = apron.difference(PARK).intersection(box(30.0, 40.0, 49.5, 50.0))
+_LOTW = max(parts(unary_union([PARK, E_STAIR_WALK, _APRON_NW]).buffer(0)), key=lambda q: q.area)
+_paved = unary_union([apron.difference(PARK).difference(E_STAIR_WALK).difference(_APRON_NW), E1, EAST_PATH, NW_DRIVE, EAST_OUT_1F, deck, fan,
+                      box(40.2, 45.5, 54.1, 47.95)]).buffer(.05)
+_lc = list(_LOTW.exterior.simplify(.01).coords)[:-1]
 def _out(a, b):
     dx, dy = b[0] - a[0], b[1] - a[1]; l = math.hypot(dx, dy); n = (dy / l, -dx / l)
     m = ((a[0] + b[0]) / 2 + n[0] * .3, (a[1] + b[1]) / 2 + n[1] * .3)
-    return n if not PARK.contains(Point(m)) else (-n[0], -n[1])
+    return n if not _LOTW.contains(Point(m)) else (-n[0], -n[1])
 _lsamples = []
 for _k in range(len(_lc)):
     _a, _b = _lc[_k], _lc[(_k + 1) % len(_lc)]; _n = _out(_a, _b); _n0 = _out(_lc[_k - 1], _a)
     _ang = math.atan2(_n0[0] * _n[1] - _n0[1] * _n[0], _n0[0] * _n[0] + _n0[1] * _n[1])
     _bis = (_n0[0] + _n[0], _n0[1] + _n[1]); _bl = math.hypot(*_bis) or 1
-    if not PARK.contains(Point(_a[0] + _bis[0] / _bl * .3, _a[1] + _bis[1] / _bl * .3)) and abs(_ang) > .05:
+    if not _LOTW.contains(Point(_a[0] + _bis[0] / _bl * .3, _a[1] + _bis[1] / _bl * .3)) and abs(_ang) > .05:
         # convex corner: a fan of normals turning from the previous edge's to this edge's, so the lawn rounds it
         _st = max(2, int(math.ceil(abs(_ang) / math.radians(15)))); _a0 = math.atan2(_n0[1], _n0[0])
         _fan = [(math.cos(_a0 + _ang * t / _st), math.sin(_a0 + _ang * t / _st)) for t in range(_st + 1)]
@@ -763,7 +770,7 @@ for _k in range(len(_lc)):
     for _P, _nn in [(_a, f) for f in _fan] + [((_a[0] + (_b[0] - _a[0]) * t / _cnt, _a[1] + (_b[1] - _a[1]) * t / _cnt), _n) for t in range(1, _cnt)]:
         if _paved.contains(Point(_P[0] + _nn[0] * .3, _P[1] + _nn[1] * .3)): continue
         _lsamples.append((_P, _nn))
-_lt, _lyv, _lpolys, _ = lawn_slopes(_lsamples, lambda i, p, gh: .012,
+_lt, _lyv, _lpolys, _ = lawn_slopes(_lsamples, lambda i, p, gh: .012 if PARK.distance(Point(p)) < .01 else 0.0,
                                     lambda i, p, q: _paved.contains(Point(q)) or ROAD_D.distance(Point(q)) < .3, smooth=2, closed=True)
 walks.append({'t': [round(v, 3) for v in _lt], 'y': .012, 'yv': _lyv, 'm': 'lawn', 'k': 'parking-slope'})
 LOT_SLOPES = unary_union(_lpolys).buffer(.02) if _lpolys else Polygon()
@@ -778,20 +785,17 @@ for ring_coords in [list(p.exterior.coords) for p in parts(EAST_PATH.buffer(.15)
             continue
         skirts.append({'a': W(a), 'b': W(b), 'y0': -2.8, 'ya': 0.0, 'yb': 0.0, 'm': 'trim'})
 
-# Painted parking bays: south row (east & west of E stair) + north row (west & east of NW driveway entrance)
+# Painted parking bays: south row east of the E stair, crosswise bays west of the NW driveway, north-east row
 paint = []
 for i in range(10):
     x = 66.4 + i * 2.45
     paint.append(LineString([(x, 39.8), (x, 45.6)]).buffer(.06))
 paint.append(LineString([(66.4, 45.6), (88.45, 45.6)]).buffer(.06))
-for i in range(5):
-    x = 41.2 + i * 2.5
-    paint.append(LineString([(x, 39.8), (x, 45.3)]).buffer(.06))
-paint.append(LineString([(41.2, 45.3), (51.2, 45.3)]).buffer(.06))
-for i in range(4):   # crosswise stalls west of the driveway (2026-12-08): three bays y 26.9-34.4, back line at their west end
-    y = 34.4 - i * 2.5
+_ys = NW_STALL_N + NW_STALLS * 2.5
+for i in range(NW_STALLS + 1):   # crosswise stalls west of the driveway (2026-12-08): six bays y 26.9-41.9, back line at their west end
+    y = NW_STALL_N + i * 2.5
     paint.append(LineString([(NW_STALL_W, y), (NW_STALL_E, y)]).buffer(.06))
-paint.append(LineString([(NW_STALL_W, 26.9), (NW_STALL_W, 34.4)]).buffer(.06))
+paint.append(LineString([(NW_STALL_W, NW_STALL_N), (NW_STALL_W, _ys)]).buffer(.06))
 for i in range(11):   # north-east stall row on the lit strip (PHOTO2: stall lines y 25.3-30.8, x ~63-89)
     x = 63.0 + i * 2.5
     paint.append(LineString([(x, 25.8), (x, 31.0)]).buffer(.06))
