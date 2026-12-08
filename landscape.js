@@ -4,6 +4,7 @@ import {perimeterWallRings} from './facilities/s24-sidegate/west-wall.js';
 import {sidegateWalls} from './facilities/s24-sidegate/renderer.js';
 import {sidewalkSides,SIDEWALK_WIDTH} from './sidewalk-layout.js';
 import {roadsidePlanters,roadsideSetback} from './facilities/roadside-planters/layout.js';
+import {inSidewalkGap} from './data/sidewalk-gaps.js';
 import {offsetRing} from './building-layout.js';
 import {ringDistance} from './terrain.js';
 import {coverAt} from './landcover.js';
@@ -43,7 +44,7 @@ export function createLandscapeLayout(campus,network,height){
    if(cfg.from!==undefined&&(dist<cfg.from||dist>cfg.to))continue;
    const d=Math.hypot(x-s.a.x-s.dx*u,z-s.a.z-s.dz*u);
    const side=Math.sign((x-s.a.x)*(-s.dz)+(z-s.a.z)*s.dx);
-   if(cfg.sides.includes(side)&&d<s.width/2+SIDEWALK_WIDTH+cfg.width+margin)return true;
+   if(cfg.sides.includes(side)&&!inSidewalkGap(s.route.osm,side,dist)&&d<s.width/2+SIDEWALK_WIDTH+cfg.width+margin)return true;
   }
   return false;
  }
@@ -59,7 +60,7 @@ export function createLandscapeLayout(campus,network,height){
     const dx=b[0]-a[0],dz=b[1]-a[1],q=dx*dx+dz*dz;if(q<1e-6)continue;const u=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/q)),d=Math.hypot(x-a[0]-dx*u,z-a[1]-dz*u),score=Math.max(0,d-1)+d*.001;if(!best||score<best.score)best={d,score};}
    if(best&&best.score<own){if(best.d<1+margin)return false;road=null;}   // a removed footpath was the nearest 'road': width 2, no sidewalk
   }
-  if(road){const s=road.segment,side=Math.sign((x-s.a.x)*(-s.dz)+(z-s.a.z)*s.dx),hasWalk=(campus.sidewalkRoadIds||[]).includes(s.route.osm)&&sidewalkSides(campus,s.route.osm).includes(side),setback=list===areas||!hasWalk?0:roadsideSetback(s.route.osm,side,s.distance+road.t*s.length)[0],walk=hasWalk?SIDEWALK_WIDTH+setback:0;if(road.d<road.width/2+walk+margin)return false;}
+  if(road){const s=road.segment,side=Math.sign((x-s.a.x)*(-s.dz)+(z-s.a.z)*s.dx),hasWalk=(campus.sidewalkRoadIds||[]).includes(s.route.osm)&&sidewalkSides(campus,s.route.osm).includes(side)&&!inSidewalkGap(s.route.osm,side,s.distance+road.t*s.length),setback=list===areas||!hasWalk?0:roadsideSetback(s.route.osm,side,s.distance+road.t*s.length)[0],walk=hasWalk?SIDEWALK_WIDTH+setback:0;if(road.d<road.width/2+walk+margin)return false;}
   if(list!==areas&&inRoadsideCorridor(x,z,margin))return false;
   if(ringDistance(x,z,bed)<1+margin)return false;
   return !list.some(a=>x>=a.west-margin&&x<=a.east+margin&&z>=a.north-margin&&z<=a.south+margin&&ringDistance(x,z,a.ring)<margin+.01);

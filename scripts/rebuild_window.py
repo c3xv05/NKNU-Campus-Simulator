@@ -14,6 +14,12 @@ def window():
     raw = os.environ.get('REBUILD_WINDOW')
     if not raw:
         return None
+    if raw.lstrip().startswith('['):
+        # A JSON ring [[x,z],...] (or a list of rings) for long diagonal edits, e.g. data/sidewalk-gaps.js bands.
+        import json
+        rings = json.loads(raw)
+        rings = [rings] if isinstance(rings[0][0], (int, float)) else rings
+        return unary_union([Polygon(r).buffer(0) for r in rings]).buffer(0)
     w, n, e, s = map(float, raw.split(','))
     return box(w, n, e, s)
 

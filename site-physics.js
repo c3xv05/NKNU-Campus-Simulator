@@ -7,6 +7,7 @@ import {courtyardSupportAt} from './facilities/teaching-courtyard/surface.js';
 import {huanyuSupportAt} from './facilities/huanyu-platform/surface.js';
 import {subtract} from './road-ground.js';
 import {sidewalkSides,SIDEWALK_WIDTH} from './sidewalk-layout.js';
+import {inSidewalkGap} from './data/sidewalk-gaps.js';
 import {s06Planter,setbackPair} from './facilities/s06-planter/layout.js';
 import {hasRoadsidePlanter,roadsideSetback,crosswalkPassagePolygons} from './facilities/roadside-planters/layout.js';
 import {routeSections,pavementIndex} from './pavement.js';
@@ -24,6 +25,8 @@ export function sidewalkSections(campus,network,band='sidewalk'){
    for(const side of sides){
     // S06 planter (1 m) and S02–S04/S11(court)/S12/S13 roadside planters (3.6 m): the walkway moves away from the road by the setback; the planter fills the strip left behind.
     const isS06=route.osm===s06Planter.road&&side===s06Planter.side;
+    // data/sidewalk-gaps.js: this side of the road has neither sidewalk nor roadside planter here.
+    if(inSidewalkGap(route.osm,side,(a.distance+b.distance)/2))continue;
     const isRoadside=hasRoadsidePlanter(route.osm,side,(a.distance+b.distance)/2);
     if(band==='planter'&&!isS06)continue;
     if(band==='roadside-planter'&&!isRoadside)continue;

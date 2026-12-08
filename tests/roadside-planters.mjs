@@ -25,12 +25,13 @@ assert.deepEqual(roadsidePlanters.map(p=>p.id),['S02','S03','S04','S13','S12','S
 assert(!hasRoadsidePlanter(293423731,-1)&&!hasRoadsidePlanter(293423731,1),'S10 has no sidewalk');
 assert(hasRoadsidePlanter(218881799,-1,30)&&!hasRoadsidePlanter(218881799,-1,100)&&!hasRoadsidePlanter(218881799,1,30),'S11 only has roadside planter beside the basketball court');
 assert(hasRoadsidePlanter(293423735,-1)&&!hasRoadsidePlanter(293423735,1),'S12 only has south-side sidewalk');
-assert.deepEqual(roadsideSetback(399030880,1,50,55),[SIDEWALK_WIDTH,SIDEWALK_WIDTH]);
+assert.deepEqual(roadsideSetback(399030880,-1,50,55),[SIDEWALK_WIDTH,SIDEWALK_WIDTH]);
+assert.deepEqual(roadsideSetback(399030880,1,50,55),[0,0],'S02 west has no sidewalk (data/sidewalk-gaps.js)');
 assert.deepEqual(roadsideSetback(218881800,1,50,55),[0,0],'S05 stays unshifted');
 
 // 2. Cross-sections along each roadside-planter road: planter fills [0, 3.6 m], sidewalk sits at [3.6, 7.2 m].
 const probes=[
- {id:'S02',osm:399030880,side:-1,d:120},{id:'S02',osm:399030880,side:1,d:120},
+ {id:'S02',osm:399030880,side:-1,d:120},
  {id:'S03',osm:399030881,side:-1,d:100},{id:'S03',osm:399030881,side:1,d:100},
  {id:'S04',osm:293423728,side:-1,d:90},{id:'S04',osm:293423728,side:1,d:90},
  {id:'S11',osm:218881799,side:-1,d:25},
@@ -54,6 +55,18 @@ for(const pr of probes){
  }
  const outer=at(2*SIDEWALK_WIDTH+.3);
  assert(Math.abs(t.height(...outer)-walk)<2.5,`Continuous terrain beside shifted sidewalk on ${pr.id}`);
+}
+
+// 2b. User 2026-12-08: the S03/S02 west sidewalk stops at 映月湖 (data/sidewalk-gaps.js). North of the lake path it stays; south of
+// it (S03 tail and all of S02 to the gate) there is neither sidewalk nor planter, and the terrain meets the road edge.
+for(const [osm,d,present] of [[399030881,150,true],[399030881,195,true],[399030881,209.8,false],[399030880,5,false],[399030880,120,false],[399030880,280,false]]){
+ const r=n.routes.find(x=>x.osm===osm),a=routeSections(r).find(s=>s.distance>=d);
+ const at=o=>[a.x+a.nx*(a.width/2+o),a.z+a.nz*(a.width/2+o)];
+ for(const o of [SIDEWALK_WIDTH/2,SIDEWALK_WIDTH*1.5]){
+  const any=planters.heightAt(...at(o))!==null||surface.heightAt(...at(o))!==null;
+  assert.equal(any,present,`${osm} west @${d} off ${o}: expected ${present?'sidewalk/planter':'none'}`);
+ }
+ if(!present)assert(planters.trees.every(tr=>Math.hypot(tr.x-at(1.95)[0],tr.z-at(1.95)[1])>3),`No planter tree on ${osm} west @${d}`);
 }
 
 // 3. Planter trees sit strictly inside planter grass, clear of asphalt, and provide trunk collision.
