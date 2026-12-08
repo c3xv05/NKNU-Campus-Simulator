@@ -563,6 +563,11 @@ prism(box(53.7, 45.6, 53.9, 47.9), 0, H + 1.0, 'outer')                # E梯 ea
 # and the lot reaches x 90 on the east; the east arc is a pedestrian path (user: 人行步道, ~2 m, palms on its inner
 # side) from the lot's NE corner to the paving outside the B1 glass arc (129), not a service driveway.
 PARK = unary_union([box(40.0, 28.2, 90.0, 47.85), box(48.5, 25.3, 90.0, 28.3)]).difference(box(41.4, 45.5, 54.1, 47.95))
+# 2026-12-08 user: the lot's NW corner ran into the S11 sidewalk. The stalls west of the driveway turn crosswise (long
+# axis east-west, entered from the driveway lane) with their east ends on the driveway's west edge (x 55.2 where it
+# meets the lot), and the lot steps back to 0.4 m behind their west ends; the aisle and the south row stay.
+NW_STALL_E = 55.2; NW_STALL_W = NW_STALL_E - 5.5
+PARK = PARK.difference(box(39.0, 24.0, NW_STALL_W - .4, 34.4))
 EAST_PATH_LINE = LineString([
     (89.0, 40.8), (91.6, 43.4), (94.6, 47.4), (96.6, 52.0), (97.8, 58.0), (97.4, 63.5), (95.8, 69.0), (93.0, 74.5),
     (89.0, 79.5), (85.5, 84.0), (84.0, 86.5)
@@ -783,10 +788,10 @@ for i in range(5):
     x = 41.2 + i * 2.5
     paint.append(LineString([(x, 39.8), (x, 45.3)]).buffer(.06))
 paint.append(LineString([(41.2, 45.3), (51.2, 45.3)]).buffer(.06))
-for i in range(6):
-    x = 41.2 + i * 2.5
-    paint.append(LineString([(x, 28.8), (x, 34.4)]).buffer(.06))
-paint.append(LineString([(41.2, 28.8), (53.7, 28.8)]).buffer(.06))
+for i in range(4):   # crosswise stalls west of the driveway (2026-12-08): three bays y 26.9-34.4, back line at their west end
+    y = 34.4 - i * 2.5
+    paint.append(LineString([(NW_STALL_W, y), (NW_STALL_E, y)]).buffer(.06))
+paint.append(LineString([(NW_STALL_W, 26.9), (NW_STALL_W, 34.4)]).buffer(.06))
 for i in range(11):   # north-east stall row on the lit strip (PHOTO2: stall lines y 25.3-30.8, x ~63-89)
     x = 63.0 + i * 2.5
     paint.append(LineString([(x, 25.8), (x, 31.0)]).buffer(.06))
