@@ -70,6 +70,14 @@
 - 程序化街景會避開地標；離路較遠的主要地標留出視線缺口，並在路邊設咖啡色指示牌。
 - 經過主要地標時提示「途經 …」；放大的小地圖畫出 700 m 內的地標。
 
+## 車道對齊 OSM（2026-12-09）
+
+- OSM 分隔道路是兩條單向 way，OSRM 的線是**本向車道**的中心。`build-drive-route.py` `align_carriageway` 在 OSM 標 `oneway=yes` 的道路上，把模型中心線往左移「本向車道中心」的距離，讓模型的行駛車道落在 OSM 線上。
+  - 依路名取多數判定，資料來自 `source/osm-way-tags.json`（`scripts/fetch-drive-way-tags.py`，© OpenStreetMap contributors，ODbL 1.0）。
+  - 約 120 m 漸變；兩端校門 150 m 內不移；匝道與雙向道路不移。
+- 對向車道位置仍依模型的中央分隔寬度推算，不是 OSM 的對向 way。
+- 診斷：`scripts/analyze-route-deviation.py`（中心線與 OSRM 原始線）、`scripts/analyze-route-osm-tags.py`（車道數、高架、本向車道中心與 OSM 線的距離）。
+
 ## 已知限制／待辦
 
 - 橫向道路沒有車流，也不會轉彎進出；號誌只管本路，橫向道路的燈號與左轉保護時相未做。延續主線與他處匝道是固定長度的直線示意，非實際線形；高架高度、橋墩位置為示意。
@@ -85,6 +93,7 @@
 
 ```sh
 python scripts/fetch-drive-landmarks.py          # 只在要更新地標來源時（OSM API，可續傳）
+python scripts/fetch-drive-way-tags.py           # 只在要更新 OSM way 標籤（單向／車道／橋）時
 python scripts/build-drive-route.py highway surface
 node tests/drive-route.mjs
 THREE_MODULE_PATH=<three@0.160.1/build/three.module.js> NODE_PATH=$(npm root -g) node tests/drive-route-browser.mjs   # 檔案由 tests/serve-repo.mjs 直接供應，不需靜態伺服器

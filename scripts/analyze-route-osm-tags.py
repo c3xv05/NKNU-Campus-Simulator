@@ -6,22 +6,28 @@ cached) and reports, length-weighted per road:
   * lanes per direction: model (routes/<id>/route.json samples.lanes) vs OSM `lanes` (oneway=yes -> as
     tagged; two-way -> half);
   * elevation: model height above ground (samples.y - samples.groundY) vs OSM bridge/layer;
-  * lateral offset: OSM carriageways are separate one-way ways, so the OSRM line is the travelled
-    carriageway; the model draws a two-way road centred on that line, so its own lanes sit
-    `ownA + lanes*laneW/2` metres to the side of where the real lanes are.
+  * lateral offset: distance from the centre of the model's own lanes (drive-world.js cross
+    section) to the OSM line, on roads that build-drive-route.py treats as one-way carriageways
+    (OSM dual carriageways are separate one-way ways and OSRM follows the one driven on).
+Tags come from routes/source/osm-way-tags.json (scripts/fetch-drive-way-tags.py); ways missing
+there are fetched (and kept in --cache when given).
 Usage: python scripts/analyze-route-osm-tags.py [--cache FILE] [id ...]
 Data (c) OpenStreetMap contributors, ODbL 1.0.
 """
-import json, math, sys, time, urllib.error, urllib.request
+import importlib.util, json, math, sys, time, urllib.error, urllib.request
 from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LANE_W = {'urban': 3.3, 'ramp': 3.6, 'freeway': 3.75}   # drive-world.js LANE
+_spec = importlib.util.spec_from_file_location('build_drive_route', ROOT / 'scripts/build-drive-route.py')
+B = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(B)
 
 
 def fetch_tags(ids, cache):
     have = {}
+    tag_file = ROOT / 'routes/source/osm-way-tags.json'
+    if tag_file.exists():
+        have = {int(k): v for k, v in json.loads(tag_file.read_text())['ways'].items()}
     if cache and Path(cache).exists():
         have = {int(k): v for k, v in json.loads(Path(cache).read_text()).items()}
     todo = [i for i in sorted(ids) if i not in have]
@@ -39,6 +45,12 @@ def fetch_tags(ids, cache):
     if cache:
         Path(cache).write_text(json.dumps(have, ensure_ascii=False))
     return have
+
+
+def seg_dist(p, a, b):
+    dx, dz = b[0] - a[0], b[1] - a[1]
+    t = max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / ((dx * dx + dz * dz) or 1.0)))
+    return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dz)
 
 
 def osm_lanes_per_dir(t):
@@ -64,6 +76,8 @@ def analyze(rid, tags):
             d = (smp['x'][k] - p[0]) ** 2 + (smp['z'][k] - p[1]) ** 2
             if d < best: best, bj = d, k
         idx.append(bj); j = bj
+    oneway = B.oneway_names()
+    raw = pts
     agg = defaultdict(lambda: defaultdict(float))
     for r in m['runs']:
         if not r['way']:
@@ -82,12 +96,20 @@ def analyze(rid, tags):
         osm_elev = 'bridge' if t.get('bridge') else 'ground'
         key = (nm['name'], kind, lanes_m, lanes_o, f'{lift:.0f} m', osm_elev + (f" layer{t['layer']}" if t.get('layer') else ''))
         agg[key]['len'] += L
-        # lateral shift of the model's own lanes relative to the travelled OSM carriageway
-        w = LANE_W[kind]
-        own_a = 1.6 if kind == 'freeway' else 0.2
-        agg[key]['off'] += L * (own_a + lanes_m * w / 2 if kind != 'ramp' else 0.0)
+        # measured distance from the centre of the model's own lanes to the OSM line
+        if kind != 'ramp' and oneway.get(nm['name']):
+            off = 0.0
+            for i in range(a, b):
+                k0, k1 = max(0, i - 1), min(len(smp['x']) - 1, i + 1)
+                tx, tz = smp['x'][k1] - smp['x'][k0], smp['z'][k1] - smp['z'][k0]
+                l = math.hypot(tx, tz) or 1.0
+                u = B.own_lane_centre(kind, smp['lanes'][i], nm.get('median', 0.0))
+                px, pz = smp['x'][i] - tz / l * u, smp['z'][i] + tx / l * u
+                off += min(seg_dist((px, pz), raw[k], raw[k + 1]) for k in range(max(0, r['from'] - 3), min(len(raw) - 1, r['to'] + 3)))
+            agg[key]['off'] += off * step
+            agg[key]['offLen'] += L
     print(f'== {rid}')
-    print('   road | kind | model lanes/dir | OSM lanes/dir | model lift | OSM | length m | model lateral shift m')
+    print('   road | kind | model lanes/dir | OSM lanes/dir | model lift | OSM | length m | own-lane centre to OSM line m')
     mism = {'lanes': 0.0, 'elev': 0.0}; total = 0.0
     for k, v in sorted(agg.items(), key=lambda kv: -kv[1]['len']):
         if v['len'] < 200:
@@ -96,7 +118,8 @@ def analyze(rid, tags):
         if k[3] is not None and abs(k[2] - k[3]) >= 1: flag += ' LANES'; mism['lanes'] += v['len']
         if (k[4] != '0 m') != k[5].startswith('bridge'): flag += ' ELEV'; mism['elev'] += v['len']
         total += v['len']
-        print(f'   {k[0]} | {k[1]} | {k[2]} | {k[3]} | {k[4]} | {k[5]} | {v["len"]:.0f} | {v["off"]/v["len"]:.1f}{flag}')
+        off = f'{v["off"] / v["offLen"]:.1f}' if v['offLen'] else 'two-way/ramp'
+        print(f'   {k[0]} | {k[1]} | {k[2]} | {k[3]} | {k[4]} | {k[5]} | {v["len"]:.0f} | {off}{flag}')
     print(f'   runs >=200 m covered {total:.0f} m; lane-count mismatch {mism["lanes"]:.0f} m; elevation/bridge mismatch {mism["elev"]:.0f} m')
 
 

@@ -190,6 +190,99 @@ def real_limits(route_id, out, out_attr, lon0, lat0):
     return limits, osm_flags
 
 
+# Carriageway alignment (user 2026-12-09: route accuracy). OSM maps dual carriageways as two
+# one-way ways and OSRM follows the one we drive on, so its line is the centre of OUR carriageway.
+# drive-world.js draws a two-way road centred on the route line with our lanes on the right
+# (u = ownA .. ownA + lanes * laneW), so on one-way OSM roads the line is moved left by the
+# distance to the centre of our lanes; the real lanes then sit on the OSM line. Roads tagged
+# two-way (a single OSM way, e.g. 四維一路) keep the line on the road centre. Ramps are drawn
+# centred and stay put. Lane widths / ownA mirror drive-world.js crossSection().
+LANE_W = {'urban': 3.3, 'ramp': 3.6, 'freeway': 3.75}
+ONEWAY_SOURCES = ('highway', 'surface')   # routes with an OSM node -> way lookup
+ALIGN_BLEND = 60   # 1 m samples each side: ~120 m lateral transitions
+ALIGN_END = 150.0  # metres at each campus end where the line stays where the gate links expect it
+
+
+def own_lane_centre(kind, lanes, median):
+    if kind == 'freeway':
+        return 1.6 + lanes * LANE_W['freeway'] / 2
+    if kind == 'urban':
+        return (median / 2 + 0.35 if median > 0 else 0.2) + lanes * LANE_W['urban'] / 2
+    return 0.0
+
+
+def oneway_names():
+    """OSRM step name -> True when most of the length of its looked-up OSM ways is oneway=yes.
+
+    Pooled over the routes with a node -> way lookup (highway, surface); highway-north has none of
+    its own and uses the same table (the same dual carriageways in the other direction)."""
+    tag_path = ROOT / 'routes/source/osm-way-tags.json'
+    if not tag_path.exists():
+        return {}
+    tags = json.loads(tag_path.read_text())['ways']
+    yes, known = {}, {}
+    for rid in ONEWAY_SOURCES:
+        way_path = ROOT / f'routes/source/{rid}-osm-maxspeed.json'
+        if way_path.exists():
+            _oneway_lengths(rid, tags, json.loads(way_path.read_text()), yes, known)
+    return {nm: yes.get(nm, 0.0) >= 0.5 * L for nm, L in known.items() if L > 0}
+
+
+def _oneway_lengths(rid, tags, src, yes, known):
+    co = src['coordinates']
+    lon0, lat0 = co[0]
+    pts = [project(lon, lat, lon0, lat0) for lon, lat in co]
+    seg = [None] * (len(pts) - 1)
+    for run in src['runs']:
+        t = tags.get(str(run['way'])) if run.get('way') else None
+        for k in range(run['from'], run['to']):
+            seg[k] = None if t is None else t.get('oneway') == 'yes'
+    steps = [st for leg in json.loads((ROOT / f'routes/source/{rid}-osrm.json').read_text())['routes'][0]['legs'] for st in leg['steps']]
+    cur = 0
+    for st in steps:
+        name = NAME_ALIAS.get(rid, {}).get(st.get('name', ''), st.get('name', ''))
+        c = [project(lon, lat, lon0, lat0) for lon, lat in st['geometry']['coordinates']]
+        for (ax, az), (bx, bz) in zip(c, c[1:]):
+            L = math.hypot(bx - ax, bz - az)
+            mx, mz = (ax + bx) / 2, (az + bz) / 2
+            best, bk = 1e18, cur
+            for k in range(max(0, cur - 3), min(len(seg), cur + 60)):
+                (px, pz), (qx, qz) = pts[k], pts[k + 1]
+                dx, dz = qx - px, qz - pz
+                f = max(0.0, min(1.0, ((mx - px) * dx + (mz - pz) * dz) / ((dx * dx + dz * dz) or 1.0)))
+                d = (px + dx * f - mx) ** 2 + (pz + dz * f - mz) ** 2
+                if d < best:
+                    best, bk = d, k
+            cur = bk
+            if seg[bk] is not None:
+                known[name] = known.get(name, 0.0) + L
+                yes[name] = yes.get(name, 0.0) + (L if seg[bk] else 0.0)
+
+
+def align_carriageway(route_id, points, attrs):
+    """Shift the 1 m smoothed line left onto the road centre where OSM is one-way (see above)."""
+    oneway = oneway_names()
+    ends = {'', ARRIVAL_NAME.get(route_id), DEPART_NAME.get(route_id)}
+    med = MEDIAN.get(route_id, {})
+    raw = [own_lane_centre(a['kind'], a['lanes'], med.get(a['name'], 0.0))
+           if a['name'] not in ends and oneway.get(a['name']) else 0.0 for a in attrs]
+    d = blend(raw, ALIGN_BLEND)
+    n, res = len(points), []
+    arc = [0.0]
+    for i in range(1, n):
+        arc.append(arc[-1] + math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]))
+    for i in range(n):   # smoothstep to zero at both campus ends
+        t = max(0.0, min(1.0, min(arc[i], arc[-1] - arc[i]) / ALIGN_END))
+        d[i] *= t * t * (3 - 2 * t)
+    for i, (x, z) in enumerate(points):
+        a, b = points[max(0, i - 3)], points[min(n - 1, i + 3)]
+        tx, tz = b[0] - a[0], b[1] - a[1]
+        l = math.hypot(tx, tz) or 1.0
+        tx, tz = tx / l, tz / l
+        res.append((x + tz * d[i], z - tx * d[i]))   # left of travel (drive-world point(): right = (-tz, tx))
+    return res, d
+
+
 def campus_links(route_id, out, lon0, lat0):
     links = {}
     for campus, (end, origin) in CAMPUS_FRAMES.get(route_id, {}).items():
@@ -377,6 +470,7 @@ def build(route_id):
     sig = blend(sig_raw, 30)
     sm = smooth(fine, sig, 1.0)
     sm = smooth(sm, [s * 0.5 for s in sig], 1.0)
+    sm, align_d = align_carriageway(route_id, sm, fine_attr)
     out, out_attr = resample(sm, fine_attr, STEP)
 
     n = len(out)
@@ -537,7 +631,13 @@ def build(route_id):
         else:
             continue
         tx, tz = tangent_at(k)
-        ghosts.append({'s': round(s[i], 1), 'mode': mode, 'x': round(out[i][0], 2), 'z': round(out[i][1], 2), 'tx': round(tx, 5), 'tz': round(tz, 5),
+        # Anchor on the mainline's road centre: inside the ~120 m carriageway-alignment blend the
+        # transition sample sits between the mainline centre and the ramp, so extend the centre
+        # line from a sample beyond the blend along its tangent instead.
+        far = max(0, min(n - 1, i - 40 if mode == 'continue' else i + 40))
+        ftx, ftz = tangent_at(far)
+        gx, gz = out[far][0] + ftx * (s[i] - s[far]), out[far][1] + ftz * (s[i] - s[far])
+        ghosts.append({'s': round(s[i], 1), 'mode': mode, 'x': round(gx, 2), 'z': round(gz, 2), 'tx': round(tx, 5), 'tz': round(tz, 5),
                        'y': round(ground_y[i] + elev[i], 2), 'groundY': round(ground_y[i], 2), 'lanes': src['lanes'], 'length': GHOST_LENGTH, 'name': src['name']})
 
     # Sections (first sample of each new road name) for HUD and street signs.

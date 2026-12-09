@@ -1,5 +1,27 @@
 # 新對話接續摘要
 
+## 2026-12-09（兩校區路程：車道對齊 OSM 單向車道）
+
+使用者：兩校區交通優化以「路線精確度」為主；先量化誤差，再修第 1 項（車道對齊）。
+- 診斷（唯讀）：
+  - `scripts/analyze-route-deviation.py`：模型中心線與 OSRM 原始線的偏差。平滑造成的偏差很小，國道平均 0.25 m、平面 0.07 m；OSRM 的線就是 OSM 節點。
+  - `scripts/analyze-route-osm-tags.py`：車道數、高架與橫向位置，跟 OSM 標籤比對。
+- **發現**：OSM 把分隔道路畫成兩條單向 way，OSRM 走的是我們這一側車道的中心線，但 `drive-world.js` 把它當成雙向道路中心來畫。結果行駛車道偏到旁邊：國道約 5–7 m，一般幹道約 3.5–6.5 m。
+- **修正**（`scripts/build-drive-route.py` `align_carriageway`）：
+  - 在 OSM 標 `oneway=yes` 的道路，把 1 m 平滑線往左移到道路中心，距離是「本向車道中心」（`own_lane_centre`，與 `drive-world.js` `crossSection()` 同一組數字）。
+  - 單向判定依 OSRM 路名，把 highway 與 surface 兩條路線查到的 way 長度合併，取多數。highway-north 沒有自己的 way 對照，共用同一張表。
+  - 約 120 m 漸變。兩端校門 150 m 內維持原線，`campusLinks`、大門線與起訖點不變。匝道與雙向道路（四維一、二路、輔仁路、和平一路、建國一路）不移。
+  - 延續主線（`ghosts`）改從漸變區外的主線中心延伸。
+- 新來源檔：`routes/source/osm-way-tags.json`，由 `scripts/fetch-drive-way-tags.py` 從 OSM API 產生，2026-12-09 讀取。
+- **結果**：本向車道中心到 OSM 線的平均距離，國道 5.2 → 0.3 m，平面道路 4.9 → 0.07 m。
+  - 同一路口在分隔道路上的重複節點（間距 12–16 m）合併成一個：highway-north 47 → 45 個路口，surface 125 → 123 個路口（號誌 57 → 56）。
+  - 地標數不變。
+- **驗證**：`node tests/drive-route.mjs` 與 `tests/drive-route-browser.mjs` 都通過；國10、鼎金前、民族一路、德民路口截圖無破圖，0 JS 錯誤。
+- **待辦（依精確度收益）**：
+  1. 車道數改用 OSM `lanes`：國10 OSM 3 線（模型 2），國1 4–5 線（模型 3），民族一路／高楠公路部分 2 線（模型 3）。
+  2. 高架改依 OSM `bridge`／`layer`：國1 約 2.9 km 在 OSM 沒標橋，模型卻是 8 m 高架，需要影像確認。
+  3. OSM 沒標 `lanes` 的路段約佔 33%，需要影像判讀。
+
 ## 2026-12-09（繪製來源分析工具）
 
 使用者：PR #183 合併後，先做「draw call 分類統計」。**沒有改任何遊戲幾何、地形或建築資料。**
