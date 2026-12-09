@@ -1,5 +1,24 @@
 # 新對話接續摘要
 
+## 2026-12-09（繪製來源分析工具）
+
+使用者：PR #183 合併後，先做「draw call 分類統計」。**沒有改任何遊戲幾何、地形或建築資料。**
+- `dev-draw-breakdown.js`：只在 `?stats=1` 時由 `dev-stats.js` 動態載入，效能面板多一個「分析繪製」按鈕。腳本可用 `await window.nknuDrawBreakdown(幀數)`。
+  - 分析時暫時包住 `renderer.renderBufferDirect`，依每次呼叫前後的 `renderer.info` 差值記帳，分析完立刻還原。陰影那一趟的 scene 參數是 `null`，以此區分主畫面與陰影。
+  - 分類：場景第一層物件名稱（大類）／其下第一層有名字的子物件（細項）。
+  - 合計與 `renderer.info` 一致。
+- **發現**：three 0.160.1 在畫完陰影之後才歸零 `renderer.info`，所以 `?stats=1` 面板的 calls／tris **不含陰影**。分析工具有含。之前面板看到約 800 calls，是 site details 還沒載入時的舊數字（慢機器上面板 30 幀才更新一次）。
+- **校門起點視角實測**（每幀約 1.8k calls，其中陰影 91；三角形 8.05M，其中陰影 1.17M）：
+  - `campus-site-details`：905 calls，但只有 18 萬三角形。大量小網格逐一繪製，例如 biology-terrace-planter／-soil 各 143、生科窗櫺、欄杆、門框、高斯候車亭。
+  - `zhili-b1-garage-cars`：約 350 calls，是地下車庫的車，在校門口看不到也照畫。
+  - `campus-buildings`：374 calls、82 萬三角形，大多是遠處建築的室內（zhili-interior 105、gauss 49、jiyuan 47、library 39…）。
+  - `campus-landscape`：只有 21 calls，但主畫面 517 萬三角形加上陰影 111 萬，佔全部三角形約四分之三，是植栽。
+- **未做（等使用者決定）**：依上述結果的優化。依收益排序：
+  1. 地下車庫的車，玩家不在車庫附近時隱藏。
+  2. 遠處建築的室內依距離隱藏。
+  3. site details 的同材質小件合併或改用 instancing。
+  4. 植栽遠景降面數（LOD）或不投影。
+
 ## 2026-12-09（自動畫質、透空偵測測試）
 
 使用者：合併授權盤點分支（PR #182 已合併），再導入對遊戲有幫助的工具。**沒有改任何遊戲幾何、地形或建築資料。**
