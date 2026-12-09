@@ -23,6 +23,12 @@ python -m http.server 8000
 開啟 http://localhost:8000/ 。Three.js 由 jsDelivr 載入；地形格網隨網站提供，遊戲中不需呼叫高程 API。
 部署時需一併提供根目錄的 HTML、JavaScript 模組與 `data/` 內的 JSON 檔案。
 
+## 開發工具
+
+- 效能面板：任一遊戲頁網址加 `?stats=1`，左下角顯示 FPS 與 draw call／三角形數（`dev-stats.js`，three 內附 Stats，MIT）。
+- 截圖比對：`tests/visual_compare.py`（用法見檔案開頭），改地形、道路後可比對固定視角抓縫隙與浮空。
+- 授權：[第三方來源與授權盤點](docs/third-party-licenses.md)、[版權與資料來源頁](credits.html)。
+
 ## 驗證
 
 ```sh

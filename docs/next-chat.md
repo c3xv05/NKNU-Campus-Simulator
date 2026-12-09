@@ -1,5 +1,16 @@
 # 新對話接續摘要
 
+## 2026-12-09（授權盤點、版權頁與開發工具）
+
+使用者：先做授權盤點（A），再導入授權最乾淨的工具。**只做工具與文件，沒有改任何遊戲幾何或資料。**
+- **盤點**：`docs/third-party-licenses.md`（來源、授權、義務、風險、建議處理順序）；遊戲內簡版 `credits.html`，從燕巢與和平開始畫面的說明文字連結。倉庫是公開的、**沒有 LICENSE**；我沒有替使用者選授權。
+- **最需要使用者處理（高風險）**：`buildings/*/source/*.pdf` 學校平面圖原件與 `facilities/welcome-board/nknu-emblem.png` 校徽放在公開倉庫，尚無學校書面同意；生物 A/B、歸燕食巢、霽遠樓的圖面來源與提供人未記載。建議先取得同意，或把原檔移出公開倉庫（移除與否由使用者決定，尚未動）。
+- **待確認**：NLSC 電子地圖／正射影像使用條款；`routes/*.jpg` 預覽圖可能含 EMAP 底圖。PyMuPDF 為 AGPL（6 支開發腳本使用，遊戲不含，僅在把工具做成服務或散布時才有影響）。
+- **效能面板**：`dev-stats.js`，網址加 `?stats=1` 才載入 three@0.160.1 內附的 `stats.module.js`（MIT，同套件，沒有新增依賴），並顯示 `renderer.info` 的 calls／triangles／geometries／textures。已接在 `index.html` 與 `heping.js` 的 render 之後；`drive.js` 尚未接。
+- **截圖比對**：`tests/visual_compare.py`（Pillow＋NumPy，專案已在用）。`check_screenshot(png_bytes, name)` 對照 `tests/visual-baselines/`，第一次自動建立基準圖，失敗時寫出紅色差異圖。基準圖必須與比對在同一繪圖環境（雲端 SwiftShader 與 Mac GPU 不同）。目前**還沒有任何測試使用它，也沒有提交基準圖**。
+- **評估後不導入**：three-mesh-bvh——行走高度用格網查表，不對網格射線（`Raycaster` 只在 `heping.js` 出現一次），目前沒有可受益的路徑；之後若有大量網格射線（例如 NPC 視線、滑鼠點選室內物件）再評估。
+- **未做**：Playwright 視覺回歸尚未接進 CI（CI 只跑 `tests/*.mjs`）；`LICENSE`；各棟 README 的來源欄位。
+
 ## 2026-12-09（圖資大樓四周鋪面邊緣透空修補）
 
 使用者：「好的一併處理最後再合併」。之前提到的西側鋪面細縫，以及檢查時找到的其他透空，都一起修。全部在 `scripts/build-library-interior.py`：
