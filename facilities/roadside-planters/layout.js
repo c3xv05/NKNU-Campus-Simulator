@@ -6,6 +6,7 @@
 import {SIDEWALK_WIDTH} from '../../sidewalk-layout.js';
 import {s06Planter,setbackPair} from '../s06-planter/layout.js';
 import {roadMarkings} from '../../data/road-markings.js';
+import {inSidewalkGap} from '../../data/sidewalk-gaps.js';
 
 export const ROADSIDE_PLANTER_RISE=.11; // Grass top 11 cm above road surface (4 cm below the 15 cm sidewalk curb)
 export const ROADSIDE_TREE_SPACING=14;  // Street-tree spacing along the planter strip (metres)
@@ -25,6 +26,8 @@ export function hasRoadsidePlanter(osm,side,dist){
  const p=byRoad.get(osm);
  if(!p||!p.sides.includes(side))return false;
  if(dist!==undefined&&p.from!==undefined&&(dist<p.from||dist>p.to))return false;
+ // No sidewalk on this stretch (data/sidewalk-gaps.js): no planter either.
+ if(dist!==undefined&&inSidewalkGap(osm,side,dist))return false;
  return true;
 }
 
@@ -33,7 +36,9 @@ export function roadsideSetback(osm,side,aDistance=0,bDistance=aDistance){
  if(osm===s06Planter.road&&side===s06Planter.side)return setbackPair(osm,aDistance,bDistance);
  const p=byRoad.get(osm);
  if(!p||!p.sides.includes(side))return[0,0];
- if(p.from!==undefined){const mid=(aDistance+bDistance)/2;if(mid<p.from||mid>p.to)return[0,0];}
+ const mid=(aDistance+bDistance)/2;
+ if(p.from!==undefined&&(mid<p.from||mid>p.to))return[0,0];
+ if(inSidewalkGap(osm,side,mid))return[0,0];
  return[p.width,p.width];
 }
 
@@ -57,6 +62,7 @@ export function crosswalkPassagePolygons(network){
      // cw.span reaching past the carriageway (圖資 S04 roadside bay, facilities/library-junction): the kerb ramp sits on the
      // bay's own kerb and there is no planting strip to cut through on that side.
      if(cw.span&&(side<0?-cw.span[0]:cw.span[1])>half+.5)continue;
+     if(inSidewalkGap(cw.osm,side,cw.distance))continue;
      const nx=-dz*side,nz=dx*side;
      const inner=half-.2,outer=half+cfg.width+.15;
      out.push({

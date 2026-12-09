@@ -12,6 +12,7 @@ import {isDeveloper} from './developer-auth.js';
 import {mountDeveloperCoordinates} from './developer-coordinates.js';
 import {dockDeveloperTool} from './developer.js';
 import {mountMobileHud} from './mobile-hud.js';
+import {mountActionPad} from './action-pad.js';
 import {mountViewControls,loadFollow,easeAngle} from './view-controls.js';
 import {ringDistance} from './planar.js';
 import {buildVehicleMesh,SCHOOL_BUS} from './vehicles/garage-cars.js';
@@ -173,7 +174,10 @@ async function start(){
  window.campusDeveloperContext=()=>({campus:'heping',page:'和平校區',position:{x:player.position.x,y:player.position.y,z:player.position.z},mode:aerial?'aerial':riding?'scooter':'walk',view:{yaw,pitch},...(aerial?{aerial:{center:{x:orbit.x,y:orbit.y,z:orbit.z},height:aerialHeight}}:{})});
  const coordinates=mountDeveloperCoordinates({container:$('tools'),isDeveloper,getContext:window.campusDeveloperContext});
  dockDeveloperTool($('developerCoordinates'));
- mountMobileHud({tools:$('tools'),touchRight:$('touchright'),mobileControls:[$('ride'),$('speed')],sheetItems:[$('top').querySelector('.campus-switcher')],travelMenu:$('travelMenu')});
+ // Plan A thumb-arc action pad, the same controls as Yanchao (action-pad.js); ride/speed live in it on touch screens.
+ let runToggle=false;
+ const actionPad=mountActionPad($('touchright'),{jump:()=>jump(),run:()=>{if(!active||aerial)return;runToggle=!runToggle;actionPad.setRun(runToggle);},act:()=>interact(),ride:()=>{if(active)toggleRide();}});actionPad.setMode('walk');
+ mountMobileHud({tools:$('tools'),touchRight:$('touchright'),mobileControls:[],sheetItems:[$('top').querySelector('.campus-switcher')],travelMenu:$('travelMenu')});
  window.addEventListener('campus-developer-dialog',()=>stop());
 
  const stop=()=>{keys.clear();stick.x=stick.y=0;speed=0;$('knob').style.transform='';};
@@ -409,12 +413,15 @@ async function start(){
   if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(event.code))event.preventDefault();
   if(event.repeat)return;
   if(event.code==='KeyR'){toggleRide();return;}
-  if(event.code==='KeyE'){if(driving)exitCar();else if(vcar&&!riding&&Math.hypot(player.position.x-vcar.x,player.position.z-vcar.z)<4)enterCar();return;}
+  if(event.code==='KeyE'){interact();return;}
   if(event.code==='KeyV'){toggleView();return;}
   if(event.code==='KeyC'&&!event.repeat&&active&&!aerial){setFollowView(!view.follow);return;}
-  if(event.code==='Space'&&!aerial&&!riding&&!air){air=true;vy=6.2;}
+  if(event.code==='Space'){jump();}
   keys.add(event.code);
  });
+ function nearCar(){return vcar&&!driving&&!riding&&Math.hypot(player.position.x-vcar.x,player.position.z-vcar.z)<4;}
+ function interact(){if(!active||aerial||mapDialog.open)return;if(driving)exitCar();else if(nearCar())enterCar();}
+ function jump(){if(!active||aerial||air||driving||mapDialog.open||roomDialog.open)return;air=true;vy=riding?5.5:6.2;}
  addEventListener('keyup',event=>keys.delete(event.code));addEventListener('blur',stop);document.addEventListener('visibilitychange',stop);
  let drag=null;renderer.domElement.addEventListener('pointerdown',event=>{if(!active||mapDialog.open||roomDialog.open)return;drag={id:event.pointerId,x:event.clientX,y:event.clientY};renderer.domElement.setPointerCapture(event.pointerId);});
  renderer.domElement.addEventListener('pointermove',event=>{if(!drag||drag.id!==event.pointerId)return;yaw-=(event.clientX-drag.x)*.005;lastLookAt=performance.now();pitch=THREE.MathUtils.clamp(pitch+(event.clientY-drag.y)*.004,firstPerson()?-.85:-.15,1.1);drag.x=event.clientX;drag.y=event.clientY;});
@@ -422,7 +429,6 @@ async function start(){
  let joystickPointer=null;const joystick=$('joystick');
  function updateStick(event){const r=joystick.getBoundingClientRect(),dx=(event.clientX-r.left-r.width/2)/(r.width*.35),dy=(event.clientY-r.top-r.height/2)/(r.height*.35),length=Math.max(1,Math.hypot(dx,dy));stick.x=dx/length;stick.y=-dy/length;$('knob').style.transform=`translate(${stick.x*r.width*.28}px,${-stick.y*r.height*.28}px)`;}
  joystick.onpointerdown=event=>{if(!active||mapDialog.open)return;joystickPointer=event.pointerId;joystick.setPointerCapture(event.pointerId);updateStick(event);};joystick.onpointermove=event=>{if(event.pointerId===joystickPointer)updateStick(event);};for(const name of ['pointerup','pointercancel','lostpointercapture'])joystick.addEventListener(name,()=>{joystickPointer=null;stick.x=stick.y=0;$('knob').style.transform='';});
- for(const [id,key] of [['turnL','ArrowLeft'],['turnR','ArrowRight']]){const button=$(id);button.onpointerdown=event=>{if(!active||mapDialog.open)return;button.setPointerCapture(event.pointerId);keys.add(key);};for(const name of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(name,()=>keys.delete(key));}
  addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
 
  const ray=new THREE.Raycaster(),target=new THREE.Vector3(),cameraTarget=new THREE.Vector3();
@@ -444,8 +450,9 @@ async function start(){
     speed=THREE.MathUtils.clamp(speed+forward*dt*5,-3,10);if(Math.abs(forward)<.05)speed*=Math.exp(-dt*2);player.rotation.y-=side*dt*1.4*Math.min(1,Math.abs(speed)/2);
     const h=player.rotation.y,dx=-Math.sin(h)*speed*dt,dz=-Math.cos(h)*speed*dt;
     if(!world.move(player.position,dx,dz,.8,true))speed=0;
+    if(air){vy-=18*dt;player.position.y+=vy*dt;const floor=world.supportAt(player.position.x,player.position.z,player.position.y)??0;if(player.position.y<=floor){player.position.y=floor;vy=0;air=false;}}
    }else{
-    const length=Math.max(1,Math.hypot(forward,side)),v=keys.has('ShiftLeft')||keys.has('ShiftRight')?8:4.2;
+    const length=Math.max(1,Math.hypot(forward,side)),v=keys.has('ShiftLeft')||keys.has('ShiftRight')||runToggle?8:4.2;
     forward/=length;side/=length;
     let dx,dz;
     if(tank){player.rotation.y-=THREE.MathUtils.clamp(side-turnKeys,-1,1)*2.4*dt;const h=player.rotation.y,f=forward*(forward<0?.6:1);dx=-Math.sin(h)*f*v*dt;dz=-Math.cos(h)*f*v*dt;}
@@ -460,6 +467,7 @@ async function start(){
     speed=0;avatar.update?.(dt,walkSpeed);
    }
    updateIndoorView();updateGate();
+   actionPad.setMode(aerial?'aerial':driving?'drive':riding?'ride':'walk');actionPad.setSpeed((driving?carMotion.speed:speed)*3.6);actionPad.setAction(nearCar()?'上車':null);
    if(!aerial){
     const near=data.buildings.find(b=>ringDistance(player.position.x,player.position.z,b.ring)<12);
     if(near&&!visits.has(near.id)){visits.add(near.id);try{localStorage.setItem('nknu-heping-visited-v1',JSON.stringify([...visits]));}catch{}updateProgress();}

@@ -18,6 +18,12 @@ near_kerb=kerb_source.buffer(.4,quad_segs=16).intersection(walk_shape.boundary.b
 js_planter="""import fs from 'node:fs';import{createRoadNetwork}from'./roads.js';import{sidewalkSections}from'./site-physics.js';const c=JSON.parse(fs.readFileSync('data/campus.json')),n=createRoadNetwork(c.roads,()=>0,JSON.parse(fs.readFileSync('data/road-tags.json')),{apron:c.entranceApron,pavedAreas:c.pavedAreas,junctionFillets:c.junctionFillets});process.stdout.write(JSON.stringify(sidewalkSections(c,n,'planter').map(s=>s.points)));"""
 planter_shape=unary_union([Polygon(p).buffer(0) for p in json.loads(subprocess.check_output(['node','--input-type=module','-e',js_planter],cwd=root)) if Polygon(p).area>1e-7]) if c.get('sidewalkRoadIds') else Polygon()
 shape=shape.union(near_kerb).difference(walk_shape).difference(planter_shape).difference(Polygon(c['flowerbed']['ring']))
+# data/sidewalk-gaps.js (user 2026-12-08): where a road side has no sidewalk/planter any more, nothing hides the 3-11 cm
+# sawtooth of the per-segment pavement union. A smooth asphalt edge (0.14 m past the carriageway edge) covers it; the
+# extra sliver becomes kerb infill like the strips above.
+js_gap="""import fs from 'node:fs';import{createRoadNetwork}from'./roads.js';import{routeSections}from'./pavement.js';import{sidewalkGaps}from'./data/sidewalk-gaps.js';const c=JSON.parse(fs.readFileSync('data/campus.json')),n=createRoadNetwork(c.roads,()=>0,JSON.parse(fs.readFileSync('data/road-tags.json')),{apron:c.entranceApron,pavedAreas:c.pavedAreas,junctionFillets:c.junctionFillets});const out=[];for(const g of sidewalkGaps){const r=n.routes.find(x=>x.osm===g.road);if(!r)continue;const ns=routeSections(r);for(let i=1;i<ns.length;i++){const a=ns[i-1],b=ns[i],mid=(a.distance+b.distance)/2;if(mid<g.from||mid>g.to)continue;const at=(p,o)=>[p.x+p.nx*g.side*(p.width/2+o),p.z+p.nz*g.side*(p.width/2+o)];out.push([at(a,-.4),at(a,.14),at(b,.14),at(b,-.4)]);}}process.stdout.write(JSON.stringify(out));"""
+gap_edges=unary_union([Polygon(p).buffer(0) for p in json.loads(subprocess.check_output(['node','--input-type=module','-e',js_gap],cwd=root)) if Polygon(p).area>1e-7])
+if not gap_edges.is_empty:shape=shape.union(gap_edges.difference(walk_shape).difference(planter_shape)).buffer(0)
 for a in c['places']+c['buildings']:
  if a.get('height'):shape=shape.difference(Polygon(a['ring'],a.get('holes',[])).buffer(.015,join_style=2))
 # Ramp mouths replace only kerb infill; the original carriageways are preserved.

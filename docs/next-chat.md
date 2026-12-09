@@ -87,6 +87,51 @@
   - 以下測試全數通過：`library-interior`（新增東側步道從停車場東北角走到 129 的斷言）、`library-junction`、`roads`、`road-markings`、`sidewalk-level`、`frontage-alignment`、`arrival-landscape`、`roadside-planters`、`relocation-window`、`travel-landscape`、`s05-frontage-grade`、`selected-road-widths`、`developer-travel`、`campus-plazas`。
   - Playwright 地面與空拍截圖確認接縫。
 
+## 2026-12-08（S02／S03 西側人行道止於映月湖，不到大門）
+
+使用者更正：現實中師大路西側人行道沒有到大門，映月湖以南的西側人行道要拿掉。
+- **新增 `data/sidewalk-gaps.js`**（`sidewalkGaps`／`inSidewalkGap`）：以「道路＋側邊（路線法向 `(-dz, dx)`，S02／S03 的 `side = 1` 為西側）＋路線里程區間」標記沒有人行道的路段。目前為 S03（`399030881`）西側 `d ≥ 209 m`（映月湖南端約 `d = 201 m`，保留到湖邊步道 `396000114` 的路口，讓人行道接上湖邊步道），以及 S02（`399030880`）西側全段。東側人行道與花圃不變。
+- 這些路段**人行道與 3.6 m 路側花圃一起移除**（花圃只存在於馬路和外移人行道之間）：`site-physics.js` `sidewalkSections` 跳過、`facilities/roadside-planters/layout.js` 的 `hasRoadsidePlanter`／`roadsideSetback`／斑馬線穿越通道都會排除；`roads.js` 地形整坡不再外推花圃寬度；`landscape.js` 不再保留人行道與花圃走廊（凍結種子序列不變，原本被過濾掉的森林樹木會自然長回路邊）。
+- **重建**：`node scripts/sidewalk-gap-window.mjs` 輸出空缺帶狀多邊形，`scripts/rebuild_window.py` 的 `REBUILD_WINDOW` 現在也接受 JSON 多邊形。用它只重建帶狀範圍內的 `data/sidewalk-plan.js`（移除約 1,093 m² 人行道與 1,067 m² 花圃，範圍外 0 變動）與 `data/motor-pavement-plan.js`。原本藏在花圃下的分段柏油外框有 3–11 cm 鋸齒，`build-motor-pavement-plan.py` 會沿空缺路段補上一條 0.14 m 的平順柏油邊（約 31 m²，成為路緣填補）。
+- `data/sidewalk-sections.js` 的 S02 改為「只有東側」（`left`），S03 備註補上西側終點。`tests/roadside-planters.mjs` 新增斷言：湖北側（S03 `d = 150`／`195`）仍有人行道，湖南側（S03 `d ≈ 209.8`、S02 `d = 5`／`120`／`280`）沒有人行道、花圃或行道樹。
+- **驗證**：roadside-planters、roads、road-markings、sidewalk-level、sidewalk-upgrade、frontage-alignment、arrival-landscape、selected-road-widths、campus-realism、map-review、library-junction、court-access 等 Node 測試全數通過；Playwright 實機截圖確認湖邊人行道接到湖邊步道、S02 西緣柏油平順、大門端沒有殘留。
+
+## 2026-12-06（燕巢 ⇄ 和平小地圖資訊強化、展開式路線總覽、手機版 HUD 防重疊與單向匝道折返防呆）
+
+依使用者回饋升級兩校區往返頁（`drive.html`、`drive.css`、`drive.js`）：
+- **小地圖資訊與解析度升級（`drawMinimap`、`drawOverviewTo`、`drawNearbyTo`）**：
+  - 依 `devicePixelRatio`（上限 2×）渲染高解析度畫布；小地圖上方新增 `全程／附近`、`車頭／北上`、`展開` 操作列，下方新增即時位置列 `#mapInfo`（顯示目前行政區、路名與里程進度）。
+  - **全程模式**：依 `route.json` `origin` 換算顯示高雄市行政區浮水印（燕巢／大社／楠梓／仁武／左營／三民／苓雅）、已行駛 vs 未行駛雙色路線進度，以及關鍵節點防重疊標籤（國道：`燕巢IC`、`國10`、`鼎金系統`、`國1`、`高雄IC`；平面：`台22橫山`、`旗楠路`、`德民新橋`、`高楠公路`、`民族一路`、`建國一路`）。
+  - **附近模式（1.2 km）**：支援「車頭朝上（預設）／北朝上」切換與旋轉指北針，補畫附近橫向路口（`route.junctions`）與國道延續主線（`route.ghosts`）、主要地標分類色塊＋精簡名稱防重疊標註、即時紅／黃／綠號誌燈色與附近 NPC 車流點。
+  - **展開完整路線圖（`#mapModal`）**：點擊 `展開` 開啟大尺寸路線圖＋右側／下方分段進度清單（`✓ 已過`／`▶ 目前`／`剩 X.X km`），按 `Esc` 或點擊背景關閉。
+- **修正手機版 HUD 與右上小地圖重疊（`drive.css`）**：在 `@media (pointer:coarse),(max-width:600px)` 調整 `#hud` 寬度為 `calc(100vw - 156px)`、`#minimapBox` 寬 `132px`，於 375×667 與 390×844 手機實測皆維持 8 px 淨空零重疊；校車廣播 `#paBanner` 於手機改置於底部按鈕上方避免遮擋頂部介面。
+- **單向匝道折返防呆（`drive.js`）**：`turnBack()` 檢查 `f.opp < 0.5`，單向高架／交流道匝道上停用 `#turnButton` 並提示「單向匝道無法折返，請駛離匝道後再折返」。
+- **行駛中拖曳自由環看、校車雙側窗視角與駕駛艙固定（`drive.js`、`drive.html`）**：
+  - 3D 畫布支援滑鼠／觸控拖曳環看（車尾環繞、駕駛座轉頭、校車窗邊環看），放開 1.2 秒後自動平滑回正，雙擊立即回正。
+  - 第一人稱駕駛艙 `car.cockpit.group` 改掛於 `scene` 並對齊車身朝向，轉頭看左右時方向盤／A 柱／儀表板維持固定在車內原位。
+  - 校車視角擴充為 `右窗` → `左窗` → `車尾` → `駕駛座`。
+- **橫向路口車流連續化、機車壓車傾角與高倍速通知節流（`drive.js`）**：
+  - `updateCrossTraffic` 改為連續加減速物理模型：紅燈於停止線前平順煞停並亮煞車燈，已進入路口的車輛遇變燈會順暢駛離不再倒彈瞬移，並會禮讓位於路口中央的玩家車輛。
+  - 機車過彎依轉向與車速產生車身傾角（`car.lean`）；10×／20× 自動駕駛時節流路名與途經地標提示，避免中央 `#toast` 刷屏互蓋。
+- **驗證**：`node tests/drive-route.mjs`、`tests/heping.mjs`、`tests/day-night.mjs`、`tests/room-search.mjs` 與 Playwright 桌機／手機（375×667、390×844）實機截圖與互動測試（含拖曳環看與自動回正、校車四視角、橫向車流不瞬移、機車壓車傾角）全數通過，0 JS 錯誤。
+
+## 2026-12-06（右下角操作按鈕改為 A 方案「拇指弧形」，燕巢／和平同步）
+
+依使用者選定的 A 方案（兩校區共用 `action-pad.js`，只在觸控裝置顯示）：
+- 「跳」最大、放最右下角；「跑」（開關，開啟時莫蘭迪粉底）、情境按鈕、「騎車」沿拇指弧線排列；純文字＋線條圖示，無表情符號。
+- 情境按鈕平時變淡寫「互動」，靠近可互動物時亮起並換字：燕巢 查看（建築）／上車（可駕駛車輛）／閱讀（紙條）／密碼（抽水站鍵盤）；和平 上車。
+- 騎車或駕駛時「騎車」變成亮起的「下車」，時速顯示在按鈕上方，「跑」收起；駕駛汽車時「跳」與情境按鈕也收起；空中觀察時整組隱藏。
+- 手機上左側選單的騎車鈕與時速改由按鈕組提供（`#rideToggle`／`#ride`、`#speed` 在 phone-hud 隱藏，電腦版不變）。校車候車處與校門出發提示在手機上移到按鈕組上方，避免擋住按鈕。
+- 和平同步燕巢操作：移除 ↶／↷ 轉向鍵（改用拖曳環看，與燕巢相同），新增「跑」開關、騎車可跳躍，E 鍵／情境按鈕共用 `interact()`。和平沒有燕巢的奔跑體力限制（尚未同步）。
+- 測試：`tests/campus-features-browser.py`、`tests/loading-browser.py`、`tests/heping-browser.py` 的手機流程改點 `#padAct`／`#padRide`。
+## 2026-12-06（側門設施隱藏名稱、開發者傳送整理）
+
+依使用者指示（更正：**建築要保留，只是名稱不需在遊戲中顯示**）：
+- 側門警衛室（`-2401`）、側門回收場（`397467190`）、側門水塔（`397467191`）量體、位置、碰撞全部保留；在各自 `building.json` 的 geometry 加 `hideLabel: true`、`mapLabel: false`，3D 浮動名牌（`index.html` 建築標籤）與大地圖／總覽圖文字都不再顯示。先前一度誤刪三棟的提交已 revert，不要再刪除它們。
+- 開發者快速傳送不再列出未命名建築（`397467188`、`397467189`，建築仍保留）與上述三棟，改為只有一個「側門」（`travel.js` `id:'sidegate'`，最接近 `sideGate.center` 的安全車道點）。
+- `tests/developer-travel.mjs` 斷言三棟仍在但隱藏名稱、無未命名項目且只有一個側門傳送點。
+
+
 ## 2026-12-06（S11 籃球場南側人行道外移 3.6 m 與路側花圃，避開地下車庫車道）
 
 依使用者續指示，S11（`218881799`）籃球場旁既有南側人行道（`basketball-south-sidewalk`，`d = 0..67 m`，球場側 `side = -1`）同步向馬路反方向外移一個人行道寬度（`3.6 m`），並在馬路與外移人行道之間補設同款 3.6 m 路側花圃（僅草、樹、路燈），同時完整避開籃球場地下停車場車道（`courtParking.entrance`）：
@@ -164,6 +209,15 @@
 - **載入進度條**：燕巢（`index.html`、`buildings/renderer.js` `loadBuildingProfiles(onProgress)`）、和平（`heping.html`／`heping.css`／`heping.js`）與國道路程（`drive.html`／`drive.css`／`drive.js`）於啟動面板加入莫蘭迪配色進度條（`#loadBox`／`#loadBar`／`#loadFill`、`role="progressbar"`），依各 JSON 檔案下載完成與幾何建置階段單調遞增至 100%，失敗時標示錯誤狀態；燕巢 `#play` 按鈕文字維持既有 8 個載入階段（相容 `tests/loading-browser.py`）。
 - **手機防誤選與防雙擊縮放**：三頁（`index.html`、`heping.html`／`heping.css`、`drive.html`／`drive.css`）加上 `maximum-scale=1,user-scalable=no`、全域 `user-select: none`／`-webkit-touch-callout: none`／`touch-action: manipulation`（輸入框 `input, textarea, select` 保留 `user-select: text`）、觸控按鈕與 3D 畫布維持 `touch-action: none`，並在 `mobile-hud.js` 與 `drive.js` 攔截非輸入區的 `selectstart`、手機 `contextmenu` 與 iOS `gesturestart`。
 - **驗證**：Playwright（iPhone 13 390×844、iPhone SE 375×667、橫向 844×390、平板 768×1024）實測燕巢、和平與國道路程進度條單調至 100%、`#info` 位於畫面底部且與搖桿／按鈕零重疊、按鈕禁選／防雙擊縮放且輸入框仍可選取、0 錯誤；`tests/heping.mjs`、`tests/drive-route.mjs`、`tests/day-night.mjs` 通過。
+
+## 2026-12-06（生科東側坡道階梯拉長、梯腳銜接向陽路、外側花台抬高）
+
+使用者覺得坡道階梯太緊湊、看起來很陡。
+- **拉長**：`TERRACE_EXTEND = 3.0`，+0～+500 區沿軸線往 S01 拉長 3m（23.8→26.8m）。花瓣廣場端固定，梯級數不變。梯腳到路緣的平地最窄由約 3.5m 縮為約 0.5m，坡度約 48%→43%。
+- **重建**：`scripts/splice-biology-terraces.py`，只把 `bioConnection.stairs` 與 `biology-s01-apron` 接回 campus.json。
+- **梯腳銜接**（使用者：不要破圖）：biology-site 的地面帶沿坡道階梯區與梯腳平地外框精確切開，消除 T 形接縫，並用平滑法向量；外框高差處補封土面。
+- **外側花台**：最外側兩道牆邊花台比旁邊樓梯高 0.6m；斜坡間花台仍與踏階同高。
+- **測試**：biology-drawing、biology-drawing-geometry、biology-site、bio-interior、campus-corridors 通過。
 
 ## 2026-12-04 續（生科館擋土牆移除，改直接斜坡接向陽路）
 

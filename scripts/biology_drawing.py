@@ -77,6 +77,12 @@ TOP_BAY = (467.4, 355.5, 500.2, 372.52, 500)            # +500 bay where ramp 7 
 TREE_PITS = [(496.0, 163.0), (438.4, 189.5), (496.0, 219.9), (438.4, 250.0), (496.0, 280.3), (438.4, 310.5),
              (496.0, 340.7), (438.4, 367.3)]   # 0.87 m square tree pits in the stepped planters
 TREE_PIT_SIZE = 8.2
+# User 2026-12-06: the terraces looked too compressed/steep, so the +0..+500 zone is stretched toward S01 along the axis
+# (plaza-side edge fixed, plan otherwise as drawn), using up most of the flat apron to the road. Model choice, metres.
+TERRACE_EXTEND = 3.0
+# User 2026-12-06: the beds along both outer walls stand higher than the stair beside them (the beds between the ramps
+# stay flush with the treads, user 2026-11-25). Metres above the tread on the same line; model choice.
+WALL_PLANTER_RAISE = 0.6
 DRAWING_TOP = 510                 # plaza (+510) maps to the hall floor; +0 maps to S01
 
 
