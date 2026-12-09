@@ -9,6 +9,11 @@
 - **F 梯**：建築牆（x 86.0）和梯段（x 86.4）之間 0.4 m 的空隙原本會透空，現在用階梯狀側板（tread prism）填滿。
 - **apron 與東側步道重疊處**：原本兩個 walk 都排除了這塊（約 2 m² 空洞），現在由 apron 鋪面蓋住。
 - **驗證**：16 項測試全部通過。空拍檢查西側台地、204 平台、129、F 梯、停車場與車道口，都沒有透空；F 梯頂只剩 3～5 px 的邊角。
+- **合併前修正（CI）**：12-06 加上的 S10／S11 junction fillet 混合（`roads.js` `filletSurface`）造成兩項測試失敗：
+  - `junction-half-floor`：fillet 原本在 local junction offset 之後才混合，路口核心降低的量不再是均勻的 4.68 m。
+  - `court-garage-grade`：1.25 m grade grid 把修正插值到 S01 車道上，產生 0.3% 的上坡。
+  - 修正：改在 `previousSurface`（加 junction offset 之前）上混合，並從路緣外 2 m 才開始生效（`ease(2,6,gap)`）。
+  - 現在本機跑全部 `tests/*.mjs`，失敗的只剩 main 原本就有的項目（drive-route-browser、jiyuan-interior、lake-garage-browser、limited-cars-browser、zones；photo-buildings 是已知失敗）。
 
 ## 2026-12-08（圖資大樓停車場西側全部改橫向車格並退縮）
 

@@ -202,13 +202,15 @@ export function createRoadNetwork(roads,height,tags={},options={}) {
   const carriagewayHeight=(x,z)=>previousSurface(x,z)+junctionOffset(x,z);
   // Junction fillets flagged gradeTerrain (wide aprons far from any centre line, e.g. S10/S11, 2026-12-06):
   // - their asphalt height is an inverse-distance blend of the joined roads' centre-line heights, eased in from each
-  //   carriageway edge, instead of the per-road extrapolation that dipped ~3 m below both roads 10 m off the centre line;
+  //   carriageway edge (from 2 m out), instead of the per-road extrapolation that dipped ~3 m below both roads 10 m off the centre line;
   // - gradeTerrain pulls the lawn down to that asphalt like the carriageway does, so the 4 m terrain grid leaves no raised
   //   bank over the kerb with sky showing underneath.
   const gradedFillets=(options.junctionFillets||[]).filter(a=>a.gradeTerrain).map(a=>{const xs=a.ring.map(p=>p[0]),zs=a.ring.map(p=>p[1]);
     return {ring:a.ring,contains:prepareRingContains(a.ring),west:Math.min(...xs),east:Math.max(...xs),north:Math.min(...zs),south:Math.max(...zs),segments:segments.filter(s=>(a.routes||[]).includes(s.route.osm))};});
+  // Blended on the surface before the local junction correction, which is then added on top unchanged (the junction
+  // lowers its whole neighbourhood by one even offset, tests/junction-half-floor.mjs).
   function filletSurface(x,z){
-    const h=carriagewayHeight(x,z);
+    const h=previousSurface(x,z);
     for(const a of gradedFillets){if(!a.segments.length||x<a.west-14||x>a.east+14||z<a.north-14||z>a.south+14)continue;
       // Same reach as the lawn grading below (1.5 cells + 8 m), so the graded lawn meets the kerb at the asphalt height.
       const inside=a.contains(x,z)?1:1-ease(6,14,ringDistance(x,z,a.ring));if(!inside)continue;
@@ -216,12 +218,12 @@ export function createRoadNetwork(roads,height,tags={},options={}) {
       for(const s of a.segments){const t=clamp(((x-s.a.x)*s.dx+(z-s.a.z)*s.dz)/(s.length*s.length),0,1),px=s.a.x+s.dx*t,pz=s.a.z+s.dz*t,d=Math.hypot(x-px,z-pz),o=s.route.osm;
         if(!near.has(o)||d<near.get(o).d)near.set(o,{d,px,pz,half:s.width/2});}
       let sum=0,wsum=0,gap=Infinity;
-      for(const n of near.values()){const g=Math.max(0,n.d-n.half),w=1/((g+.5)*(g+.5));sum+=carriagewayHeight(n.px,n.pz)*w;wsum+=w;gap=Math.min(gap,g);}
-      if(!wsum)continue;return h+(sum/wsum-h)*inside*ease(0,4,gap);}
+      for(const n of near.values()){const g=Math.max(0,n.d-n.half),w=1/((g+.5)*(g+.5));sum+=previousSurface(n.px,n.pz)*w;wsum+=w;gap=Math.min(gap,g);}
+      if(!wsum)continue;return h+(sum/wsum-h)*inside*ease(2,6,gap);}   // zero within 2 m of a kerb: the 1.25 m grade grid never carries it onto a carriageway
     return h;
   }
   // On the shared grade grid like the other corrections, so asphalt, tiles and walking stay on the same triangles.
-  const filletOffset=gradedFillets.length?(options.sharedGradeGrid?gradeGrid((x,z)=>filletSurface(x,z)-carriagewayHeight(x,z)):(x,z)=>filletSurface(x,z)-carriagewayHeight(x,z)):null;
+  const filletOffset=gradedFillets.length?(options.sharedGradeGrid?gradeGrid((x,z)=>filletSurface(x,z)-previousSurface(x,z)):(x,z)=>filletSurface(x,z)-previousSurface(x,z)):null;
   const surfaceHeight=filletOffset?(x,z)=>carriagewayHeight(x,z)+filletOffset(x,z):carriagewayHeight;
   const filletWeight=(x,z,step)=>{let w=0;for(const a of gradedFillets){if(x<a.west-step*1.5-8||x>a.east+step*1.5+8||z<a.north-step*1.5-8||z>a.south+step*1.5+8)continue;w=Math.max(w,1-ease(step*1.5,step*1.5+8,ringDistance(x,z,a.ring)));}return w;};
   function gradeTerrain(mesh,protectedAreas=[]) {
