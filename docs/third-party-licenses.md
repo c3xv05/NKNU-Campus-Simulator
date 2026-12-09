@@ -13,7 +13,7 @@
 |---|---|---|---|---|
 | three.js 0.160.1（jsDelivr CDN 載入） | 3D 引擎 | MIT | 保留版權與授權聲明（見 credits.html） | 低 |
 | `three/examples/jsm/libs/stats.module.js`（隨 three 套件） | `?stats=1` 效能面板，平常不載入 | MIT | 同上 | 低 |
-| `adaptive-quality.js`、`tests/see-through-browser.py`（專案自寫） | 自動畫質、透空偵測 | 專案自身 | 沒有新增第三方依賴（測試沿用 Playwright） | 低 |
+| `adaptive-quality.js`、`dev-draw-breakdown.js`、`tests/see-through-browser.py`（專案自寫） | 自動畫質、繪製來源分析、透空偵測 | 專案自身 | 沒有新增第三方依賴（測試沿用 Playwright） | 低 |
 
 沒有字型檔、音訊檔或外部貼圖：介面用系統字型，音效由瀏覽器即時合成，柏油等紋理由程式產生（SOURCES.md 亦有記載）。
 
