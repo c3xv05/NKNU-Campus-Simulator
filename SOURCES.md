@@ -1,5 +1,7 @@
 # 校園位置與地形資料
 
+> 授權與第三方來源總表（義務、風險、待確認事項）見 [docs/third-party-licenses.md](docs/third-party-licenses.md)；遊戲內版權頁為 [credits.html](credits.html)。
+
 ## 建築、道路與校區輪廓
 
 - OpenStreetMap contributors，ODbL 1.0。原模型保留既有 OSM 幾何；本次未改動建築位置。
