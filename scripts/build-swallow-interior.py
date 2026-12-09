@@ -98,7 +98,7 @@ ELEVATORS = [
 # Exterior exits on 1F (flush with restaurant-quarter terrace at level 0.0 -> forceOpen=True)
 MANUAL_EXITS = {
     '1': [
-        {'line': [[-3.30, -10.30], [3.30, -10.30]], 'forceOpen': True},   # Front main entrance (4 wide double doors)
+        {'line': [[-3.00, -10.30], [3.00, -10.30]], 'forceOpen': True},   # Front main entrance between the door columns (三樘推拉門, user 2026-12-09)
         {'line': [[-0.60, 10.30], [3.30, 10.30]], 'forceOpen': True},     # Back main exit from 梯廳 toward P01 & Feiyan
         {'line': [[-28.80, -1.20], [-28.80, 0.35]], 'forceOpen': True},   # West side exit (2026-12 sheet: beside 復文書局, south of its partition)
         {'line': [[28.80, -1.45], [28.80, 0.35]], 'forceOpen': True},     # East side exit (2026-12 sheet)
@@ -149,7 +149,9 @@ SPACES_DEF = {
         ('麵食部（東）', None, 'corridor', [-19.4, 8.6]),
         ('早餐店', None, 'corridor', [-15.8, 8.6]),
         ('飲料店', None, 'corridor', [-12.6, 8.6]),
-        ('自助餐', None, 'corridor', [17.0, 8.6]),
+        ('自助餐', None, 'corridor', [16.0, 8.6]),
+        ('攤位一', None, 'corridor', [22.9, 8.6]),
+        ('攤位二', None, 'corridor', [26.3, -6.0]),
         ('書局', None, 'library', [-23.0, -6.0]),
         ('1F 梯廳', '104', 'corridor', [1.3, 5.8]),
         ('1F 男廁', '103', 'toilet', [-9.5, 6.5]),
@@ -217,6 +219,13 @@ SPACES_DEF = {
 # Partitions measured on the 2026-12 sheets (drawing metres; gaps are the drawn doorways).
 SOUTH_PILASTERS_1F = (-24.5, -10.5, 10.5, 17.5, 24.5)
 # 1F 書局 automatic sliding door (user 2026-12-09): the sheet's double door in the bookstore's south wall.
+# 1F main entrance (user 2026-12-09): three double-acting push/pull glass doors between the entrance columns; only the
+# middle one opens, the left and right ones are locked (closed leaves block). Jambs and mullions follow the sheet.
+SWING_DOORS = {'1': {'doors': [{'a': [-2.65, -10.20], 'b': [-0.975, -10.20], 'locked': True},
+                               {'a': [-0.825, -10.20], 'b': [0.825, -10.20], 'locked': False},
+                               {'a': [0.975, -10.20], 'b': [2.65, -10.20], 'locked': True}],
+                     'posts': [[-3.15, -10.30, -2.65, -10.10], [-0.975, -10.30, -0.825, -10.10],
+                               [0.825, -10.30, 0.975, -10.10], [2.65, -10.30, 3.15, -10.10]]}}
 AUTO_DOORS = {'1': [{'a': [-23.925, -1.35], 'b': [-22.225, -1.35], 'side': [0, -1]}]}
 
 PARTITIONS = {
@@ -235,7 +244,10 @@ PARTITIONS = {
         [-17.62, 3.35, -17.48, 10.10], [-14.12, 3.45, -13.98, 10.10],                                     # 麵食部 | 早餐店 | 飲料店
         [-21.28, 3.35, -21.14, 10.10],                                     # user 2026-12-09: 麵食部 split into two stalls (not on the sheet)
         # north-wall pilasters (0.75 m squares on the sheet, inside the facade wall on the C axis grid)
-        *[[cx - .375, -10.10, cx + .375, -9.60] for cx in (-24.5, -17.5, -10.5, -3.5, 3.5, 10.5, 17.5, 24.5)],
+        *[[cx - .375, -10.10, cx + .375, -9.60] for cx in (-24.5, -17.5, -10.5, 10.5, 17.5, 24.5)],
+        [-3.85, -10.30, -3.15, -9.62], [3.15, -10.30, 3.85, -9.62],          # entrance columns (sheet: x ±3.15..±3.85, through the wall)
+        [20.93, 3.35, 21.07, 10.10],                                         # 自助餐 | 攤位一: midway between the 17.5 and 24.5 columns (user 2026-12-09)
+        [24.125, -10.10, 24.265, -2.14],                                     # 攤位二: flush with the west face of the 24.5 north pilaster (user 2026-12-09)
         # south-wall pilasters (square + centre dot on the sheet) that the pair extraction missed (user 2026-12-09)
         *[[cx - .375, 9.60, cx + .375, 10.10] for cx in SOUTH_PILASTERS_1F],
     ],
@@ -477,7 +489,7 @@ def add_elevator_doors_and_dispenser(k):
 
 
 # 1F 用餐座位 zones: between the walls and the seating-edge squares of floor-1F.pdf (user 2026-12-09).
-DINING_ZONES_1F = ((-17.25, -3.90), (3.90, 28.60))
+DINING_ZONES_1F = ((-17.25, -3.90), (3.90, 24.125))   # east zone ends at the 攤位二 wall
 DINING_ZONE_Y = (-9.60, -2.14)      # inner face of the north-wall pilasters .. north edge of the square row
 SET_X, SET_Y = 1.85, 1.70           # rotated set footprint: table 0.85 + chairs both sides; table length 1.7
 AISLE_X, AISLE_Y = 0.80, 0.55   # chair-side aisle (between sets side by side) / table-end aisle
@@ -614,7 +626,7 @@ def add_canteen_and_hall_furniture(k, keep, walls_final):
 
     if k == '1':
         # 1F stalls (2026-12 sheet): 麵食部 / 早餐店 / 飲料店 behind their partitions, 自助餐 in the east bay.
-        for bx0, bx1, room in ((-24.0, -21.42, '麵食部（西）'), (-21.0, -17.95, '麵食部（東）'), (-17.15, -14.45, '早餐店'), (-13.70, -11.30, '飲料店'), (11.5, 22.5, '自助餐')):
+        for bx0, bx1, room in ((-24.0, -21.42, '麵食部（西）'), (-21.0, -17.95, '麵食部（東）'), (-17.15, -14.45, '早餐店'), (-13.70, -11.30, '飲料店'), (11.5, 20.6, '自助餐'), (21.4, 24.6, '攤位一')):
             front_c = [bx0, 6.75, bx1 - .9, 7.65]   # a 0.9 m gap at the partition end lets the vendors in behind
             if rect_clear(front_c, pad=.05, walls_only=True):   # behind the stall partitions: the door keep-out does not reach in here
                 add_box(front_c, 0.0, 0.90, 'white', room, block=True)
@@ -632,6 +644,15 @@ def add_canteen_and_hall_furniture(k, keep, walls_final):
                     add_box(back_c, 0.0, 0.88, 'steel', room, block=True)
                     add_box([sx0 + .2, 9.55, sx1 - .2, 9.85], 1.55, 2.05, 'metal', room, block=False)
         add_bookstore()
+        # 攤位二 (user 2026-12-09): north-east corner stall behind the x 24.125 wall, open to the south. Front counter on the
+        # seating-edge line with a 0.9 m gap at the east wall; back counter under the north window (kept below the 0.85 m sill).
+        G = '攤位二'
+        add_box([24.40, -3.05, 27.70, -2.30], 0.0, 0.90, 'white', G, block=True)
+        add_box([24.40, -3.05, 27.70, -2.30], 0.90, 0.96, 'steel', G, block=False)
+        add_box([24.60, -2.36, 27.50, -2.30], 0.96, 1.32, 'glass', G, block=False)
+        add_box([24.40, -10.08, 28.55, -9.40], 0.0, 0.84, 'steel', G, block=True)
+        add_box([28.00, -9.00, 28.55, -4.20], 0.0, 0.88, 'steel', G, block=True)            # side prep counter on the east wall
+        add_box([24.30, -6.00, 24.34, -4.60], 1.20, 2.00, 'board', G, block=False)          # menu board on the partition
         # 用餐座位 (user 2026-12-09): the 0.75 m squares on the sheet are the seating-area edge marks, not columns.
         # Tables stay inside the zones they close off with the walls (south edge y -2.14, inner edges x -/+3.9;
         # west zone ends at the 復文書局 wall) and are turned 90 degrees: long side north-south, chairs east/west.
@@ -1281,7 +1302,7 @@ for k in ORDER:
         'lintels': rects(lintel_mask.astype(np.uint8)),
         'sills': sills, 'heads': heads, 'windows': glass,
         'doors': door_list, 'exits': exits, 'stairs': stairs, 'doorLeaves': [[round(v, 3) for v in r] for r in door_leaves], 'fireDoors': [[round(v, 3) for v in r] for r in fire_doors],
-        'furniture': furniture, 'furnitureBlocks': fblocks, 'autoDoors': AUTO_DOORS.get(k, []),
+        'furniture': furniture, 'furnitureBlocks': fblocks, 'autoDoors': AUTO_DOORS.get(k, []), 'swingDoors': SWING_DOORS.get(k, {}).get('doors', []), 'doorPosts': SWING_DOORS.get(k, {}).get('posts', []),
         'spaces': [{'name': s['name'], 'num': s.get('num'), 'type': s['type'], 'anchor': world(s['anchor'])} for s in spaces]
     })
 
