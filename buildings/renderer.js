@@ -32,6 +32,8 @@ export function addBuildings(THREE,scene,campus,terrain,profiles,network){
    for(const [i,t]of p.tanks.entries()){const tank=new THREE.Mesh(new THREE.CylinderGeometry(t.radius,t.radius,a.height-.3,24),tankMat);tank.position.set(t.center[0],base+(a.height+.3)/2,t.center[1]);tank.name='sidegate-water-tank-'+i;tank.castShadow=true;group.add(tank);blockers.push(tank);const lid=new THREE.Mesh(new THREE.CylinderGeometry(t.radius-.25,t.radius-.25,.14,24),water);lid.position.set(t.center[0],base+a.height+.06,t.center[1]);group.add(lid);const rim=new THREE.Mesh(new THREE.TorusGeometry(t.radius-.12,.16,6,24),concrete);rim.rotation.x=Math.PI/2;rim.position.set(t.center[0],base+a.height+.13,t.center[1]);group.add(rim);}
    const detail=new THREE.Group();group.add(detail);entries.push({id:p.id,cx,cz,detail,shell,limit:p.detailDistance||145});continue;
   }else if(zhiliInterior)shell=zhiliInterior.shell;
+  // 效能（使用者 2026-12-09）：室內門牌、樓梯牌只在附近繪製；外牆的建築名稱招牌不在這個群組，照常顯示。
+  if(zhiliInterior?.detail)entries.push({id:p.id+'-interior',cx,cz,detail:zhiliInterior.detail,limit:p.interiorDetailDistance||80});
   else if(a.passage){
    const level=passageLevel(a,terrain);shell=solid(shape,lowerBase,level,'building-shell-'+p.id);
    for(const [i,region]of a.passage.shellRegions.entries()){const part=outline(region[0]);part.holes=region.slice(1).map(outline);solid(part,level,level+a.passage.clearHeight,'building-passage-side-'+i);}
