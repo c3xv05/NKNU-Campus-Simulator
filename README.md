@@ -25,7 +25,7 @@ python -m http.server 8000
 
 ## 開發工具
 
-- 效能面板：任一遊戲頁網址加 `?stats=1`，左下角顯示 FPS、目前解析度倍率（dpr）與 draw call／三角形數（`dev-stats.js`，three 內附 Stats，MIT）。
+- 效能面板：任一遊戲頁網址加 `?stats=1`，左下角顯示 FPS、目前解析度倍率（dpr）與 draw call／三角形數（`dev-stats.js`，three 內附 Stats，MIT；這組數字不含陰影）。「分析繪製」按鈕（`dev-draw-breakdown.js`）錄 5 幀，依場景物件分類列出主畫面與陰影的 draw call、三角形與物件數，並輸出到主控台；腳本可用 `await window.nknuDrawBreakdown(幀數)`。
 - 自動畫質（`adaptive-quality.js`，燕巢、和平、往返行車三頁）：依實際幀時間自動降低繪圖解析度（2 → 0.75 倍），最慢時再關掉燕巢的太陽陰影；變快會試著升回，並記住這台機器上次穩定的等級。網址 `?quality=auto|high|low` 可切換並記住；自動化瀏覽器預設固定最高，避免測試截圖受速度影響。
 - 透空偵測：`python tests/see-through-browser.py`（另開 `python -m http.server 8000`）把天空換成洋紅色、從上方往下拍 13 個地標，數天空像素；`SEE_THROUGH_FULL=1` 多拍四個方向，`@x,z:高度` 指定座標。既有透空記在 `tests/see-through-allow.json`，修好後刪掉該項；新透空或數量增加就失敗，標記圖在 `/tmp/nknu-see-through/`。
 - 截圖比對：`tests/visual_compare.py`（用法見檔案開頭），改地形、道路後可比對固定視角抓縫隙與浮空。
