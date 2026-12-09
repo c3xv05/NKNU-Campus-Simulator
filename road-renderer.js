@@ -143,9 +143,11 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
         quad([local(lateral,-hw+.45),local(lateral+.35,-hw+.45),local(lateral,hw-.45),local(lateral+.35,hw-.45)],'white');
       }
     }else if(cw.kind==='yellowBand'){
-      // Yellow rumble/crossing band (e.g. 環手星月大道 SW of Gym).
+      // Yellow rumble/crossing band (e.g. 環手星月大道 SW of Gym). cw.span=[right,left] carries it across a junction apron
+      // to the far kerb (S10/S11, scripts/build-s10-s11-junction.py); unclipped like the band span.
+      const [lo,hi]=cw.span||[-half,half];
       for(const fwd of [-hw+.2,0,hw-.2]){
-        quad([local(-half+.35,fwd-.22),local(half-.35,fwd-.22),local(-half+.35,fwd+.22),local(half-.35,fwd+.22)],'yellow');
+        quad([local(lo+.35,fwd-.22),local(hi-.35,fwd-.22),local(lo+.35,fwd+.22),local(hi-.35,fwd+.22)],'yellow',cw.span?null:undefined);
       }
     }
     for(const dir of cw.stopDirs||[]){
@@ -190,7 +192,7 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
   const inPathCut=(x,z)=>(campus?.pathCuts||[]).some(r=>inRing(x,z,r));
   // 圖資 Y junction (facilities/library-junction): no centre / edge lines inside the measured junction mouth.
   const libraryCut=campus?.libraryJunction?.markingCut;
-  function nearJunction(x,z,scale=.85,pad=1){if(libraryCut&&inRing(x,z,libraryCut))return true;const turn=campus?.s05S06Turn;if(turn&&Math.hypot(x-turn.junction[0],z-turn.junction[1])<turn.radius+(scale>.75?10:4))return true;if(x>54&&x<95&&z>-172&&z<-130&&Math.hypot(x-80,z+153)<24)return true;return network.junctions.some(j=>j.motor&&Math.hypot(j.x-x,j.z-z)<j.width*scale+pad);}
+  function nearJunction(x,z,scale=.85,pad=1){if(libraryCut&&inRing(x,z,libraryCut))return true;if((campus?.s10S11Junction?.markingCuts||[]).some(r=>inRing(x,z,r)))return true;const turn=campus?.s05S06Turn;if(turn&&Math.hypot(x-turn.junction[0],z-turn.junction[1])<turn.radius+(scale>.75?10:4))return true;if(x>54&&x<95&&z>-172&&z<-130&&Math.hypot(x-80,z+153)<24)return true;return network.junctions.some(j=>j.motor&&Math.hypot(j.x-x,j.z-z)<j.width*scale+pad);}
   function nearJunctionApproach(x,z){return network.junctions.some(j=>j.motor&&Math.hypot(j.x-x,j.z-z)<j.width*1.4+18);}
 
   for(const route of network.routes){if(route.entrance&&campus?.entranceApron?.ring)continue;currentRoute=route;
@@ -279,6 +281,23 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
   }
   // Motor asphalt and raised kerbs share one boundary and the same grade triangles.
   eachPlanTriangle(motorPavementPlan,triangle=>{for(const p of triangle)batches.asphalt.push(...vertex(...p,'asphalt'));});
+  // Wide graded aprons (gradeTerrain fillets, e.g. S10/S11): the terrain cut reaches a little past the rounded shared
+  // asphalt plan, so a thin asphalt band (0.1 m inside to 0.3 m outside the apron ring) closes the light-blue hairline
+  // seen from the lawn (2026-12-06 first-person check).
+  for(const area of network.junctionFillets||[])if(area.gradeTerrain){
+    const ring=area.ring,signed=ring.reduce((v,p,i)=>{const q=ring[(i+1)%ring.length];return v+p[0]*q[1]-q[0]*p[1];},0),out=signed>0?-1:1;
+    for(let i=0;i<ring.length;i++){
+      const a=ring[i],b=ring[(i+1)%ring.length],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<1e-4)continue;
+      const nx=-dz/l*out,nz=dx/l*out,o=.3,n=.1,q=[b[0]+nx*o,b[1]+nz*o],steps=Math.max(1,Math.ceil(l/.5));
+      // Short pieces so the band follows the shared grade surface instead of chording long ring edges.
+      for(let k=0;k<steps;k++){const u=k/steps,w=(k+1)/steps,A=[a[0]+dx*u,a[1]+dz*u],B=[a[0]+dx*w,a[1]+dz*w],
+        P=[A[0]+nx*o,A[1]+nz*o],Q=[B[0]+nx*o,B[1]+nz*o],R=[B[0]-nx*n,B[1]-nz*n],T=[A[0]-nx*n,A[1]-nz*n];
+        for(const v of [P,Q,R,P,R,T])batches.asphalt.push(...vertex(...v,'asphalt'));}
+      // Wedge to the next edge's band, so convex bends leave no notch.
+      const c=ring[(i+2)%ring.length],ex=c[0]-b[0],ez=c[1]-b[1],m=Math.hypot(ex,ez);
+      if(m>1e-4){const kx=-ez/m*out,kz=ex/m*out;for(const v of [b,q,[b[0]+kx*o,b[1]+kz*o]])batches.asphalt.push(...vertex(...v,'asphalt'));}
+    }
+  }
   if(campus?.entranceApron?.ring)for(let i=0;i<entranceMesh.length;i+=6)for(let k=0;k<6;k+=2)batches.asphalt.push(...vertex(entranceMesh[i+k],entranceMesh[i+k+1],'asphalt'));
   const entranceIds=new Set(network.routes.filter(r=>r.entrance).map(r=>r.osm));footprints.length=0;for(const a of pavement.all)if(!a.actual&&!entranceIds.has(a.osm))footprints.push(a.points);if(campus?.yongxuAccess?.groundFootprints){const kept=footprints.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),campus.yongxuAccess.groundClipRing).map(q=>q.map(([x,,z])=>[x,z])));footprints.length=0;footprints.push(...kept,...campus.yongxuAccess.groundFootprints);}footprints.push(...pathFootprints);
   for(const [type,positions] of Object.entries(batches)){

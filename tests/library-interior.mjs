@@ -54,4 +54,27 @@ assert.equal(s.blocked(...W(53.7,46.8),.35,base+4.5),true,'E stair east end guar
 // Floor containment: interior walls stay under their floor's slab (never poke into the slab above).
 for(const p of d.prisms)if(p.m==='inner'&&p.y1!==5.5){assert(p.y0<4.5?p.y1<=4.5-d.slab+.01:p.y1<=9.0-d.slab+.01,`inner prism ${p.y0}..${p.y1} violates slab containment`);}
 assert((d.skirts||[]).length>20,'sloped approach perimeter skirts present');
+// 2026-12-06 user review (NLSC 2023 PHOTO2): the east arc is a ~2 m pedestrian path from the lot's NE corner to the
+// paving outside the B1 glass arc (129), not a driveway; the lot includes the north stall-row strip.
+{const inv=(wx,wz)=>{const dx=wx-T.tx,dz=wz-T.tz;return[T.a*dx+T.b*dz,-T.b*dx+T.a*dz];};
+ const pts=k=>d.walks.filter(w=>w.k===k).flatMap(w=>{const o=[];for(let i=0;i<w.t.length;i+=2)o.push(inv(w.t[i],w.t[i+1]));return o;});
+ const park=pts('parking'),path=pts('east-path');assert(path.length>0,'east footpath present');
+ assert(Math.max(...park.map(p=>p[0]))<90.1,'no asphalt drive east of the lot');assert(Math.min(...park.map(p=>p[1]))<25.5,'lot reaches the north stall-row strip');
+ route('lot NE corner -> east footpath -> 129 outside the glass arc',[88.0,38.0],base+.1,[[3.6,5.4],[3.0,4.0],[2.0,4.6],[1.2,6.0],[-0.4,5.5],[-1.6,5.5],[-2.8,5.5],[-3.5,5.0],[-3.5,4.5],[-1.5,2.5]],0);}
+// 2026-12-07 user: the NW driveway meets the road like a street (road surface, R3 kerb returns) and its sides are lawn
+// slopes no steeper than about 1:2 down to the terrain instead of grey retaining walls.
+{const dw=d.walks.find(w=>w.k==='parking-driveway'),sl=d.walks.filter(w=>w.k==='driveway-slope');
+ assert(dw&&dw.m==='road','driveway is surfaced like the road');assert(sl.length&&sl[0].t.length>=60,'driveway lawn side slopes present');
+ let steep=0;for(const w of sl)for(let i=0;i<w.yv.length;i+=3){const P=[0,1,2].map(k=>[w.t[(i+k)*2],w.yv[i+k],w.t[(i+k)*2+1]]);
+  const u=[0,1,2].map(k=>P[1][k]-P[0][k]),v=[0,1,2].map(k=>P[2][k]-P[0][k]),n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],h=Math.hypot(n[0],n[2]);
+  if(Math.abs(n[1])>1e-9&&h/Math.abs(n[1])>1.2)steep++;}
+ assert(steep<=sl[0].yv.length/3*.05,`driveway side slopes too steep (${steep} triangles over 1:0.83)`);}
+// 2026-12-08 user (好的): the lot's own south/west rims are lawn slopes too; outside the lot south rim (also beside the
+// driveway slope, where the two lawns overlap) every point is covered by a walk surface, so no slit opens to the sky.
+{const ls=d.walks.filter(w=>w.k==='parking-slope');assert(ls.length&&ls[0].t.length>=600,'lot lawn rim slopes present');
+ const cover=(x,z)=>d.walks.some(w=>{for(let o=0;o<w.t.length;o+=6){const [ax,az,bx,bz,cx,cz]=w.t.slice(o,o+6),
+  d1=(x-bx)*(az-bz)-(ax-bx)*(z-bz),d2=(x-cx)*(bz-cz)-(bx-cx)*(z-cz),d3=(x-ax)*(cz-az)-(cx-ax)*(z-az);
+  if(!((d1<0||d2<0||d3<0)&&(d1>0||d2>0||d3>0)))return true;}return false;});
+ for(let x=31.2;x<=37.2;x+=.5)for(const dz of [.15,.6,1.2])assert(cover(x,-116.47+(x-30.93)*.035-dz),`lawn covers outside the lot south rim at x=${x.toFixed(1)}`);
+}
 console.log(JSON.stringify({result:'PASS',base:+base.toFixed(2),prisms:d.prisms.length,walks:d.walks.length,skirts:(d.skirts||[]).length,labels:d.labels.length}));

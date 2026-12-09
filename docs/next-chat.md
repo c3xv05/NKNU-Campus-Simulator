@@ -1,5 +1,97 @@
 # 新對話接續摘要
 
+## 2026-12-09（圖資大樓四周鋪面邊緣透空修補）
+
+使用者：「好的一併處理最後再合併」。之前提到的西側鋪面細縫，以及檢查時找到的其他透空，都一起修。全部在 `scripts/build-library-interior.py`：
+- **草坡外框 `_LOTW`**：原本只有停車場和 E 梯步道，現在擴大為停車場、E 梯步道、整圈 B1 apron、204 平台下的 B1 地面（`deck`）、129 玻璃弧外鋪面、東側步道，逐塊各跑一次 `lawn_slopes(..., flush=True)`。
+  - `flush=True`：鋪面與草地等高的邊也鋪一條短草帶，蓋住地形挖除邊（ground 的 0.05 m buffer）。之前這條縫會透出天空，西側台地沿線、204 平台外緣、129 外緣都是這樣。
+  - `_paved` 只剩建築 E1、車道、扇形廣場、p203、approach 和 E 梯本體。
+- **F 梯**：建築牆（x 86.0）和梯段（x 86.4）之間 0.4 m 的空隙原本會透空，現在用階梯狀側板（tread prism）填滿。
+- **apron 與東側步道重疊處**：原本兩個 walk 都排除了這塊（約 2 m² 空洞），現在由 apron 鋪面蓋住。
+- **驗證**：16 項測試全部通過。空拍檢查西側台地、204 平台、129、F 梯、停車場與車道口，都沒有透空；F 梯頂只剩 3～5 px 的邊角。
+- **合併前修正（CI）**：12-06 加上的 S10／S11 junction fillet 混合（`roads.js` `filletSurface`）造成兩項測試失敗：
+  - `junction-half-floor`：fillet 原本在 local junction offset 之後才混合，路口核心降低的量不再是均勻的 4.68 m。
+  - `court-garage-grade`：1.25 m grade grid 把修正插值到 S01 車道上，產生 0.3% 的上坡。
+  - 修正：改在 `previousSurface`（加 junction offset 之前）上混合，並從路緣外 2 m 才開始生效（`ease(2,6,gap)`）。
+  - 現在本機跑全部 `tests/*.mjs`，失敗的只剩 main 原本就有的項目（drive-route-browser、jiyuan-interior、lake-garage-browser、limited-cars-browser、zones；photo-buildings 是已知失敗）。
+
+## 2026-12-08（圖資大樓停車場西側全部改橫向車格並退縮）
+
+使用者：停車場卡到人行道，那一側的車格改橫向，東端對齊出入車道西緣。後續補充：「西側全部改成橫向，不要只有部分」。
+- 位置：`scripts/build-library-interior.py`，在 `PARK` 後面。車道西側原有的車格（北排 6 格直向 x 41.2–53.7，加上 E 梯旁南排 5 格 x 41.2–51.2）全部拿掉，改成一排 6 格橫向車格：
+  - 長軸東西向，每格 5.5 × 2.5 m，範圍 y 26.9–41.9。車從南北向的車道通道直接進出。
+  - 東端 `NW_STALL_E = 55.2`，也就是車道接停車場處的西緣；西端 `NW_STALL_W = 49.7`。
+- 停車場西側整片退到 x 49.3（車格西端外 0.4 m）。
+- 新增 `E_STAIR_WALK`（apron 鋪面，box 40.2–49.35 × 43.8–45.8），沿 E 梯北側護牆接到停車場，E 梯底部仍可走到停車場。
+- 草坡：停車場、E_STAIR_WALK、建築西北角的 apron（`_APRON_NW`）合成一個外框（`_LOTW`），一起產生 `parking-slope` 草坡。apron 在 0 高，停車場在 0.012。E 梯本身（box 40.2–54.1 × 45.5–47.95）算鋪面，不鋪草坡。
+- S11 人行道不再被裁，尾端完整收圓。
+- 重建順序同下。測試全部通過，空拍與地面截圖都沒有透空。
+
+## 2026-12-08（圖資大樓西北停車場外緣改草坡）
+
+使用者回答「好的」：停車場本身的南、西緣原本是比草地高約 1～2 m 的灰色護牆，改成和車道兩側一樣的草坡。
+- **作法**：`scripts/build-library-interior.py`
+  - 草坡邏輯抽成共用函式 `lawn_slopes()`，車道兩側與停車場共用。
+  - 停車場用 walk kind `parking-slope`。取樣點沿 `PARK` 外框每 0.5 m 一個，凸角以 ≤15° 的扇形法線繞過去。
+  - 寬度做鄰點平滑（`smooth=2`），環狀相接（`closed=True`）。
+  - 山坡比 1:2 還陡時，草坡接在最緩的點，外緣再沿地形坡度多伸出 0.3 m。
+  - 貼著鋪面（apron、建築、東側步道、車道）的邊不做草坡。車道草坡不算鋪面：兩片草坡在西北角重疊，較高的那片會顯示出來，所以停車場邊沒有灰牆也沒有縫。
+- **地形與人行道磚**：
+  - 停車場草坡只放進 `site.cuts`（`ground_cut`），用來挖地形。
+  - 不放進 `groundOutline`，因為它也會裁掉 sidewalk-plan 的人行道磚。草坡會接在磚的頂緣，要是磚被裁掉，下一次重建草坡就會跑得更遠，形成循環。
+  - 車道草坡仍和 12-07 一樣放在 `groundOutline` 裡。
+  - 如果重建後 `data/sidewalk-plan.js` 在車道西側多出磚，先 `git checkout` 這兩個 plan 檔，再照順序重建。
+- **高度查詢**：`library-heights.mjs` 的 `ground` 查詢加上 `gradeCampusCorridors` 與 `gradeTeachingAccess`，與實際地形相差 ≤2 cm。查詢資料可以從 stdin 讀（參數 `-`）。
+- **繪圖**：`interior.js` 對 `lawn` 做 xz 同點法線平均（`smoothNormals`），草坡上不會出現條紋。
+- **驗證**：
+  - `tests/library-interior.mjs` 新增斷言：草坡存在，停車場南緣外 0.15／0.6／1.2 m 都有 walk 面覆蓋。
+  - 16 項測試同 12-07，都通過。
+  - 空拍與地面截圖沒有透空。
+- **未處理**：圖資大樓西側 apron 樓梯下方有一處透空，HEAD 就有，不是這次造成的。
+
+## 2026-12-07（圖資大樓西北停車場車道口接路：R3 轉角、路面同色、兩側草坡）
+
+使用者：停車場入口接到道路的部分處理一下。修改都在 `scripts/build-library-interior.py`（`NW_DRIVE` 一段）：
+- **入口轉角**：車道與 S10／S11 路口的柏油（`motor-pavement-plan.js` regions 加 `junctionFillets`）做 R3 m 圓角收邊（closing 後只保留同時貼著車道與馬路的小塊）。車道鋪面只伸進車道內 0.3 m，不再整片蓋在馬路上。
+- **路面**：車道改用新材質 `road`（`interior.js`，0x3d4248，雜訊和 `road-renderer.js` 相同），接口沒有色差。停車場本身仍是 `asphalt`，顏色在停車場邊界才變。
+- **高度**：車道距路緣 4 m 內緩接到最近路緣點的 `surfaceHeight + 0.04`，接口高差 ≤ 2 cm。`library-heights.mjs` 新增 `road` 查詢。
+- **兩側**：原本最高 1.3 m 的灰色護牆改成草坡（新材質 `lawn`，walk kind `driveway-slope`）：
+  - 坡度最陡約 1:2，接到整坡後的地形；遇到人行道磚或路側花圃就接在它們的頂緣，不讓切開的側面露出來。
+  - 草坡外緣比地形挖除多 0.15 m；車道邊下方保留細的 trim 裙邊。
+  - `library-heights.mjs` 新增 `ground` 查詢，回傳 [地形高, 是否為磚／花圃, 頂高]。
+- **車道寬度**：西緣過了入口後內縮 0.9 m（車道寬 6.7 m）。S11 人行道比車道低 0.5 m、原本只隔 0.25 m，內縮後草坡才能維持約 1:2。
+- 重建順序與 2026-12-06 相同：`REBUILD_WINDOW=20,-180,105,-50`，跑 pedestrian-patches → sidewalk-plan → motor-pavement-plan → road-regions，再跑 `build-library-interior.py` 和 `build-building-catalog.py`。groundOutline 會改變 sidewalk-plan，所以 library interior 要前後各跑一次。
+- 驗證：
+  - `tests/library-interior.mjs` 新增斷言：車道為 road 材質、草坡存在、陡於 1:0.83 的三角形不超過 5%。
+  - 以下測試都通過：library-interior、library-junction、roads、road-markings、sidewalk-level、frontage-alignment、arrival-landscape、roadside-planters、relocation-window、travel-landscape、s05-frontage-grade、selected-road-widths、developer-travel、campus-plazas、court-access、garage-s11。
+  - 已用 Playwright 從空拍與地面截圖檢查接縫。
+- 未處理：停車場本身南／西緣仍是灰色護牆（停車場比草地高約 1 m）。→ 2026-12-08 已改草坡。
+
+## 2026-12-06（圖資大樓北側停車場比照正射影像、東側弧線改為人行步道、S10／S11 路口南緣）
+
+使用者走查 NLSC 2023 正射影像比對後的決定：1. 東北角繞到東側的弧線是**人行步道**，通到圖資大樓一樓（遊戲 B1）圓弧玻璃外的 129 戶外區；2. 處理 S10／S11 路口南緣；3. 停車場比照現實；4. 缺的樓梯不處理。此條取代同日前一條「東側弧形聯絡車道」與停車場範圍的描述。
+- `scripts/build-library-interior.py`：
+  - `EAST_DRIVE` 改為 `EAST_PATH`，是 2 m 寬鋪面步道，walk kind 為 `east-path`。鋪面比地形挖除寬 0.15 m，避免露出天空色細縫；外緣做 trim 裙邊。
+  - `PARK` 東界收在 x 90。新增北排停車格帶 `box(48.5,25.3,90,28.3)`，停車格線 y 25.8–31.0、x 63–88，共 11 格。
+  - 西北車道口 `NW_START` 從 7.2 改為 5.0，接上加寬後的 S10／S11 路口。
+- `scripts/build-s10-s11-junction.py`：
+  - 路口廣場南緣依正射影像的可見瀝青與黃色穿越帶重描（多出約 522 m²），並以漸收的曲線接回 S11 路緣。
+  - fillet 加上 `gradeTerrain:true` 與 `routes:[S10,S11]`。
+  - `campus.s10S11Junction.markingCuts` 會收起廣場內的車道線。
+- `roads.js`：
+  - `gradeTerrain` 的 fillet 用兩條路中心線高度做反距離加權的路面（`filletSurface`）。
+  - 加權結果以 `gradeGrid` 的偏移量疊加，`sidewalk-level` 仍然精確。
+  - 地形在 fillet 周圍 8 m 內一起整平，不再出現瀝青懸空或下陷。
+- `road-renderer.js`：gradeTerrain fillet 的環邊加一圈瀝青帶（內 0.1 m、外 0.3 m，每 0.5 m 切一段貼合路面，凸角補楔形），蓋住路緣髮絲縫。
+- `data/road-markings.js`：`xingyue-gym-sw` 穿越帶加 `span:[-3.5,10.6]`，延伸到加寬後的南緣。
+- 局部重建用 `REBUILD_WINDOW=20,-180,105,-50`，依序跑 `build-pedestrian-patches` → `build-sidewalk-plan` → `build-motor-pavement-plan` → `build-road-regions`，再跑 `build-library-interior.py` 和 `build-building-catalog.py`。
+- 注意：
+  - 南緣被樹冠遮住，是依可見瀝青和穿越帶推估的；EMAP 道路範圍再往南 1–2 m。
+  - 北排停車格在正射影像上可能有部分是建築陰影。
+- 驗證：
+  - 以下測試全數通過：`library-interior`（新增東側步道從停車場東北角走到 129 的斷言）、`library-junction`、`roads`、`road-markings`、`sidewalk-level`、`frontage-alignment`、`arrival-landscape`、`roadside-planters`、`relocation-window`、`travel-landscape`、`s05-frontage-grade`、`selected-road-widths`、`developer-travel`、`campus-plazas`。
+  - Playwright 地面與空拍截圖確認接縫。
+
 ## 2026-12-08（S02／S03 西側人行道止於映月湖，不到大門）
 
 使用者更正：現實中師大路西側人行道沒有到大門，映月湖以南的西側人行道要拿掉。
