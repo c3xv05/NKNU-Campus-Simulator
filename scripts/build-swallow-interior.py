@@ -150,8 +150,8 @@ SPACES_DEF = {
         ('早餐店', None, 'corridor', [-15.8, 8.6]),
         ('飲料店', None, 'corridor', [-12.6, 8.6]),
         ('自助餐', None, 'corridor', [16.0, 8.6]),
-        ('攤位一', None, 'corridor', [22.9, 8.6]),
-        ('攤位二', None, 'corridor', [26.3, -6.0]),
+        ('關東煮', None, 'corridor', [22.9, 8.6]),
+        ('飲料店（東北）', None, 'corridor', [26.3, -6.0]),
         ('書局', None, 'library', [-23.0, -6.0]),
         ('1F 梯廳', '104', 'corridor', [1.3, 5.8]),
         ('1F 男廁', '103', 'toilet', [-9.5, 6.5]),
@@ -246,8 +246,8 @@ PARTITIONS = {
         # north-wall pilasters (0.75 m squares on the sheet, inside the facade wall on the C axis grid)
         *[[cx - .375, -10.10, cx + .375, -9.60] for cx in (-24.5, -17.5, -10.5, 10.5, 17.5, 24.5)],
         [-3.85, -10.30, -3.15, -9.62], [3.15, -10.30, 3.85, -9.62],          # entrance columns (sheet: x ±3.15..±3.85, through the wall)
-        [20.93, 3.35, 21.07, 10.10],                                         # 自助餐 | 攤位一: midway between the 17.5 and 24.5 columns (user 2026-12-09)
-        [24.125, -10.10, 24.265, -2.14],                                     # 攤位二: flush with the west face of the 24.5 north pilaster (user 2026-12-09)
+        [20.93, 3.35, 21.07, 10.10],                                         # 自助餐 | 關東煮: midway between the 17.5 and 24.5 columns (user 2026-12-09)
+        [24.125, -10.10, 24.265, -2.14],                                     # 飲料店（東北）: flush with the west face of the 24.5 north pilaster (user 2026-12-09)
         # south-wall pilasters (square + centre dot on the sheet) that the pair extraction missed (user 2026-12-09)
         *[[cx - .375, 9.60, cx + .375, 10.10] for cx in SOUTH_PILASTERS_1F],
     ],
@@ -489,7 +489,7 @@ def add_elevator_doors_and_dispenser(k):
 
 
 # 1F 用餐座位 zones: between the walls and the seating-edge squares of floor-1F.pdf (user 2026-12-09).
-DINING_ZONES_1F = ((-17.25, -3.90), (3.90, 24.125))   # east zone ends at the 攤位二 wall
+DINING_ZONES_1F = ((-17.25, -3.90), (3.90, 24.125))   # east zone ends at the 飲料店（東北） wall
 DINING_ZONE_Y = (-9.60, -2.14)      # inner face of the north-wall pilasters .. north edge of the square row
 SET_X, SET_Y = 1.85, 1.70           # rotated set footprint: table 0.85 + chairs both sides; table length 1.7
 AISLE_X, AISLE_Y = 0.80, 0.55   # chair-side aisle (between sets side by side) / table-end aisle
@@ -626,7 +626,7 @@ def add_canteen_and_hall_furniture(k, keep, walls_final):
 
     if k == '1':
         # 1F stalls (2026-12 sheet): 麵食部 / 早餐店 / 飲料店 behind their partitions, 自助餐 in the east bay.
-        for bx0, bx1, room in ((-24.0, -21.42, '麵食部（西）'), (-21.0, -17.95, '麵食部（東）'), (-17.15, -14.45, '早餐店'), (-13.70, -11.30, '飲料店'), (11.5, 20.6, '自助餐'), (21.4, 24.6, '攤位一')):
+        for bx0, bx1, room in ((-24.0, -21.42, '麵食部（西）'), (-21.0, -17.95, '麵食部（東）'), (-17.15, -14.45, '早餐店'), (-13.70, -11.30, '飲料店'), (11.5, 20.6, '自助餐'), (21.4, 24.6, '關東煮')):
             front_c = [bx0, 6.75, bx1 - .9, 7.65]   # a 0.9 m gap at the partition end lets the vendors in behind
             if rect_clear(front_c, pad=.05, walls_only=True):   # behind the stall partitions: the door keep-out does not reach in here
                 add_box(front_c, 0.0, 0.90, 'white', room, block=True)
@@ -644,15 +644,25 @@ def add_canteen_and_hall_furniture(k, keep, walls_final):
                     add_box(back_c, 0.0, 0.88, 'steel', room, block=True)
                     add_box([sx0 + .2, 9.55, sx1 - .2, 9.85], 1.55, 2.05, 'metal', room, block=False)
         add_bookstore()
-        # 攤位二 (user 2026-12-09): north-east corner stall behind the x 24.125 wall, open to the south. Front counter on the
+        # 飲料店（東北） (user 2026-12-09): north-east corner stall behind the x 24.125 wall, open to the south. Front counter on the
         # seating-edge line with a 0.9 m gap at the east wall; back counter under the north window (kept below the 0.85 m sill).
-        G = '攤位二'
+        G = '飲料店（東北）'
         add_box([24.40, -3.05, 27.70, -2.30], 0.0, 0.90, 'white', G, block=True)
         add_box([24.40, -3.05, 27.70, -2.30], 0.90, 0.96, 'steel', G, block=False)
         add_box([24.60, -2.36, 27.50, -2.30], 0.96, 1.32, 'glass', G, block=False)
         add_box([24.40, -10.08, 28.55, -9.40], 0.0, 0.84, 'steel', G, block=True)
         add_box([28.00, -9.00, 28.55, -4.20], 0.0, 0.88, 'steel', G, block=True)            # side prep counter on the east wall
         add_box([24.30, -6.00, 24.34, -4.60], 1.20, 2.00, 'board', G, block=False)          # menu board on the partition
+        for dy in (-8.70, -8.05, -7.40):                                                     # tea urns / dispensers on the prep counter
+            add_box([28.08, dy, 28.50, dy + .50], 0.88, 1.45, 'steel', G, block=False)
+            add_box([28.04, dy + .18, 28.08, dy + .32], 1.00, 1.08, 'dark', G, block=False)  # tap
+        add_box([28.05, -6.60, 28.50, -5.60], 0.88, 1.30, 'white', G, block=False)          # sealing machine
+        for dx in (25.0, 25.35, 25.70):                                                      # cup stacks on the front counter
+            add_box([dx, -2.95, dx + .12, -2.83], 0.96, 1.22, 'white', G, block=False)
+        # 關東煮 (user 2026-12-09): an oden cooker with a divided steaming tray on the front counter.
+        add_box([21.60, 6.85, 23.10, 7.55], 0.96, 1.18, 'steel', '關東煮', block=False)
+        for i in range(3):
+            add_box([21.66 + i * .48, 6.91, 22.06 + i * .48, 7.49], 1.18, 1.20, 'dark', '關東煮', block=False)
         # 用餐座位 (user 2026-12-09): the 0.75 m squares on the sheet are the seating-area edge marks, not columns.
         # Tables stay inside the zones they close off with the walls (south edge y -2.14, inner edges x -/+3.9;
         # west zone ends at the 復文書局 wall) and are turned 90 degrees: long side north-south, chairs east/west.
