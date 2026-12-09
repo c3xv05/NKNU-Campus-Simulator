@@ -23,6 +23,6 @@ export function mountStats(renderer) {
     stats.update();
     if (tick++ % 30) return; // 第一幀立刻更新，之後每 30 幀一次
     const { render, memory } = renderer.info;
-    label.textContent = `calls ${render.calls} · tris ${render.triangles} · geometries ${memory.geometries} · textures ${memory.textures}`;
+    label.textContent = `dpr ${renderer.getPixelRatio()} · calls ${render.calls} · tris ${render.triangles} · geometries ${memory.geometries} · textures ${memory.textures}`;
   };
 }

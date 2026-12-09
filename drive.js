@@ -17,6 +17,8 @@ import { MAJOR_KINDS } from './drive-landmarks.js';
 import { createDayNight } from './day-night.js';
 import { createAmbientAudio } from './ambient-audio.js';
 import { createCockpit } from './drive-cockpit.js';
+import { mountStats } from './dev-stats.js';
+import { mountAdaptiveQuality } from './adaptive-quality.js';
 
 const MULTIPLIERS = [1, 2, 5, 10, 20];
 const KMH = 1 / 3.6;
@@ -133,6 +135,8 @@ function setupStart() {
 // ---------------------------------------------------------------------------------------------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+const perfStats = mountStats(renderer);
+const quality = mountAdaptiveQuality(renderer, { maxRatio: Math.min(devicePixelRatio, 1.5) });
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 $('scene').append(renderer.domElement);
@@ -1028,6 +1032,7 @@ function render(realDt) {
   if (debugView.top) { camera.position.copy(car.mesh.position).add(new THREE.Vector3(0.01, debugView.top, 0)); camLook.copy(car.mesh.position); }
   camera.lookAt(camLook);
   renderer.render(scene, camera);
+  perfStats(); quality.tick(performance.now());
   updateHud(f);
   drawMinimap();
 }
