@@ -1,5 +1,6 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
 import {mountStats} from './dev-stats.js';
+import {mountAdaptiveQuality} from './adaptive-quality.js';
 import {createAvatar} from './avatar.js';
 import {createScooter} from './scooter.js';
 import {mountCampusSwitcher} from './campus-switcher.js';
@@ -59,7 +60,7 @@ async function start(){
  await loadingStage('準備地面與道路…',52);
  const scene=new THREE.Scene();scene.background=new THREE.Color('#a4d8ec');scene.fog=new THREE.Fog('#a4d8ec',380,1000);
  const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,1300);
- const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.outputColorSpace=THREE.SRGBColorSpace;$('scene').append(renderer.domElement);const perfStats=mountStats(renderer);
+ const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.outputColorSpace=THREE.SRGBColorSpace;$('scene').append(renderer.domElement);const perfStats=mountStats(renderer);const quality=mountAdaptiveQuality(renderer,{maxRatio:Math.min(devicePixelRatio,1.5)});
  const hemi=new THREE.HemisphereLight(0xffffff,0x6c8560,2.5);scene.add(hemi);
  const sun=new THREE.DirectionalLight(0xfff3d9,2.3);sun.position.set(-180,300,100);scene.add(sun);
  const material=color=>new THREE.MeshStandardMaterial({color,roughness:.9}),obstacles=[];
@@ -517,7 +518,7 @@ async function start(){
   if(active)audio.update({dt,daylight:dayNight.state.daylight,indoor:view.indoor,height:aerial?aerialHeight:0,nearWater:null,walkSpeed,ground:view.indoor?'tile':world.groundKind(player.position.x,player.position.z,player.position.y),vehicle:driving?'car':riding?'scooter':null,speed});
   if(dayNight.state.mode==='real'&&now>clockAt){clockAt=now+15000;$('timeNow').textContent='目前校園時間 '+formatHour(dayNight.hour())+'（依你的裝置時鐘）';}
   $('speed').textContent=aerial?`飛行 ${Math.round(aerialHeight)} m`:driving||riding?`${Math.abs(speed*3.6).toFixed(0)} km/h`:firstPerson()?'第一人稱':'步行';
-  coordinates.update(now);drawMaps();renderer.render(scene,camera);perfStats();
+  coordinates.update(now);drawMaps();renderer.render(scene,camera);perfStats();quality.tick(now);
  }
  drawMaps();requestAnimationFrame(animate);
 }
