@@ -550,6 +550,10 @@ def flight(x0, x1, ya, yb, h0, h1, n, axis='y', name='F'):
         prism(q, min(h0, h1) - .5, h, 'tread', False); walk(q, h, None, render=False, kind='stair-' + name)
 flight(85.75, 88.2, 56.85, 59.0, H, H, 1, name='F')                    # top landing at the shifted door (south of col 825)
 flight(86.4, 88.2, 59.0, 71.0, H, 0.0, 26, name='F')                   # straight run down to the B1 ground
+# 2026-12-09: the 0.4 m slot between the building wall (x 86.0) and the flight showed sky; a stepped stringer fills it
+for _i in range(26):
+    prism(box(85.95, 59.0 + 12.0 * _i / 26, 86.45, 59.0 + 12.0 * (_i + 1) / 26), -.5, H * (1 - (_i + 1) / 26) + .02, 'tread', False)
+prism(box(85.95, 56.85, 86.45, 59.0), -.5, H, 'tread', False)
 prism(LineString([(88.25, 56.85), (88.25, 71.0)]).buffer(.06), 0, H + 1.1, 'rail')
 flight(45.8, 47.8, 41.9, 52.3, 0.0, H, 26, axis='x', name='E')         # E梯 along the north wall (rises east to H)
 flight(45.8, 47.8, 52.3, 53.7, H, H, 1, axis='x', name='E')            # E梯 top landing
@@ -656,7 +660,7 @@ for dd in _dists:
     if ROAD_D.distance(P) < .05 or (P.y > NW_END - .05 and dd not in _corners): continue
     _samples.append(((P.x, P.y), (nx, ny)))
 _OFF = [.25 * j for j in range(1, 21)]
-def lawn_slopes(samples, inner_height, blocked, kerb_query=None, smooth=0, closed=False):
+def lawn_slopes(samples, inner_height, blocked, kerb_query=None, smooth=0, closed=False, flush=False):
     """Lawn slopes (at most about 1:2) from a paved edge down/up to the graded terrain.
     samples: [(point, outward unit normal)] along the edge in order; inner_height(i, point) gives the edge height
     (relative to BASE); blocked(i, q) stops the search outward. A sidewalk tile or roadside planter met on the way
@@ -700,7 +704,8 @@ def lawn_slopes(samples, inner_height, blocked, kerb_query=None, smooth=0, close
     tris_, yv, polys = [], [], []
     for (p0, n0, h0, b0), (p1, n1, h1, b1) in zip(prof, prof[1:] + (prof[:1] if closed else [])):
         if math.dist(p0, p1) > .8 or b0 is None or b1 is None: continue
-        if abs(h0 - b0[1]) < .03 and abs(h1 - b1[1]) < .03: continue
+        # flush edges get a short lawn band too (flush=True): it covers the terrain-cut rim, which otherwise opens a sky slit
+        if abs(h0 - b0[1]) < .03 and abs(h1 - b1[1]) < .03 and not flush: continue
         # the lawn runs past the terrain-cut rim along the terrain's gradient, so no slit shows at the cut edge
         # (onto a tile / planter edge the overhang stays 1 cm under its top instead)
         ov = [.15 if b[2] else .3 for b in (b0, b1)]   # tiles: 0.15 m just under their top; terrain: 0.3 m along its gradient
@@ -723,7 +728,7 @@ NW_SLOPES = unary_union(_slope_polys).buffer(.02) if _slope_polys else Polygon()
 
 apron = unary_union([E1.buffer(2.2, join_style=2).difference(E1), PARK, box(40.2, 45.8, 42.1, 47.9), E_STAIR_WALK]).difference(deck.buffer(.3)).difference(fan.buffer(.3))
 apron = apron.difference(box(85.9, 56.6, 88.4, 71.0)).difference(box(41.9, 45.5, 54.0, 47.85))
-walk(apron.difference(PARK).difference(EAST_PATH), .0, 'paving', kind='apron')
+walk(apron.difference(PARK), .0, 'paving', kind='apron')   # incl. where the east path overlaps it (that piece was walked by neither)
 walk(EAST_PATH.buffer(.15).difference(apron).difference(PARK).difference(E1.buffer(.2)), .0, 'paving', kind='east-path')   # paving 15 cm past the terrain-cut rim
 walk(EAST_OUT_1F.intersection(E2).difference(apron), .0, 'paving', kind='129')
 walk(PARK, .012, 'asphalt', kind='parking')
@@ -745,33 +750,43 @@ for ring_coords in [list(p.exterior.coords) for p in parts(park_east_union.simpl
 # The driveway's own lawn slopes are not paving: the two lawns overlap there and the higher one shows (both are fills
 # above the terrain), so the lot rim beside the driveway slope gets no grey wall and no slit.
 # The walk from the E stair foot to the lot (E_STAIR_WALK, paving at 0) shares the lot's outline and lawn slopes.
-# The apron round the building's NW corner (beside the E stair foot) joins it too, so its free rim gets the same lawn.
-_APRON_NW = apron.difference(PARK).intersection(box(30.0, 40.0, 49.5, 50.0))
-_LOTW = max(parts(unary_union([PARK, E_STAIR_WALK, _APRON_NW]).buffer(0)), key=lambda q: q.area)
-_paved = unary_union([apron.difference(PARK).difference(E_STAIR_WALK).difference(_APRON_NW), E1, EAST_PATH, NW_DRIVE, EAST_OUT_1F, deck, fan,
-                      box(40.2, 45.5, 54.1, 47.95)]).buffer(.05)
-_lc = list(_LOTW.exterior.simplify(.01).coords)[:-1]
+# 2026-12-09 user (一併處理): the whole B1 apron round the building joins the outline, so every free paving rim gets the
+# lawn (a short band where it is flush with the lawn: the terrain-cut rim showed sky along the west terrace before).
+_APRON_ALL = apron.difference(PARK)
+# the B1 ground under the 204 deck (half-open 125, at 0) meets the lawn along the deck's outer edge too
+# (and the 129 paving outside the glass arc and the east footpath, also at 0)
+_LOTW = unary_union([PARK, E_STAIR_WALK, _APRON_ALL, deck, EAST_OUT_1F.intersection(E2), EAST_PATH]).buffer(0)
+_paved = unary_union([E1, EAST_PATH, NW_DRIVE, EAST_OUT_1F, deck, fan, p203, approach_raw,
+                      box(40.2, 45.5, 54.1, 47.95)]).difference(_LOTW).buffer(.05)
 def _out(a, b):
     dx, dy = b[0] - a[0], b[1] - a[1]; l = math.hypot(dx, dy); n = (dy / l, -dx / l)
     m = ((a[0] + b[0]) / 2 + n[0] * .3, (a[1] + b[1]) / 2 + n[1] * .3)
     return n if not _LOTW.contains(Point(m)) else (-n[0], -n[1])
-_lsamples = []
-for _k in range(len(_lc)):
-    _a, _b = _lc[_k], _lc[(_k + 1) % len(_lc)]; _n = _out(_a, _b); _n0 = _out(_lc[_k - 1], _a)
-    _ang = math.atan2(_n0[0] * _n[1] - _n0[1] * _n[0], _n0[0] * _n[0] + _n0[1] * _n[1])
-    _bis = (_n0[0] + _n[0], _n0[1] + _n[1]); _bl = math.hypot(*_bis) or 1
-    if not _LOTW.contains(Point(_a[0] + _bis[0] / _bl * .3, _a[1] + _bis[1] / _bl * .3)) and abs(_ang) > .05:
-        # convex corner: a fan of normals turning from the previous edge's to this edge's, so the lawn rounds it
-        _st = max(2, int(math.ceil(abs(_ang) / math.radians(15)))); _a0 = math.atan2(_n0[1], _n0[0])
-        _fan = [(math.cos(_a0 + _ang * t / _st), math.sin(_a0 + _ang * t / _st)) for t in range(_st + 1)]
-    else:
-        _fan = [(_bis[0] / _bl, _bis[1] / _bl)]
-    _cnt = max(1, int(math.dist(_a, _b) / .5))
-    for _P, _nn in [(_a, f) for f in _fan] + [((_a[0] + (_b[0] - _a[0]) * t / _cnt, _a[1] + (_b[1] - _a[1]) * t / _cnt), _n) for t in range(1, _cnt)]:
-        if _paved.contains(Point(_P[0] + _nn[0] * .3, _P[1] + _nn[1] * .3)): continue
-        _lsamples.append((_P, _nn))
-_lt, _lyv, _lpolys, _ = lawn_slopes(_lsamples, lambda i, p, gh: .012 if PARK.distance(Point(p)) < .01 else 0.0,
-                                    lambda i, p, q: _paved.contains(Point(q)) or ROAD_D.distance(Point(q)) < .3, smooth=2, closed=True)
+_lt, _lyv, _lpolys = [], [], []
+for _part in parts(_LOTW):
+    if _part.area < 1.0: continue
+    _lc = list(_part.exterior.simplify(.01).coords)[:-1]
+    _lsamples = []
+    for _k in range(len(_lc)):
+        _a, _b = _lc[_k], _lc[(_k + 1) % len(_lc)]
+        if math.dist(_a, _b) < 1e-6: continue
+        _n = _out(_a, _b); _n0 = _out(_lc[_k - 1], _a)
+        _ang = math.atan2(_n0[0] * _n[1] - _n0[1] * _n[0], _n0[0] * _n[0] + _n0[1] * _n[1])
+        _bis = (_n0[0] + _n[0], _n0[1] + _n[1]); _bl = math.hypot(*_bis) or 1
+        if not _LOTW.contains(Point(_a[0] + _bis[0] / _bl * .3, _a[1] + _bis[1] / _bl * .3)) and abs(_ang) > .05:
+            # convex corner: a fan of normals turning from the previous edge's to this edge's, so the lawn rounds it
+            _st = max(2, int(math.ceil(abs(_ang) / math.radians(15)))); _a0 = math.atan2(_n0[1], _n0[0])
+            _fan = [(math.cos(_a0 + _ang * t / _st), math.sin(_a0 + _ang * t / _st)) for t in range(_st + 1)]
+        else:
+            _fan = [(_bis[0] / _bl, _bis[1] / _bl)]
+        _cnt = max(1, int(math.dist(_a, _b) / .5))
+        for _P, _nn in [(_a, f) for f in _fan] + [((_a[0] + (_b[0] - _a[0]) * t / _cnt, _a[1] + (_b[1] - _a[1]) * t / _cnt), _n) for t in range(1, _cnt)]:
+            if _paved.contains(Point(_P[0] + _nn[0] * .3, _P[1] + _nn[1] * .3)): continue
+            _lsamples.append((_P, _nn))
+    if len(_lsamples) < 2: continue
+    _t, _yv, _pl, _ = lawn_slopes(_lsamples, lambda i, p, gh: .012 if PARK.distance(Point(p)) < .01 else 0.0,
+                                  lambda i, p, q: _paved.contains(Point(q)) or ROAD_D.distance(Point(q)) < .3, smooth=2, closed=True, flush=True)
+    _lt += _t; _lyv += _yv; _lpolys += _pl
 walks.append({'t': [round(v, 3) for v in _lt], 'y': .012, 'yv': _lyv, 'm': 'lawn', 'k': 'parking-slope'})
 LOT_SLOPES = unary_union(_lpolys).buffer(.02) if _lpolys else Polygon()
 
