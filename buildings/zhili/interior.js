@@ -106,6 +106,25 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
  function rectBox(r,y0,y1,key){if(y1-y0<=.001)return;const [x,z]=f.toWorld((r[0]+r[2])/2,(r[1]+r[3])/2);if(!batches.has(key))batches.set(key,[]);batches.get(key).push({w:r[2]-r[0],h:y1-y0,d:r[3]-r[1],x,y:(y0+y1)/2,z});}
  // Box along a slanted drawing segment a→b (e.g. the glazed bay beside 乙梯): length along, 'across' thick, shifted 'out' along n.
  function oBox(a,b,across,y0,y1,key,n=[0,0],out=0,extend=0){if(y1-y0<=.001)return;const wa=f.toWorld(a[0]+n[0]*out,a[1]+n[1]*out),wb=f.toWorld(b[0]+n[0]*out,b[1]+n[1]*out),len=Math.hypot(wb[0]-wa[0],wb[1]-wa[1]);if(!batches.has(key))batches.set(key,[]);batches.get(key).push({w:len+extend,h:y1-y0,d:across,x:(wa[0]+wb[0])/2,y:(y0+y1)/2,z:(wa[1]+wb[1])/2,ang:Math.atan2(-(wb[1]-wa[1]),wb[0]-wa[0])});}
+ function addAutoDoor(d,y){
+  const A=d.a,B=d.b,L=Math.hypot(B[0]-A[0],B[1]-A[1]);if(L<.4)return;
+  const u=[(B[0]-A[0])/L,(B[1]-A[1])/L],n=d.side||[-u[1],u[0]],off=d.offset??.09,H0=d.height??2.2,lw=L/2+.04;
+  const at=(t,o=off)=>f.toWorld(A[0]+u[0]*t+n[0]*o,A[1]+u[1]*t+n[1]*o),ang=Math.atan2(-(f.toWorld(...B)[1]-f.toWorld(...A)[1]),f.toWorld(...B)[0]-f.toWorld(...A)[0]);
+  oBox([A[0]-u[0]*.06,A[1]-u[1]*.06],[B[0]+u[0]*.06,B[1]+u[1]*.06],.16,y+H0,y+2.25,'dark',n,off);   // track / operator housing
+  const [cx,cz]=at(L/2),leaves=[];
+  for(const sgn of[-1,1]){
+   const leaf=new THREE.Group();leaf.rotation.y=ang;
+   const box=(w,h,dd,px,py,key)=>{const m=new THREE.Mesh(cube,mats[key]);m.scale.set(w,h,dd);m.position.set(px,py,0);leaf.add(m);return m;};
+   const pane=box(lw-.08,H0-.12,.02,0,H0/2,'glass');
+   box(lw,.06,.05,0,.03,'steel');box(lw,.06,.05,0,H0-.03,'steel');box(.05,H0,.05,-lw/2+.025,H0/2,'steel');box(.05,H0,.05,lw/2-.025,H0/2,'steel');
+   leaves.push({leaf,sgn,pane});group.add(leaf);}
+  const place=t=>{for(const l of leaves){const s0=L/2+l.sgn*(lw/2-.02)+l.sgn*t*(lw-.1),[wx,wz]=at(s0,off+(l.sgn>0?.035:-.035));l.leaf.position.set(wx,y,wz);}};
+  let open=0,last=performance.now();place(0);
+  const tick=(r,sc,cam)=>{const now=performance.now(),dt=Math.min(.1,(now-last)/1000);last=now;if(dt<=0)return;
+   const near=Math.hypot(cam.position.x-cx,cam.position.z-cz)<(d.range??4.2)&&cam.position.y>y-.5&&cam.position.y<y+3.6;
+   const target=near?1:0;if(Math.abs(target-open)<.001)return;open+=Math.sign(target-open)*Math.min(Math.abs(target-open),dt*1.6);place(open);};
+  for(const l of leaves)l.pane.onBeforeRender=tick;
+ }
  const slanted=(a,b)=>{const dx=Math.abs(b[0]-a[0]),dy=Math.abs(b[1]-a[1]);return Math.min(dx,dy)>.15*Math.max(dx,dy);};
  function slab(triangles,top,bottom,key,name){const pos=[],edgeCount=new Map(),edgePts=new Map();
   const ek=(a,b)=>`${Math.round(a[0]*1e3)},${Math.round(a[1]*1e3)}>${Math.round(b[0]*1e3)},${Math.round(b[1]*1e3)}`;
@@ -163,6 +182,9 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   for(const l of fl.doorLeaves||[])rectBox(l,y,y+2.17,'wood');
   // Normally-closed steel fire doors (常關式逃生門) on emergency stair halls, with a push bar on both faces.
   for(const l of fl.fireDoors||[]){rectBox(l,y,y+2.1,'steel');const along=l[2]-l[0]>=l[3]-l[1];rectBox(along?[l[0]+.15,l[1]-.05,l[2]-.15,l[3]+.05]:[l[0]-.05,l[1]+.15,l[2]+.05,l[3]-.15],y+.98,y+1.04,'dark');rectBox(along?[l[0]-.04,l[1]-.02,l[2]+.04,l[3]+.02]:[l[0]-.02,l[1]-.04,l[2]+.02,l[3]+.04],y+2.1,y+2.18,'dark');}
+  // Automatic sliding doors (自動門, Swallow 1F 書局, user 2026-12-09): two framed glass leaves part along the opening when the
+  // camera comes near. Visual only (never in the blocking set), so walking through always works; a track box sits under the lintel.
+  for(const d of fl.autoDoors||[])addAutoDoor(d,y);
   for(const e of fl.exits){for(const r of e.rect){if(e.header!==false)wall(r,y,wRing,y+2.4,y+fh-SLAB,false,fh);if(!e.open){rectBox(r,y,y+.15,'outer');rectBox([r[0]+.08,r[1]+.08,r[2]-.08,r[3]-.08],y+.15,y+2.4,'glass');}}}
   // Room furniture (scripts/furnish.py): instanced boxes; toilet fixtures & water dispensers get multi-part 3D geometry.
   const drawDispenser=(r,y0,y1,face)=>{
