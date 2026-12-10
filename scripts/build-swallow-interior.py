@@ -98,7 +98,7 @@ ELEVATORS = [
 # Exterior exits on 1F (flush with restaurant-quarter terrace at level 0.0 -> forceOpen=True)
 MANUAL_EXITS = {
     '1': [
-        {'line': [[-3.30, -10.30], [3.30, -10.30]], 'forceOpen': True},   # Front main entrance (4 wide double doors)
+        {'line': [[-3.00, -10.30], [3.00, -10.30]], 'forceOpen': True},   # Front main entrance between the door columns (三樘推拉門, user 2026-12-09)
         {'line': [[-0.60, 10.30], [3.30, 10.30]], 'forceOpen': True},     # Back main exit from 梯廳 toward P01 & Feiyan
         {'line': [[-28.80, -1.20], [-28.80, 0.35]], 'forceOpen': True},   # West side exit (2026-12 sheet: beside 復文書局, south of its partition)
         {'line': [[28.80, -1.45], [28.80, 0.35]], 'forceOpen': True},     # East side exit (2026-12 sheet)
@@ -145,11 +145,14 @@ SPACES_DEF = {
     ],
     '1': [
         ('1F 用餐座位', '101', 'corridor', [0.0, -4.5]),
-        ('麵食部', None, 'corridor', [-21.0, 8.6]),
+        ('麵食部（西）', None, 'corridor', [-23.1, 8.6]),
+        ('麵食部（東）', None, 'corridor', [-19.4, 8.6]),
         ('早餐店', None, 'corridor', [-15.8, 8.6]),
         ('飲料店', None, 'corridor', [-12.6, 8.6]),
-        ('自助餐', None, 'corridor', [17.0, 8.6]),
-        ('復文書局', None, 'library', [-23.0, -6.0]),
+        ('自助餐', None, 'corridor', [16.0, 8.6]),
+        ('關東煮', None, 'corridor', [22.9, 8.6]),
+        ('飲料店（東北）', None, 'corridor', [26.3, -6.0]),
+        ('書局', None, 'library', [-23.0, -6.0]),
         ('1F 梯廳', '104', 'corridor', [1.3, 5.8]),
         ('1F 男廁', '103', 'toilet', [-9.5, 6.5]),
         ('1F 殘障廁所', '103', 'toilet', [-7.2, 4.1]),
@@ -214,6 +217,17 @@ SPACES_DEF = {
 }
 
 # Partitions measured on the 2026-12 sheets (drawing metres; gaps are the drawn doorways).
+SOUTH_PILASTERS_1F = (-24.5, -10.5, 10.5, 17.5, 24.5)
+# 1F 書局 automatic sliding door (user 2026-12-09): the sheet's double door in the bookstore's south wall.
+# 1F main entrance (user 2026-12-09): three double-acting push/pull glass doors between the entrance columns; only the
+# middle one opens, the left and right ones are locked (closed leaves block). Jambs and mullions follow the sheet.
+SWING_DOORS = {'1': {'doors': [{'a': [-2.65, -10.20], 'b': [-0.975, -10.20], 'locked': True},
+                               {'a': [-0.825, -10.20], 'b': [0.825, -10.20], 'locked': False},
+                               {'a': [0.975, -10.20], 'b': [2.65, -10.20], 'locked': True}],
+                     'posts': [[-3.15, -10.30, -2.65, -10.10], [-0.975, -10.30, -0.825, -10.10],
+                               [0.825, -10.30, 0.975, -10.10], [2.65, -10.30, 3.15, -10.10]]}}
+AUTO_DOORS = {'1': [{'a': [-23.925, -1.35], 'b': [-22.225, -1.35], 'side': [0, -1]}]}
+
 PARTITIONS = {
     'B-east': [
         [10.80, -10.10, 10.95, -3.85], [10.80, -2.85, 10.95, 5.45], [10.80, 7.15, 10.95, 10.10],   # 伙房 west wall, 2 doors
@@ -228,6 +242,14 @@ PARTITIONS = {
     '1': [
         [-28.60, -1.42, -23.95, -1.28], [-22.20, -1.42, -17.25, -1.28], [-17.40, -10.10, -17.25, -1.28],  # 復文書局
         [-17.62, 3.35, -17.48, 10.10], [-14.12, 3.45, -13.98, 10.10],                                     # 麵食部 | 早餐店 | 飲料店
+        [-21.28, 3.35, -21.14, 10.10],                                     # user 2026-12-09: 麵食部 split into two stalls (not on the sheet)
+        # north-wall pilasters (0.75 m squares on the sheet, inside the facade wall on the C axis grid)
+        *[[cx - .375, -10.10, cx + .375, -9.60] for cx in (-24.5, -17.5, -10.5, 10.5, 17.5, 24.5)],
+        [-3.85, -10.30, -3.15, -9.62], [3.15, -10.30, 3.85, -9.62],          # entrance columns (sheet: x ±3.15..±3.85, through the wall)
+        [20.93, 3.35, 21.07, 10.10],                                         # 自助餐 | 關東煮: midway between the 17.5 and 24.5 columns (user 2026-12-09)
+        [24.125, -10.10, 24.265, -2.14],                                     # 飲料店（東北）: flush with the west face of the 24.5 north pilaster (user 2026-12-09)
+        # south-wall pilasters (square + centre dot on the sheet) that the pair extraction missed (user 2026-12-09)
+        *[[cx - .375, 9.60, cx + .375, 10.10] for cx in SOUTH_PILASTERS_1F],
     ],
     '2': [
         [-24.70, -10.10, -24.55, -3.45], [-24.70, -2.50, -24.55, -1.50], [-28.60, -1.65, -24.55, -1.50],   # 主任室
@@ -258,7 +280,7 @@ DOOR_LEAVES = {'B': [[28.80, -9.85, 28.86, -8.65], [28.52, -9.85, 28.58, -8.65]]
 # Furniture kinds for the 2026-12 room names that scripts/furnish.py's keywords do not know (passed as 'kind').
 FURNISH_KIND = {'學生輔導中心主任室': 'principal', '研究小間(西)': 'office', '研究小間(東)': 'office', '學輔中心測驗室': 'office',
                 '個別諮商室(乙)': 'lounge', '個別諮商室(甲)': 'lounge', '團體諮商室': 'conference', '休息間': 'lounge',
-                '復文書局': 'library', '健身房': None, '南北貨存放區': 'storage', '瓦斯桶放置區': 'storage', '水塔': None}
+                '書局': None, '健身房': None, '南北貨存放區': 'storage', '瓦斯桶放置區': 'storage', '水塔': None}
 
 WALL_BAND = .22
 OPEN_TO = {'corridor'}
@@ -466,6 +488,27 @@ def add_elevator_doors_and_dispenser(k):
     return items, blocks
 
 
+# 1F 用餐座位 zones: between the walls and the seating-edge squares of floor-1F.pdf (user 2026-12-09).
+DINING_ZONES_1F = ((-17.25, -3.90), (3.90, 24.125))   # east zone ends at the 飲料店（東北） wall
+DINING_ZONE_Y = (-9.60, -2.14)      # inner face of the north-wall pilasters .. north edge of the square row
+SET_X, SET_Y = 1.85, 1.70           # rotated set footprint: table 0.85 + chairs both sides; table length 1.7
+AISLE_X, AISLE_Y = 0.80, 0.55   # chair-side aisle (between sets side by side) / table-end aisle
+
+
+def dining_grid(x0, y0, x1, y1, margin=.45):
+    """Centres of rotated dining sets filling a zone evenly, every set fully inside it (margin to its edges)."""
+    out = []
+    def axis(a0, a1, size, aisle):
+        span = a1 - a0 - 2 * margin
+        n = max(1, int((span - size) // (size + aisle)) + 1)
+        gap = (span - n * size) / n
+        return [a0 + margin + gap / 2 + size / 2 + i * (size + gap) for i in range(n)]
+    for cx in axis(x0, x1, SET_X, AISLE_X):
+        for cy in axis(y0, y1, SET_Y, AISLE_Y):
+            out.append((round(cx, 3), round(cy, 3)))
+    return out
+
+
 def add_canteen_and_hall_furniture(k, keep, walls_final):
     """Custom cafeteria (1F/2F), library (3F), activity hall (4F east), and B1 kitchen/tank furnishing.
 
@@ -486,29 +529,104 @@ def add_canteen_and_hall_furniture(k, keep, walls_final):
         items.append({'r': rr, 'y': [round(y0, 3), round(y1, 3)], 'm': m, 'room': room})
         if block: blocks.append(rr)
 
-    def add_dining_set(cx, cy, w=1.6, d=0.85, room='餐廳大廳', top_m='wood'):
-        """Cafeteria dining table + 2 benches / 4 chairs along north & south sides."""
-        fp = [cx - w / 2, cy - d / 2 - .50, cx + w / 2, cy + d / 2 + .50]
-        if not rect_clear(fp, pad=.08): return
+    def add_dining_set(cx, cy, w=1.6, d=0.85, room='餐廳大廳', top_m='wood', rot=False):
+        """Cafeteria dining table + 4 chairs on the two long sides.
+
+        rot=False: long side along drawing x, chairs north & south; rot=True: turned 90 degrees, long side
+        along drawing y, chairs east & west."""
+        def R(r):   # rectangle written in the unrotated frame (offsets from the centre) -> drawing frame
+            if not rot: return [cx + r[0], cy + r[1], cx + r[2], cy + r[3]]
+            return [cx + r[1], cy + r[0], cx + r[3], cy + r[2]]
+        if not rect_clear(R([-w / 2, -d / 2 - .50, w / 2, d / 2 + .50]), pad=.08): return
         # Table top + metal end frames
-        tr = [cx - w / 2, cy - d / 2, cx + w / 2, cy + d / 2]
-        add_box(tr, 0.70, 0.75, top_m, room, block=True)
-        add_box([tr[0] + .06, tr[1] + .08, tr[0] + .12, tr[3] - .08], 0.0, 0.70, 'metal', room, block=False)
-        add_box([tr[2] - .12, tr[1] + .08, tr[2] - .06, tr[3] - .08], 0.0, 0.70, 'metal', room, block=False)
+        add_box(R([-w / 2, -d / 2, w / 2, d / 2]), 0.70, 0.75, top_m, room, block=True)
+        add_box(R([-w / 2 + .06, -d / 2 + .08, -w / 2 + .12, d / 2 - .08]), 0.0, 0.70, 'metal', room, block=False)
+        add_box(R([w / 2 - .12, -d / 2 + .08, w / 2 - .06, d / 2 - .08]), 0.0, 0.70, 'metal', room, block=False)
         # 2 dining chairs on each long side
         for ox_c in (-w * .26, w * .26):
             for side in (-1, 1):
-                sy = cy + side * (d / 2 + .28)
-                cr = [cx + ox_c - .21, sy - .20, cx + ox_c + .21, sy + .20]
-                add_box(cr, 0.42, 0.46, 'fabric', room, block=True)
-                add_box([cr[0] + .03, cr[1] + .03, cr[0] + .07, cr[3] - .03], 0.0, 0.42, 'metal', room, block=False)
-                add_box([cr[2] - .07, cr[1] + .03, cr[2] - .03, cr[3] - .03], 0.0, 0.42, 'metal', room, block=False)
+                sy = side * (d / 2 + .28)
+                cr = [ox_c - .21, sy - .20, ox_c + .21, sy + .20]
+                add_box(R(cr), 0.42, 0.46, 'fabric', room, block=True)
+                add_box(R([cr[0] + .03, cr[1] + .03, cr[0] + .07, cr[3] - .03]), 0.0, 0.42, 'metal', room, block=False)
+                add_box(R([cr[2] - .07, cr[1] + .03, cr[2] - .03, cr[3] - .03]), 0.0, 0.42, 'metal', room, block=False)
                 by0 = cr[3] - .04 if side > 0 else cr[1]
-                add_box([cr[0], by0, cr[2], by0 + .04], 0.46, 0.86, 'fabric', room, block=False)
+                add_box(R([cr[0], by0, cr[2], by0 + .04]), 0.46, 0.86, 'fabric', room, block=False)
+
+    def add_shelf(r, h, levels, faces, room, books=True):
+        """Bookcase / gondola on footprint r: wood carcass, shelf boards and rows of book spines.
+
+        faces: sides the books face, any of 'x0','x1','y0','y1' (two opposite sides = double-sided island)."""
+        add_box(r, 0.0, 0.08, 'dark', room, block=True)                       # plinth
+        along_x = (r[2] - r[0]) >= (r[3] - r[1])
+        if along_x:
+            for ex in (r[0], r[2] - .03): add_box([ex, r[1], ex + .03, r[3]], 0.0, h, 'wood', room, block=False)
+        else:
+            for ey in (r[1], r[3] - .03): add_box([r[0], ey, r[2], ey + .03], 0.0, h, 'wood', room, block=False)
+        add_box(r, h - .03, h, 'wood', room, block=False)                     # top
+        if len(faces) == 1:   # back panel on the wall side
+            sd = faces[0]; t = .02
+            back = {'y0': [r[0], r[3] - t, r[2], r[3]], 'y1': [r[0], r[1], r[2], r[1] + t],
+                    'x0': [r[2] - t, r[1], r[2], r[3]], 'x1': [r[0], r[1], r[0] + t, r[3]]}[sd]
+            add_box(back, 0.08, h - .03, 'wood', room, block=False)
+        else:
+            mid = [r[0], (r[1] + r[3]) / 2 - .01, r[2], (r[1] + r[3]) / 2 + .01] if along_x else [(r[0] + r[2]) / 2 - .01, r[1], (r[0] + r[2]) / 2 + .01, r[3]]
+            add_box(mid, 0.08, h - .03, 'wood', room, block=False)
+        step = (h - .11) / levels
+        spines = ('fabric', 'green', 'board', 'white', 'wood', 'fabric', 'dark')
+        for i in range(levels):
+            y0 = .08 + i * step
+            add_box(r, y0, y0 + .025, 'wood', room, block=False)               # shelf board
+            if not books: continue
+            for sd in faces:
+                depth = .2
+                if along_x:
+                    band = [r[1] + .03, r[1] + .03 + depth] if sd == 'y0' else [r[3] - .03 - depth, r[3] - .03]
+                    L, a0, cut = r[2] - r[0] - .1, r[0] + .05, lambda a, b: [a, band[0], b, band[1]]
+                else:
+                    band = [r[0] + .03, r[0] + .03 + depth] if sd == 'x0' else [r[2] - .03 - depth, r[2] - .03]
+                    L, a0, cut = r[3] - r[1] - .1, r[1] + .05, lambda a, b: [band[0], a, band[1], b]
+                n = max(1, int(L / .45))
+                for j in range(n):   # blocks of books with gaps and varied heights, one colour per block
+                    a = a0 + j * L / n + .02; b = a0 + (j + 1) * L / n - .02
+                    hh = step * (.55 + .3 * ((i * 7 + j * 3) % 5) / 4)
+                    add_box(cut(a, b), y0 + .025, y0 + .025 + min(hh, step - .06), spines[(i * 3 + j) % len(spines)], room, block=False)
+
+    def add_bookstore():
+        """1F 書局 (user 2026-12-09: name 書局, automatic door, layout left to the model). Inside x -28.6..-17.4,
+        y -10.1..-1.42; windows on the north and west walls, solid partition on the east, door at x -23.9..-22.2 south."""
+        G = '書局'
+        # tall wall bookcases on the solid east partition and the south wall west of the door
+        add_shelf([-17.84, -9.50, -17.42, -4.10], 2.10, 5, ['x0'], G)
+        add_shelf([-28.40, -1.86, -24.40, -1.44], 2.10, 5, ['y0'], G)
+        # low bookcases under the windows (top below the 0.85 m sill), between the north pilasters
+        add_shelf([-28.35, -10.08, -24.95, -9.62], 0.78, 2, ['y1'], G)
+        add_shelf([-24.05, -10.08, -17.95, -9.62], 0.78, 2, ['y1'], G)
+        add_shelf([-28.58, -8.90, -28.16, -2.50], 0.78, 2, ['x1'], G)
+        # double-sided island bookcases (north-south) west of the door axis
+        for ix in (-26.30, -24.40):
+            for iy0, iy1 in ((-8.70, -6.50), (-5.50, -3.30)):
+                add_shelf([ix - .30, iy0, ix + .30, iy1], 1.50, 4, ['x0', 'x1'], G)
+        # new-book display tables (平台) east of the door axis: wood top, white base, stacks of books lying flat
+        for ty0 in (-7.30, -5.20):
+            t = [-21.90, ty0, -20.30, ty0 + .90]
+            add_box([t[0] + .08, t[1] + .08, t[2] - .08, t[3] - .08], 0.0, 0.72, 'white', G, block=True)
+            add_box(t, 0.72, 0.78, 'wood', G, block=True)
+            for j, bx in enumerate((-21.75, -21.33, -20.91, -20.49)):
+                for q, by in enumerate((ty0 + .12, ty0 + .48)):
+                    add_box([bx, by, bx + .3, by + .3], 0.78, 0.78 + .05 + .04 * ((j + q) % 3), ('fabric', 'green', 'board', 'white')[(j + 2 * q) % 4], G, block=False)
+        # stationery / magazine gondola between the tables and the east bookcases
+        add_shelf([-19.45, -8.70, -18.95, -5.20], 1.20, 3, ['x0', 'x1'], G)
+        # checkout counter by the door (staff side to the south), POS screen and a back counter on the south wall
+        add_box([-21.40, -3.50, -18.60, -2.95], 0.0, 0.95, 'white', G, block=True)
+        add_box([-21.45, -3.55, -18.55, -2.90], 0.95, 1.00, 'wood', G, block=False)
+        add_box([-20.40, -3.20, -20.00, -3.00], 1.00, 1.32, 'screen', G, block=False)
+        add_box([-19.60, -3.30, -19.20, -3.00], 1.00, 1.10, 'dark', G, block=False)        # register
+        add_shelf([-21.40, -1.86, -18.10, -1.44], 1.80, 4, ['y0'], G)
 
     if k == '1':
         # 1F stalls (2026-12 sheet): 麵食部 / 早餐店 / 飲料店 behind their partitions, 自助餐 in the east bay.
-        for bx0, bx1, room in ((-23.9, -17.95, '麵食部'), (-17.15, -14.45, '早餐店'), (-13.70, -11.30, '飲料店'), (11.5, 22.5, '自助餐')):
+        for bx0, bx1, room in ((-24.0, -21.42, '麵食部（西）'), (-21.0, -17.95, '麵食部（東）'), (-17.15, -14.45, '早餐店'), (-13.70, -11.30, '飲料店'), (11.5, 20.6, '自助餐'), (21.4, 24.6, '關東煮')):
             front_c = [bx0, 6.75, bx1 - .9, 7.65]   # a 0.9 m gap at the partition end lets the vendors in behind
             if rect_clear(front_c, pad=.05, walls_only=True):   # behind the stall partitions: the door keep-out does not reach in here
                 add_box(front_c, 0.0, 0.90, 'white', room, block=True)
@@ -517,18 +635,40 @@ def add_canteen_and_hall_furniture(k, keep, walls_final):
                 for px in (bx0 + .4, (bx0 + bx1 - .9) / 2, bx1 - 1.3):
                     add_box([px - .04, 6.78, px + .04, 6.86], 0.96, 2.45, 'steel', room, block=False)
                 add_box([bx0 + .3, 6.76, bx1 - 1.2, 6.88], 2.15, 2.55, 'board', room, block=False)   # menu board
-            back_c = [bx0, 9.15, bx1, 9.85]
-            if rect_clear(back_c, pad=.05, walls_only=True):
-                add_box(back_c, 0.0, 0.88, 'steel', room, block=True)
-                add_box([bx0 + .2, 9.55, bx1 - .2, 9.85], 1.55, 2.05, 'metal', room, block=False)
-        # 用餐座位: dining tables in both wings (the 0.75 m squares on the sheet only mark seating zones, user 2026-12).
-        book = box(-28.8, -10.3, -17.25, -1.28)
-        for cx in (-25.0, -21.0, -17.0, -13.0, -9.0, 9.0, 13.0, 17.0, 21.0, 25.0):
-            for cy in (-8.2, -5.2, -2.2, 0.8):
-                if box(cx - 1.4, cy - 1.0, cx + 1.4, cy + 1.0).intersects(book): continue
-                add_dining_set(cx, cy, w=1.7, d=0.85, room='1F 用餐座位', top_m='wood')
-        for cx in (14.0, 18.5, 22.0):
-            add_dining_set(cx, 4.3, w=1.6, d=0.85, room='1F 用餐座位', top_m='wood')
+            segs = [[bx0, bx1]]   # back counter, split around the south-wall pilasters
+            for px in SOUTH_PILASTERS_1F:
+                segs = [q for a, b in segs for q in ([[a, b]] if b <= px - .5 or a >= px + .5 else [[a, px - .5], [px + .5, b]]) if q[1] - q[0] > .8]
+            for sx0, sx1 in segs:
+                back_c = [sx0, 9.15, sx1, 9.85]
+                if rect_clear(back_c, pad=.05, walls_only=True):
+                    add_box(back_c, 0.0, 0.88, 'steel', room, block=True)
+                    add_box([sx0 + .2, 9.55, sx1 - .2, 9.85], 1.55, 2.05, 'metal', room, block=False)
+        add_bookstore()
+        # 飲料店（東北） (user 2026-12-09): north-east corner stall behind the x 24.125 wall, open to the south. Front counter on the
+        # seating-edge line with a 0.9 m gap at the east wall; back counter under the north window (kept below the 0.85 m sill).
+        G = '飲料店（東北）'
+        add_box([24.40, -3.05, 27.70, -2.30], 0.0, 0.90, 'white', G, block=True)
+        add_box([24.40, -3.05, 27.70, -2.30], 0.90, 0.96, 'steel', G, block=False)
+        add_box([24.60, -2.36, 27.50, -2.30], 0.96, 1.32, 'glass', G, block=False)
+        add_box([24.40, -10.08, 28.55, -9.40], 0.0, 0.84, 'steel', G, block=True)
+        add_box([28.00, -9.00, 28.55, -4.20], 0.0, 0.88, 'steel', G, block=True)            # side prep counter on the east wall
+        add_box([24.30, -6.00, 24.34, -4.60], 1.20, 2.00, 'board', G, block=False)          # menu board on the partition
+        for dy in (-8.70, -8.05, -7.40):                                                     # tea urns / dispensers on the prep counter
+            add_box([28.08, dy, 28.50, dy + .50], 0.88, 1.45, 'steel', G, block=False)
+            add_box([28.04, dy + .18, 28.08, dy + .32], 1.00, 1.08, 'dark', G, block=False)  # tap
+        add_box([28.05, -6.60, 28.50, -5.60], 0.88, 1.30, 'white', G, block=False)          # sealing machine
+        for dx in (25.0, 25.35, 25.70):                                                      # cup stacks on the front counter
+            add_box([dx, -2.95, dx + .12, -2.83], 0.96, 1.22, 'white', G, block=False)
+        # 關東煮 (user 2026-12-09): an oden cooker with a divided steaming tray on the front counter.
+        add_box([21.60, 6.85, 23.10, 7.55], 0.96, 1.18, 'steel', '關東煮', block=False)
+        for i in range(3):
+            add_box([21.66 + i * .48, 6.91, 22.06 + i * .48, 7.49], 1.18, 1.20, 'dark', '關東煮', block=False)
+        # 用餐座位 (user 2026-12-09): the 0.75 m squares on the sheet are the seating-area edge marks, not columns.
+        # Tables stay inside the zones they close off with the walls (south edge y -2.14, inner edges x -/+3.9;
+        # west zone ends at the 復文書局 wall) and are turned 90 degrees: long side north-south, chairs east/west.
+        for zx0, zx1 in DINING_ZONES_1F:
+            for cx, cy in dining_grid(zx0, DINING_ZONE_Y[0], zx1, DINING_ZONE_Y[1]):
+                add_dining_set(cx, cy, w=1.7, d=0.85, room='1F 用餐座位', top_m='wood', rot=True)
 
     elif k == '2':
         # SR201 撞球室: ten pool tables, basketball machines, whack-a-mole and the 運動器材區 racks (floor-2F.pdf).
@@ -711,6 +851,16 @@ def window_plan(k, O, lab, spaces, skip):
         for t, i in probe:
             if runs and runs[-1][2] == i and abs(t - runs[-1][1] - .15) < 1e-5: runs[-1][1] = t
             else: runs.append([t, t, i])
+        if k == '1':
+            # 1F hall: 用餐座位 / 自助餐 are one open room whose labels meet at an arbitrary BFS front; a run that only
+            # changes label (no wall cell between) is one stretch of facade, so the windows follow the pilaster bays.
+            merged = []
+            for r in runs:
+                if (merged and r[2] and merged[-1][2] and abs(r[0] - merged[-1][1] - .15) < 1e-5
+                        and spaces[r[2] - 1]['type'] == spaces[merged[-1][2] - 1]['type'] == 'corridor'):
+                    merged[-1][1] = r[1]
+                else: merged.append(list(r))
+            runs = merged
         for t0, t1, i in runs:
             if not i: continue
             s = spaces[i - 1]
@@ -1162,7 +1312,7 @@ for k in ORDER:
         'lintels': rects(lintel_mask.astype(np.uint8)),
         'sills': sills, 'heads': heads, 'windows': glass,
         'doors': door_list, 'exits': exits, 'stairs': stairs, 'doorLeaves': [[round(v, 3) for v in r] for r in door_leaves], 'fireDoors': [[round(v, 3) for v in r] for r in fire_doors],
-        'furniture': furniture, 'furnitureBlocks': fblocks,
+        'furniture': furniture, 'furnitureBlocks': fblocks, 'autoDoors': AUTO_DOORS.get(k, []), 'swingDoors': SWING_DOORS.get(k, {}).get('doors', []), 'doorPosts': SWING_DOORS.get(k, {}).get('posts', []),
         'spaces': [{'name': s['name'], 'num': s.get('num'), 'type': s['type'], 'anchor': world(s['anchor'])} for s in spaces]
     })
 
