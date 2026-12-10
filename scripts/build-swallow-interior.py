@@ -275,7 +275,8 @@ PARTITIONS = {
 # central 乙梯 is used day to day.
 CLOSED_STAIRS = {'甲梯': set(ORDER), '丙梯': set(ORDER), '乙梯': {'B'}}
 # B1 loading-bay door (east wall, drawing steps 上/下 at y -9.9..-8.6): closed, a leaf on each face (user 2026-12).
-DOOR_LEAVES = {'B': [[28.80, -9.85, 28.86, -8.65], [28.52, -9.85, 28.58, -8.65]]}
+DOOR_LEAVES = {'B': [[28.80, -9.85, 28.86, -8.65], [28.52, -9.85, 28.58, -8.65]],
+               '1': [[-0.88, 8.175, -0.82, 9.425]]}   # 1F 108 storage: door kept shut (user 2026-12-10)
 
 # Furniture kinds for the 2026-12 room names that scripts/furnish.py's keywords do not know (passed as 'kind').
 FURNISH_KIND = {'學生輔導中心主任室': 'principal', '研究小間(西)': 'office', '研究小間(東)': 'office', '學輔中心測驗室': 'office',

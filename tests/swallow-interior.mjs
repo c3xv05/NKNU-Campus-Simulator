@@ -97,9 +97,11 @@ for(const fl of d.floors){
  for(const sp of fl.spaces){
   if(!sp.anchor)continue;
   if(sp.type==='stair'&&(fl.label==='B1'||!/乙梯/.test(sp.name)))continue;   // closed stair doors (checked below): B1 all, 甲梯/丙梯 every floor
+  const shut=fl.label==='1F'&&sp.name==='108';   // 1F 108 storage door kept shut (user 2026-12-10)
   const ad=toD(...sp.anchor);
   let ok=false;
   for(let dx=-6;dx<=6&&!ok;dx++)for(let dy=-6;dy<=6&&!ok;dy++)if(vis.has((Math.round(ad[0]/STEP)+dx)+','+(Math.round(ad[1]/STEP)+dy)))ok=true;
+  if(shut){assert(!ok,'1F 108 must be closed off (door shut)');continue;}
   if(!ok)unreachable.push(`${fl.label}: ${sp.name} (${sp.type}) at [${ad[0].toFixed(1)},${ad[1].toFixed(1)}]`);
  }
 }
