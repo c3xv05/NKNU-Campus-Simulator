@@ -67,12 +67,14 @@ export function signalPhase(j, t) {
 // Straight strips (ghost mainlines, ramp stubs, cross streets)
 // ---------------------------------------------------------------------------------------------
 // `island` = planted median island width on divided arterials (urban only; 0 = painted centre line).
-function crossSection(kindName, lanes, island = 0) {
+// `sep` = planted separator island between the `fast` inner lanes (快車道) and the slow lanes
+// (慢車道) outside it (快慢車道分隔, urban only; 0 = none).
+function crossSection(kindName, lanes, island = 0, sep = 0, fast = 0) {
   const w = LANE[kindName];
-  if (kindName === 'urban') { const a = island > 0 ? island / 2 + 0.35 : 0.2; return { ownA: a, ownB: a + lanes * w, outer: a + 0.4 + lanes * w, opp: 1, sidewalk: CROSS_WALK, median: 0, rail: 0, laneW: w, island }; }
-  if (kindName === 'freeway') return { ownA: 1.6, ownB: 1.6 + lanes * w, outer: 4.6 + lanes * w, opp: 1, sidewalk: 0, median: 1, rail: 1, laneW: w, island: 0 };
+  if (kindName === 'urban') { const a = island > 0 ? island / 2 + 0.35 : 0.2; return { ownA: a, ownB: a + lanes * w + sep, outer: a + 0.4 + lanes * w + sep, opp: 1, sidewalk: CROSS_WALK, median: 0, rail: 0, laneW: w, island, sep, fast }; }
+  if (kindName === 'freeway') return { ownA: 1.6, ownB: 1.6 + lanes * w, outer: 4.6 + lanes * w, opp: 1, sidewalk: 0, median: 1, rail: 1, laneW: w, island: 0, sep: 0, fast: 0 };
   const W = lanes * w;
-  return { ownA: -W / 2, ownB: W / 2, outer: W / 2 + 1.6, opp: 0, sidewalk: 0, median: 0, rail: 1, laneW: w, island: 0 };
+  return { ownA: -W / 2, ownB: W / 2, outer: W / 2 + 1.6, opp: 0, sidewalk: 0, median: 0, rail: 1, laneW: w, island: 0, sep: 0, fast: 0 };
 }
 
 function makeStraight({ x0, z0, dx, dz, length, kindName, lanes, height, groundHeight = null, step = 4, roadOffset = 0 }) {
@@ -132,15 +134,17 @@ export function createRoute(data) {
   for (let i = 0; i < n; i++) kind[i] = KIND.indexOf(data.names[S.name[i]].kind);
   const lanes = Float32Array.from(S.lanes);
   // Raw cross-section numbers, blended so every edge is continuous between road kinds.
-  const raw = { ownA: [], ownB: [], outer: [], opp: [], sidewalk: [], median: [], rail: [], laneW: [], island: [] };
+  const raw = { ownA: [], ownB: [], outer: [], opp: [], sidewalk: [], median: [], rail: [], laneW: [], island: [], sep: [] };
+  const fastN = S.fast ? Uint8Array.from(S.fast) : new Uint8Array(n);
   for (let i = 0; i < n; i++) {
-    const c = crossSection(KIND[kind[i]], lanes[i], data.names[S.name[i]].median || 0);
+    const c = crossSection(KIND[kind[i]], lanes[i], data.names[S.name[i]].median || 0, S.sep ? S.sep[i] : 0, fastN[i]);
     if (KIND[kind[i]] === 'urban') c.sidewalk = 3.5;
     for (const k of Object.keys(raw)) raw[k].push(c[k]);
   }
   const B = 12; // 48 m transitions
   const cs = {};
   for (const k of Object.keys(raw)) cs[k] = movingAverage(raw[k], B);
+  cs.fast = fastN;
   cs.left = new Float32Array(n);
   for (let i = 0; i < n; i++) cs.left[i] = -cs.outer[i];
 
@@ -280,7 +284,7 @@ export function createRoute(data) {
       grade: (y[i + 1] - y[i]) / ((s[i + 1] - s[i]) || 1),
       curv: lerp(curv), ownA: lerp(cs.ownA), ownB: lerp(cs.ownB), outer: lerp(cs.outer), left: lerp(cs.left),
       opp: lerp(cs.opp), median: lerp(cs.median), rail: lerp(cs.rail), sidewalk: lerp(cs.sidewalk), laneW: lerp(cs.laneW), lanes: lanes[t < 0.5 ? i : i + 1],
-      island: lerp(cs.island), box: fl.box[t < 0.5 ? i : i + 1],
+      island: lerp(cs.island), box: fl.box[t < 0.5 ? i : i + 1], sep: lerp(cs.sep), fast: cs.fast[t < 0.5 ? i : i + 1],
       name: data.names[S.name[t < 0.5 ? i : i + 1]], env: S.env[i],
       limit: S.limit ? S.limit[t < 0.5 ? i : i + 1] : data.names[S.name[t < 0.5 ? i : i + 1]].limit,
     };
@@ -493,10 +497,31 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
   const isFreeway = i => cs.median[i] > 0.5 || hasIsland(i);   // divided: edge lines instead of the yellow centre line
   line(B.white, i => cs.ownB[i] + 0.1, false, inBox);
   line(B.white, i => cs.ownA[i] - 0.1, false, i => (twoWay(i) && !isFreeway(i)) || inBox(i));
-  for (let k = 1; k < 4; k++) {
-    const has = i => Math.round(r.lanes[i]) > k;
-    line(B.white, i => cs.ownA[i] + k * cs.laneW[i], true, i => !has(i) || inBox(i));
-    line(B.white, i => -(cs.ownA[i] + k * cs.laneW[i]), true, i => !has(i) || !twoWay(i) || inBox(i));
+  // 快慢車道分隔: lane k sits beyond the separator when k >= fast
+  const hasSep = i => cs.sep && cs.sep[i] > 0.6 && cs.fast[i] > 0;
+  const laneLine = (i, k) => cs.ownA[i] + k * cs.laneW[i] + (hasSep(i) && k > cs.fast[i] ? cs.sep[i] : 0);
+  for (let k = 1; k < 6; k++) {
+    const has = i => Math.round(r.lanes[i]) > k, atSep = i => hasSep(i) && k === cs.fast[i];
+    line(B.white, i => laneLine(i, k), true, i => !has(i) || inBox(i) || atSep(i));
+    line(B.white, i => -laneLine(i, k), true, i => !has(i) || !twoWay(i) || inBox(i) || atSep(i));
+  }
+  if (cs.sep) {   // separator island: kerbed planted strip with edge lines, open across junctions
+    const noSep = i => !hasSep(i) || f.box[i] || skipSurf(i);
+    const sA = i => cs.ownA[i] + cs.fast[i] * cs.laneW[i], sB = i => sA(i) + cs.sep[i];
+    for (const sg of [1, -1]) {
+      const no = i => noSep(i) || (sg < 0 && !twoWay(i));
+      const a = i => sg > 0 ? sA(i) + 0.15 : -sB(i) + 0.15, b = i => sg > 0 ? sB(i) - 0.15 : -sA(i) - 0.15;
+      ribbon(B.island, r, i0, i1, a, b, 0.2, ox, oz, no);
+      wall(B.curb, r, i0, i1, a, i => Y[i], i => Y[i] + 0.2, ox, oz, -1, no);
+      wall(B.curb, r, i0, i1, b, i => Y[i], i => Y[i] + 0.2, ox, oz, 1, no);
+      line(B.white, i => sg * (sA(i) - 0.1), false, i => !hasSep(i) || inBox(i) || (sg < 0 && !twoWay(i)));
+      line(B.white, i => sg * (sB(i) + 0.1), false, i => !hasSep(i) || inBox(i) || (sg < 0 && !twoWay(i)));
+      for (let i = i0; i < i1; i++) {
+        if (no(i) || no(i + 1) || !inst.shrubs || r.s[i] % 9 >= r.step) continue;
+        const [px, pz] = r.point(i, sg * (sA(i) + sB(i)) / 2);
+        inst.shrubs.push([px - ox, Y[i] + 0.2, pz - oz, r.s[i] + sg, 0.7, 0.5, 0.7]);
+      }
+    }
   }
   line(B.white, i => -cs.ownB[i] - 0.1, false, i => !twoWay(i) || inBox(i));
   line(B.white, i => -cs.ownA[i] + 0.1, false, i => !twoWay(i) || !isFreeway(i) || (hasIsland(i) && inBox(i)));
@@ -979,12 +1004,15 @@ export function createChunkBuilder(THREE, route, mats) {
     addSignList(signs, 1);
     addSignList(route.data.northSigns, -1);
 
-    // --- 禁行機車 inner-lane stencils on 3-lane divided arterials ---------------------------
+    // --- 禁行機車 stencils: inner lane on 3-lane divided arterials, every fast lane (快車道)
+    // beside a slow road --------------------------------------------------------------------
     for (let i = i0; i < i1; i++) {
-      if (cs.island[i] < 0.6 || Math.round(route.lanes[i]) < 3 || route.flags.box[i]) continue;
+      const sepHere = cs.sep[i] > 0.6 && cs.fast[i] > 0;
+      if ((!sepHere && (cs.island[i] < 0.6 || Math.round(route.lanes[i]) < 3)) || route.flags.box[i]) continue;
       if (route.s[i] % 140 >= route.step) continue;
-      const uIn = cs.ownA[i] + 0.5 * cs.laneW[i];
-      for (const dir of [1, -1]) {
+      const us = [];
+      for (let k = 0; k < (sepHere ? cs.fast[i] : 1); k++) us.push(cs.ownA[i] + (k + 0.5) * cs.laneW[i]);
+      for (const dir of [1, -1]) for (const uIn of us) {
         const [px, pz] = route.point(i, dir * uIn);
         const m = new THREE.Mesh(noScooterGeo, mats.noScooter);
         m.position.set(px - ox, route.y[i] + 0.055, pz - oz);

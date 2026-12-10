@@ -263,10 +263,12 @@ function curveLimit(sFrom, ahead, dir = 1) {
   return v;
 }
 function laneCentres(f, dir = 1) {
-  const n = Math.max(1, Math.round(f.lanes)), out = [];
-  for (let k = 0; k < n; k++) out.push(dir * (f.ownA + (k + 0.5) * f.laneW));
+  const n = Math.max(1, Math.round(f.lanes)), out = [], sep = f.sep > 0.6 && f.fast > 0 ? f.sep : 0;
+  for (let k = 0; k < n; k++) out.push(dir * (f.ownA + (k + 0.5) * f.laneW + (sep && k >= f.fast ? sep : 0)));
   return out;
 }
+// 快慢車道分隔: the separator island between the fast and slow lanes (|u| range), or null.
+const separator = f => f.sep > 0.6 && f.fast > 0 ? [f.ownA + f.fast * f.laneW, f.ownA + f.fast * f.laneW + f.sep] : null;
 const headingFor = (f, dir) => Math.atan2(-f.tx * dir, -f.tz * dir);
 function topSpeed() { return car.spec.scooter ? SCOOTER_TOP : car.spec.bus ? BUS_TOP : Math.max(car.spec.topSpeed, car.spec.limited ? 130 * KMH : ROUTE_TOP); }
 // Scooters keep to the outermost lane (機慢車道 side) on the autopilot.
@@ -731,6 +733,14 @@ function roadBounds(f, u, s = null) {
   return roadBoundsPlain(f, u, m);
 }
 function roadBoundsPlain(f, u, m) {
+  const [lo, hi] = roadBoundsBase(f, u, m), sp = separator(f);
+  if (!sp || f.box) return [lo, hi];
+  // separator island: fast and slow lanes join only across junctions
+  const au = Math.abs(u), slow = au > (sp[0] + sp[1]) / 2;
+  if (u >= 0) return slow ? [Math.max(lo, sp[1] + 0.1 + m), hi] : [lo, Math.min(hi, sp[0] - 0.1 - m)];
+  return slow ? [lo, Math.min(hi, -sp[1] - 0.1 - m)] : [Math.max(lo, -sp[0] + 0.1 + m), hi];
+}
+function roadBoundsBase(f, u, m) {
   if (f.opp > 0.5 && f.median > 0.5) return u >= 0 ? [0.3 + m, f.outer - m] : [f.left + m, -0.3 - m];
   // planted median island: open only across junctions (turning / U-turn there)
   if (f.opp > 0.5 && f.island > 0.6 && !f.box) { const e = f.island / 2 + 0.05; return u >= 0 ? [e + m, f.outer - m] : [f.left + m, -e - m]; }
@@ -753,6 +763,7 @@ function tryAutopilotOvertake(f, lanes, target) {
   for (const delta of [-1, 1]) {
     const nl = car.lane + delta;
     if (nl < 0 || nl >= lanes.length) continue;
+    if (separator(f) && !f.box && (nl >= f.fast) !== (car.lane >= f.fast)) continue;   // not across the separator island
     const uCand = lanes[nl];
     const clear = traffic.every(t => {
       if (t.dir !== car.dir) return true;
@@ -864,8 +875,13 @@ function step(realDt) {
   // driving against the lanes of a divided road
   const wrongWay = f.opp > 0.5 && Math.abs(car.v) > 2 && car.dir * Math.sign(car.u) < 0 && Math.abs(car.u) > 1.5;
   if (wrongWay && now() - (car.wrongAt || 0) > 4000) { toast('⚠️ 逆向行駛！請回到右側車道', 2400); car.wrongAt = now(); }
+  // scooter on the fast lanes beside a slow road (快慢車道分隔)
+  const sepF = separator(f);
+  if (car.spec.scooter && sepF && Math.abs(car.v) > 2 && car.dir * car.u > 0 && Math.abs(car.u) < sepF[0] && now() - (car.noScooterAt || 0) > 4500) {
+    toast('⚠️ 快車道禁行機車，請行駛慢車道', 2400); car.noScooterAt = now(); car.noScooterWarns++;
+  }
   // scooter entering innermost 禁行機車 lane on 3-lane divided arterials
-  if (car.spec.scooter && f.island > 0.6 && Math.round(f.lanes) >= 3 && Math.abs(car.v) > 2 && car.dir * car.u > 0) {
+  if (car.spec.scooter && !sepF && f.island > 0.6 && Math.round(f.lanes) >= 3 && Math.abs(car.v) > 2 && car.dir * car.u > 0) {
     const lat = Math.abs(car.u);
     if (lat >= f.ownA && lat < f.ownA + f.laneW && now() - (car.noScooterAt || 0) > 4500) {
       toast('⚠️ 內側車道禁行機車，請靠外側行駛', 2400); car.noScooterAt = now(); car.noScooterWarns++;

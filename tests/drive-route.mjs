@@ -139,6 +139,13 @@ for(let i=1;i<sr.n;i++)for(const k of ['ownA','ownB','outer','left','island'])as
 let sFolds=0;for(let i=1;i<sr.n;i++)for(const u of [sr.cs.outer[i]+sr.cs.sidewalk[i],sr.cs.left[i]-sr.cs.sidewalk[i]]){const [ax,az]=sr.point(i-1,u),[bx,bz]=sr.point(i,u);if((bx-ax)*sr.tx[i]+(bz-az)*sr.tz[i]<=0)sFolds++;}
 assert(sFolds===0,'surface folded edge samples '+sFolds);
 checkLinks(sdata,sr,'surface');
+// 快慢車道分隔 on 高楠公路 / 民族一路 from the parallel OSM carriageways (user 2026-12-10)
+{const S=sdata.samples;let len=0;
+  for(let i=0;i<sr.n;i++)if(S.sep[i]>0.6){len+=sdata.step;const nm=sdata.names[S.name[i]].name;
+    assert(['高楠公路','民族一路'].includes(nm)&&S.fast[i]>=2&&S.sep[i]<=6&&S.lanes[i]>S.fast[i]-0.01,'separator at '+i*sdata.step+' '+nm);}
+  assert(len>7000,'separator length '+len);
+  assert(!data.samples.sep.some(v=>v>0)&&!ndata.samples.sep.some(v=>v>0),'separator on the highway routes');
+  const f=sr.frame(17200);assert(f.sep>1&&f.fast===2&&f.outer>f.ownA+3*f.laneW+f.sep-0.01,'民族一路 cross section '+JSON.stringify({sep:f.sep,fast:f.fast,outer:f.outer}));}
 // 機車專用道 at the 高楠公路 overpass (user 2026-12-10): southbound scooter bridge at deck level,
 // northbound ground lane beside it; both clear of the road edge, transitions on the ground
 assert(sr.scooterPaths.length===2&&route.scooterPaths.length===0&&nr.scooterPaths.length===0,'scooter paths');

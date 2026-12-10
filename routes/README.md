@@ -78,10 +78,15 @@
 - 車道數（2026-12-10）：OSM way 有 `lanes` 標籤處採用（單向原值、雙向取一半進位），沒標的維持路名規則值（`samples.lanesOsm` 標示來源）。增減每 50 m 最多 1 線。北上國道取南下對向車道的標籤，匝道維持規則值。
 - 國道高架（2026-12-10）：前後 300 m 內有標籤的 OSM 長度過半是 `bridge` 才畫高架，否則在地面。國10 為 6 m 高架；國1（鼎金到高雄交流道）OSM 只有跨越橫向道路的短橋，所以在地面。高度數值仍為模型近似。
 - 一般道路陸橋（2026-12-10）：連續 300 m 以上標 `bridge`、`layer>=1` 的路段抬到 7 m（模型近似），目前只有高楠公路跨縱貫線的陸橋；有指定高度的橋（德民新橋）維持原值。
-- 沒標車道數的路段（2026-12-10）：以 NLSC 2024 正射影像判讀（模型目視），土庫一路、建國一路改為每向 2 線，國道路線的四維一路（東段窄街，OSM 為雙向 tertiary）與四維二路改為每向 1 線；其餘與規則值一致或不確定而未改；民族一路、高楠公路的快慢分隔側車道沒有模擬。
+- 沒標車道數的路段（2026-12-10）：以 NLSC 2024 正射影像判讀（模型目視），土庫一路、建國一路改為每向 2 線，國道路線的四維一路（東段窄街，OSM 為雙向 tertiary）與四維二路改為每向 1 線；其餘與規則值一致或不確定而未改。
 - 高楠公路陸橋的機車專用道（2026-12-10）：機車不上主橋。南下騎平行的機車專用橋（OSM 25724904，與主橋同高），北上騎陸橋旁的地面機車道（OSM 23787576／23787577／313225089）。
   - 側向位置取自 OSM（`source/scooter-paths-osm.json`，`scripts/fetch-drive-scooter-paths.py`）。實際機車道在兩端轉向別處（橋下或側街），模型改成在地面從外側車道分出、再併回，這段為模型近似。
   - 機車自動駕駛會走專用道；手動騎上主橋會提示。汽車不能進入專用道。專用道離開主線後，兩者之間的空隙不能直接跨越。
+- 快慢車道分隔（2026-12-10）：高楠公路、民族一路在 OSM 每向畫成兩條同名單向 way（快車道常標 `motorcycle=no`，慢車道在分隔島外側）。資料為 `source/surface-side-ways.json`（`scripts/fetch-drive-side-ways.py`）。
+  - 有同向同名的平行 way 時，斷面改為「快車道＋植栽分隔島＋慢車道」（`samples.fast`、`samples.sep`）。快、慢車道數取各自的 OSM `lanes`，沒標時快 2、慢 1；分隔島寬為兩條 way 的中心距扣掉兩邊車道半寬（1.2–6 m）。
+  - 中心線改為真正的中央分隔，使 OSRM 走的那條（大多是慢車道）落在它的 OSM way 上。實測快、慢車道中心與 OSM 相差約 0.2 m 內。
+  - 範圍約 12.9–21.9 km。對向斷面為本向鏡像（模型近似）。
+  - 分隔島只在路口打開；快車道有「禁行機車」標字，機車在慢車道。手動騎上快車道會提示。自動駕駛的汽車走快車道，不會在路段中跨越分隔島換道。
 - 對向車道位置仍依模型的中央分隔寬度推算，不是 OSM 的對向 way。
 - 診斷：`scripts/analyze-route-deviation.py`（中心線與 OSRM 原始線）、`scripts/analyze-route-osm-tags.py`（車道數、高架、本向車道中心與 OSM 線的距離）。
 
@@ -102,6 +107,7 @@
 python scripts/fetch-drive-landmarks.py          # 只在要更新地標來源時（OSM API，可續傳）
 python scripts/fetch-drive-way-tags.py           # 只在要更新 OSM way 標籤（單向／車道／橋）時
 python scripts/fetch-drive-scooter-paths.py      # 只在要更新機車專用道（SCOOTER_PATHS）的 OSM 線形時
+python scripts/fetch-drive-side-ways.py          # 只在要更新快慢車道（FRONTAGE_NAMES）的 OSM 平行 way 時
 python scripts/build-drive-route.py highway surface
 node tests/drive-route.mjs
 THREE_MODULE_PATH=<three@0.160.1/build/three.module.js> NODE_PATH=$(npm root -g) node tests/drive-route-browser.mjs   # 檔案由 tests/serve-repo.mjs 直接供應，不需靜態伺服器

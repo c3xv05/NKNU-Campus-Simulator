@@ -146,16 +146,22 @@ await drive('driveDebug.jumpTo(19000);driveDebug.setAutopilot(true,true);driveDe
 const sl=await drive('(()=>{const c=driveDebug.car,f=driveDebug.route.frame(c.s);return {lane:c.lane,lanes:Math.round(f.lanes),u:c.u,outer:f.outer,island:f.island,name:f.name.name,limit:f.limit};})()');
 assert(sl.name==='民族一路'&&sl.island>2&&sl.lane===sl.lanes-1&&sl.u>sl.outer-3.5,'scooter lane '+JSON.stringify(sl));
 assert(sl.limit===50,'民族一路 limit '+sl.limit);
+// 快慢車道分隔: the scooter rides the slow road beyond the separator island
+assert(await drive('(()=>{const c=driveDebug.car,f=driveDebug.route.frame(c.s);return f.sep>0.6&&c.u>f.ownA+f.fast*f.laneW+f.sep;})()'),'scooter not on the slow road');
 assert(await page.locator('#minimapBox').isVisible(),'no minimap on the surface route');
 // roadside landmarks (OSM, generic models) are built in the streamed chunks around the car
 const lm=await drive('(()=>{const n=[];for(const g of driveDebug.chunks.values())g.traverse(o=>{if(o.name.startsWith("landmark:")&&o.children.length)n.push(o.name.slice(9));});return n;})()');
 assert(lm.length>=3,'no landmarks near 民族一路 '+JSON.stringify(lm));
 await drive('driveDebug.setAutopilot(false,true);driveDebug.car.v=40');await page.keyboard.down('KeyW');await page.waitForTimeout(1500);await page.keyboard.up('KeyW');
 assert(await drive('driveDebug.car.v')<=90/3.6+0.01,'scooter faster than 90 km/h');
-// the median island cannot be crossed outside a junction
-const isl=await drive('(()=>{const r=driveDebug.route,j=r.signals.find(j=>j.s>18500&&r.cs.island[j.i]>2);const s=j.s-j.boxHalf-40;driveDebug.jumpTo(s);const c=driveDebug.car,f=r.frame(c.s);c.heading+=Math.PI/2;c.v=6;return {s,ok:true};})()');
+// neither the separator island (快慢車道) nor the median island can be crossed outside a junction;
+// the scooter turns left at an angle (still heading forward) from the slow road, then from the fast lane
+const sepX=await drive('(()=>{const r=driveDebug.route,j=r.signals.find(j=>j.s>18500&&r.cs.island[j.i]>2&&r.frame(j.s-j.boxHalf-40).sep>0.6);const s=j.s-j.boxHalf-40;driveDebug.jumpTo(s);const c=driveDebug.car,f=r.frame(c.s);c.heading+=Math.PI/2-0.35;c.v=6;return {s,edge:f.ownA+f.fast*f.laneW+f.sep};})()');
 await page.waitForTimeout(1500);
-assert(await drive('driveDebug.car.u')>0,'scooter crossed the median island');
+assert(await drive('driveDebug.car.u')>sepX.edge&&await drive('driveDebug.car.dir')===1,'scooter crossed the separator island');
+await drive(`(()=>{driveDebug.jumpTo(${sepX.s});const c=driveDebug.car,f=driveDebug.route.frame(c.s);const u=f.ownA+0.5*f.laneW;c.u=u;c.x=f.x-f.tz*u;c.z=f.z+f.tx*u;c.heading+=Math.PI/2-0.35;c.v=6;})()`);
+await page.waitForTimeout(1500);
+assert(await drive('driveDebug.car.u')>0&&await drive('driveDebug.car.dir')===1,'scooter crossed the median island');
 await drive('driveDebug.setAutopilot(true,true);driveDebug.jumpTo(driveDebug.route.length-80)');
 await page.waitForURL(/heping\.html/,{timeout:60000});
 await page.waitForFunction('window.hepingDrive&&window.hepingDrive.riding',null,{timeout:120000});await page.waitForTimeout(600);

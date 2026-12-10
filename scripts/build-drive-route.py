@@ -136,7 +136,21 @@ SCOOTER_PATHS = {
          'ways': [23787576, 23787577, 313225089], 'span': (11940.0, 12680.0), 'blend': (36.0, 60.0)},
     ],
 }
+# 快慢車道分隔 (user 2026-12-10): on FRONTAGE_NAMES each direction is mapped in OSM as two
+# parallel one-way ways of the same name, the fast road (快車道, 2-3 lanes, often motorcycle=no)
+# and the slow road (慢車道, 1-2 lanes) beyond a planted separator island. OSRM follows one of
+# them; the other comes from routes/source/surface-side-ways.json (scripts/fetch-drive-side-ways.py).
+# Where a same-direction way of the same name runs parallel within FRONTAGE_RANGE m, the cross
+# section becomes fast lanes + separator + slow lanes (samples.fast / samples.sep): fast lanes =
+# that road's OSM lanes (else FRONTAGE_FAST), slow lanes = its OSM lanes (else FRONTAGE_SLOW), and
+# the separator = centre distance minus half of both roads (clamped). The line is aligned so that
+# the road OSRM follows sits on its OSM way. The other direction mirrors ours (MODEL APPROXIMATION).
 FRONTAGE_NAMES = ('高楠公路', '民族一路')
+FRONTAGE_RANGE = (3.0, 18.0)
+FRONTAGE_FAST = 2
+FRONTAGE_SLOW = 1
+FRONTAGE_SEP = (1.2, 6.0)
+FRONTAGE_MIN_RUN = 150.0
 SCOOTER_WIDTH = 3.0
 SCOOTER_MAX_U = 16.5
 SCOOTER_CLEAR = 1.2
@@ -401,6 +415,88 @@ def lane_counts(route_id, points, attrs, lon0, lat0):
     return out, flag
 
 
+def frontage(route_id, points, attrs, lon0, lat0):
+    """Per point: (role, fast lanes, slow lanes, separator m) with role 'fast' / 'slow' / None."""
+    n = len(points)
+    path = ROOT / f'routes/source/{route_id}-side-ways.json'
+    none = [(None, 0, 0, 0.0)] * n
+    if not path.exists():
+        return none
+    side = json.loads(path.read_text())['ways']
+    segs = []
+    for w in side.values():
+        if w['tags'].get('oneway') != 'yes':
+            continue
+        P = [project(lon, lat, lon0, lat0) for lon, lat in w['coordinates']]
+        lanes = _osm_lanes(w['tags'])
+        for a, b in zip(P, P[1:]):
+            segs.append((a, b, w['tags']['name'], lanes))
+    CELL, grid = 40.0, {}
+    for k, ((ax, az), (bx, bz), _, _) in enumerate(segs):
+        for cx in range(int(math.floor(min(ax, bx) / CELL)) - 1, int(math.floor(max(ax, bx) / CELL)) + 2):
+            for cz in range(int(math.floor(min(az, bz) / CELL)) - 1, int(math.floor(max(az, bz) / CELL)) + 2):
+                grid.setdefault((cx, cz), []).append(k)
+    own = osm_values(route_id, points, attrs, lon0, lat0, _osm_lanes)
+    raw = []
+    for i, (x, z) in enumerate(points):
+        if attrs[i]['name'] not in FRONTAGE_NAMES or attrs[i]['kind'] != 'urban':
+            raw.append(None); continue
+        a, b = points[max(0, i - 3)], points[min(n - 1, i + 3)]
+        tx, tz = b[0] - a[0], b[1] - a[1]
+        tl = math.hypot(tx, tz) or 1.0
+        tx, tz = tx / tl, tz / tl
+        best = None
+        for k in grid.get((int(math.floor(x / CELL)), int(math.floor(z / CELL))), ()):
+            (ax, az), (bx, bz), name, lanes = segs[k]
+            if name != attrs[i]['name']:
+                continue
+            dx, dz = bx - ax, bz - az
+            L = math.hypot(dx, dz) or 1.0
+            if (dx * tx + dz * tz) / L < 0.9:
+                continue
+            f = ((x - ax) * dx + (z - az) * dz) / (L * L)
+            if f < 0 or f > 1:
+                continue
+            qx, qz = ax + dx * f, az + dz * f
+            u = (qx - x) * -tz + (qz - z) * tx          # + = right of travel
+            if FRONTAGE_RANGE[0] <= abs(u) <= FRONTAGE_RANGE[1] and (best is None or abs(u) < abs(best[0])):
+                best = (u, lanes)
+        raw.append(best)
+    # merge short runs (junction nodes, way seams) into the run before
+    role = ['slow' if r and r[0] < 0 else 'fast' if r else None for r in raw]
+    arc = [0.0]
+    for i in range(1, n):
+        arc.append(arc[-1] + math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]))
+    i = 0
+    while i < n:
+        j = i
+        while j < n and role[j] == role[i]:
+            j += 1
+        if arc[j - 1] - arc[i] < FRONTAGE_MIN_RUN:
+            fill = role[i - 1] if i > 0 else (role[j] if j < n else None)
+            for k in range(i, j):
+                role[k] = fill
+        i = j
+    # separator from the centre distance, averaged over each run (+-20 m window)
+    res = []
+    for i in range(n):
+        if role[i] is None:
+            res.append((None, 0, 0, 0.0)); continue
+        mine = own[i] or (FRONTAGE_SLOW if role[i] == 'slow' else FRONTAGE_FAST)
+        dist, other, cnt = 0.0, None, 0
+        for k in range(max(0, i - 20), min(n, i + 21)):
+            if raw[k] and role[k] == role[i] and ((raw[k][0] < 0) == (role[i] == 'slow')):
+                dist += abs(raw[k][0]); cnt += 1
+                other = other or raw[k][1]
+        if not cnt:
+            res.append(res[-1] if res and res[-1][0] == role[i] else (role[i], 0, 0, 0.0)); continue
+        dist /= cnt
+        fast_n, slow_n = (other or FRONTAGE_FAST, mine) if role[i] == 'slow' else (mine, other or FRONTAGE_SLOW)
+        sep = max(FRONTAGE_SEP[0], min(FRONTAGE_SEP[1], dist - (fast_n + slow_n) * LANE_W['urban'] / 2))
+        res.append((role[i], fast_n, slow_n, sep))
+    return [r if r[1] else (None, 0, 0, 0.0) for r in res]
+
+
 def taper_lanes(values, points):
     """Pull-down envelope: lane counts grow / shrink by at most one lane per LANE_TAPER metres."""
     v = list(values)
@@ -418,8 +514,14 @@ def align_carriageway(route_id, points, attrs):
     oneway = oneway_names()
     ends = {'', ARRIVAL_NAME.get(route_id), DEPART_NAME.get(route_id)}
     med = MEDIAN.get(route_id, {})
-    raw = [own_lane_centre(a['kind'], a['lanes'], med.get(a['name'], 0.0))
-           if a['name'] not in ends and oneway.get(a['name']) else 0.0 for a in attrs]
+    def centre(a):
+        m = med.get(a['name'], 0.0)
+        if a.get('role'):   # 快慢車道: put the road OSRM follows (fast or slow) on its OSM way
+            base, w = (m / 2 + 0.35 if m > 0 else 0.2), LANE_W['urban']
+            slow_n = a['lanesFull'] - a['fast']
+            return base + a['fast'] * w / 2 if a['role'] == 'fast' else base + a['fast'] * w + a['sep'] + slow_n * w / 2
+        return own_lane_centre(a['kind'], a['lanes'], m)
+    raw = [centre(a) if a['name'] not in ends and oneway.get(a['name']) else 0.0 for a in attrs]
     d = blend(raw, ALIGN_BLEND)
     n, res = len(points), []
     arc = [0.0]
@@ -702,8 +804,13 @@ def build(route_id):
     sm = smooth(fine, sig, 1.0)
     sm = smooth(sm, [s * 0.5 for s in sig], 1.0)
     lane_n, lane_osm = lane_counts(route_id, sm, fine_attr, lon0, lat0)
+    front = frontage(route_id, sm, fine_attr, lon0, lat0)
+    lane_n = [f[1] + f[2] if f[0] else v for v, f in zip(lane_n, front)]
     lane_t = taper_lanes(lane_n, sm)
-    fine_attr = [dict(a, lanes=lane_t[i], lanesFull=lane_n[i], lanesOsm=lane_osm[i]) for i, a in enumerate(fine_attr)]
+    # where the lane taper leaves no slow lane beside the fast ones, there is no separator
+    front = [f if f[0] and lane_t[i] >= f[1] + 1 - 1e-6 else (None, 0, 0, 0.0) for i, f in enumerate(front)]
+    fine_attr = [dict(a, lanes=lane_t[i], lanesFull=lane_n[i], lanesOsm=lane_osm[i], role=front[i][0], fast=front[i][1], sep=front[i][3])
+                 for i, a in enumerate(fine_attr)]
     sm, align_d = align_carriageway(route_id, sm, fine_attr)
     out, out_attr = resample(sm, fine_attr, STEP)
 
@@ -753,6 +860,8 @@ def build(route_id):
         'limit': limits,
         'limitOsm': limit_src,
         'lanesOsm': [a['lanesOsm'] for a in out_attr],
+        'fast': [a['fast'] for a in out_attr],
+        'sep': [round(a['sep'], 2) for a in out_attr],
     }
 
     # --- terrain elevation (Yanchao foothills ~36 m sloping smoothly down to Kaohsiung plain 0 m) ---
