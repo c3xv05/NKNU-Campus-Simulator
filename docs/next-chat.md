@@ -1,5 +1,11 @@
 # 新對話接續摘要
 
+## 2026-12-10（歸燕食巢 B1–4F 室內桌椅與設備擬真化，全實例化低耗能）
+
+依使用者指示將歸燕食巢內部桌椅與設備擬真化並控制效能（`scripts/build-swallow-interior.py`、`buildings/zhili/interior.js`、`buildings/swallow-restaurant/interior.json`）：
+- **效能策略**：所有細節均透過既有 `InstancedMesh` 批次繪製，僅於 `buildings/zhili/interior.js` 新增 `orange`、`red` 兩組共用材質（整棟只多 2 次 draw call，所有碰撞盒維持原本主量體不變）。
+- **細節升級**：1F／4F 餐桌改四腳細管＋鋼框裙板＋橫撐桿＋桌面小物、餐椅改四腳＋中空分離式靠背；1F 攤位補踢腳板、托盤滑軌、燈箱、煮麵台、煎台、10 格彩色熱菜自助餐台、九宮格關東煮鍋、茶桶封口機、排油煙罩與冰箱；2F 撞球桌改四腳＋6 球袋＋撞球陣、投籃機改鋼管籠架＋透明籃板＋橘框＋籃球、打地鼠機補洞與地鼠、運動器材區改開放式三層架、影印機補紙匣與觸控面板；3F 健身器材補扶手／安全護槓／槓片／啞鈴握把、21 張桌球桌補折疊輪架與球拍；電梯補門框／樓層顯示與按鈕面板。
+
 ## 2026-12-10（歸燕食巢 2F–4F 柱位、梯廳雙開玻璃門、207／307／407 關閉與門位修正）
 
 依使用者確認與 `floor-2F/3F/4F.pdf` 疊圖修正（`scripts/build-swallow-interior.py`、`buildings/swallow-restaurant/interior.json`、`tests/swallow-interior.mjs`）：
