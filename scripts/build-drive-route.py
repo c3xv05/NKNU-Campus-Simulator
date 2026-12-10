@@ -51,8 +51,10 @@ RULES = {
         ('深中路', 'urban', 2, 60), ('深興路', 'urban', 2, 60), ('大仁路', 'urban', 2, 60),
         ('橫山路', 'urban', 2, 60), ('鳳東路', 'urban', 2, 50), ('鳳旗路', 'urban', 2, 50),
         ('旗楠路', 'urban', 2, 60), ('檨仔橋', 'urban', 2, 60),
-        ('土庫一路', 'urban', 1, 50), ('德民新橋', 'urban', 2, 50), ('德民路', 'urban', 2, 50),
-        ('高楠公路', 'urban', 3, 60), ('民族一路', 'urban', 3, 50), ('建國一路', 'urban', 3, 50),
+        # 土庫一路 / 建國一路: 2 lanes each way read from the NLSC 2024 orthophoto (2026-12-10, model
+        # reading at two points each; OSM has no lanes tag there except a short 建國一路 stretch = 2).
+        ('土庫一路', 'urban', 2, 50), ('德民新橋', 'urban', 2, 50), ('德民路', 'urban', 2, 50),
+        ('高楠公路', 'urban', 3, 60), ('民族一路', 'urban', 3, 50), ('建國一路', 'urban', 2, 50),
         ('和平一路', 'urban', 2, 50), ('和平校區入口', 'urban', 1, 20),
     ],
 }
@@ -752,6 +754,10 @@ def build(route_id):
                 rel = (b - fwd + 180) % 360 - 180
                 legs.append(round(rel, 1))
             if not legs:
+                continue
+            # drive-world.js draws no branch closer than ~25 deg to the road (|sin| < 0.42) and drops a
+            # junction left without one; drop it here too so its signal does not suppress the next one
+            if kind == 'urban' and all(abs(math.sin(math.radians(r))) < 0.42 for r in legs):
                 continue
             if kind == 'urban':
                 if any(abs(s[best] - j['s']) < 14 for j in junctions):
