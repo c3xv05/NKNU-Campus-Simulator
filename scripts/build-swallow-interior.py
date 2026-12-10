@@ -627,14 +627,26 @@ def add_canteen_and_hall_furniture(k, keep, walls_final):
     if k == '1':
         # 1F stalls (2026-12 sheet): 麵食部 / 早餐店 / 飲料店 behind their partitions, 自助餐 in the east bay.
         for bx0, bx1, room in ((-24.0, -21.42, '麵食部（西）'), (-21.0, -17.95, '麵食部（東）'), (-17.15, -14.45, '早餐店'), (-13.70, -11.30, '飲料店'), (11.5, 20.6, '自助餐'), (21.4, 24.6, '關東煮')):
-            front_c = [bx0, 6.75, bx1 - .9, 7.65]   # a 0.9 m gap at the partition end lets the vendors in behind
+            # user 2026-12-10: every stall but 自助餐 serves over a counter at its very front (the stall's open north edge on
+            # the column line); everything behind it is the prep area. 自助餐 keeps its mid-depth serving line.
+            fy = 6.75 if room == '自助餐' else 3.45
+            gw = room == '關東煮'   # its east end sits behind the 24.5 column, so the vendors' gap is at the west partition
+            cx0, cx1 = (bx0 + .9, bx1) if gw else (bx0, bx1 - .9)
+            front_c = [cx0, fy, cx1, fy + .9]   # a 0.9 m gap at the partition end lets the vendors in behind
             if rect_clear(front_c, pad=.05, walls_only=True):   # behind the stall partitions: the door keep-out does not reach in here
                 add_box(front_c, 0.0, 0.90, 'white', room, block=True)
                 add_box(front_c, 0.90, 0.96, 'steel', room, block=False)
-                add_box([bx0 + .2, 6.77, bx1 - 1.1, 6.83], 0.96, 1.32, 'glass', room, block=False)   # sneeze guard
-                for px in (bx0 + .4, (bx0 + bx1 - .9) / 2, bx1 - 1.3):
-                    add_box([px - .04, 6.78, px + .04, 6.86], 0.96, 2.45, 'steel', room, block=False)
-                add_box([bx0 + .3, 6.76, bx1 - 1.2, 6.88], 2.15, 2.55, 'board', room, block=False)   # menu board
+                add_box([cx0 + .2, fy + .02, cx1 - .2, fy + .08], 0.96, 1.32, 'glass', room, block=False)   # sneeze guard
+                for px in (cx0 + .4, (cx0 + cx1) / 2, cx1 - .4):
+                    add_box([px - .04, fy + .03, px + .04, fy + .11], 0.96, 2.45, 'steel', room, block=False)
+                add_box([cx0 + .3, fy + .01, cx1 - .3, fy + .13], 2.15, 2.55, 'board', room, block=False)   # menu board
+            if room != '自助餐':   # prep area: a stainless work table with a sink basin in the middle of the stall
+                prep = [bx0 + .95, 6.30, bx1 - .25, 7.00] if gw else [bx0 + .25, 6.30, bx1 - .95, 7.00]   # 0.9 m aisle on the counter-gap side to reach the back counter
+                if prep[2] - prep[0] > 1.0 and rect_clear(prep, pad=.05, walls_only=True):
+                    add_box(prep, 0.0, 0.86, 'steel', room, block=True)
+                    sx = prep[2] - .7 if gw else prep[0] + .1
+                    add_box([sx, 6.40, sx + .6, 6.90], 0.80, 0.87, 'dark', room, block=False)   # sink basin
+                    add_box([sx + .28, 6.60, sx + .32, 6.64], 0.87, 1.15, 'metal', room, block=False)  # faucet
             segs = [[bx0, bx1]]   # back counter, split around the south-wall pilasters
             for px in SOUTH_PILASTERS_1F:
                 segs = [q for a, b in segs for q in ([[a, b]] if b <= px - .5 or a >= px + .5 else [[a, px - .5], [px + .5, b]]) if q[1] - q[0] > .8]
@@ -660,9 +672,9 @@ def add_canteen_and_hall_furniture(k, keep, walls_final):
         for dx in (25.0, 25.35, 25.70):                                                      # cup stacks on the front counter
             add_box([dx, -2.95, dx + .12, -2.83], 0.96, 1.22, 'white', G, block=False)
         # 關東煮 (user 2026-12-09): an oden cooker with a divided steaming tray on the front counter.
-        add_box([21.60, 6.85, 23.10, 7.55], 0.96, 1.18, 'steel', '關東煮', block=False)
+        add_box([22.50, 3.55, 24.00, 4.25], 0.96, 1.18, 'steel', '關東煮', block=False)
         for i in range(3):
-            add_box([21.66 + i * .48, 6.91, 22.06 + i * .48, 7.49], 1.18, 1.20, 'dark', '關東煮', block=False)
+            add_box([22.56 + i * .48, 3.61, 22.96 + i * .48, 4.19], 1.18, 1.20, 'dark', '關東煮', block=False)
         # 用餐座位 (user 2026-12-09): the 0.75 m squares on the sheet are the seating-area edge marks, not columns.
         # Tables stay inside the zones they close off with the walls (south edge y -2.14, inner edges x -/+3.9;
         # west zone ends at the 復文書局 wall) and are turned 90 degrees: long side north-south, chairs east/west.
