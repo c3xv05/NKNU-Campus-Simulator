@@ -477,9 +477,12 @@ export function createGarageCars(THREE, parent, campus, terrain) {
   parent.add(group);
   const cars = [];
   if (!data || !building) {
-    return { group, cars, nearest, blocked, stepCar, spawnLimited, spawnVisitor, removeLimited, spawnSuperTruck, removeSuperTruck: removeLimited, limitedModels: [SUPER_TRUCK, ...LIMITED_MODELS] };
+    return { group, cars, nearest, blocked, stepCar, spawnLimited, spawnVisitor, removeLimited, spawnSuperTruck, removeSuperTruck: removeLimited, limitedModels: [SUPER_TRUCK, ...LIMITED_MODELS], updateVisibility: () => {} };
   }
   const b1Y = terrain.platformHeight(building) + (data.floors[0]?.level ?? -3.6) + 0.08;
+  // 地下 B1 的範圍（致理輪廓外推 6 m）：停在這裡的車從地面上看不到，鏡頭遠離時不必繪製。
+  const ringX = building.ring.map(v => v[0]), ringZ = building.ring.map(v => v[1]);
+  const b1Box = [Math.min(...ringX) - 6, Math.min(...ringZ) - 6, Math.max(...ringX) + 6, Math.max(...ringZ) + 6];
   const stalls = extractB1Stalls(data);
   for (let i = stalls.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -615,7 +618,25 @@ export function createGarageCars(THREE, parent, campus, terrain) {
     return bus;
   }
 
-  return { group, cars, nearest, blocked, stepCar, spawnLimited, spawnVisitor, spawnCampusBus, removeLimited, spawnSuperTruck, removeSuperTruck: removeLimited, limitedModels: [SUPER_TRUCK, ...LIMITED_MODELS] };
+  /**
+   * 效能（使用者 2026-12-09）：鏡頭離致理 B1 超過 showDistance 公尺時，隱藏還停在 B1 的車。
+   * 只影響本群組裡、位於 B1 高度且在致理範圍內的車；開出車庫的車、校車、正在駕駛的車（keep）照常顯示。
+   * forceShow：開發者剖面（floor cut）等需要從遠處看進地下室時傳 true。
+   */
+  function updateVisibility(viewX, viewZ, keep = null, forceShow = false, showDistance = 45) {
+    const dx = Math.max(b1Box[0] - viewX, 0, viewX - b1Box[2]);
+    const dz = Math.max(b1Box[1] - viewZ, 0, viewZ - b1Box[3]);
+    const far = !forceShow && Math.hypot(dx, dz) > showDistance;
+    for (const c of cars) {
+      const m = c.mesh;
+      if (m.parent !== group) continue;
+      const p = m.position;
+      const parkedInB1 = p.y < b1Y + 1.5 && p.x > b1Box[0] && p.x < b1Box[2] && p.z > b1Box[1] && p.z < b1Box[3];
+      m.visible = !(far && parkedInB1 && c !== keep);
+    }
+  }
+
+  return { group, cars, nearest, blocked, stepCar, spawnLimited, spawnVisitor, spawnCampusBus, removeLimited, updateVisibility, spawnSuperTruck, removeSuperTruck: removeLimited, limitedModels: [SUPER_TRUCK, ...LIMITED_MODELS] };
 }
 
 export function buildSchoolBusMesh(THREE, spec = SCHOOL_BUS) {

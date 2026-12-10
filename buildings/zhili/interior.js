@@ -14,6 +14,8 @@ const inRect=(p,r,m=0)=>p[0]>=r[0]-m&&p[0]<=r[2]+m&&p[1]>=r[1]-m&&p[1]<=r[3]+m;
 const rectDistance=(p,r)=>Math.hypot(Math.max(r[0]-p[0],0,p[0]-r[2]),Math.max(r[1]-p[1],0,p[1]-r[3]));
 const insideRegions=(p,regions)=>regions.some(([outer,...holes])=>ringDistance(p[0],p[1],outer)===0&&!holes.some(h=>ringDistance(p[0],p[1],h)===0));
 // Index wall rectangles on a 4m grid so walking checks stay cheap.
+// Closed footprint of a locked swing door (drawing a→b, axis-aligned): a 0.12 m band on the door line.
+function swingRect(d){const t=.06;return[Math.min(d.a[0],d.b[0])-(d.a[1]===d.b[1]?0:t),Math.min(d.a[1],d.b[1])-(d.a[1]===d.b[1]?t:0),Math.max(d.a[0],d.b[0])+(d.a[1]===d.b[1]?0:t),Math.max(d.a[1],d.b[1])+(d.a[1]===d.b[1]?t:0)];}
 function grid(rects){const cells=new Map();for(const r of rects)for(let i=Math.floor(r[0]/4);i<=Math.floor(r[2]/4);i++)for(let j=Math.floor(r[1]/4);j<=Math.floor(r[3]/4);j++){const k=i+','+j;if(!cells.has(k))cells.set(k,[]);cells.get(k).push(r);}return(p,m)=>{const out=new Set();for(let i=Math.floor((p[0]-m)/4);i<=Math.floor((p[0]+m)/4);i++)for(let j=Math.floor((p[1]-m)/4);j<=Math.floor((p[1]+m)/4);j++)for(const r of cells.get(i+','+j)||[])out.add(r);return out;};}
 export function createZhiliSurface(campus,terrain){return createPlanSurface(campus,terrain,ZHILI_OSM);}
 // The library (buildings/library/interior.js) has its own prism data but the same surface interface.
@@ -24,7 +26,7 @@ export function createPlanSurface(campus,terrain,osm){
  if(!data||!building)return null;
  const f=frame(data.transform),base=terrain.platformHeight(building),H=data.floorHeight;
  // Walls, window glass/sills and glazed entrances all block; open entrances and doors do not.
- const floors=[...data.floors,...(data.upperFloors||[])].map(fl=>{const blocking=[...fl.walls,...(fl.furnitureBlocks||[]),...(fl.sills||[]).map(s=>s.rect),...(fl.blockOnly||[]),...(fl.doorLeaves||[]),...(fl.fireDoors||[]),...(fl.stairs||[]).filter(st=>st.divider).map(st=>st.divider),...fl.exits.filter(e=>!e.open).flatMap(e=>e.rect)];return{...fl,y:base+fl.level,h:fl.height??H,near:grid(blocking),blocking};});
+ const floors=[...data.floors,...(data.upperFloors||[])].map(fl=>{const blocking=[...fl.walls,...(fl.furnitureBlocks||[]),...(fl.sills||[]).map(s=>s.rect),...(fl.blockOnly||[]),...(fl.doorLeaves||[]),...(fl.fireDoors||[]),...(fl.doorPosts||[]),...(fl.swingDoors||[]).filter(d=>d.locked).map(swingRect),...(fl.stairs||[]).filter(st=>st.divider).map(st=>st.divider),...fl.exits.filter(e=>!e.open).flatMap(e=>e.rect)];return{...fl,y:base+fl.level,h:fl.height??H,near:grid(blocking),blocking};});
  const stepRects=floors.flatMap(fl=>fl.exits.flatMap(e=>(e.steps||[]).map(t=>t.rect)));
  // Outdoor site pieces outside the outline (Swallow sunken loading yard and ramp, 2026-12): sloped walk triangles
  // [[x,y,h]x3] in the drawing frame with heights above the base, and blocking boxes {r,y:[bottom,top]}.
@@ -75,7 +77,7 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   if(e.manual&&rise<=-.45&&rise>=-2.6){const a=f.toDrawing(...e.line[0]),b=f.toDrawing(...e.line[1]),o=f.toDrawing(...e.outside),i=f.toDrawing(...e.inside),mid=[(a[0]+b[0])/2,(a[1]+b[1])/2],len=Math.hypot(i[0]-o[0],i[1]-o[1]),u=[(i[0]-o[0])/len,(i[1]-o[1])/len],half=Math.hypot(b[0]-a[0],b[1]-a[1])/2+.3,n=Math.ceil(-rise/.17),h=-rise/n,rect=(d0,d1)=>{const p0=[mid[0]+u[0]*d0,mid[1]+u[1]*d0],p1=[mid[0]+u[0]*d1,mid[1]+u[1]*d1],across=[Math.abs(u[1])*half,Math.abs(u[0])*half];return[Math.min(p0[0],p1[0])-across[0],Math.min(p0[1],p1[1])-across[1],Math.max(p0[0],p1[0])+across[0],Math.max(p0[1],p1[1])+across[1]];};
    e.steps=[];for(let k=0;k<n-1;k++)e.steps.push({rect:rect(-(k+1)*.3,-k*.3),height:-(k+1)*h,bottom:rise-.4});e.open=true;}}
  const group=new THREE.Group();group.name=key+'-interior';parent.add(group);const blockers=[],props=new THREE.Group();props.name=key+'-interior-details';group.add(props);
- const mats={};for(const[k,c]of Object.entries({outer:data.palette?.outer??0xa7644e,trim:data.palette?.trim??0xbdbcb1,inner:0xece6d6,floor:0xd3cfc4,ceiling:0xe4e2da,frame:0x8f938c,tread:0xc9c5b8,glass:0x6f98a3,steel:0x7f898b,wood:0xa87c50,metal:0x8f979c,fabric:0x4f6f98,board:0x2e4a3c,white:0xeeeeea,dark:0x3b3d40,screen:0xe6e8ea,green:0x2f6d4a}))mats[k]=k==='ceiling'?new THREE.MeshBasicMaterial({color:c,side:THREE.DoubleSide}):new THREE.MeshStandardMaterial({color:c,roughness:.88,side:THREE.DoubleSide,...(k==='glass'?{transparent:true,opacity:.5,roughness:.3}:{}),...(['inner','floor','tread','wood','metal','fabric','board','white','dark','screen','green'].includes(k)?{emissive:c,emissiveIntensity:.38}:{})});
+ const mats={};for(const[k,c]of Object.entries({outer:data.palette?.outer??0xa7644e,trim:data.palette?.trim??0xbdbcb1,inner:0xece6d6,floor:0xd3cfc4,ceiling:0xe4e2da,frame:0x8f938c,tread:0xc9c5b8,glass:0x6f98a3,steel:0x7f898b,wood:0xa87c50,metal:0x8f979c,fabric:0x4f6f98,board:0x2e4a3c,white:0xeeeeea,dark:0x3b3d40,screen:0xe6e8ea,green:0x2f6d4a,orange:0xd96b27,red:0xb83b3b}))mats[k]=k==='ceiling'?new THREE.MeshBasicMaterial({color:c,side:THREE.DoubleSide}):new THREE.MeshStandardMaterial({color:c,roughness:.88,side:THREE.DoubleSide,...(k==='glass'?{transparent:true,opacity:.5,roughness:.3}:{}),...(['inner','floor','tread','wood','metal','fabric','board','white','dark','screen','green','orange','red'].includes(k)?{emissive:c,emissiveIntensity:.38}:{})});
  mats.glass.userData.nightGlow=true;mats.glass.userData.glowStrength=.5;
  // Interior finish (Zhili, user 2026-11-19): square floor tiles, off-white walls, black skirting, T-bar ceiling with recessed lights.
  const fin=data.finish,surf={};
@@ -106,6 +108,47 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
  function rectBox(r,y0,y1,key){if(y1-y0<=.001)return;const [x,z]=f.toWorld((r[0]+r[2])/2,(r[1]+r[3])/2);if(!batches.has(key))batches.set(key,[]);batches.get(key).push({w:r[2]-r[0],h:y1-y0,d:r[3]-r[1],x,y:(y0+y1)/2,z});}
  // Box along a slanted drawing segment a→b (e.g. the glazed bay beside 乙梯): length along, 'across' thick, shifted 'out' along n.
  function oBox(a,b,across,y0,y1,key,n=[0,0],out=0,extend=0){if(y1-y0<=.001)return;const wa=f.toWorld(a[0]+n[0]*out,a[1]+n[1]*out),wb=f.toWorld(b[0]+n[0]*out,b[1]+n[1]*out),len=Math.hypot(wb[0]-wa[0],wb[1]-wa[1]);if(!batches.has(key))batches.set(key,[]);batches.get(key).push({w:len+extend,h:y1-y0,d:across,x:(wa[0]+wb[0])/2,y:(y0+y1)/2,z:(wa[1]+wb[1])/2,ang:Math.atan2(-(wb[1]-wa[1]),wb[0]-wa[0])});}
+ function addAutoDoor(d,y){
+  const A=d.a,B=d.b,L=Math.hypot(B[0]-A[0],B[1]-A[1]);if(L<.4)return;
+  const u=[(B[0]-A[0])/L,(B[1]-A[1])/L],n=d.side||[-u[1],u[0]],off=d.offset??.09,H0=d.height??2.2,lw=L/2+.04;
+  const at=(t,o=off)=>f.toWorld(A[0]+u[0]*t+n[0]*o,A[1]+u[1]*t+n[1]*o),ang=Math.atan2(-(f.toWorld(...B)[1]-f.toWorld(...A)[1]),f.toWorld(...B)[0]-f.toWorld(...A)[0]);
+  oBox([A[0]-u[0]*.06,A[1]-u[1]*.06],[B[0]+u[0]*.06,B[1]+u[1]*.06],.16,y+H0,y+2.25,'dark',n,off);   // track / operator housing
+  const [cx,cz]=at(L/2),leaves=[];
+  for(const sgn of[-1,1]){
+   const leaf=new THREE.Group();leaf.rotation.y=ang;
+   const box=(w,h,dd,px,py,key)=>{const m=new THREE.Mesh(cube,mats[key]);m.scale.set(w,h,dd);m.position.set(px,py,0);leaf.add(m);return m;};
+   const pane=box(lw-.08,H0-.12,.02,0,H0/2,'glass');
+   box(lw,.06,.05,0,.03,'steel');box(lw,.06,.05,0,H0-.03,'steel');box(.05,H0,.05,-lw/2+.025,H0/2,'steel');box(.05,H0,.05,lw/2-.025,H0/2,'steel');
+   leaves.push({leaf,sgn,pane});group.add(leaf);}
+  const place=t=>{for(const l of leaves){const s0=L/2+l.sgn*(lw/2-.02)+l.sgn*t*(lw-.1),[wx,wz]=at(s0,off+(l.sgn>0?.035:-.035));l.leaf.position.set(wx,y,wz);}};
+  let open=0,last=performance.now();place(0);
+  const tick=(r,sc,cam)=>{const now=performance.now(),dt=Math.min(.1,(now-last)/1000);last=now;if(dt<=0)return;
+   const near=Math.hypot(cam.position.x-cx,cam.position.z-cz)<(d.range??4.2)&&cam.position.y>y-.5&&cam.position.y<y+3.6;
+   const target=near?1:0;if(Math.abs(target-open)<.001)return;open+=Math.sign(target-open)*Math.min(Math.abs(target-open),dt*1.6);place(open);};
+  for(const l of leaves)l.pane.onBeforeRender=tick;
+ }
+ function addSwingDoor(d,y){
+  const A=d.a,B=d.b,L=Math.hypot(B[0]-A[0],B[1]-A[1]);if(L<.4)return;
+  const u=[(B[0]-A[0])/L,(B[1]-A[1])/L],n=[-u[1],u[0]],H0=d.height??2.2,lw=L/2-.01;
+  oBox(A,B,.12,y+H0,y+2.4,'frame');                                       // transom
+  const wA=f.toWorld(...A),wB=f.toWorld(...B),ang=Math.atan2(-(wB[1]-wA[1]),wB[0]-wA[0]),nw=(()=>{const p=f.toWorld(A[0]+n[0],A[1]+n[1]);return[p[0]-wA[0],p[1]-wA[1]];})();
+  const leaves=[];
+  for(const[h,base]of[[wA,ang],[wB,ang+Math.PI]]){
+   const g=new THREE.Group();g.position.set(h[0],y,h[1]);g.rotation.y=base;
+   const box=(w,hh,dd,px,py,key)=>{const m=new THREE.Mesh(cube,mats[key]);m.scale.set(w,hh,dd);m.position.set(px,py,0);g.add(m);return m;};
+   const pane=box(lw-.1,H0-.16,.02,lw/2,H0/2,'glass');
+   box(lw,.08,.05,lw/2,.04,'steel');box(lw,.08,.05,lw/2,H0-.04,'steel');box(.06,H0,.05,.03,H0/2,'steel');box(.06,H0,.05,lw-.03,H0/2,'steel');
+   for(const sd of[-1,1])box(.03,.7,.03,lw-.16,1.05,'dark').position.z=sd*.06;   // pull handles on both faces
+   leaves.push({g,base,pane});group.add(g);}
+  if(d.locked)return;
+  const mid=[(wA[0]+wB[0])/2,(wA[1]+wB[1])/2];let open=0,dir=1,last=performance.now();
+  const tick=(r,sc,cam)=>{const now=performance.now(),dt=Math.min(.1,(now-last)/1000);last=now;if(dt<=0)return;
+   const dx=cam.position.x-mid[0],dz=cam.position.z-mid[1],near=Math.hypot(dx,dz)<(d.range??3.2)&&cam.position.y>y-.5&&cam.position.y<y+3.6;
+   if(open<.02)dir=(dx*nw[0]+dz*nw[1])>0?-1:1;   // swing to the side away from the camera: side = dir*nw
+   const target=near?1:0;if(Math.abs(target-open)<.001)return;open+=Math.sign(target-open)*Math.min(Math.abs(target-open),dt*2.2);
+   for(const l of leaves){const r2=l.base+.1,sg=(Math.cos(r2)*nw[0]-Math.sin(r2)*nw[1])*dir>0?1:-1;l.g.rotation.y=l.base+sg*open*Math.PI*.47;}};
+  for(const l of leaves)l.pane.onBeforeRender=tick;
+ }
  const slanted=(a,b)=>{const dx=Math.abs(b[0]-a[0]),dy=Math.abs(b[1]-a[1]);return Math.min(dx,dy)>.15*Math.max(dx,dy);};
  function slab(triangles,top,bottom,key,name){const pos=[],edgeCount=new Map(),edgePts=new Map();
   const ek=(a,b)=>`${Math.round(a[0]*1e3)},${Math.round(a[1]*1e3)}>${Math.round(b[0]*1e3)},${Math.round(b[1]*1e3)}`;
@@ -162,7 +205,14 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   for(const l of fl.lintels)rectBox(l,y+2.25+(l[4]||0),y+fh-SLAB,'inner');   // a fifth entry lifts the header with a raised floor (stage-height doors)
   for(const l of fl.doorLeaves||[])rectBox(l,y,y+2.17,'wood');
   // Normally-closed steel fire doors (常關式逃生門) on emergency stair halls, with a push bar on both faces.
-  for(const l of fl.fireDoors||[]){rectBox(l,y,y+2.1,'steel');const along=l[2]-l[0]>=l[3]-l[1];rectBox(along?[l[0]+.15,l[1]-.05,l[2]-.15,l[3]+.05]:[l[0]-.05,l[1]+.15,l[2]+.05,l[3]-.15],y+.98,y+1.04,'dark');rectBox(along?[l[0]-.04,l[1]-.02,l[2]+.04,l[3]+.02]:[l[0]-.02,l[1]-.04,l[2]+.02,l[3]+.04],y+2.1,y+2.18,'dark');}
+  for(const l of fl.fireDoors||[]){rectBox(l,y,y+2.17,'steel');const along=l[2]-l[0]>=l[3]-l[1];rectBox(along?[l[0]+.15,l[1]-.05,l[2]-.15,l[3]+.05]:[l[0]-.05,l[1]+.15,l[2]+.05,l[3]-.15],y+.98,y+1.04,'dark');rectBox(along?[l[0]-.04,l[1]-.02,l[2]+.04,l[3]+.02]:[l[0]-.02,l[1]-.04,l[2]+.02,l[3]+.04],y+2.17,y+2.26,'dark');}
+  // Automatic sliding doors (自動門, Swallow 1F 書局, user 2026-12-09): two framed glass leaves part along the opening when the
+  // camera comes near. Visual only (never in the blocking set), so walking through always works; a track box sits under the lintel.
+  for(const d of fl.autoDoors||[])addAutoDoor(d,y);
+  // Double-acting push/pull glass doors (Swallow 1F main entrance, user 2026-12-09): locked ones stay shut and block;
+  // open ones swing away from the approaching camera. Jambs / mullions (doorPosts) are solid frame up to the transom.
+  for(const r of fl.doorPosts||[])rectBox(r,y,y+2.4,'frame');
+  for(const d of fl.swingDoors||[])addSwingDoor(d,y);
   for(const e of fl.exits){for(const r of e.rect){if(e.header!==false)wall(r,y,wRing,y+2.4,y+fh-SLAB,false,fh);if(!e.open){rectBox(r,y,y+.15,'outer');rectBox([r[0]+.08,r[1]+.08,r[2]-.08,r[3]-.08],y+.15,y+2.4,'glass');}}}
   // Room furniture (scripts/furnish.py): instanced boxes; toilet fixtures & water dispensers get multi-part 3D geometry.
   const drawDispenser=(r,y0,y1,face)=>{
@@ -339,8 +389,8 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
  // Building name over the main entrance (supports custom data.sign for multi-level entrances like Huanyu 2F).
  const main=data.floors.find(fl=>fl.label==='1F')?.exits.find(e=>Math.abs(f.toDrawing(...e.outside)[1]-f.toDrawing(...e.inside)[1])>.5&&f.toDrawing(...e.outside)[1]>f.toDrawing(...e.inside)[1]);
  const signText=data.signText??(osm===ZHILI_OSM?'致理大樓':null);
- if(data.sign&&signText){const [a,b]=[data.sign.a,data.sign.b],mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2,dx=data.sign.outside[0]-mx,dz=data.sign.outside[1]-mz,l=Math.hypot(dx,dz)||1,ang=Math.atan2(dx/l,dz/l);plate(signText,mx+dx/l*.32,base+data.sign.level,mz+dz/l*.32,ang,data.sign.width||3.2,'#8e8d80','#f3e3b5');}
- else if(main&&signText){const [a,b]=main.line,mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2,dx=main.outside[0]-mx,dz=main.outside[1]-mz,l=Math.hypot(dx,dz),ang=Math.atan2(-(b[1]-a[1]),b[0]-a[0]);plate(signText,mx+dx/l*.32,base+3.05,mz+dz/l*.32,ang,3.2,'#8e8d80','#f3e3b5');}
+ if(data.sign&&signText){const [a,b]=[data.sign.a,data.sign.b],mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2,dx=data.sign.outside[0]-mx,dz=data.sign.outside[1]-mz,l=Math.hypot(dx,dz)||1,ang=Math.atan2(dx/l,dz/l);group.add(plate(signText,mx+dx/l*.32,base+data.sign.level,mz+dz/l*.32,ang,data.sign.width||3.2,'#8e8d80','#f3e3b5'));}
+ else if(main&&signText){const [a,b]=main.line,mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2,dx=main.outside[0]-mx,dz=main.outside[1]-mz,l=Math.hypot(dx,dz),ang=Math.atan2(-(b[1]-a[1]),b[0]-a[0]);group.add(plate(signText,mx+dx/l*.32,base+3.05,mz+dz/l*.32,ang,3.2,'#8e8d80','#f3e3b5'));}
  // Outdoor site pieces (Swallow loading yard / ramp / 2F back balcony): concrete walk surface and boxes.
  if(data.site?.walk?.length){const pos=[],uv=[];for(const t of data.site.walk){const v=t.map(([x,yy,h])=>{const[wx,wz]=f.toWorld(x,yy);return[wx,base+h+.004,wz];}),[a,b,c]=v,ny=(b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]);for(const q of ny>=0?[a,b,c]:[a,c,b]){pos.push(...q);const d=f.toDrawing(q[0],q[2]);uv.push(d[0]/4,d[1]/4);}}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();const m=new THREE.Mesh(g,surf.garage||mats.outer);m.name=key+'-site-ground';m.receiveShadow=true;group.add(m);blockers.push(m);}
