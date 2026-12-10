@@ -1,5 +1,13 @@
 # 新對話接續摘要
 
+## 2026-12-10（歸燕食巢 1F 樓梯周邊牆面、電梯梯廳門與三處出入口修正）
+
+依使用者檢視並對照 `buildings/swallow-restaurant/source/floor-1F.pdf` CAD 綠色門框記號修正（`scripts/build-swallow-interior.py`、`buildings/zhili/interior.js`、`buildings/swallow-restaurant/interior.json`、`tests/swallow-interior.mjs`）：
+- **樓梯間改無窗實牆**：`WINDOWED` 移除 `'stair'`（使用者：樓梯間先不用有窗戶），消除先前 9 扇梯間外窗被內側 10 cm 圍牆堵死的問題。
+- **牆面與柱位整理**：乙梯與送餐電梯北面切齊 `y=2.65`（消除 5 cm 凸皮）；後門清障框保護 `stair_ring_mask` 與 `part_mask`（乙梯西牆南段不再被削成 5 cm、書局南牆西端完整）；補上甲梯東北角與乙梯西北角 B 軸結構柱；清除送餐電梯東側南牆殘塊；門楣厚度改依實牆側翼計算；`interior.js` 常關逃生門框頂補齊至 `y+2.26` 接上門楣（消除 7 cm 縫隙）。
+- **電梯梯廳北門與三處出入口**：補上電梯梯廳北側隔牆（`y=2.65..2.85`）、門楣與雙開推拉門（`x=0.32..2.08`）；後門收準為 `x=-0.45..3.12` 並補上中央門柱（`x=1.27..1.39`）與兩組雙開推拉門；西／東側入口對齊 `y=-1.36..0.36` 並補上雙開推拉門（移除東側出口南邊誤開窗戶）；1F 甲梯（`-28.23..-27.02`）、丙梯（`27.02..28.23`）、乙梯（`y=3.41..4.57`）、108（`y=7.95..8.80`）門位對齊原圖。
+- **驗證**：`swallow-interior`、`zhili-interior`、`gauss-interior`、`huanyu-interior`、`bio-interior`、`library-interior`、`swallow-frontage-width`、`room-search`、`arrival-landscape`、`frontage-alignment`、`developer-travel`、`roads`、`sidewalk-level`、`road-markings`、`campus-realism`、`roadside-planters` 全數通過。
+
 ## 2026-12-09（效能：地下車庫車輛與室內門牌依距離隱藏）
 
 使用者：繪製來源分析後，先做第 1、2 項。PR #184 已合併。**沒有改任何幾何、地形或建築資料，只改「何時繪製」。**
