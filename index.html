@@ -921,7 +921,7 @@ function frame(now){
   cam.lookAt(aerial.center.x,base,aerial.center.z);
  }else if(eye){}else if(pitch<0)cam.lookAt(player.position.x,player.position.y+1.1-pitch*20,player.position.z);
  else cam.lookAt(player.position.x,player.position.y+1.1,player.position.z);
- coordinateDisplay.update(now);siteDetails.update(now,cam.position,focus);buildingRendering.update(viewCenter.x,viewCenter.z,now);landscapeGroup.userData.updateView?.(cam.position,focus);minimap();campusMap.update();renderer.render(scene,cam);perfStats();quality.tick(now);
+ coordinateDisplay.update(now);siteDetails.update(now,cam.position,focus);buildingRendering.update(viewCenter.x,viewCenter.z,now);garageCars.updateVisibility(cam.position.x,cam.position.z,drivingCar,!!aerial.floorInfo);landscapeGroup.userData.updateView?.(cam.position,focus);minimap();campusMap.update();renderer.render(scene,cam);perfStats();quality.tick(now);
 }
 requestAnimationFrame(frame);
 performance.measure('campus-load-ready');
