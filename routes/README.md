@@ -75,6 +75,7 @@
 - OSM 分隔道路是兩條單向 way，OSRM 的線是**本向車道**的中心。`build-drive-route.py` `align_carriageway` 在 OSM 標 `oneway=yes` 的道路上，把模型中心線往左移「本向車道中心」的距離，讓模型的行駛車道落在 OSM 線上。
   - 依路名取多數判定，資料來自 `source/osm-way-tags.json`（`scripts/fetch-drive-way-tags.py`，© OpenStreetMap contributors，ODbL 1.0）。
   - 約 120 m 漸變；兩端校門 150 m 內不移；匝道與雙向道路不移。
+- 車道數（2026-12-10）：OSM way 有 `lanes` 標籤處採用（單向原值、雙向取一半進位），沒標的維持路名規則值（`samples.lanesOsm` 標示來源）。增減每 50 m 最多 1 線。北上國道取南下對向車道的標籤，匝道維持規則值。
 - 對向車道位置仍依模型的中央分隔寬度推算，不是 OSM 的對向 way。
 - 診斷：`scripts/analyze-route-deviation.py`（中心線與 OSRM 原始線）、`scripts/analyze-route-osm-tags.py`（車道數、高架、本向車道中心與 OSM 線的距離）。
 

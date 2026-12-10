@@ -259,6 +259,107 @@ def _oneway_lengths(rid, tags, src, yes, known):
                 yes[name] = yes.get(name, 0.0) + (L if seg[bk] else 0.0)
 
 
+# Lane counts from OSM (user 2026-12-10: route accuracy). Where the way under a point carries a
+# `lanes` tag, lanes per direction = lanes (oneway=yes) or half of it rounded up (two-way); untagged
+# stretches keep the RULES value (model approximation). highway-north has no node -> way lookup of
+# its own: on freeway / urban roads it takes the southbound carriageway beside it (anti-parallel,
+# within LANES_OPPOSITE m), assuming the same count both ways; its ramps keep the rule value.
+LANES_OWN = 15.0
+LANES_OPPOSITE = 60.0
+LANES_MIN_RUN = 150.0   # metres; shorter OSM changes keep the value before them
+LANE_TAPER = 50.0       # metres per added / dropped lane (OSM counts jump, e.g. 鼎金 ramp 1 -> 國1 5)
+
+
+def _lane_segments(rid, tags):
+    path = ROOT / f'routes/source/{rid}-osm-maxspeed.json'
+    if not path.exists():
+        return [], None
+    src = json.loads(path.read_text())
+    co = src['coordinates']
+    segs = [None] * (len(co) - 1)
+    for run in src['runs']:
+        t = tags.get(str(run['way'])) if run.get('way') else None
+        val = None
+        if t and str(t.get('lanes', '')).isdigit() and int(t['lanes']) > 0:
+            n = int(t['lanes'])
+            val = n if t.get('oneway') == 'yes' else (n + 1) // 2
+        for k in range(run['from'], run['to']):
+            segs[k] = val
+    return segs, co
+
+
+def lane_counts(route_id, points, attrs, lon0, lat0):
+    """Per-point lanes per direction and a flag (1 = from an OSM lanes tag)."""
+    rules = [a['lanes'] for a in attrs]
+    tag_path = ROOT / 'routes/source/osm-way-tags.json'
+    if not tag_path.exists():
+        return rules, [0] * len(points)
+    tags = json.loads(tag_path.read_text())['ways']
+    opposite = route_id == 'highway-north'
+    segs, co = _lane_segments('highway' if opposite else route_id, tags)
+    if not co:
+        return rules, [0] * len(points)
+    P = [project(lon, lat, lon0, lat0) for lon, lat in co]
+    CELL, grid = 50.0, {}
+    for k in range(len(P) - 1):
+        if segs[k] is None:
+            continue
+        (ax, az), (bx, bz) = P[k], P[k + 1]
+        for cx in range(int(math.floor(min(ax, bx) / CELL)) - 1, int(math.floor(max(ax, bx) / CELL)) + 2):
+            for cz in range(int(math.floor(min(az, bz) / CELL)) - 1, int(math.floor(max(az, bz) / CELL)) + 2):
+                grid.setdefault((cx, cz), []).append(k)
+    limit = LANES_OPPOSITE if opposite else LANES_OWN
+    n = len(points)
+    vals = [None] * n
+    for i, (x, z) in enumerate(points):
+        if opposite and attrs[i]['kind'] == 'ramp':
+            continue
+        a, b = points[max(0, i - 3)], points[min(n - 1, i + 3)]
+        tx, tz = b[0] - a[0], b[1] - a[1]
+        tl = math.hypot(tx, tz) or 1.0
+        best, bv = limit, None
+        for k in grid.get((int(math.floor(x / CELL)), int(math.floor(z / CELL))), ()):
+            (ax, az), (bx, bz) = P[k], P[k + 1]
+            dx, dz = bx - ax, bz - az
+            L = math.hypot(dx, dz) or 1.0
+            dot = (dx * tx + dz * tz) / (L * tl)
+            if (dot > -0.7) if opposite else (dot < 0.7):
+                continue
+            f = max(0.0, min(1.0, ((x - ax) * dx + (z - az) * dz) / (L * L)))
+            d = math.hypot(ax + dx * f - x, az + dz * f - z)
+            if d < best:
+                best, bv = d, segs[k]
+        vals[i] = bv
+    out = [v if v is not None else rules[i] for i, v in enumerate(vals)]
+    flag = [1 if v is not None else 0 for v in vals]
+    # merge runs shorter than LANES_MIN_RUN (tagging seams, junction nodes) into the run before
+    arc = [0.0]
+    for i in range(1, n):
+        arc.append(arc[-1] + math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]))
+    i = 0
+    while i < n:
+        j = i
+        while j < n and out[j] == out[i]:
+            j += 1
+        if i > 0 and j < n and arc[j - 1] - arc[i] < LANES_MIN_RUN:
+            for k in range(i, j):
+                out[k], flag[k] = out[i - 1], flag[i - 1]
+        i = j
+    return out, flag
+
+
+def taper_lanes(values, points):
+    """Pull-down envelope: lane counts grow / shrink by at most one lane per LANE_TAPER metres."""
+    v = list(values)
+    for i in range(1, len(v)):
+        ds = math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1])
+        v[i] = min(v[i], v[i - 1] + ds / LANE_TAPER)
+    for i in range(len(v) - 2, -1, -1):
+        ds = math.hypot(points[i + 1][0] - points[i][0], points[i + 1][1] - points[i][1])
+        v[i] = min(v[i], v[i + 1] + ds / LANE_TAPER)
+    return v
+
+
 def align_carriageway(route_id, points, attrs):
     """Shift the 1 m smoothed line left onto the road centre where OSM is one-way (see above)."""
     oneway = oneway_names()
@@ -406,6 +507,8 @@ def resample(points, attrs, step):
         carry = seg - (d - step)
     if math.hypot(out[-1][0] - points[-1][0], out[-1][1] - points[-1][1]) > step * 0.3:
         out.append(points[-1]); out_attr.append(attrs[-1])
+    else:
+        out[-1] = points[-1]   # the route must end exactly on its end point (campus gate lines)
     return out, out_attr
 
 
@@ -470,6 +573,9 @@ def build(route_id):
     sig = blend(sig_raw, 30)
     sm = smooth(fine, sig, 1.0)
     sm = smooth(sm, [s * 0.5 for s in sig], 1.0)
+    lane_n, lane_osm = lane_counts(route_id, sm, fine_attr, lon0, lat0)
+    lane_t = taper_lanes(lane_n, sm)
+    fine_attr = [dict(a, lanes=lane_t[i], lanesFull=lane_n[i], lanesOsm=lane_osm[i]) for i, a in enumerate(fine_attr)]
     sm, align_d = align_carriageway(route_id, sm, fine_attr)
     out, out_attr = resample(sm, fine_attr, STEP)
 
@@ -518,6 +624,7 @@ def build(route_id):
         'env': [envs.index(env_at(i)) for i in range(n)],
         'limit': limits,
         'limitOsm': limit_src,
+        'lanesOsm': [a['lanesOsm'] for a in out_attr],
     }
 
     # --- terrain elevation (Yanchao foothills ~36 m sloping smoothly down to Kaohsiung plain 0 m) ---
@@ -638,7 +745,7 @@ def build(route_id):
         ftx, ftz = tangent_at(far)
         gx, gz = out[far][0] + ftx * (s[i] - s[far]), out[far][1] + ftz * (s[i] - s[far])
         ghosts.append({'s': round(s[i], 1), 'mode': mode, 'x': round(gx, 2), 'z': round(gz, 2), 'tx': round(tx, 5), 'tz': round(tz, 5),
-                       'y': round(ground_y[i] + elev[i], 2), 'groundY': round(ground_y[i], 2), 'lanes': src['lanes'], 'length': GHOST_LENGTH, 'name': src['name']})
+                       'y': round(ground_y[i] + elev[i], 2), 'groundY': round(ground_y[i], 2), 'lanes': src['lanesFull'], 'length': GHOST_LENGTH, 'name': src['name']})
 
     # Sections (first sample of each new road name) for HUD and street signs.
     sections = []

@@ -134,6 +134,15 @@ for(let i=1;i<sr.n;i++)for(const k of ['ownA','ownB','outer','left','island'])as
 let sFolds=0;for(let i=1;i<sr.n;i++)for(const u of [sr.cs.outer[i]+sr.cs.sidewalk[i],sr.cs.left[i]-sr.cs.sidewalk[i]]){const [ax,az]=sr.point(i-1,u),[bx,bz]=sr.point(i,u);if((bx-ax)*sr.tx[i]+(bz-az)*sr.tz[i]<=0)sFolds++;}
 assert(sFolds===0,'surface folded edge samples '+sFolds);
 checkLinks(sdata,sr,'surface');
+// lanes per direction from OSM `lanes` tags where tagged (user 2026-12-10); untagged keep the rule value
+for(const [id,d] of [['highway',data],['highway-north',ndata],['surface',sdata]]){
+  const S=d.samples;assert(Array.isArray(S.lanesOsm)&&S.lanesOsm.length===S.x.length,id+' lanesOsm');
+  const at=nm=>S.lanes.filter((v,i)=>d.names[S.name[i]].name===nm&&S.lanesOsm[i]);
+  if(id!=='surface'){const f10=at('高雄支線'),f1=at('中山高速公路');
+    assert(f10.length>1500&&f10.filter(v=>Math.round(v)===3).length>0.95*f10.length,id+' 國10 lanes');
+    assert(f1.some(v=>Math.round(v)===5),id+' 國1 lanes');}
+  for(let i=1;i<S.x.length;i++)assert(Math.abs(S.lanes[i]-S.lanes[i-1])<=0.2,id+' lane count jumps at '+i);
+}
 // roadside landmarks and schools from OSM (routes/source/landmarks-osm.json; generic models per kind)
 const KINDS=new Set(['school','university','hospital','temple','church','library','police','fire','civic','park','sports','mall','station','flag','attraction','monument','tower']);
 for(const [id,d,r,names] of [['highway',data,route,['橫山國小','國立高雄師範大學和平校區','高雄市立中正高級中學']],['highway-north',ndata,nr,['橫山國小','國立高雄師範大學和平校區','高雄市立中正高級中學']],['surface',sdata,sr,['橫山國小','文藻外語大學','大統百貨和平店','國立高雄師範大學和平校區']]]){
