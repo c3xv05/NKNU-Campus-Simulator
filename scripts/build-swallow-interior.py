@@ -83,10 +83,12 @@ TOWER = INDOOR_OUTLINE['4']
 # 甲梯 & 乙梯 span B1–4F; 丙梯 spans 1F–4F (B1 east corner is B110/B111).
 STAIR_ALL = {
     # 1F (floor-1F.pdf CAD jambs): 甲梯 x=-28.23..-27.02, 乙梯 y=3.41..4.57, 丙梯 x=27.02..28.23.
-    # 2F (2026-12 sheet): the 學輔中心測驗室 wall stands at x -26.6, so 甲梯's door sits east of it there.
-    '甲梯': {'rect': [-28.50, 2.85, -24.90, 10.00], 'entrance': 'y0', 'door': ('y0', .55, 1.5), 'doorByFloor': {'1': ('y0', .243, 1.21), '2': ('y0', .70, 1.1)}, 'floors': {'B', '1', '2', '3', '4'}},
+    # 2F–4F (floor-2F/3F/4F.pdf CAD jambs): 甲梯 x=-26.22..-25.01, 丙梯 x=24.98..26.19.
+    '甲梯': {'rect': [-28.50, 2.85, -24.90, 10.00], 'entrance': 'y0', 'door': ('y0', .55, 1.5),
+             'doorByFloor': {'1': ('y0', .243, 1.21), '2': ('y0', .801, 1.21), '3': ('y0', .801, 1.21), '4': ('y0', .801, 1.21)}, 'floors': {'B', '1', '2', '3', '4'}},
     '乙梯': {'rect': [3.55, 2.85, 7.00, 10.00],     'entrance': 'y0', 'door': ('x0', .16, 1.16), 'floors': {'B', '1', '2', '3', '4'}},
-    '丙梯': {'rect': [24.90, 2.85, 28.50, 10.00],   'entrance': 'y0', 'door': ('y0', .45, 1.5), 'doorByFloor': {'1': ('y0', .757, 1.21)}, 'floors': {'1', '2', '3', '4'}},
+    '丙梯': {'rect': [24.90, 2.85, 28.50, 10.00],   'entrance': 'y0', 'door': ('y0', .45, 1.5),
+             'doorByFloor': {'1': ('y0', .757, 1.21), '2': ('y0', .190, 1.21), '3': ('y0', .190, 1.21), '4': ('y0', .190, 1.21)}, 'floors': {'1', '2', '3', '4'}},
 }
 
 # Stacked solid vertical shafts across B1–4F:
@@ -222,21 +224,39 @@ SOUTH_PILASTERS_1F = (-24.5, -10.5, 10.5, 17.5, 24.5)
 # 1F 書局 automatic sliding door (user 2026-12-09): the sheet's double door in the bookstore's south wall.
 # 1F main entrance (user 2026-12-09): three double-acting push/pull glass doors between the entrance columns; only the
 # middle one opens, the left and right ones are locked (closed leaves block). Jambs and mullions follow the sheet.
-SWING_DOORS = {'1': {'doors': [{'a': [-2.65, -10.20], 'b': [-0.975, -10.20], 'locked': True},
-                               {'a': [-0.825, -10.20], 'b': [0.825, -10.20], 'locked': False},
-                               {'a': [0.975, -10.20], 'b': [2.65, -10.20], 'locked': True},
-                               # Elevator lobby north double door (用餐區 ⇄ 1F 梯廳, floor-1F.pdf CAD jambs x=0.32..2.08)
-                               {'a': [0.32, 2.75], 'b': [2.08, 2.75], 'locked': False},
-                               # Back exit two double doors (floor-1F.pdf CAD jambs x=-0.45..1.33..3.12)
-                               {'a': [-0.45, 10.20], 'b': [1.27, 10.20], 'locked': False},
-                               {'a': [1.39, 10.20], 'b': [3.12, 10.20], 'locked': False},
-                               # West & east side entrance double doors (floor-1F.pdf y=-1.36..0.36)
-                               {'a': [-28.70, -1.36], 'b': [-28.70, 0.36], 'locked': False},
-                               {'a': [28.70, -1.36], 'b': [28.70, 0.36], 'locked': False}],
-                     'posts': [[-3.15, -10.30, -2.65, -10.10], [-0.975, -10.30, -0.825, -10.10],
-                               [0.825, -10.30, 0.975, -10.10], [2.65, -10.30, 3.15, -10.10],
-                               [1.27, 10.10, 1.39, 10.30]]}}
+_LOBBY_NORTH_DOORS_234 = {
+    'doors': [{'a': [-0.62, 2.75], 'b': [1.14, 2.75], 'locked': False},
+              {'a': [1.34, 2.75], 'b': [3.10, 2.75], 'locked': False}],
+    'posts': [[-0.75, 2.65, -0.62, 2.85], [1.14, 2.65, 1.34, 2.85], [3.10, 2.65, 3.15, 2.85]],
+}
+SWING_DOORS = {
+    '1': {'doors': [{'a': [-2.65, -10.20], 'b': [-0.975, -10.20], 'locked': True},
+                    {'a': [-0.825, -10.20], 'b': [0.825, -10.20], 'locked': False},
+                    {'a': [0.975, -10.20], 'b': [2.65, -10.20], 'locked': True},
+                    # Elevator lobby north double door (用餐區 ⇄ 1F 梯廳, floor-1F.pdf CAD jambs x=0.32..2.08)
+                    {'a': [0.32, 2.75], 'b': [2.08, 2.75], 'locked': False},
+                    # Back exit two double doors (floor-1F.pdf CAD jambs x=-0.45..1.33..3.12)
+                    {'a': [-0.45, 10.20], 'b': [1.27, 10.20], 'locked': False},
+                    {'a': [1.39, 10.20], 'b': [3.12, 10.20], 'locked': False},
+                    # West & east side entrance double doors (floor-1F.pdf y=-1.36..0.36)
+                    {'a': [-28.70, -1.36], 'b': [-28.70, 0.36], 'locked': False},
+                    {'a': [28.70, -1.36], 'b': [28.70, 0.36], 'locked': False}],
+          'posts': [[-3.15, -10.30, -2.65, -10.10], [-0.975, -10.30, -0.825, -10.10],
+                    [0.825, -10.30, 0.975, -10.10], [2.65, -10.30, 3.15, -10.10],
+                    [1.27, 10.10, 1.39, 10.30]]},
+    # 2F–4F (user 2026-12-10): two double push/pull glass doors across the elevator lobby north opening (same style as 1F).
+    '2': {'doors': [*_LOBBY_NORTH_DOORS_234['doors'],
+                    {'a': [-0.90, -10.30], 'b': [0.90, -10.30], 'locked': False},   # 頂好影印店 double door
+                    {'a': [6.20, -5.00], 'b': [6.20, -3.25], 'locked': False}],     # SR201 撞球室 double door
+          'posts': list(_LOBBY_NORTH_DOORS_234['posts'])},
+    '3': _LOBBY_NORTH_DOORS_234,
+    '4': _LOBBY_NORTH_DOORS_234,
+}
 AUTO_DOORS = {'1': [{'a': [-23.925, -1.35], 'b': [-22.225, -1.35], 'side': [0, -1]}]}
+
+# Shared structural pilasters along north (axis C) and south (axis A) exterior walls for 2F–4F (0.75 m squares on CAD sheets)
+_NORTH_PILASTERS_234 = [[cx - .375, -10.10, cx + .375, -9.60] for cx in (-24.5, -17.5, -10.5, -3.5, 3.5, 10.5, 17.5, 24.5)]
+_SOUTH_PILASTERS_234 = [[cx - .375, 9.60, cx + .375, 10.10] for cx in (-24.5, -17.5, -10.5, 10.5, 17.5, 24.5)]
 
 PARTITIONS = {
     'B-east': [
@@ -274,11 +294,19 @@ PARTITIONS = {
         [-21.15, 3.00, -21.00, 10.10], [-17.65, 3.00, -17.50, 10.10],                                       # 諮商室 dividers
         [6.13, -10.10, 6.28, -5.00], [6.13, -3.25, 6.28, 2.70],                                             # SR201 west wall, double door
         [-6.20, -10.38, -0.90, -10.22], [0.90, -10.38, 6.20, -10.22],                                       # 頂好影印店 front, double door
+        *_NORTH_PILASTERS_234, *_SOUTH_PILASTERS_234,
+        [-3.85, -14.70, -3.15, -14.00], [3.15, -14.70, 3.85, -14.00],                                       # 頂好影印店 interior columns
     ],
     # user 2026-12-03: the toilet block's west wall runs on to the front wall; everything west of it is the 健身房,
     # entered by a 1.4 m doorway at the wall's south end, just left of the 男廁 door.
     '3': [
         [-10.95, -10.30, -10.75, 1.45],
+        *_NORTH_PILASTERS_234, *_SOUTH_PILASTERS_234,
+        [-3.85, -14.65, -3.15, -13.95], [3.15, -14.65, 3.85, -13.95],                                       # 3F front-bay corner columns
+    ],
+    '4': [
+        *_NORTH_PILASTERS_234, *_SOUTH_PILASTERS_234,
+        [-3.85, -14.65, -3.15, -13.95], [3.15, -14.65, 3.85, -13.95],                                       # 404A front-bay corner columns
     ],
 }
 
@@ -287,8 +315,12 @@ PARTITIONS = {
 # central 乙梯 is used day to day.
 CLOSED_STAIRS = {'甲梯': set(ORDER), '丙梯': set(ORDER), '乙梯': {'B'}}
 # B1 loading-bay door (east wall, drawing steps 上/下 at y -9.9..-8.6): closed, a leaf on each face (user 2026-12).
+# 1F–4F storage rooms (108/207/307/407): doors kept shut (user 2026-12-10).
 DOOR_LEAVES = {'B': [[28.80, -9.85, 28.86, -8.65], [28.52, -9.85, 28.58, -8.65]],
-               '1': [[-0.88, 7.95, -0.82, 8.80]]}   # 1F 108 storage: door kept shut (user 2026-12-10)
+               '1': [[-0.88, 7.95, -0.82, 8.80]],
+               '2': [[-0.88, 7.95, -0.82, 8.80]],
+               '3': [[-0.88, 7.95, -0.82, 8.80]],
+               '4': [[-0.88, 7.95, -0.82, 8.80]]}
 
 # Furniture kinds for the 2026-12 room names that scripts/furnish.py's keywords do not know (passed as 'kind').
 FURNISH_KIND = {'學生輔導中心主任室': 'principal', '研究小間(西)': 'office', '研究小間(東)': 'office', '學輔中心測驗室': 'office',
@@ -967,20 +999,13 @@ for k in ORDER:
         if k == '1':
             # Clear stray extracted south-wall fragment east of utility shaft (x 8.6..10.05)
             walls &= 1 - (rect_mask([8.60, 9.80, 10.05, 10.08]) & (1 - band) & (1 - solid))
-        # Clear 儲藏室 (107/207/307/407) interior & doorway first, then add clean partition with door into 梯廳
+        # Clear 儲藏室 (108/207/307/407) interior & doorway first, then add clean partition (CAD jambs y=7.83..8.69)
         walls &= 1 - (rect_mask([-3.25, 7.80, -0.60, 10.00]) & (1 - band) & (1 - solid))
         walls |= rect_mask([-3.30, 7.75, -0.75, 7.95])
         walls |= rect_mask([-3.30, 7.75, -3.10, 10.05])
-        if k == '1':
-            # floor-1F.pdf CAD jambs for 108: y=7.83..8.69 (clear opening y=7.95..8.80 south of elevator wall)
-            walls |= rect_mask([-0.95, 8.80, -0.75, 10.05])
-        else:
-            walls |= rect_mask([-0.95, 7.75, -0.75, 8.15])
-            walls |= rect_mask([-0.95, 9.45, -0.75, 10.05])
-        # Add freestanding structural columns along axis B in open halls
+        walls |= rect_mask([-0.95, 8.80, -0.75, 10.05])
+        # Add freestanding structural columns along axis B in open halls (4F room doors align around -24.5 & -17.5)
         for col in HALL_COLS_B:
-            if k == '4' and col[0] < 0:
-                continue  # west side of 4F has partitioned rooms along axis B
             cm = rect_mask(col) & O_in
             walls |= cm
             solid |= cm
@@ -991,26 +1016,26 @@ for k in ORDER:
             walls |= rect_mask(col) & O_full
 
     if k == '4':
-        # Build exact 4F west-half partitions & doors per floor-4F.pdf!
+        # Build exact 4F west-half partitions & doors per floor-4F.pdf CAD door-leaf positions!
         # 1) North rooms corridor wall (y = -1.15..-0.95, x = -28.6..+3.55) with doorways:
-        #    401 doors: [-27.8..-26.4] and [-19.2..-17.8]
-        #    402 doors: [-17.1..-15.7] and [-5.2..-3.8]
-        #    404 door:  [+1.6..+3.0]
-        for x0, x1 in ((-28.60, -27.80), (-26.40, -19.20), (-17.80, -17.10), (-15.70, -5.20), (-3.80, 1.60), (3.00, 3.55)):
+        #    401 doors: [-28.50..-27.50] and [-18.67..-17.67]
+        #    402 doors: [-17.46..-16.46] and [-4.62..-3.62]
+        #    404 door:  [+2.40..+3.40]
+        for x0, x1 in ((-27.50, -18.67), (-17.67, -17.46), (-16.46, -4.62), (-3.62, 2.40), (3.40, 3.55)):
             walls |= rect_mask([x0, -1.15, x1, -0.95])
         # Vertical dividers between 401 | 402 | 404 | 411:
-        walls |= rect_mask([-17.60, -10.10, -17.40, -0.95])
-        walls |= rect_mask([-3.60, -10.10, -3.40, -0.95])
+        walls |= rect_mask([-17.65, -10.10, -17.45, -0.95])
+        walls |= rect_mask([-3.65, -10.10, -3.45, -0.95])
         walls |= rect_mask([3.40, -10.10, 3.60, -0.95])
-        # Partition between 404 and 404A (central front bay) along y=-10.20 with doorway [-3.1..-1.7]
-        walls |= rect_mask([-3.85, -10.30, -3.10, -10.10])
-        walls |= rect_mask([-1.70, -10.30, 3.85, -10.10])
+        # Partition between 404 and 404A (central front bay) along y=-10.20 with doorway [-3.09..-2.09]
+        walls |= rect_mask([-3.85, -10.30, -3.09, -10.10])
+        walls |= rect_mask([-2.09, -10.30, 3.85, -10.10])
         # 2) South-west rooms (408, 409, 410) along axis A–B (x = -24.7..-10.95, y = 2.85..10.05):
-        #    North corridor wall at y = 2.85..3.05 with doorways:
-        #    408 door: [-24.4..-23.1]
-        #    409 door: [-20.5..-19.2]
-        #    410 doors: [-17.1..-15.8] and [-12.5..-11.2]
-        for x0, x1 in ((-24.90, -24.40), (-23.10, -20.50), (-19.20, -17.10), (-15.80, -12.50), (-11.20, -10.90)):
+        #    North corridor wall at y = 2.85..3.05 with doorways aligned around -24.5 & -17.5 B-axis columns:
+        #    408 door: [-24.15..-23.15]
+        #    409 door: [-18.98..-17.98]
+        #    410 doors: [-17.14..-16.14] and [-11.97..-10.97]
+        for x0, x1 in ((-24.90, -24.15), (-23.15, -18.98), (-17.98, -17.14), (-16.14, -11.97), (-10.97, -10.90)):
             walls |= rect_mask([x0, 2.85, x1, 3.05])
         walls |= rect_mask([-21.10, 2.85, -20.90, 10.05])  # 408 | 409
         walls |= rect_mask([-17.60, 2.85, -17.40, 10.05])  # 409 | 410
@@ -1083,6 +1108,9 @@ for k in ORDER:
     if k == '1':
         # Header above the 1F elevator lobby north double door (x=0.32..2.08, y=2.65..2.85)
         lintel_mask |= rect_mask([0.32, 2.65, 2.08, 2.85]) & (1 - walls)
+    elif k in ('2', '3', '4'):
+        # Header above the 2F–4F elevator lobby north dual double doors (x=-0.62..3.10, y=2.65..2.85)
+        lintel_mask |= rect_mask([-0.75, 2.65, 3.15, 2.85]) & (1 - walls)
     stair_door_mask = np.zeros((H, W), np.uint8)
     stair_ring_mask = np.zeros((H, W), np.uint8)
     for sid, (x0, y0, x1, y1) in halls.items():
@@ -1256,6 +1284,14 @@ for k in ORDER:
             cx = ox + (xs.min() + xs.max()) / 2 * CELL; cy = oy + (ys.min() + ys.max()) / 2 * CELL
             if any(sb.contains(Point(cx, cy)) for sb in stair_boxes): continue
             if any(el.distance(Point(world([cx, cy]))) < 1.1 for el in exit_lines): continue
+            # A real doorway cannot have a solid wall running right across its centreline (e.g. a pilaster bay in front of a partition)
+            xm_i, ym_i = int(round((xs.min() + xs.max()) / 2)), int(round((ys.min() + ys.max()) / 2))
+            if horiz:
+                if walls_final[max(0, ys.min() - 10):ys.min(), xm_i].any() or walls_final[ys.max() + 1:min(H, ys.max() + 11), xm_i].any():
+                    continue
+            else:
+                if walls_final[ym_i, max(0, xs.min() - 10):xs.min()].any() or walls_final[ym_i, xs.max() + 1:min(W, xs.max() + 11)].any():
+                    continue
             def sp_at(dx_m, dy_m):
                 qx = min(W - 1, max(0, int(round((cx + dx_m - ox) / CELL))))
                 qy = min(H - 1, max(0, int(round((cy + dy_m - oy) / CELL))))
@@ -1281,17 +1317,19 @@ for k in ORDER:
                 continue
             if horiz:
                 a_pt, b_pt = [ox + xs.min() * CELL, cy], [ox + xs.max() * CELL, cy]
-                y_flank = [y_i for y_i in range(ys.min(), ys.max() + 1)
-                           if (xs.min() > 0 and walls_final[y_i, xs.min() - 1]) or (xs.max() + 1 < W and walls_final[y_i, xs.max() + 1])]
+                yl = [y_i for y_i in range(ys.min(), ys.max() + 1) if xs.min() > 0 and walls_final[y_i, xs.min() - 1]]
+                yr = [y_i for y_i in range(ys.min(), ys.max() + 1) if xs.max() + 1 < W and walls_final[y_i, xs.max() + 1]]
+                y_flank = min([s for s in (yl, yr) if s], key=len, default=[])
                 if y_flank:
-                    lr = [a_pt[0], ox * 0 + oy + min(y_flank) * CELL, b_pt[0], oy + max(y_flank) * CELL]
+                    lr = [a_pt[0], oy + min(y_flank) * CELL, b_pt[0], oy + max(y_flank) * CELL]
                     thick = (max(y_flank) - min(y_flank) + 1) * CELL
                 else:
                     lr = [a_pt[0], cy - max(.09, thick / 2), b_pt[0], cy + max(.09, thick / 2)]
             else:
                 a_pt, b_pt = [cx, oy + ys.min() * CELL], [cx, oy + ys.max() * CELL]
-                x_flank = [x_i for x_i in range(xs.min(), xs.max() + 1)
-                           if (ys.min() > 0 and walls_final[ys.min() - 1, x_i]) or (ys.max() + 1 < H and walls_final[ys.max() + 1, x_i])]
+                xt = [x_i for x_i in range(xs.min(), xs.max() + 1) if ys.min() > 0 and walls_final[ys.min() - 1, x_i]]
+                xb = [x_i for x_i in range(xs.min(), xs.max() + 1) if ys.max() + 1 < H and walls_final[ys.max() + 1, x_i]]
+                x_flank = min([s for s in (xt, xb) if s], key=len, default=[])
                 if x_flank:
                     lr = [ox + min(x_flank) * CELL, a_pt[1], ox + max(x_flank) * CELL, b_pt[1]]
                     thick = (max(x_flank) - min(x_flank) + 1) * CELL
