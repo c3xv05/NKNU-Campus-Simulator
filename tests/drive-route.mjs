@@ -118,8 +118,11 @@ let sMaxGrade=0,sPeakClr=0,sPeakIdx=0;
 for(let i=1;i<sr.n;i++)sMaxGrade=Math.max(sMaxGrade,Math.abs(sr.y[i]-sr.y[i-1])/(sr.s[i]-sr.s[i-1]));
 for(let i=0;i<sr.n;i++)if(sr.y[i]-sr.groundY[i]>sPeakClr){sPeakClr=sr.y[i]-sr.groundY[i];sPeakIdx=i;}
 assert(sMaxGrade<=0.055,'surface grade '+sMaxGrade);
-const sPeakName=sr.frame(sr.s[sPeakIdx]).name.name;
-assert(sPeakClr>=3.5&&sPeakClr<=5.0&&sPeakName==='德民新橋','surface bridge peak '+sPeakClr+' '+sPeakName);
+// bridge peaks: 德民新橋 (named peak) and the 高楠公路 rail overpass at 楠梓 (OSM bridge layer 1, 528 m; user 2026-12-10)
+const peakOf=nm=>{let m=0;for(let i=0;i<sr.n;i++)if(sr.frame(sr.s[i]).name.name===nm)m=Math.max(m,sr.y[i]-sr.groundY[i]);return m;};
+const dm=peakOf('德民新橋');assert(dm>=3.5&&dm<=5.0,'德民新橋 peak '+dm);
+const gn=sr.frame(12300);assert(gn.name.name==='高楠公路'&&Math.abs(gn.y-gn.groundY-7)<0.3,'高楠公路 overpass '+(gn.y-gn.groundY));
+assert(sPeakClr<=7.3,'surface bridge peak '+sPeakClr);
 for(const j of sr.signals)assert(Math.abs(sr.y[j.i]-sr.groundY[j.i])<0.01,'surface signal elevated at '+j.s);
 assert(!sdata.etcs && !sdata.cameras,'surface should not include ETCs or speed cameras');
 const sNames=sdata.sections.map(s=>sdata.names[s.name].name);

@@ -109,6 +109,13 @@ GRADE = 0.045
 # the ground. Stretches with no tagged way nearby keep the ELEVATION level.
 VIADUCT_WINDOW = 300.0
 VIADUCT_SHARE = 0.5
+# Urban overpasses from OSM (user 2026-12-10): an urban stretch tagged bridge=* with layer >= 1 for
+# at least OVERPASS_MIN m (e.g. 高楠公路 over the 縱貫線 railway and 後勁溪 at 楠梓, 528 m) rises to
+# OVERPASS_HEIGHT (MODEL APPROXIMATION of a rail overpass deck) with its ramps inside the tagged
+# span. Shorter / layer-less bridges (river crossings) stay level; ELEVATION_PEAK names keep their
+# own height. A junction on a raised span is an error (signals must stay on the ground).
+OVERPASS_MIN = 300.0
+OVERPASS_HEIGHT = 7.0
 GHOST_LENGTH = 700.0   # mainline drawn beyond our diverge / before our merge
 GORE = 300.0           # ramp distance near a diverge / merge without the inner guardrail
 SIGNAL_SPACING = 120.0
@@ -676,6 +683,21 @@ def build(route_id):
             margin = 7
             if i >= margin and i < n - margin and out_attr[i - margin]['name'] == a['name'] and out_attr[i + margin]['name'] == a['name']:
                 target[i] = peaks[a['name']]
+    overpass = osm_values(route_id, out, out_attr, lon0, lat0,
+                          lambda t: bool(t.get('bridge')) and str(t.get('layer', '0')).lstrip('-').isdigit() and int(t.get('layer', '0')) >= 1)
+    overpass_spans = []
+    i = 0
+    while i < n:
+        if not overpass[i] or out_attr[i]['kind'] != 'urban' or out_attr[i]['name'] in peaks:
+            i += 1; continue
+        j = i
+        while j < n and overpass[j] and out_attr[j]['kind'] == 'urban':
+            j += 1
+        if (j - i) * STEP >= OVERPASS_MIN and not any(out_attr[k]['name'] in peaks for k in range(i, j)):
+            for k in range(i + 2, j - 2):   # keep the ends (and the vertical curve) inside the span
+                target[k] = max(target[k], OVERPASS_HEIGHT)
+            overpass_spans.append((i * STEP, (j - 1) * STEP))
+        i = j
     i = 0
     while i < n:  # ramps: interpolate between the levels on either side (+ optional peak)
         if out_attr[i]['kind'] != 'ramp':
@@ -738,6 +760,10 @@ def build(route_id):
             elif kind == 'freeway' and min((abs(s[best] - s[t]) for t in transitions), default=1e9) > 120:
                 junctions.append({'s': round(s[best], 1), 'kind': 'interchange', 'legs': legs, 'size': len(x['bearings'])})
     junctions.sort(key=lambda j: j['s'])
+    for a0, a1 in overpass_spans:
+        on = [j['s'] for j in junctions if a0 <= j['s'] <= a1 and elev[min(n - 1, round(j['s'] / STEP))] > 0.05]
+        if on:
+            raise SystemExit(f'{route_id}: junctions {on} on the raised overpass {a0:.0f}-{a1:.0f} m')
     last_signal = -1e9
     for j in junctions:
         if j['kind'] != 'urban':
