@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'routes/source/osm-way-tags.json'
 KEEP = ('name', 'ref', 'highway', 'oneway', 'lanes', 'bridge', 'layer')
-ROUTES = ('highway', 'surface')
+ROUTES = ('highway', 'surface', 'surface-n10')
 
 
 def main(cache):

@@ -39,7 +39,7 @@ def main():
     line = json.loads((ROOT / 'routes/source/surface-osrm.json').read_text())['routes'][0]['geometry']['coordinates']
     lon0, lat0 = line[0]
     pts = [B.project(lon, lat, lon0, lat0) for lon, lat in line]
-    names = set(B.FRONTAGE_NAMES)
+    names = set(B.FRONTAGE_NAMES['surface'])
     # route stretches on the named roads (from the OSRM steps) -> boxes of ~1 km
     steps = [st for leg in json.loads((ROOT / 'routes/source/surface-osrm.json').read_text())['routes'][0]['legs'] for st in leg['steps']]
     coords = [c for st in steps if st.get('name') in names for c in st['geometry']['coordinates']]

@@ -43,7 +43,7 @@ document.addEventListener('contextmenu', e => { if (matchMedia('(pointer:coarse)
 document.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
 
 const params = new URLSearchParams(location.search);
-const routeId = ROUTES[params.get('route')] ? params.get('route') : 'highway';
+const routeId = ROUTES[params.get('route')] ? params.get('route') : 'surface-n10';
 const routeInfo = ROUTES[routeId];
 const startCampus = routeInfo.startCampus || 'yanchao';
 const endCampus = routeInfo.endCampus || 'heping';
@@ -105,8 +105,8 @@ function setupStart() {
   $('startTitle').textContent = `${routeInfo.label} · 約 ${km} km`;
   const actions = $('startActions');
   actions.innerHTML = '';
-  $('startText').innerHTML = routeId === 'surface'
-    ? '汽車與機車都不能召喚，必須從學校出發：<br>在燕巢校區開車（致理大樓 B1 車庫）或騎機車到大門，選擇「平面道路」後直接出大門；和平校區的大門也可以出發。'
+  $('startText').innerHTML = routeInfo.allows.includes('scooter')
+    ? `汽車與機車都不能召喚，必須從學校出發：<br>在燕巢校區開車（致理大樓 B1 車庫）或騎機車到大門，選擇「${routeInfo.label}」後直接出大門；和平校區的大門也可以出發。`
     : '汽車不能召喚，必須從學校開出來：<br>在燕巢校區（致理大樓 B1 車庫）上車，開到大門，選擇「國道」後直接開出大門；和平校區的大門也可以出發。國道不能騎機車。';
   for (const [href, text] of [['./index.html', '前往燕巢校區'], ['./heping.html', '前往和平校區']]) {
     const a = document.createElement('a'); a.className = 'button' + (href.includes('heping') ? ' secondary' : ''); a.href = href; a.textContent = text; actions.append(a);
@@ -123,8 +123,11 @@ function setupStart() {
       b.onclick = () => start({ vehicle: m.id, color: m.colors[0], from: $('devFromHeping').checked ? 'heping' : 'yanchao' }, true);
       list.append(b);
     }
-    const other = routeId === 'surface' ? 'highway' : 'surface', a = document.createElement('a');
-    a.className = 'button secondary'; a.href = './drive.html?route=' + other; a.textContent = '改測' + ROUTES[other].label; list.append(a);
+    for (const other of ['highway', 'surface-n10', 'surface']) {
+      if (other === routeId || (routeId === 'highway-north' && other === 'highway')) continue;
+      const a = document.createElement('a');
+      a.className = 'button secondary'; a.href = './drive.html?route=' + other; a.textContent = '改測' + ROUTES[other].label; list.append(a);
+    }
   };
   refreshDev();
   window.addEventListener('campus-developer-auth', refreshDev);

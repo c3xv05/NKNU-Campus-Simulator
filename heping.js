@@ -301,14 +301,15 @@ async function start(){
    return;
   }
   const show=active&&!aerial&&near&&!!veh;$('departBox').hidden=!show;if(!show)return;
-  for(const [id,route] of [['departButton','highway'],['departSurfaceButton','surface']]){const b=$(id),ok=routeAllows(route,veh);
+  for(const [id,route] of [['departN10Button','surface-n10'],['departButton','highway'],['departSurfaceButton','surface']]){const b=$(id),ok=routeAllows(route,veh);
    b.hidden=gate.open&&gate.route!==route;b.disabled=!ok||gate.open;
-   b.textContent=gate.open?'🚧 大門已開啟（'+ROUTES[route].short+'）':!ok?'🛣 國道不能騎機車':(route==='highway'?'🛣 經國道前往燕巢校區':'🚦 經平面道路（民族路）前往燕巢校區');}
+   b.textContent=gate.open?'🚧 大門已開啟（'+ROUTES[route].short+'）':!ok?'🛣 國道不能騎機車':(route==='highway'?'🛣 經國道前往燕巢校區':'🚦 經'+ROUTES[route].label+'前往燕巢校區');}
   $('departNote').textContent=gate.open?'直接'+(driving?'開':'騎')+'出大門即上路前往燕巢校區 · 掉頭即留在校內':(driving?vcar.spec.label:'機車')+' · 要前往燕巢校區嗎？選擇路線後大門開啟';
  }
  function openGate(route){const veh=gateVehicle();if(!veh||!routeAllows(route,veh))return;gate.open=true;gate.route=route;showToast('大門已開啟：'+(driving?'開':'騎')+'出大門即經'+ROUTES[route].short+'前往燕巢校區',2600);updateGate();}
  $('departButton').onclick=()=>openGate('highway');
  $('departSurfaceButton').onclick=()=>openGate('surface');
+ $('departN10Button').onclick=()=>openGate('surface-n10');
  addEventListener('pagehide',()=>{if(vcar)saveCar();});
 
  function toggleRide(){if(driving){exitCar();return;}if(aerial)return;if(!riding&&(world.blocked(player.position.x,player.position.z,.8,player.position.y,true)||player.position.y>.5)){showInfo('請先移至地面寬闊空地再騎車');return;}riding=!riding;avatar.setRiding(riding);scooter.visible=riding;if(riding&&view.first)setFirstPerson(false);stop();$('ride').textContent=riding?'🚶 下車步行':'🛵 騎機車';$('ride').setAttribute('aria-pressed',String(riding));}
@@ -382,7 +383,7 @@ async function start(){
   if(pk)makeCar(pk.vehicle,pk.color,pk.x,pk.z,pk.yaw);
   else makeCar(SCHOOL_BUS.id,SCHOOL_BUS.colors[0],-122,-10,1.933);
  }
- window.hepingDrive={get car(){return vcar;},get driving(){return driving;},gate,enterCar,exitCar,carMotion,openGate:(route='highway')=>openGate(route),get riding(){return riding;},toggleRide,get speed(){return speed;},set speed(v){speed=v;},get yaw(){return yaw;},set yaw(v){yaw=v;player.rotation.y=v;},player};
+ window.hepingDrive={get car(){return vcar;},get driving(){return driving;},gate,enterCar,exitCar,carMotion,openGate:(route='surface-n10')=>openGate(route),get riding(){return riding;},toggleRide,get speed(){return speed;},set speed(v){speed=v;},get yaw(){return yaw;},set yaw(v){yaw=v;player.rotation.y=v;},player};
 
  // Map dialog
  const mapDialog=$('mapDialog');function openMap(){stop();drawMaps();mapDialog.showModal();}$('mapOpen').onclick=openMap;$('mapClose').onclick=()=>mapDialog.close();mapDialog.addEventListener('close',stop);

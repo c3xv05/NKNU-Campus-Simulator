@@ -137,7 +137,7 @@ export function createRoute(data) {
   const raw = { ownA: [], ownB: [], outer: [], opp: [], sidewalk: [], median: [], rail: [], laneW: [], island: [], sep: [] };
   const fastN = S.fast ? Uint8Array.from(S.fast) : new Uint8Array(n);
   for (let i = 0; i < n; i++) {
-    const c = crossSection(KIND[kind[i]], lanes[i], data.names[S.name[i]].median || 0, S.sep ? S.sep[i] : 0, fastN[i]);
+    const c = crossSection(KIND[kind[i]], lanes[i], S.island ? S.island[i] : (data.names[S.name[i]].median || 0), S.sep ? S.sep[i] : 0, fastN[i]);
     if (KIND[kind[i]] === 'urban') c.sidewalk = 3.5;
     for (const k of Object.keys(raw)) raw[k].push(c[k]);
   }
@@ -160,7 +160,7 @@ export function createRoute(data) {
   function clampU(i, u) {
     const k = curvClamp[i];
     if (k * u > 0) {
-      const lim = 0.8 / Math.abs(k);
+      const lim = 0.7 / Math.abs(k);
       if (Math.abs(u) > lim) return Math.sign(u) * lim;
     }
     return u;
@@ -249,6 +249,25 @@ export function createRoute(data) {
     }
     return null;
   }
+  // --- 國10 viaduct overhead (route.json overhead, OSM line, model height/width): decks in the
+  // route frame, each point [x, z, nearest sample, pier]. underDeck marks samples under a deck
+  // (no median trees there).
+  const underDeck = new Uint8Array(n);
+  const overhead = (data.overhead || []).map(o => {
+    const P = o.pts, m = P.length, half = o.width / 2;
+    const L = [], R = [], Yt = [];
+    for (let k = 0; k < m; k++) {
+      const a = P[Math.max(0, k - 1)], b = P[Math.min(m - 1, k + 1)];
+      let dx = b[0] - a[0], dz = b[1] - a[1];
+      const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+      L.push([P[k][0] + dz * half, P[k][1] - dx * half]); R.push([P[k][0] - dz * half, P[k][1] + dx * half]);
+      Yt.push(groundY[P[k][2]] + o.height);
+      const [px, pz] = P[k], i = P[k][2];
+      const tl = Math.hypot(tx[i], tz[i]) || 1, u = ((px - x[i]) * -tz[i] + (pz - z[i]) * tx[i]) / tl;
+      if (Math.abs(u) < half + 2 + Math.max(cs.outer[i], -cs.left[i])) for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 2); j++) underDeck[j] = 1;
+    }
+    return { ...o, L, R, Yt };
+  });
   // Surface height at (dist, u): the ground-level scooter lane where u lies on it, else the road.
   function heightAt(dist, u) {
     const f = frame(dist);
@@ -305,7 +324,7 @@ export function createRoute(data) {
     }
     return out;
   }
-  const out = { data, n, step, length: s[n - 1], x, z, y, groundY, s, tx, tz, curv, kind, lanes, cs, env: S.env, flags: fl, junctions, signals, ghosts, scooterPaths, scooterAt, heightAt, clearance, indexAt, point, clampU, frame, project };
+  const out = { data, n, step, length: s[n - 1], x, z, y, groundY, s, tx, tz, curv, kind, lanes, cs, env: S.env, flags: fl, junctions, signals, ghosts, scooterPaths, overhead, underDeck, scooterAt, heightAt, clearance, indexAt, point, clampU, frame, project };
   // Landmarks (OSM footprints / points; drive-landmarks.js): procedural scenery keeps out of them.
   const lm = indexLandmarks(out);
   out.landmarks = lm.list; out.landmarkHit = (x, z, pad = 0, except = null) => lm.hit(x, z, pad, except) || (except === null && lm.viewHit(x, z, pad)) || null;
@@ -538,7 +557,7 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
     for (let i = i0; i < i1; i++) {
       if (noIsland(i) || noIsland(i + 1)) continue;
       if (inst.shrubs && r.s[i] % 7 < r.step) { const [px, pz] = r.point(i, 0); inst.shrubs.push([px - ox, Y[i] + 0.2, pz - oz, r.s[i], 0.8, 0.55, 0.8]); }
-      if (inst.islandTrees && r.s[i] % 21 < r.step) { const [px, pz] = r.point(i, 0); inst.islandTrees.push([px - ox, Y[i] + 0.2, pz - oz]); }
+      if (inst.islandTrees && !r.underDeck[i] && r.s[i] % 21 < r.step) { const [px, pz] = r.point(i, 0); inst.islandTrees.push([px - ox, Y[i] + 0.2, pz - oz]); }
     }
   }
   // median barrier
@@ -622,6 +641,41 @@ function buildScooterPath(B, r, sp, c0, c1, ox, oz, inst) {
     if (clr(i) < DECK + 1.2 || (r.s[i] % PIER_SPACING) >= (r.s[i + 1] - r.s[i])) continue;
     const [px, pz] = r.point(i, sg * pu(i));
     inst.piers.push([px - ox, r.groundY[i], pz - oz, Math.atan2(r.tx[i], r.tz[i]), 1.2, clr(i) - DECK, 1.2]);
+  }
+}
+
+// 國10 viaduct above the corridor (route.overhead): deck slab, fascias, parapets and piers for the
+// points whose nearest route sample lies in [c0, c1). World-space quads (OSM line, model height).
+const OV_DEPTH = 1.8, OV_PARAPET = 1.0;
+function buildOverhead(B, r, o, c0, c1, ox, oz, inst) {
+  const P = o.pts, { L, R, Yt } = o;
+  // quad facing (nx, ny, nz): the vertex order is flipped when its winding faces the other way
+  const quad = (Bq, a, b, c, d, nx, ny, nz) => {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    if ((uy * vz - uz * vy) * nx + (uz * vx - ux * vz) * ny + (ux * vy - uy * vx) * nz < 0) [b, d] = [d, b];
+    const ia = Bq.vertex(a[0] - ox, a[1], a[2] - oz, nx, ny, nz, 0, 0), ib = Bq.vertex(b[0] - ox, b[1], b[2] - oz, nx, ny, nz, 1, 0);
+    const ic = Bq.vertex(c[0] - ox, c[1], c[2] - oz, nx, ny, nz, 1, 1), id = Bq.vertex(d[0] - ox, d[1], d[2] - oz, nx, ny, nz, 0, 1);
+    Bq.quad(ia, ib, ic, id);
+  };
+  const side = (Bq, e0, e1, yb0, yb1, yt0, yt1, nx, nz) => quad(Bq, [e0[0], yb0, e0[1]], [e1[0], yb1, e1[1]], [e1[0], yt1, e1[1]], [e0[0], yt0, e0[1]], nx, 0, nz);
+  for (let k = 0; k < P.length - 1; k++) {
+    const i = P[k][2];
+    if (i < c0 || i >= c1) continue;
+    const y0 = Yt[k], y1 = Yt[k + 1];
+    const l0 = L[k], l1 = L[k + 1], r0 = R[k], r1 = R[k + 1];
+    let dx = P[k + 1][0] - P[k][0], dz = P[k + 1][1] - P[k][1];
+    const len = Math.hypot(dx, dz) || 1; dx /= len; dz /= len;
+    quad(B.deck, [l0[0], y0, l0[1]], [r0[0], y0, r0[1]], [r1[0], y1, r1[1]], [l1[0], y1, l1[1]], 0, 1, 0);
+    quad(B.deckUnder, [l0[0], y0 - OV_DEPTH, l0[1]], [r0[0], y0 - OV_DEPTH, r0[1]], [r1[0], y1 - OV_DEPTH, r1[1]], [l1[0], y1 - OV_DEPTH, l1[1]], 0, -1, 0);
+    for (const [e0, e1, sg] of [[l0, l1, 1], [r0, r1, -1]]) {
+      const nx = dz * sg, nz = -dx * sg;   // outward
+      const i0 = [e0[0] - nx * 0.25, e0[1] - nz * 0.25], i1 = [e1[0] - nx * 0.25, e1[1] - nz * 0.25];
+      side(B.deck, e0, e1, y0 - OV_DEPTH, y1 - OV_DEPTH, y0, y1, nx, nz);
+      side(B.concrete, e0, e1, y0, y1, y0 + OV_PARAPET, y1 + OV_PARAPET, nx, nz);
+      side(B.concrete, i0, i1, y0, y1, y0 + OV_PARAPET, y1 + OV_PARAPET, -nx, -nz);
+      quad(B.concrete, [e0[0], y0 + OV_PARAPET, e0[1]], [e1[0], y1 + OV_PARAPET, e1[1]], [i1[0], y1 + OV_PARAPET, i1[1]], [i0[0], y0 + OV_PARAPET, i0[1]], 0, 1, 0);
+    }
+    if (P[k][3]) inst.piers.push([P[k][0] - ox, r.groundY[i], P[k][1] - oz, Math.atan2(dx, dz), 2.0, Yt[k] - OV_DEPTH - r.groundY[i], 2.0]);
   }
 }
 
@@ -769,6 +823,7 @@ export function createChunkBuilder(THREE, route, mats) {
     // --- our road --------------------------------------------------------------------------
     buildRoadBody(B, route, i0, i1, ox, oz, inst, { avoidPier: avoidMainPier });
     for (const sp of route.scooterPaths) buildScooterPath(B, route, sp, i0, i1, ox, oz, inst);
+    for (const o of route.overhead) buildOverhead(B, route, o, i0, i1, ox, oz, inst);
 
     // --- ghost mainlines anchored in this chunk -------------------------------------------
     for (const g of route.ghosts) {

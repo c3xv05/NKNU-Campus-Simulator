@@ -110,7 +110,7 @@ assert(await drive('hepingDrive.driving'),'cannot re-enter the car at Heping');
 // 5. Heping gate: closed boundary until agreed; then out onto the real northbound highway route, back to Yanchao.
 await drive('hepingDrive.player.position.set(-141,0,-12)');await page.waitForTimeout(500);
 assert((await page.locator('#departNote').innerText()).includes('要前往燕巢校區')&&await page.locator('#departButton').isEnabled(),'no question at the Heping gate');
-await drive('hepingDrive.carMotion.heading=1.933;hepingDrive.openGate()');
+await drive("hepingDrive.carMotion.heading=1.933;hepingDrive.openGate('highway')");
 await Promise.all([page.waitForURL(/drive\.html\?route=highway-north/,{timeout:20000}),drive('hepingDrive.player.position.set(-145,0,-10)')]);
 await page.waitForFunction('window.driveDebug&&driveDebug.car.spec',null,{timeout:60000});await page.waitForTimeout(600);
 const back=await drive('({dir:driveDebug.car.dir,s:driveDebug.car.s,len:driveDebug.route.length,id:driveDebug.car.spec.id})');
@@ -179,6 +179,25 @@ await page.waitForURL(/index\.html/,{timeout:60000});
 await page.waitForFunction('window.__drive&&window.__drive.state().riding',null,{timeout:180000});
 const yr=await drive('window.__drive.state()');
 assert(yr.riding&&!yr.driving&&yr.active&&yr.z<526&&yr.z>495,'Yanchao scooter arrival '+JSON.stringify(yr));
+// 6b. 平面道路「國10下」 (user 2026-12-10): the first gate choice; under the 國10 viaduct the road has a
+// wide planted median with the decks above it; the scooter rides the whole way to Heping.
+await drive('window.__drive.moveTo(-272,515);window.__drive.heading(Math.PI)');await page.waitForTimeout(400);
+const order=await page.locator('#departHeping button').evaluateAll(bs=>bs.map(b=>b.id));
+assert(order[0]==='departN10Button'&&await page.locator('#departN10Button').isEnabled(),'國10下 not the first gate choice '+order);
+await page.locator('#departN10Button').click();await page.waitForTimeout(200);
+assert((await drive('window.__drive.state()')).gateRoute==='surface-n10','n10 gate');
+await Promise.all([page.waitForURL(/drive\.html\?route=surface-n10/),drive('window.__drive.moveTo(-272,530)')]);
+await page.waitForFunction('window.driveDebug&&driveDebug.car.spec',null,{timeout:60000});await page.waitForTimeout(600);
+const n10=await drive('({id:driveDebug.car.spec.id,dir:driveDebug.car.dir,s:driveDebug.car.s,len:driveDebug.route.length})');
+assert(n10.id==='scooter'&&n10.dir===1&&n10.s<12&&n10.len>23500&&n10.len<24800,'n10 start '+JSON.stringify(n10));
+await drive('driveDebug.jumpTo(13600);driveDebug.setAutopilot(true,true);driveDebug.setMultiplier(1)');await page.waitForTimeout(3000);
+const uv=await drive('(()=>{const c=driveDebug.car,r=driveDebug.route,f=r.frame(c.s);let deck=0;for(const g of driveDebug.chunks.values())g.traverse(o=>{if(o.name==="viaduct-fascia")deck++;});return {name:f.name.name,island:f.island,u:c.u,ownA:f.ownA,outer:f.outer,under:r.underDeck[r.indexAt(c.s)],deck,lane:c.lane,lanes:Math.round(f.lanes)};})()');
+assert(uv.name.startsWith('澄觀路')&&uv.island>20&&uv.under===1&&uv.deck>0&&uv.u>uv.ownA&&uv.u<uv.outer&&uv.lane===uv.lanes-1,'under the 國10 viaduct '+JSON.stringify(uv));
+await drive('driveDebug.setAutopilot(true,true);driveDebug.jumpTo(driveDebug.route.length-80)');
+await page.waitForURL(/heping\.html/,{timeout:60000});
+await page.waitForFunction('window.hepingDrive&&window.hepingDrive.riding',null,{timeout:120000});await page.waitForTimeout(600);
+const hn=await drive('({x:hepingDrive.player.position.x,z:hepingDrive.player.position.z})');
+assert(hn.x>-145&&hn.x<-110&&hn.z>-30&&hn.z<10,'Heping arrival by 國10下 '+JSON.stringify(hn));
 // a scooter handoff is refused on the highway
 await drive(`sessionStorage.setItem('nknu-drive-handoff',JSON.stringify({route:'highway',vehicle:'scooter',from:'yanchao',pos:[3,6],heading:Math.PI,speed:0,at:Date.now()}))`);
 await page.goto(base+'drive.html?route=highway');await page.waitForSelector('#startActions a',{timeout:60000});

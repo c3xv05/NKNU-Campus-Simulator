@@ -5,7 +5,8 @@ around every route in routes/source/<id>-osm-maxspeed.json and keeps only named 
 universities, hospitals, temples/churches, parks, stadiums, stations, malls, libraries, police /
 fire stations, attractions, historic features and named buildings of 8+ levels. Writes
 routes/source/landmarks-osm.json (data © OpenStreetMap contributors, ODbL 1.0). Resumable: a
-partial run leaves .landmarks-cache.json next to the output. Overpass was unreachable from the
+partial run leaves .landmarks-cache.json next to the output. With `--add <route>` only the tiles of
+that route not covered by the others are read and only features not yet in the file are added. Overpass was unreachable from the
 build environment on 2026-12-05, hence the tile reader.
 """
 import json, math, os, re, sys, time, urllib.request, xml.etree.ElementTree as ET
@@ -34,15 +35,23 @@ def wanted(tags):
     return bool(tags.get('building')) and levels(tags.get('building:levels')) >= 8
 
 
-def main(route_ids):
+def tile_centres(route_ids, skip=()):
     centres = []
     for rid in route_ids:
         last = None
         for lo, la in json.loads((SRC / f'{rid}-osm-maxspeed.json').read_text())['coordinates']:
             if last is None or math.hypot((lo - last[0]) * 102600, (la - last[1]) * 111000) > 420:
-                if not any(abs(lo - a) < HALF * 0.7 and abs(la - b) < HALF * 0.7 for a, b in centres):
+                if not any(abs(lo - a) < HALF * 0.7 and abs(la - b) < HALF * 0.7 for a, b in list(centres) + list(skip)):
                     centres.append((lo, la))
                 last = (lo, la)
+    return centres
+
+
+def main(route_ids, add=()):
+    """add: routes whose tiles are read in addition to an existing landmarks-osm.json; features
+    already there are kept as they are (the other routes do not change), only new ones are added."""
+    existing = json.loads(OUT.read_text())['features'] if add else {}
+    centres = tile_centres(add, tile_centres(route_ids)) if add else tile_centres(route_ids)
     cache = json.loads(CACHE.read_text()) if CACHE.exists() else {'done': [], 'found': {}}
     done, found = set(cache['done']), cache['found']
     for k, (lo, la) in enumerate(centres):
@@ -67,11 +76,21 @@ def main(route_ids):
         CACHE.write_text(json.dumps({'done': sorted(done), 'found': found}, ensure_ascii=False))
         print(k, len(found), file=sys.stderr)
         time.sleep(1.0)
-    OUT.write_text(json.dumps({'note': 'Named landmarks within ~270 m of the drive routes, read tile by tile from api.openstreetmap.org (/api/0.6/map) on %s. Ways keep the nodes inside the tiles read. Data © OpenStreetMap contributors, ODbL 1.0.' % time.strftime('%Y-%m-%d'),
+    note = 'Named landmarks within ~270 m of the drive routes, read tile by tile from api.openstreetmap.org (/api/0.6/map) on %s. Ways keep the nodes inside the tiles read. Data © OpenStreetMap contributors, ODbL 1.0.' % time.strftime('%Y-%m-%d')
+    if add:
+        prev = json.loads(OUT.read_text())['note'].split(' Added for ')[0]
+        note = prev + ' Added for %s on %s (new features only).' % ('/'.join(add), time.strftime('%Y-%m-%d'))
+        found = {**{k: v for k, v in found.items() if k not in existing}, **existing}
+    OUT.write_text(json.dumps({'note': note,
                                'features': {k: found[k] for k in sorted(found)}}, ensure_ascii=False, separators=(',', ':')) + '\n')
     if CACHE.exists():
         CACHE.unlink()
 
 
 if __name__ == '__main__':
-    main(sys.argv[1:] or ['highway', 'surface'])
+    a = sys.argv[1:]
+    if '--add' in a:   # python scripts/fetch-drive-landmarks.py highway surface --add surface-n10
+        k = a.index('--add')
+        main(a[:k] or ['highway', 'surface'], tuple(a[k + 1:]))
+    else:
+        main(a or ['highway', 'surface'])

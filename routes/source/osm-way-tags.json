@@ -1,6 +1,11 @@
 {
-"note": "Tags of the OSM ways in routes/source/{highway,surface}-osm-maxspeed.json, read from api.openstreetmap.org on 2026-12-09 by scripts/fetch-drive-way-tags.py. Data © OpenStreetMap contributors, ODbL 1.0.",
+"note": "Tags of the OSM ways in routes/source/{highway,surface}-osm-maxspeed.json, read from api.openstreetmap.org on 2026-12-09 by scripts/fetch-drive-way-tags.py. Data © OpenStreetMap contributors, ODbL 1.0. Ways of surface-n10 added on 2026-12-10 by scripts/fetch-drive-route-source.py.",
 "ways": {
+"23875957": {
+"name": "大中二路",
+"highway": "residential",
+"oneway": "yes"
+},
 "23939182": {
 "name": "高楠公路",
 "ref": "1",
@@ -41,6 +46,26 @@
 "name": "德民路",
 "highway": "tertiary",
 "oneway": "yes"
+},
+"25015685": {
+"name": "鳳澄路",
+"highway": "tertiary",
+"oneway": "no",
+"lanes": "4"
+},
+"25303530": {
+"name": "大中一路",
+"highway": "residential",
+"oneway": "yes",
+"bridge": "yes",
+"layer": "2"
+},
+"25303538": {
+"name": "大中一路",
+"highway": "residential",
+"oneway": "yes",
+"bridge": "yes",
+"layer": "2"
 },
 "25360190": {
 "name": "四維一路",
@@ -154,6 +179,17 @@
 "highway": "service",
 "oneway": "no"
 },
+"184383560": {
+"name": "大中一路",
+"highway": "residential",
+"oneway": "yes",
+"lanes": "3"
+},
+"184383561": {
+"name": "大中一路",
+"highway": "residential",
+"oneway": "yes"
+},
 "205311744": {
 "name": "高雄支線",
 "ref": "10",
@@ -175,6 +211,17 @@
 "oneway": "yes",
 "lanes": "1"
 },
+"211075382": {
+"name": "澄觀路二段",
+"ref": "186",
+"highway": "secondary",
+"oneway": "yes"
+},
+"211075384": {
+"name": "澄觀路二段",
+"highway": "tertiary",
+"oneway": "yes"
+},
 "212429270": {
 "name": "高雄交流道",
 "highway": "motorway_link",
@@ -191,6 +238,28 @@
 "name": "高雄交流道",
 "highway": "motorway_link",
 "oneway": "yes"
+},
+"216631987": {
+"name": "和平路一段",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"217157516": {
+"name": "和平路一段",
+"highway": "tertiary",
+"oneway": "no"
+},
+"217157520": {
+"name": "鳳澄路",
+"ref": "高46",
+"highway": "tertiary",
+"oneway": "no"
+},
+"217157522": {
+"name": "和平路一段",
+"ref": "高46-1",
+"highway": "tertiary",
+"oneway": "no"
 },
 "218708936": {
 "highway": "unclassified",
@@ -222,6 +291,16 @@
 "lanes": "4",
 "layer": "1"
 },
+"231305787": {
+"name": "澄觀路一段",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"231312161": {
+"name": "澄觀路一段",
+"highway": "tertiary",
+"oneway": "yes"
+},
 "231313759": {
 "name": "高雄支線",
 "ref": "10",
@@ -233,6 +312,11 @@
 },
 "244042219": {
 "name": "中正一路",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"244507807": {
+"name": "和平一路",
 "highway": "tertiary",
 "oneway": "yes"
 },
@@ -274,6 +358,16 @@
 "275631033": {
 "name": "和平一路",
 "highway": "tertiary"
+},
+"277509893": {
+"name": "澄觀路",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"277509894": {
+"name": "澄觀路",
+"highway": "tertiary",
+"oneway": "yes"
 },
 "277513831": {
 "name": "高雄支線",
@@ -325,6 +419,11 @@
 "highway": "primary",
 "oneway": "yes",
 "lanes": "3"
+},
+"281979258": {
+"name": "大中一路",
+"highway": "residential",
+"oneway": "yes"
 },
 "286066488": {
 "name": "旗楠路",
@@ -403,6 +502,18 @@
 "oneway": "yes",
 "lanes": "2"
 },
+"294650134": {
+"name": "澄觀路",
+"highway": "tertiary",
+"oneway": "yes",
+"bridge": "yes",
+"layer": "1"
+},
+"294650137": {
+"name": "澄觀路",
+"highway": "tertiary",
+"oneway": "yes"
+},
 "294715689": {
 "name": "檨仔橋",
 "ref": "22",
@@ -429,6 +540,19 @@
 "highway": "primary",
 "oneway": "yes",
 "lanes": "2"
+},
+"294715705": {
+"name": "鳳澄路",
+"highway": "tertiary",
+"oneway": "no",
+"lanes": "4",
+"bridge": "yes"
+},
+"294715706": {
+"name": "鳳澄路",
+"highway": "tertiary",
+"oneway": "no",
+"lanes": "4"
 },
 "294820979": {
 "name": "高楠公路",
@@ -474,6 +598,12 @@
 "oneway": "yes",
 "lanes": "2"
 },
+"379748336": {
+"name": "大中一路",
+"highway": "residential",
+"oneway": "yes",
+"lanes": "3"
+},
 "383444257": {
 "name": "鳳東路",
 "ref": "22",
@@ -502,6 +632,12 @@
 "oneway": "yes",
 "lanes": "2"
 },
+"403203763": {
+"name": "大中一路",
+"highway": "residential",
+"oneway": "yes",
+"layer": "1"
+},
 "403203767": {
 "name": "鼎金系統交流道",
 "highway": "motorway_link",
@@ -523,6 +659,10 @@
 "highway": "motorway",
 "oneway": "yes",
 "lanes": "5"
+},
+"405985982": {
+"name": "和平一路",
+"highway": "tertiary"
 },
 "418009003": {
 "name": "高雄支線",
@@ -596,6 +736,17 @@
 "oneway": "yes",
 "lanes": "4"
 },
+"564684798": {
+"name": "澄觀路二段",
+"ref": "186",
+"highway": "secondary",
+"oneway": "yes"
+},
+"564684812": {
+"name": "澄觀路二段",
+"highway": "tertiary",
+"oneway": "yes"
+},
 "564743837": {
 "name": "民族一路",
 "ref": "1",
@@ -642,6 +793,12 @@
 "highway": "primary",
 "oneway": "yes"
 },
+"641575033": {
+"name": "大中二路",
+"highway": "residential",
+"oneway": "yes",
+"lanes": "3"
+},
 "641575037": {
 "name": "民族一路",
 "ref": "1",
@@ -654,6 +811,11 @@
 "highway": "primary",
 "oneway": "yes",
 "lanes": "2"
+},
+"738261139": {
+"name": "和平路二段",
+"highway": "tertiary",
+"oneway": "yes"
 },
 "740876920": {
 "name": "高雄支線",
@@ -746,6 +908,18 @@
 "highway": "tertiary",
 "lanes": "4"
 },
+"769052725": {
+"name": "大中一路",
+"highway": "residential",
+"oneway": "yes"
+},
+"769052726": {
+"name": "大中一路",
+"highway": "residential",
+"oneway": "yes",
+"bridge": "yes",
+"layer": "1"
+},
 "782085376": {
 "highway": "service"
 },
@@ -783,6 +957,30 @@
 "name": "高楠公路1003巷",
 "highway": "service"
 },
+"822597910": {
+"name": "澄觀路一段",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"822597911": {
+"name": "澄觀路一段",
+"highway": "tertiary",
+"oneway": "yes",
+"bridge": "yes",
+"layer": "1"
+},
+"882216257": {
+"name": "大中一路",
+"highway": "residential",
+"oneway": "yes",
+"bridge": "yes",
+"layer": "2"
+},
+"1013751388": {
+"name": "和平路二段",
+"highway": "tertiary",
+"oneway": "yes"
+},
 "1013857464": {
 "name": "民族一路",
 "ref": "1",
@@ -799,6 +997,31 @@
 "name": "民族一路",
 "ref": "1戊",
 "highway": "primary",
+"oneway": "yes"
+},
+"1092322832": {
+"name": "澄觀路",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"1092322839": {
+"name": "澄觀路",
+"highway": "residential",
+"oneway": "yes"
+},
+"1092391390": {
+"name": "大中一路",
+"highway": "residential",
+"oneway": "yes"
+},
+"1120100530": {
+"name": "澄觀路一段",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"1127462039": {
+"name": "澄觀路二段",
+"highway": "tertiary",
 "oneway": "yes"
 },
 "1177172900": {
@@ -821,6 +1044,12 @@
 },
 "1191876441": {
 "highway": "service"
+},
+"1246244114": {
+"name": "民族一路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes"
 },
 "1246244116": {
 "name": "民族一路",
@@ -850,6 +1079,11 @@
 "name": "和平一路",
 "highway": "tertiary",
 "lanes": "4"
+},
+"1456410823": {
+"name": "澄觀路",
+"highway": "tertiary",
+"oneway": "yes"
 },
 "1465030882": {
 "name": "高楠公路",
