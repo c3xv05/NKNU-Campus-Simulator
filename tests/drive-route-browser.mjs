@@ -137,6 +137,10 @@ await Promise.all([page.waitForURL(/drive\.html\?route=surface/),drive('window._
 await page.waitForFunction('window.driveDebug&&driveDebug.car.spec',null,{timeout:60000});await page.waitForTimeout(600);
 const sc=await drive('({id:driveDebug.car.spec.id,dir:driveDebug.car.dir,s:driveDebug.car.s,len:driveDebug.route.length,road:document.getElementById("roadName").textContent})');
 assert(sc.id==='scooter'&&sc.dir===1&&sc.s<12&&sc.len>23000&&sc.len<24500,'surface start '+JSON.stringify(sc));
+// at the 高楠公路 overpass the autopilot scooter rides the 機車專用道 bridge beside the deck (user 2026-12-10)
+await drive('driveDebug.jumpTo(12120);driveDebug.setAutopilot(true,true);driveDebug.setMultiplier(1)');await page.waitForTimeout(3000);
+const sp=await drive('(()=>{const c=driveDebug.car,r=driveDebug.route,f=r.frame(c.s),p=r.scooterAt(c.s,1);return {s:c.s,u:c.u,pu:p&&p.u,outer:f.outer,y:c.mesh.position.y,deck:f.y};})()');
+assert(sp.pu&&Math.abs(sp.u-sp.pu)<0.6&&sp.u>sp.outer+1&&Math.abs(sp.y-0.03-sp.deck)<0.05&&sp.deck>3,'scooter bridge '+JSON.stringify(sp));
 // scooters keep to the outermost lane on the autopilot, never above 90 km/h; 民族一路 has a median island
 await drive('driveDebug.jumpTo(19000);driveDebug.setAutopilot(true,true);driveDebug.setMultiplier(5)');await page.waitForTimeout(2500);
 const sl=await drive('(()=>{const c=driveDebug.car,f=driveDebug.route.frame(c.s);return {lane:c.lane,lanes:Math.round(f.lanes),u:c.u,outer:f.outer,island:f.island,name:f.name.name,limit:f.limit};})()');

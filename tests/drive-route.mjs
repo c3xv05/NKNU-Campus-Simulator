@@ -139,6 +139,18 @@ for(let i=1;i<sr.n;i++)for(const k of ['ownA','ownB','outer','left','island'])as
 let sFolds=0;for(let i=1;i<sr.n;i++)for(const u of [sr.cs.outer[i]+sr.cs.sidewalk[i],sr.cs.left[i]-sr.cs.sidewalk[i]]){const [ax,az]=sr.point(i-1,u),[bx,bz]=sr.point(i,u);if((bx-ax)*sr.tx[i]+(bz-az)*sr.tz[i]<=0)sFolds++;}
 assert(sFolds===0,'surface folded edge samples '+sFolds);
 checkLinks(sdata,sr,'surface');
+// 機車專用道 at the 高楠公路 overpass (user 2026-12-10): southbound scooter bridge at deck level,
+// northbound ground lane beside it; both clear of the road edge, transitions on the ground
+assert(sr.scooterPaths.length===2&&route.scooterPaths.length===0&&nr.scooterPaths.length===0,'scooter paths');
+{const fs=sr.frame(12250),south=sr.scooterAt(12250,1),north=sr.scooterAt(12250,-1);
+  assert(fs.y-fs.groundY>6,'overpass not raised at 12250');
+  assert(south&&south.deck&&south.open===1&&south.u-south.width/2>fs.outer+0.8&&Math.abs(south.y-fs.y)<0.01,'southbound scooter bridge');
+  assert(north&&!north.deck&&north.u+north.width/2<fs.left-0.8&&Math.abs(north.y-fs.groundY)<0.01,'northbound scooter ground lane');
+  assert(Math.abs(sr.heightAt(12250,north.u)-fs.groundY)<0.01&&Math.abs(sr.heightAt(12250,-5)-fs.y)<0.01,'heightAt on the ground lane / deck');
+  for(const p of sr.scooterPaths){const n=p.u.length;
+    for(const k of [0,n-1]){const i=p.i0+k;assert(sr.y[i]-sr.groundY[i]<0.3&&p.open[k]===0,'scooter path end off the ground '+p.name);}
+    for(let k=1;k<n;k++)assert(Math.abs(p.u[k]-p.u[k-1])<1.2,'scooter path u jumps '+p.name+' '+k);}
+  assert(!sr.scooterAt(11000,1)&&!sr.scooterAt(13000,-1),'scooter path outside the overpass');}
 // lanes per direction from OSM `lanes` tags where tagged (user 2026-12-10); untagged keep the rule value
 for(const [id,d] of [['highway',data],['highway-north',ndata],['surface',sdata]]){
   const S=d.samples;assert(Array.isArray(S.lanesOsm)&&S.lanesOsm.length===S.x.length,id+' lanesOsm');

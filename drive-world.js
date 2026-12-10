@@ -223,6 +223,38 @@ export function createRoute(data) {
     return g;
   });
 
+  // --- 機車專用道 beside urban overpasses (route.json scooterPaths): u is signed in the route
+  // frame, `open` = transition progress from the outer lane (0) to the separate path (1).
+  const scooterPaths = (data.scooterPaths || []).map(p => {
+    const sp = { ...p, i1: p.i0 + p.u.length - 1 };
+    for (let k = 0; k < p.u.length; k++) {
+      const i = p.i0 + k, [px, pz] = point(i, p.u[k]);
+      addPoint(px, pz, p.width / 2 + 0.5);
+      if (p.open[k] > 0.05) mark(p.u[k] > 0 ? fl.noWalkR : fl.noWalkL, s[i] - 1, s[i] + 1);
+    }
+    return sp;
+  });
+  // The scooter path for travel direction `dir` at distance `dist` (interpolated), or null.
+  function scooterAt(dist, dir) {
+    for (const p of scooterPaths) {
+      if (p.dir !== dir || dist < s[p.i0] || dist > s[p.i1]) continue;
+      const i = Math.min(p.i1 - 1, indexAt(dist)), k = i - p.i0, t = Math.min(1, Math.max(0, (dist - s[i]) / ((s[i + 1] - s[i]) || 1)));
+      const u = p.u[k] + (p.u[k + 1] - p.u[k]) * t, open = p.open[k] + (p.open[k + 1] - p.open[k]) * t;
+      const yR = y[i] + (y[i + 1] - y[i]) * t, gR = groundY[i] + (groundY[i + 1] - groundY[i]) * t;
+      return { path: p, u, open, width: p.width, deck: p.deck, y: p.deck ? yR : yR + (gR - yR) * open };
+    }
+    return null;
+  }
+  // Surface height at (dist, u): the ground-level scooter lane where u lies on it, else the road.
+  function heightAt(dist, u) {
+    const f = frame(dist);
+    for (const dir of [1, -1]) {
+      const sp = scooterAt(dist, dir);
+      if (sp && !sp.deck && Math.abs(u - sp.u) <= sp.width / 2 + 0.6) return sp.y;
+    }
+    return f.y;
+  }
+
   function clearance(px, pz) {
     // distance to the nearest road edge (negative = on a road)
     const cx = Math.floor(px / CELL), cz = Math.floor(pz / CELL);
@@ -269,7 +301,7 @@ export function createRoute(data) {
     }
     return out;
   }
-  const out = { data, n, step, length: s[n - 1], x, z, y, groundY, s, tx, tz, curv, kind, lanes, cs, env: S.env, flags: fl, junctions, signals, ghosts, clearance, indexAt, point, clampU, frame, project };
+  const out = { data, n, step, length: s[n - 1], x, z, y, groundY, s, tx, tz, curv, kind, lanes, cs, env: S.env, flags: fl, junctions, signals, ghosts, scooterPaths, scooterAt, heightAt, clearance, indexAt, point, clampU, frame, project };
   // Landmarks (OSM footprints / points; drive-landmarks.js): procedural scenery keeps out of them.
   const lm = indexLandmarks(out);
   out.landmarks = lm.list; out.landmarkHit = (x, z, pad = 0, except = null) => lm.hit(x, z, pad, except) || (except === null && lm.viewHit(x, z, pad)) || null;
@@ -379,7 +411,7 @@ function ribbon(B, r, i0, i1, ua, ub, yOff, ox, oz, skip = null, down = false) {
   let prev = null;
   for (let i = i0; i <= i1; i++) {
     if (skip && skip(i)) { prev = null; continue; }
-    const yy = r.y[i] + yOff, ny = down ? -1 : 1;
+    const yy = typeof yOff === 'function' ? yOff(i) : r.y[i] + yOff, ny = down ? -1 : 1;
     const [ax, az] = r.point(i, ua(i)), [bx, bz] = r.point(i, ub(i));
     const a = B.vertex(ax - ox, yy, az - oz, 0, ny, 0, 0, r.s[i] / 4);
     const b = B.vertex(bx - ox, yy, bz - oz, 0, ny, 0, 1, r.s[i] / 4);
@@ -530,6 +562,44 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
   }
 }
 
+// 機車專用道 beside an urban overpass (route.json scooterPaths): its own strip at offset u(i),
+// opening from our outer lane like a gore; on a deck (same level as the overpass) with parapets
+// and piers, or on the ground beside the overpass.
+function buildScooterPath(B, r, sp, c0, c1, ox, oz, inst) {
+  const a = Math.max(c0, sp.i0), b = Math.min(c1, sp.i1);
+  if (a >= b) return;
+  const sg = Math.sign(sp.u[sp.u.length >> 1]) || 1, cs = r.cs, w = sp.width;
+  const k = i => i - sp.i0, open = i => sp.open[k(i)];
+  const edge = i => sg > 0 ? cs.outer[i] : -cs.left[i];
+  const pu = i => Math.abs(sp.u[k(i)]);
+  const inner = i => { const o = open(i); return (edge(i) - 0.1) + (pu(i) - w / 2 - (edge(i) - 0.1)) * o * o; };
+  const outerU = i => pu(i) + w / 2;
+  const Y = i => sp.deck ? r.y[i] : r.y[i] + (r.groundY[i] - r.y[i]) * open(i);
+  const clr = i => Y(i) - r.groundY[i];
+  const U = f => i => sg * f(i);
+  const lo = i => sg > 0 ? inner(i) : -outerU(i), hi = i => sg > 0 ? outerU(i) : -inner(i);
+  ribbon(B.road, r, a, b, lo, hi, i => Y(i) + 0.03, ox, oz);
+  // edge lines (the inner one once the path has left the road)
+  const lw = 0.15, line = (u, skip) => ribbon(B.white, r, a, b, i => u(i) - lw / 2, i => u(i) + lw / 2, i => Y(i) + 0.06, ox, oz, skip);
+  line(i => sg * (outerU(i) - 0.25), null);
+  line(i => sg * (pu(i) - w / 2 + 0.25), i => open(i) < 0.98);
+  if (!sp.deck) return;
+  const elevated = i => clr(i) > 0.8;
+  for (const [uf, face] of [[i => outerU(i) + 0.1, 1], [i => pu(i) - w / 2 - 0.1, -1]]) {
+    const off = i => !elevated(i) || (face < 0 && open(i) < 0.98);
+    wall(B.concrete, r, a, b, U(uf), i => Y(i), i => Y(i) + 0.95, ox, oz, -face * sg, off);
+    wall(B.concrete, r, a, b, U(uf), i => Y(i), i => Y(i) + 0.95, ox, oz, face * sg, off);
+    ribbon(B.concrete, r, a, b, i => sg * uf(i) - 0.1, i => sg * uf(i) + 0.1, i => Y(i) + 0.95, ox, oz, off);
+    wall(B.deck, r, a, b, U(uf), i => Math.max(r.groundY[i], Y(i) - DECK), i => Y(i), ox, oz, face * sg, i => clr(i) < 0.25 || (face < 0 && open(i) < 0.98));
+  }
+  ribbon(B.deckUnder, r, a, b, lo, hi, i => Y(i) - DECK, ox, oz, i => clr(i) < DECK + 0.4, true);
+  for (let i = a; i < b; i++) {
+    if (clr(i) < DECK + 1.2 || (r.s[i] % PIER_SPACING) >= (r.s[i + 1] - r.s[i])) continue;
+    const [px, pz] = r.point(i, sg * pu(i));
+    inst.piers.push([px - ox, r.groundY[i], pz - oz, Math.atan2(r.tx[i], r.tz[i]), 1.2, clr(i) - DECK, 1.2]);
+  }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Chunk builder
 // ---------------------------------------------------------------------------------------------
@@ -673,6 +743,7 @@ export function createChunkBuilder(THREE, route, mats) {
 
     // --- our road --------------------------------------------------------------------------
     buildRoadBody(B, route, i0, i1, ox, oz, inst, { avoidPier: avoidMainPier });
+    for (const sp of route.scooterPaths) buildScooterPath(B, route, sp, i0, i1, ox, oz, inst);
 
     // --- ghost mainlines anchored in this chunk -------------------------------------------
     for (const g of route.ghosts) {

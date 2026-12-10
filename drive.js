@@ -339,6 +339,8 @@ function seedTraffic() {
 }
 const effLane = (t, lanesCount) => t.scooter ? lanesCount - 1 : Math.min(t.lane, lanesCount - 1);
 function laneU(t, f) {
+  const sp = t.scooter ? route.scooterAt(t.s, t.dir) : null;
+  if (sp) return sp.u;                          // 機車專用道 (signed in the route frame)
   const lanes = laneCentres(f), k = effLane(t, lanes.length);
   const u = lanes[k] + (t.scooter ? (t.side ?? 0.9) : 0);
   return t.dir > 0 ? u : -u;
@@ -706,8 +708,29 @@ function loop(t) {
 }
 
 // Road boundaries for the car body at s: the whole carriageway, or one side of a freeway median.
-function roadBounds(f, u) {
+// Scooters may also ride a 機車專用道 on that side; once it has left the road (open = 1) the gap
+// between the road edge and the path (a drop beside a deck, or a deck above the ground lane)
+// cannot be crossed: [lo, hi] is then the band (road or path) nearer to u.
+function scooterBand(s, u) {
+  if (!car.spec.scooter) return null;
+  const sp = route.scooterAt(clampS(s), Math.sign(u) || 1);
+  if (!sp) return null;
+  const a = Math.abs(sp.u) - sp.width / 2 + 0.4, b = Math.abs(sp.u) + sp.width / 2 - 0.4;
+  return { sp, a, b };
+}
+function roadBounds(f, u, s = null) {
   const m = car.spec.scooter ? 0.5 : 1.0;
+  const band = s === null ? null : scooterBand(s, u);
+  if (band) {
+    const [lo, hi] = roadBoundsPlain(f, u, m), sg = Math.sign(band.sp.u);
+    if (band.sp.open < 0.98) return sg > 0 ? [lo, sg * band.b] : [-band.b, hi];
+    const au = Math.abs(u), roadEdge = sg > 0 ? hi : -lo;
+    if (au > (roadEdge + band.a) / 2) return sg > 0 ? [band.a, band.b] : [-band.b, -band.a];
+    return [lo, hi];
+  }
+  return roadBoundsPlain(f, u, m);
+}
+function roadBoundsPlain(f, u, m) {
   if (f.opp > 0.5 && f.median > 0.5) return u >= 0 ? [0.3 + m, f.outer - m] : [f.left + m, -0.3 - m];
   // planted median island: open only across junctions (turning / U-turn there)
   if (f.opp > 0.5 && f.island > 0.6 && !f.box) { const e = f.island / 2 + 0.05; return u >= 0 ? [e + m, f.outer - m] : [f.left + m, -e - m]; }
@@ -786,7 +809,8 @@ function step(realDt) {
       car.s += car.dir * car.v * dt;
       car.distance += Math.abs(car.s - sBefore);
       car.maxKmh = Math.max(car.maxKmh, Math.abs(car.v) * 3.6);
-      const want = lanes[car.lane] + (car.spec.scooter && car.lane === lanes.length - 1 ? car.dir * 0.8 : 0);
+      const sp = car.spec.scooter ? route.scooterAt(clampS(car.s), car.dir) : null;
+      const want = sp ? sp.u : lanes[car.lane] + (car.spec.scooter && car.lane === lanes.length - 1 ? car.dir * 0.8 : 0);
       car.u += (want - car.u) * Math.min(1, subReal * 2.4);
       const g = route.frame(clampS(car.s)), uc = route.clampU(g.i, car.u);
       car.x = g.x - g.tz * uc; car.z = g.z + g.tx * uc; car.heading = headingFor(g, car.dir);
@@ -816,7 +840,7 @@ function step(realDt) {
   const nx = car.x - Math.sin(car.heading) * car.v * realDt, nz = car.z - Math.cos(car.heading) * car.v * realDt;
   const p = route.project(nx, nz, car.s);
   const f = route.frame(clampS(p.s));
-  const [lo, hi] = roadBounds(f, car.u);
+  const [lo, hi] = roadBounds(f, car.u, p.s);
   let u = p.u;
   if (u < lo || u > hi) {
     u = Math.max(lo, Math.min(hi, u));
@@ -845,6 +869,13 @@ function step(realDt) {
     const lat = Math.abs(car.u);
     if (lat >= f.ownA && lat < f.ownA + f.laneW && now() - (car.noScooterAt || 0) > 4500) {
       toast('⚠️ 內側車道禁行機車，請靠外側行駛', 2400); car.noScooterAt = now(); car.noScooterWarns++;
+    }
+  }
+  // scooter on the overpass deck beside its 機車專用道
+  if (car.spec.scooter && Math.abs(car.v) > 2) {
+    const sp = route.scooterAt(clampS(car.s), car.dir);
+    if (sp && sp.open > 0.98 && f.y - f.groundY > 1 && Math.abs(car.u) < Math.abs(sp.u) - sp.width / 2 && now() - (car.noScooterAt || 0) > 4500) {
+      toast(`⚠️ 機車請行駛${sp.path.name}`, 2600); car.noScooterAt = now(); car.noScooterWarns++;
     }
   }
   // red light crossed in manual driving
@@ -899,7 +930,7 @@ function placeMesh(mesh, s, u, heading, dir) {
   const f = route.frame(clampS(s));
   const uc = route.clampU(f.i, u);
   const x = f.x - f.tz * uc, z = f.z + f.tx * uc;
-  mesh.position.set(x - world.ox, f.y + 0.03, z - world.oz);
+  mesh.position.set(x - world.ox, route.heightAt(clampS(s), u) + 0.03, z - world.oz);
   mesh.rotation.order = 'YXZ';
   mesh.rotation.set(Math.atan(f.grade) * dir, heading, 0);
   return f;

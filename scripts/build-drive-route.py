@@ -28,12 +28,14 @@ RULES = {
         ('中山高速公路', 'freeway', 3, 100),
         ('高雄交流道', 'ramp', 2, 50),
         ('中正一路', 'urban', 3, 60), ('輔仁路', 'urban', 1, 40),
-        ('四維一路', 'urban', 2, 50), ('四維二路', 'urban', 2, 50), ('和平一路', 'urban', 2, 50),
+        # 四維一路 (eastern section, OSM tertiary two-way, untagged lanes) and 四維二路: the
+        # NLSC 2024 orthophoto shows a narrow street, one lane each way plus kerb parking.
+        ('四維一路', 'urban', 1, 50), ('四維二路', 'urban', 1, 50), ('和平一路', 'urban', 2, 50),
         ('和平校區入口', 'urban', 1, 20),
     ],
     'highway-north': [
         ('', 'urban', 1, 20),            # campus access road (Heping entrance / Yanchao gate)
-        ('和平一路', 'urban', 2, 50), ('四維二路', 'urban', 2, 50), ('四維一路', 'urban', 2, 50),
+        ('和平一路', 'urban', 2, 50), ('四維二路', 'urban', 1, 50), ('四維一路', 'urban', 1, 50),
         ('輔仁路', 'urban', 1, 40), ('中正一路', 'urban', 3, 50),
         ('高雄交流道', 'ramp', 2, 40),
         ('中山高速公路', 'freeway', 3, 100),
@@ -118,6 +120,26 @@ VIADUCT_SHARE = 0.5
 # own height. A junction on a raised span is an error (signals must stay on the ground).
 OVERPASS_MIN = 300.0
 OVERPASS_HEIGHT = 7.0
+# 機車專用道 at the 高楠公路 overpass (user 2026-12-10): scooters leave the main deck. Southbound
+# (dir 1) they ride the parallel scooter-only bridge (OSM 25724904, bridge layer 1, at the same deck
+# level), northbound (dir -1) the ground-level lane beside the overpass (OSM 23787576/7, 313225089).
+# The OSM ways (routes/source/scooter-paths-osm.json, scripts/fetch-drive-scooter-paths.py) give
+# the lateral offset u(s) where they run parallel, within SCOOTER_MAX_U of the route line; beyond that span
+# (where the real lane bends away under ramps) the offset is held constant until the main road is
+# back on the ground (MODEL APPROXIMATION), and `blend` (north end, south end) m transitions lead
+# from / back to the outermost lane. The path keeps SCOOTER_CLEAR m between its inner edge and our road edge.
+SCOOTER_PATHS = {
+    'surface': [
+        {'dir': 1, 'deck': True, 'name': '機車專用道（往高雄市區、楠梓方向）',
+         'ways': [799123656, 25724904, 25724915], 'span': (11960.0, 12740.0), 'blend': (36.0, 60.0)},
+        {'dir': -1, 'deck': False, 'name': '機車專用道（往橋頭／後勁方向）',
+         'ways': [23787576, 23787577, 313225089], 'span': (11940.0, 12680.0), 'blend': (36.0, 60.0)},
+    ],
+}
+FRONTAGE_NAMES = ('高楠公路', '民族一路')
+SCOOTER_WIDTH = 3.0
+SCOOTER_MAX_U = 16.5
+SCOOTER_CLEAR = 1.2
 GHOST_LENGTH = 700.0   # mainline drawn beyond our diverge / before our merge
 GORE = 300.0           # ramp distance near a diverge / merge without the inner guardrail
 SIGNAL_SPACING = 120.0
@@ -457,6 +479,81 @@ def landmark_kind(tags):
     if 'historic' in tags:
         return 'monument'
     return 'tower'
+
+
+def scooter_paths(route_id, out, s, lanes, out_attr, elev, lon0, lat0):
+    """機車專用道 beside urban overpasses (SCOOTER_PATHS): per-sample lateral offset u (signed in
+    the route frame, + = right of the southbound direction) and transition progress `open`."""
+    specs = SCOOTER_PATHS.get(route_id)
+    if not specs:
+        return []
+    src = json.loads((ROOT / 'routes/source/scooter-paths-osm.json').read_text())['ways']
+    n = len(out)
+    res = []
+    for p in specs:
+        d = p['dir']
+        i0 = min(range(n), key=lambda i: abs(s[i] - p['span'][0]))
+        i1 = min(range(n), key=lambda i: abs(s[i] - p['span'][1]))
+        a0, a1 = max(0, i0 - 60), min(n - 1, i1 + 60)
+        # project the OSM ways (densified to ~2 m) onto the route line
+        hits = {}
+        for w in p['ways']:
+            pts = [project(lon, lat, lon0, lat0) for lon, lat in src[str(w)]['coordinates']]
+            for (ax, az), (bx, bz) in zip(pts, pts[1:]):
+                m = max(1, int(math.hypot(bx - ax, bz - az) / 2))
+                for k in range(m + 1):
+                    px, pz = ax + (bx - ax) * k / m, az + (bz - az) * k / m
+                    best = None
+                    for i in range(a0, a1):
+                        dx, dz = out[i + 1][0] - out[i][0], out[i + 1][1] - out[i][1]
+                        L2 = dx * dx + dz * dz or 1.0
+                        f = max(0.0, min(1.0, ((px - out[i][0]) * dx + (pz - out[i][1]) * dz) / L2))
+                        qx, qz = out[i][0] + dx * f, out[i][1] + dz * f
+                        dd = (px - qx) ** 2 + (pz - qz) ** 2
+                        if best is None or dd < best[0]:
+                            L = math.sqrt(L2)
+                            best = (dd, s[i] + f * L, ((px - qx) * -dz + (pz - qz) * dx) / L)
+                    _, sp, up = best
+                    if up * d > 0 and abs(up) <= SCOOTER_MAX_U:
+                        hits.setdefault(round(sp / STEP), []).append(abs(up))
+        core = {}
+        for i in range(i0, i1 + 1):
+            if i in hits:
+                core[i] = sum(hits[i]) / len(hits[i])
+        if not core:
+            raise SystemExit(f'{route_id}: scooter path {p["name"]} has no OSM geometry near the route')
+        known = sorted(core)
+        u_abs = []
+        for i in range(i0, i1 + 1):
+            if i in core:
+                v = core[i]
+            elif i < known[0]:
+                v = core[known[0]]
+            elif i > known[-1]:
+                v = core[known[-1]]
+            else:
+                lo = max(k for k in known if k < i); hi = min(k for k in known if k > i)
+                v = core[lo] + (core[hi] - core[lo]) * (i - lo) / (hi - lo)
+            u_abs.append(v)
+        u_abs = blend(u_abs, 3)
+        bn0, bn1 = int(p['blend'][0] / STEP), int(p['blend'][1] / STEP)
+        us, opens = [], []
+        for k, i in enumerate(range(i0, i1 + 1)):
+            a = out_attr[i]
+            med = MEDIAN.get(route_id, {}).get(a['name']) or 0
+            base = (med / 2 + 0.35 if med > 0 else 0.2)
+            edge = base + 0.4 + lanes[i] * LANE_W['urban']
+            lane_c = base + (lanes[i] - 0.5) * LANE_W['urban']
+            full = max(u_abs[k], edge + SCOOTER_CLEAR + SCOOTER_WIDTH / 2)
+            t = min(1.0, k / bn0, (i1 - i0 - k) / bn1)
+            if t < 1.0 and elev[i] > 0.3:
+                raise SystemExit(f'{route_id}: scooter path {p["name"]} transition at {s[i]:.0f} m is on the raised road')
+            t = t * t * (3 - 2 * t)
+            us.append(round(d * (lane_c + (full - lane_c) * t), 2))
+            opens.append(round(t, 3))
+        res.append({'name': p['name'], 'dir': d, 'deck': p['deck'], 'width': SCOOTER_WIDTH,
+                    'i0': i0, 's0': round(s[i0], 1), 's1': round(s[i1], 1), 'u': us, 'open': opens})
+    return res
 
 
 def build_landmarks(route_id, out, s, lon0, lat0):
@@ -866,6 +963,7 @@ def build(route_id):
         'elevation': 'MODEL APPROXIMATION: foothills groundY 0..36 m + freeway viaducts %s where OSM tags most of +-%g m as bridge (else on the ground), ramp/bridge peaks %s, max grade %.1f%%' % (ELEVATION.get(route_id), VIADUCT_WINDOW, ELEVATION_PEAK.get(route_id), GRADE * 100),
         'campusLinks': campus_links(route_id, out, lon0, lat0),
         'landmarks': build_landmarks(route_id, out, s, lon0, lat0),
+        'scooterPaths': scooter_paths(route_id, out, s, lanes, out_attr, elev, lon0, lat0),
         'landmarkSource': 'routes/source/landmarks-osm.json (api.openstreetmap.org, © OpenStreetMap contributors, ODbL 1.0); models are generic per kind (model approximation)',
         'samples': samples,
     }
