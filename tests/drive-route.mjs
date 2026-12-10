@@ -56,7 +56,9 @@ for(let i=0;i<route.n;i++)if(route.kind[i]===0&&route.cs.sidewalk[i]>3.4)assert(
 let peakClr=0,peakIdx=0;for(let i=0;i<route.n;i++)if(Y[i]-GY[i]>peakClr){peakClr=Y[i]-GY[i];peakIdx=i;}
 const peakName=route.frame(route.s[peakIdx]).name.name;
 assert(peakClr>=14&&peakName==='鼎金系統交流道','flyover peak '+peakClr+' '+peakName);
-for(const [s,name] of [[10000,'高雄支線'],[19000,'中山高速公路']]){const f=route.frame(s);assert(f.name.name===name&&(f.y-f.groundY)>4,'not elevated at '+s);}
+// viaducts follow OSM bridge tags (user 2026-12-10): 國10 is a viaduct, 國1 between 鼎金 and 高雄交流道 is on the ground
+for(const [s,name] of [[10000,'高雄支線']]){const f=route.frame(s);assert(f.name.name===name&&(f.y-f.groundY)>4,'not elevated at '+s);}
+for(const [s,name] of [[19000,'中山高速公路'],[20500,'中山高速公路']]){const f=route.frame(s);assert(f.name.name===name&&(f.y-f.groundY)<0.01,'國1 not on the ground at '+s);}
 // ETC gantries and fixed speed cameras are intentionally omitted (user 2026-12-06)
 assert(!data.etcs && !data.cameras,'highway should not include ETCs or speed cameras');
 // Mainline continues past our diverge / arrives before our merge on both freeways.

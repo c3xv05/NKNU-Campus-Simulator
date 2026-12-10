@@ -102,6 +102,13 @@ ELEVATION_PEAK = {
     'surface': {'德民新橋': 4.5, '檨仔橋': 3.2},
 }
 GRADE = 0.045
+# Freeway viaducts follow OSM (user 2026-12-10): a freeway sample is drawn on its viaduct level
+# only where most of the tagged OSM length within VIADUCT_WINDOW m (each side) is bridge=*.
+# 國10 is tagged as bridges throughout; 國1 between 鼎金 and 高雄交流道 is untagged roadway with
+# 40-60 m bridges every ~400 m (over cross streets, which the model does not draw), so it sits on
+# the ground. Stretches with no tagged way nearby keep the ELEVATION level.
+VIADUCT_WINDOW = 300.0
+VIADUCT_SHARE = 0.5
 GHOST_LENGTH = 700.0   # mainline drawn beyond our diverge / before our merge
 GORE = 300.0           # ramp distance near a diverge / merge without the inner guardrail
 SIGNAL_SPACING = 120.0
@@ -270,7 +277,8 @@ LANES_MIN_RUN = 150.0   # metres; shorter OSM changes keep the value before them
 LANE_TAPER = 50.0       # metres per added / dropped lane (OSM counts jump, e.g. 鼎金 ramp 1 -> 國1 5)
 
 
-def _lane_segments(rid, tags):
+def _osm_segments(rid, tags, value):
+    """Per OSRM coordinate segment of `rid`: value(tags of the way under it), None where unknown."""
     path = ROOT / f'routes/source/{rid}-osm-maxspeed.json'
     if not path.exists():
         return [], None
@@ -279,26 +287,26 @@ def _lane_segments(rid, tags):
     segs = [None] * (len(co) - 1)
     for run in src['runs']:
         t = tags.get(str(run['way'])) if run.get('way') else None
-        val = None
-        if t and str(t.get('lanes', '')).isdigit() and int(t['lanes']) > 0:
-            n = int(t['lanes'])
-            val = n if t.get('oneway') == 'yes' else (n + 1) // 2
+        val = value(t) if t is not None else None
         for k in range(run['from'], run['to']):
             segs[k] = val
     return segs, co
 
 
-def lane_counts(route_id, points, attrs, lon0, lat0):
-    """Per-point lanes per direction and a flag (1 = from an OSM lanes tag)."""
-    rules = [a['lanes'] for a in attrs]
+def osm_values(route_id, points, attrs, lon0, lat0, value):
+    """value(tags) of the OSM way under each point (None where unknown / unmatched).
+
+    Own carriageway within LANES_OWN m; highway-north (no lookup of its own) reads the southbound
+    carriageway beside it (anti-parallel, within LANES_OPPOSITE m) except on its ramps."""
+    n = len(points)
     tag_path = ROOT / 'routes/source/osm-way-tags.json'
     if not tag_path.exists():
-        return rules, [0] * len(points)
+        return [None] * n
     tags = json.loads(tag_path.read_text())['ways']
     opposite = route_id == 'highway-north'
-    segs, co = _lane_segments('highway' if opposite else route_id, tags)
+    segs, co = _osm_segments('highway' if opposite else route_id, tags, value)
     if not co:
-        return rules, [0] * len(points)
+        return [None] * n
     P = [project(lon, lat, lon0, lat0) for lon, lat in co]
     CELL, grid = 50.0, {}
     for k in range(len(P) - 1):
@@ -309,7 +317,6 @@ def lane_counts(route_id, points, attrs, lon0, lat0):
             for cz in range(int(math.floor(min(az, bz) / CELL)) - 1, int(math.floor(max(az, bz) / CELL)) + 2):
                 grid.setdefault((cx, cz), []).append(k)
     limit = LANES_OPPOSITE if opposite else LANES_OWN
-    n = len(points)
     vals = [None] * n
     for i, (x, z) in enumerate(points):
         if opposite and attrs[i]['kind'] == 'ramp':
@@ -330,6 +337,21 @@ def lane_counts(route_id, points, attrs, lon0, lat0):
             if d < best:
                 best, bv = d, segs[k]
         vals[i] = bv
+    return vals
+
+
+def _osm_lanes(t):
+    if str(t.get('lanes', '')).isdigit() and int(t['lanes']) > 0:
+        n = int(t['lanes'])
+        return n if t.get('oneway') == 'yes' else (n + 1) // 2
+    return None
+
+
+def lane_counts(route_id, points, attrs, lon0, lat0):
+    """Per-point lanes per direction and a flag (1 = from an OSM lanes tag)."""
+    rules = [a['lanes'] for a in attrs]
+    n = len(points)
+    vals = osm_values(route_id, points, attrs, lon0, lat0, _osm_lanes)
     out = [v if v is not None else rules[i] for i, v in enumerate(vals)]
     flag = [1 if v is not None else 0 for v in vals]
     # merge runs shorter than LANES_MIN_RUN (tagging seams, junction nodes) into the run before
@@ -639,10 +661,16 @@ def build(route_id):
     # --- vertical clearance profile above ground (viaducts & bridges) ----------------------
     level = ELEVATION.get(route_id, {})
     peaks = ELEVATION_PEAK.get(route_id, {})
+    bridge = osm_values(route_id, out, out_attr, lon0, lat0, lambda t: bool(t.get('bridge')))
+    win = int(VIADUCT_WINDOW / STEP)
+    viaduct = []
+    for i in range(n):
+        known = [bridge[k] for k in range(max(0, i - win), min(n, i + win + 1)) if bridge[k] is not None]
+        viaduct.append(True if not known else sum(known) >= VIADUCT_SHARE * len(known))
     target = [0.0] * n
     for i, a in enumerate(out_attr):
         if a['kind'] == 'freeway':
-            target[i] = level.get(a['name'], 6.0)
+            target[i] = level.get(a['name'], 6.0) if viaduct[i] else 0.0
         elif a['name'] in peaks and a['kind'] == 'urban':
             # Keep bridge ramps inside the bridge span so adjacent intersections stay at ground level.
             margin = 7
@@ -803,7 +831,7 @@ def build(route_id):
         'junctions': junctions,
         'ghosts': ghosts,
         'gore': GORE,
-        'elevation': 'MODEL APPROXIMATION: foothills groundY 0..36 m + freeway viaducts %s, ramp/bridge peaks %s, max grade %.1f%%' % (ELEVATION.get(route_id), ELEVATION_PEAK.get(route_id), GRADE * 100),
+        'elevation': 'MODEL APPROXIMATION: foothills groundY 0..36 m + freeway viaducts %s where OSM tags most of +-%g m as bridge (else on the ground), ramp/bridge peaks %s, max grade %.1f%%' % (ELEVATION.get(route_id), VIADUCT_WINDOW, ELEVATION_PEAK.get(route_id), GRADE * 100),
         'campusLinks': campus_links(route_id, out, lon0, lat0),
         'landmarks': build_landmarks(route_id, out, s, lon0, lat0),
         'landmarkSource': 'routes/source/landmarks-osm.json (api.openstreetmap.org, © OpenStreetMap contributors, ODbL 1.0); models are generic per kind (model approximation)',
