@@ -1,6 +1,6 @@
 # 燕巢 ⇄ 和平 路程
 
-兩個方向都能開，起終點直接銜接校園地圖（不傳送）：在燕巢校區（`index.html`）或和平校區（`heping.html`）開車或騎機車到大門，大門有空氣牆。靠近時會問要不要前往另一個校區，並選擇路線：**國道**（只限汽車）或**平面道路（民族路）**（汽車、機車）。選好後大門開啟，**直接出大門**就進入路程（`drive.html?route=highway|surface`），掉頭則留在校內。路上可隨時折返；到另一端的大門就直接駛入該校區，車子或機車仍在手上。
+兩個方向都能開，起終點直接銜接校園地圖（不傳送）：在燕巢校區（`index.html`）或和平校區（`heping.html`）開車或騎機車到大門，大門有空氣牆。靠近時會問要不要前往另一個校區，並選擇路線：**平面道路（國10下）**（預設，排第一；汽車、機車）、**國道**（只限汽車）或**平面道路（德民新橋）**（汽車、機車）。選好後大門開啟，**直接出大門**就進入路程（`drive.html?route=surface-n10|highway|surface`），掉頭則留在校內。路上可隨時折返；到另一端的大門就直接駛入該校區，車子或機車仍在手上。
 
 ## 使用者決定（2026-12-04）
 
@@ -15,6 +15,7 @@
 
 - `source/highway-osrm.json`：國道（約 24.3 km）：校區聯絡道 → 深中路 → 深興路 → 大仁路 → 橫山路（台22）→ 嘉保路 → 燕巢交流道 → 國10 高雄支線 → 鼎金系統交流道 → 國1 中山高速公路 → 高雄交流道 → 中正一路 → 輔仁路 → 四維一、二路 → 和平一路 → 和平校區入口。
 - `source/surface-osrm.json`：平面道路（約 23.8 km，不上國道，走民族路）：深中路 → 橫山路／鳳東路／鳳旗路（台22）→ 旗楠路 → 土庫一路 → 德民新橋 → 德民路 → 高楠公路（台1）→ 民族一路 → 建國一路 → 和平一路。途經點 (120.340857,22.744136)、(120.322742,22.698368)、(120.319645,22.682105)、(120.315312,22.655489)。
+- `source/surface-n10-osrm.json`：平面道路「國10下」（2026-12-10，約 24.2 km）：深中路 → 橫山路／鳳東路（台22）→ 鳳澄路 → 和平路一、二段 → 澄觀路二、一段 → 澄觀路（國10 高架兩側的單向側車道）→ 大中一路 → 民族一路 → 建國一路 → 和平一路。途經點與來源見 `scripts/fetch-drive-route-source.py`（OSRM 不加途經點會上國10）。
 - `overview.jpg`：兩路線俯視圖（藍＝國道、褐＝平面）；`preview-*.jpg`：國道原型行駛畫面（2026-12-04）；`preview-flyover.jpg`、`preview-junction.jpg`：國道細節（鼎金高架匝道、市區號誌路口）；`preview-surface-1-taiwan22.jpg`、`preview-surface-2-minzu.jpg`：平面道路騎機車（台22 深興路、民族一路分隔島）。
 
 來源：2026-12-04 OSRM 公開路線服務（router.project-osrm.org，資料 © OpenStreetMap contributors，ODbL 1.0）；底圖為國土測繪中心通用版電子地圖（EMAP）。起點燕巢大門 (120.40432, 22.78178) 由 SOURCES.md 模型原點換算燕巢模型座標 (-275.6, 525.1)；終點 (120.31995, 22.62564) 由和平 `campus.json` origin 換算 spawn（和平一路側入口）。均為模型近似，非實測。
@@ -70,11 +71,39 @@
 - 程序化街景會避開地標；離路較遠的主要地標留出視線缺口，並在路邊設咖啡色指示牌。
 - 經過主要地標時提示「途經 …」；放大的小地圖畫出 700 m 內的地標。
 
+## 車道對齊 OSM（2026-12-09）
+
+- OSM 分隔道路是兩條單向 way，OSRM 的線是**本向車道**的中心。`build-drive-route.py` `align_carriageway` 在 OSM 標 `oneway=yes` 的道路上，把模型中心線往左移「本向車道中心」的距離，讓模型的行駛車道落在 OSM 線上。
+  - 依路名取多數判定，資料來自 `source/osm-way-tags.json`（`scripts/fetch-drive-way-tags.py`，© OpenStreetMap contributors，ODbL 1.0）。
+  - 約 120 m 漸變；兩端校門 150 m 內不移；匝道與雙向道路不移。
+- 車道數（2026-12-10）：OSM way 有 `lanes` 標籤處採用（單向原值、雙向取一半進位），沒標的維持路名規則值（`samples.lanesOsm` 標示來源）。增減每 50 m 最多 1 線。北上國道取南下對向車道的標籤，匝道維持規則值。
+- 國道高架（2026-12-10）：前後 300 m 內有標籤的 OSM 長度過半是 `bridge` 才畫高架，否則在地面。國10 為 6 m 高架；國1（鼎金到高雄交流道）OSM 只有跨越橫向道路的短橋，所以在地面。高度數值仍為模型近似。
+- 一般道路陸橋（2026-12-10）：連續 300 m 以上標 `bridge`、`layer>=1` 的路段抬到 7 m（模型近似），目前只有高楠公路跨縱貫線的陸橋；有指定高度的橋（德民新橋）維持原值。
+- 沒標車道數的路段（2026-12-10）：以 NLSC 2024 正射影像判讀（模型目視），土庫一路、建國一路改為每向 2 線，國道路線的四維一路（東段窄街，OSM 為雙向 tertiary）與四維二路改為每向 1 線；其餘與規則值一致或不確定而未改。
+- 高楠公路陸橋的機車專用道（2026-12-10）：機車不上主橋。南下騎平行的機車專用橋（OSM 25724904，與主橋同高），北上騎陸橋旁的地面機車道（OSM 23787576／23787577／313225089）。
+  - 側向位置取自 OSM（`source/scooter-paths-osm.json`，`scripts/fetch-drive-scooter-paths.py`）。實際機車道在兩端轉向別處（橋下或側街），模型改成在地面從外側車道分出、再併回，這段為模型近似。
+  - 機車自動駕駛會走專用道；手動騎上主橋會提示。汽車不能進入專用道。專用道離開主線後，兩者之間的空隙不能直接跨越。
+- 快慢車道分隔（2026-12-10）：高楠公路、民族一路在 OSM 每向畫成兩條同名單向 way（快車道常標 `motorcycle=no`，慢車道在分隔島外側）。資料為 `source/surface-side-ways.json`（`scripts/fetch-drive-side-ways.py`）。
+  - 有同向同名的平行 way 時，斷面改為「快車道＋植栽分隔島＋慢車道」（`samples.fast`、`samples.sep`）。快、慢車道數取各自的 OSM `lanes`，沒標時快 2、慢 1；分隔島寬為兩條 way 的中心距扣掉兩邊車道半寬（1.2–6 m）。
+  - 中心線改為真正的中央分隔，使 OSRM 走的那條（大多是慢車道）落在它的 OSM way 上。實測快、慢車道中心與 OSM 相差約 0.2 m 內。
+  - 範圍約 12.9–21.9 km。對向斷面為本向鏡像（模型近似）。
+  - 分隔島只在路口打開；快車道有「禁行機車」標字，機車在慢車道。手動騎上快車道會提示。自動駕駛的汽車走快車道，不會在路段中跨越分隔島換道。
+- 對向車道位置仍依模型的中央分隔寬度推算，不是 OSM 的對向 way。
+- 診斷：`scripts/analyze-route-deviation.py`（中心線與 OSRM 原始線）、`scripts/analyze-route-osm-tags.py`（車道數、高架、本向車道中心與 OSM 線的距離）。
+
+## 平面道路「國10下」（2026-12-10）
+
+- 來源：`python scripts/fetch-drive-route-source.py surface-n10 [--cache 檔案]` 寫出 `source/surface-n10-osrm.json`、`-osm-maxspeed.json`、`-side-ways.json`、`-viaduct.json`，並把 way 標籤併入 `osm-way-tags.json`（OSRM 公開服務與 OSM API；© OpenStreetMap contributors，ODbL 1.0）。
+- 中央分隔（`MEDIAN_OSM`）：和平路、澄觀路、大中一路逐點量對向同名單向 way 的距離，寫入 `samples.island`。國10下約 10–45 m，中位數濾波，變化率 ≤ 0.1 m/m。
+- 國10 高架（route.json `overhead`）：OSM 國道10號線形；橋面高 9 m、寬 12.5 m、橋墩間距為模型近似。橋墩不放在車道與路口上。
+- 大門預設與自動駕駛走這條；校車仍走國道。
+
 ## 已知限制／待辦
 
 - 橫向道路沒有車流，也不會轉彎進出；號誌只管本路，橫向道路的燈號與左轉保護時相未做。延續主線與他處匝道是固定長度的直線示意，非實際線形；高架高度、橋墩位置為示意。
 - 一般沿路建築仍為程序化示意（只有地標用 OSM 位置／輪廓）。地標模型依種類通用，非實際外觀；樹德科大、巨蛋等離路線較遠的地點不在範圍內。
 - 路程與校區之間仍是換頁：抵達時位置、方向與車速連續，但路上的程序化街景與校園模型不同。大門線、抵達位置為模型近似。
+- 平面道路「國10下」：分隔帶畫成植栽帶，實際的停車場、市場與交流道匝道未做；側車道車道數多為規則值。
 - 平面道路：
   - 機車兩段式左轉、機慢車道標線與機車停等區未做。
   - 橋梁（德民新橋、民族橋等）以地面道路表示。
@@ -85,7 +114,12 @@
 
 ```sh
 python scripts/fetch-drive-landmarks.py          # 只在要更新地標來源時（OSM API，可續傳）
-python scripts/build-drive-route.py highway surface
+python scripts/fetch-drive-way-tags.py           # 只在要更新 OSM way 標籤（單向／車道／橋）時
+python scripts/fetch-drive-scooter-paths.py      # 只在要更新機車專用道（SCOOTER_PATHS）的 OSM 線形時
+python scripts/fetch-drive-side-ways.py          # 只在要更新快慢車道（FRONTAGE_NAMES）的 OSM 平行 way 時
+python scripts/fetch-drive-route-source.py surface-n10   # 只在要更新國10下路線來源時
+python scripts/fetch-drive-landmarks.py highway surface --add surface-n10   # 只補新路線的地標
+python scripts/build-drive-route.py highway highway-north surface surface-n10
 node tests/drive-route.mjs
 THREE_MODULE_PATH=<three@0.160.1/build/three.module.js> NODE_PATH=$(npm root -g) node tests/drive-route-browser.mjs   # 檔案由 tests/serve-repo.mjs 直接供應，不需靜態伺服器
 ```

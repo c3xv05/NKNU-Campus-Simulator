@@ -110,7 +110,7 @@ assert(await drive('hepingDrive.driving'),'cannot re-enter the car at Heping');
 // 5. Heping gate: closed boundary until agreed; then out onto the real northbound highway route, back to Yanchao.
 await drive('hepingDrive.player.position.set(-141,0,-12)');await page.waitForTimeout(500);
 assert((await page.locator('#departNote').innerText()).includes('要前往燕巢校區')&&await page.locator('#departButton').isEnabled(),'no question at the Heping gate');
-await drive('hepingDrive.carMotion.heading=1.933;hepingDrive.openGate()');
+await drive("hepingDrive.carMotion.heading=1.933;hepingDrive.openGate('highway')");
 await Promise.all([page.waitForURL(/drive\.html\?route=highway-north/,{timeout:20000}),drive('hepingDrive.player.position.set(-145,0,-10)')]);
 await page.waitForFunction('window.driveDebug&&driveDebug.car.spec',null,{timeout:60000});await page.waitForTimeout(600);
 const back=await drive('({dir:driveDebug.car.dir,s:driveDebug.car.s,len:driveDebug.route.length,id:driveDebug.car.spec.id})');
@@ -137,21 +137,31 @@ await Promise.all([page.waitForURL(/drive\.html\?route=surface/),drive('window._
 await page.waitForFunction('window.driveDebug&&driveDebug.car.spec',null,{timeout:60000});await page.waitForTimeout(600);
 const sc=await drive('({id:driveDebug.car.spec.id,dir:driveDebug.car.dir,s:driveDebug.car.s,len:driveDebug.route.length,road:document.getElementById("roadName").textContent})');
 assert(sc.id==='scooter'&&sc.dir===1&&sc.s<12&&sc.len>23000&&sc.len<24500,'surface start '+JSON.stringify(sc));
+// at the 高楠公路 overpass the autopilot scooter rides the 機車專用道 bridge beside the deck (user 2026-12-10)
+await drive('driveDebug.jumpTo(12120);driveDebug.setAutopilot(true,true);driveDebug.setMultiplier(1)');await page.waitForTimeout(3000);
+const sp=await drive('(()=>{const c=driveDebug.car,r=driveDebug.route,f=r.frame(c.s),p=r.scooterAt(c.s,1);return {s:c.s,u:c.u,pu:p&&p.u,outer:f.outer,y:c.mesh.position.y,deck:f.y};})()');
+assert(sp.pu&&Math.abs(sp.u-sp.pu)<0.6&&sp.u>sp.outer+1&&Math.abs(sp.y-0.03-sp.deck)<0.05&&sp.deck>3,'scooter bridge '+JSON.stringify(sp));
 // scooters keep to the outermost lane on the autopilot, never above 90 km/h; 民族一路 has a median island
 await drive('driveDebug.jumpTo(19000);driveDebug.setAutopilot(true,true);driveDebug.setMultiplier(5)');await page.waitForTimeout(2500);
 const sl=await drive('(()=>{const c=driveDebug.car,f=driveDebug.route.frame(c.s);return {lane:c.lane,lanes:Math.round(f.lanes),u:c.u,outer:f.outer,island:f.island,name:f.name.name,limit:f.limit};})()');
 assert(sl.name==='民族一路'&&sl.island>2&&sl.lane===sl.lanes-1&&sl.u>sl.outer-3.5,'scooter lane '+JSON.stringify(sl));
 assert(sl.limit===50,'民族一路 limit '+sl.limit);
+// 快慢車道分隔: the scooter rides the slow road beyond the separator island
+assert(await drive('(()=>{const c=driveDebug.car,f=driveDebug.route.frame(c.s);return f.sep>0.6&&c.u>f.ownA+f.fast*f.laneW+f.sep;})()'),'scooter not on the slow road');
 assert(await page.locator('#minimapBox').isVisible(),'no minimap on the surface route');
 // roadside landmarks (OSM, generic models) are built in the streamed chunks around the car
 const lm=await drive('(()=>{const n=[];for(const g of driveDebug.chunks.values())g.traverse(o=>{if(o.name.startsWith("landmark:")&&o.children.length)n.push(o.name.slice(9));});return n;})()');
 assert(lm.length>=3,'no landmarks near 民族一路 '+JSON.stringify(lm));
 await drive('driveDebug.setAutopilot(false,true);driveDebug.car.v=40');await page.keyboard.down('KeyW');await page.waitForTimeout(1500);await page.keyboard.up('KeyW');
 assert(await drive('driveDebug.car.v')<=90/3.6+0.01,'scooter faster than 90 km/h');
-// the median island cannot be crossed outside a junction
-const isl=await drive('(()=>{const r=driveDebug.route,j=r.signals.find(j=>j.s>18500&&r.cs.island[j.i]>2);const s=j.s-j.boxHalf-40;driveDebug.jumpTo(s);const c=driveDebug.car,f=r.frame(c.s);c.heading+=Math.PI/2;c.v=6;return {s,ok:true};})()');
+// neither the separator island (快慢車道) nor the median island can be crossed outside a junction;
+// the scooter turns left at an angle (still heading forward) from the slow road, then from the fast lane
+const sepX=await drive('(()=>{const r=driveDebug.route,j=r.signals.find(j=>j.s>18500&&r.cs.island[j.i]>2&&r.frame(j.s-j.boxHalf-40).sep>0.6);const s=j.s-j.boxHalf-40;driveDebug.jumpTo(s);const c=driveDebug.car,f=r.frame(c.s);c.heading+=Math.PI/2-0.35;c.v=6;return {s,edge:f.ownA+f.fast*f.laneW+f.sep};})()');
 await page.waitForTimeout(1500);
-assert(await drive('driveDebug.car.u')>0,'scooter crossed the median island');
+assert(await drive('driveDebug.car.u')>sepX.edge&&await drive('driveDebug.car.dir')===1,'scooter crossed the separator island');
+await drive(`(()=>{driveDebug.jumpTo(${sepX.s});const c=driveDebug.car,f=driveDebug.route.frame(c.s);const u=f.ownA+0.5*f.laneW;c.u=u;c.x=f.x-f.tz*u;c.z=f.z+f.tx*u;c.heading+=Math.PI/2-0.35;c.v=6;})()`);
+await page.waitForTimeout(1500);
+assert(await drive('driveDebug.car.u')>0&&await drive('driveDebug.car.dir')===1,'scooter crossed the median island');
 await drive('driveDebug.setAutopilot(true,true);driveDebug.jumpTo(driveDebug.route.length-80)');
 await page.waitForURL(/heping\.html/,{timeout:60000});
 await page.waitForFunction('window.hepingDrive&&window.hepingDrive.riding',null,{timeout:120000});await page.waitForTimeout(600);
@@ -169,6 +179,25 @@ await page.waitForURL(/index\.html/,{timeout:60000});
 await page.waitForFunction('window.__drive&&window.__drive.state().riding',null,{timeout:180000});
 const yr=await drive('window.__drive.state()');
 assert(yr.riding&&!yr.driving&&yr.active&&yr.z<526&&yr.z>495,'Yanchao scooter arrival '+JSON.stringify(yr));
+// 6b. 平面道路「國10下」 (user 2026-12-10): the first gate choice; under the 國10 viaduct the road has a
+// wide planted median with the decks above it; the scooter rides the whole way to Heping.
+await drive('window.__drive.moveTo(-272,515);window.__drive.heading(Math.PI)');await page.waitForTimeout(400);
+const order=await page.locator('#departHeping button').evaluateAll(bs=>bs.map(b=>b.id));
+assert(order[0]==='departN10Button'&&await page.locator('#departN10Button').isEnabled(),'國10下 not the first gate choice '+order);
+await page.locator('#departN10Button').click();await page.waitForTimeout(200);
+assert((await drive('window.__drive.state()')).gateRoute==='surface-n10','n10 gate');
+await Promise.all([page.waitForURL(/drive\.html\?route=surface-n10/),drive('window.__drive.moveTo(-272,530)')]);
+await page.waitForFunction('window.driveDebug&&driveDebug.car.spec',null,{timeout:60000});await page.waitForTimeout(600);
+const n10=await drive('({id:driveDebug.car.spec.id,dir:driveDebug.car.dir,s:driveDebug.car.s,len:driveDebug.route.length})');
+assert(n10.id==='scooter'&&n10.dir===1&&n10.s<12&&n10.len>23500&&n10.len<24800,'n10 start '+JSON.stringify(n10));
+await drive('driveDebug.jumpTo(13600);driveDebug.setAutopilot(true,true);driveDebug.setMultiplier(1)');await page.waitForTimeout(3000);
+const uv=await drive('(()=>{const c=driveDebug.car,r=driveDebug.route,f=r.frame(c.s);let deck=0;for(const g of driveDebug.chunks.values())g.traverse(o=>{if(o.name==="viaduct-fascia")deck++;});return {name:f.name.name,island:f.island,u:c.u,ownA:f.ownA,outer:f.outer,under:r.underDeck[r.indexAt(c.s)],deck,lane:c.lane,lanes:Math.round(f.lanes)};})()');
+assert(uv.name.startsWith('澄觀路')&&uv.island>20&&uv.under===1&&uv.deck>0&&uv.u>uv.ownA&&uv.u<uv.outer&&uv.lane===uv.lanes-1,'under the 國10 viaduct '+JSON.stringify(uv));
+await drive('driveDebug.setAutopilot(true,true);driveDebug.jumpTo(driveDebug.route.length-80)');
+await page.waitForURL(/heping\.html/,{timeout:60000});
+await page.waitForFunction('window.hepingDrive&&window.hepingDrive.riding',null,{timeout:120000});await page.waitForTimeout(600);
+const hn=await drive('({x:hepingDrive.player.position.x,z:hepingDrive.player.position.z})');
+assert(hn.x>-145&&hn.x<-110&&hn.z>-30&&hn.z<10,'Heping arrival by 國10下 '+JSON.stringify(hn));
 // a scooter handoff is refused on the highway
 await drive(`sessionStorage.setItem('nknu-drive-handoff',JSON.stringify({route:'highway',vehicle:'scooter',from:'yanchao',pos:[3,6],heading:Math.PI,speed:0,at:Date.now()}))`);
 await page.goto(base+'drive.html?route=highway');await page.waitForSelector('#startActions a',{timeout:60000});

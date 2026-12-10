@@ -67,12 +67,14 @@ export function signalPhase(j, t) {
 // Straight strips (ghost mainlines, ramp stubs, cross streets)
 // ---------------------------------------------------------------------------------------------
 // `island` = planted median island width on divided arterials (urban only; 0 = painted centre line).
-function crossSection(kindName, lanes, island = 0) {
+// `sep` = planted separator island between the `fast` inner lanes (快車道) and the slow lanes
+// (慢車道) outside it (快慢車道分隔, urban only; 0 = none).
+function crossSection(kindName, lanes, island = 0, sep = 0, fast = 0) {
   const w = LANE[kindName];
-  if (kindName === 'urban') { const a = island > 0 ? island / 2 + 0.35 : 0.2; return { ownA: a, ownB: a + lanes * w, outer: a + 0.4 + lanes * w, opp: 1, sidewalk: CROSS_WALK, median: 0, rail: 0, laneW: w, island }; }
-  if (kindName === 'freeway') return { ownA: 1.6, ownB: 1.6 + lanes * w, outer: 4.6 + lanes * w, opp: 1, sidewalk: 0, median: 1, rail: 1, laneW: w, island: 0 };
+  if (kindName === 'urban') { const a = island > 0 ? island / 2 + 0.35 : 0.2; return { ownA: a, ownB: a + lanes * w + sep, outer: a + 0.4 + lanes * w + sep, opp: 1, sidewalk: CROSS_WALK, median: 0, rail: 0, laneW: w, island, sep, fast }; }
+  if (kindName === 'freeway') return { ownA: 1.6, ownB: 1.6 + lanes * w, outer: 4.6 + lanes * w, opp: 1, sidewalk: 0, median: 1, rail: 1, laneW: w, island: 0, sep: 0, fast: 0 };
   const W = lanes * w;
-  return { ownA: -W / 2, ownB: W / 2, outer: W / 2 + 1.6, opp: 0, sidewalk: 0, median: 0, rail: 1, laneW: w, island: 0 };
+  return { ownA: -W / 2, ownB: W / 2, outer: W / 2 + 1.6, opp: 0, sidewalk: 0, median: 0, rail: 1, laneW: w, island: 0, sep: 0, fast: 0 };
 }
 
 function makeStraight({ x0, z0, dx, dz, length, kindName, lanes, height, groundHeight = null, step = 4, roadOffset = 0 }) {
@@ -132,15 +134,17 @@ export function createRoute(data) {
   for (let i = 0; i < n; i++) kind[i] = KIND.indexOf(data.names[S.name[i]].kind);
   const lanes = Float32Array.from(S.lanes);
   // Raw cross-section numbers, blended so every edge is continuous between road kinds.
-  const raw = { ownA: [], ownB: [], outer: [], opp: [], sidewalk: [], median: [], rail: [], laneW: [], island: [] };
+  const raw = { ownA: [], ownB: [], outer: [], opp: [], sidewalk: [], median: [], rail: [], laneW: [], island: [], sep: [] };
+  const fastN = S.fast ? Uint8Array.from(S.fast) : new Uint8Array(n);
   for (let i = 0; i < n; i++) {
-    const c = crossSection(KIND[kind[i]], lanes[i], data.names[S.name[i]].median || 0);
+    const c = crossSection(KIND[kind[i]], lanes[i], S.island ? S.island[i] : (data.names[S.name[i]].median || 0), S.sep ? S.sep[i] : 0, fastN[i]);
     if (KIND[kind[i]] === 'urban') c.sidewalk = 3.5;
     for (const k of Object.keys(raw)) raw[k].push(c[k]);
   }
   const B = 12; // 48 m transitions
   const cs = {};
   for (const k of Object.keys(raw)) cs[k] = movingAverage(raw[k], B);
+  cs.fast = fastN;
   cs.left = new Float32Array(n);
   for (let i = 0; i < n; i++) cs.left[i] = -cs.outer[i];
 
@@ -156,7 +160,7 @@ export function createRoute(data) {
   function clampU(i, u) {
     const k = curvClamp[i];
     if (k * u > 0) {
-      const lim = 0.8 / Math.abs(k);
+      const lim = 0.7 / Math.abs(k);
       if (Math.abs(u) > lim) return Math.sign(u) * lim;
     }
     return u;
@@ -223,6 +227,57 @@ export function createRoute(data) {
     return g;
   });
 
+  // --- 機車專用道 beside urban overpasses (route.json scooterPaths): u is signed in the route
+  // frame, `open` = transition progress from the outer lane (0) to the separate path (1).
+  const scooterPaths = (data.scooterPaths || []).map(p => {
+    const sp = { ...p, i1: p.i0 + p.u.length - 1 };
+    for (let k = 0; k < p.u.length; k++) {
+      const i = p.i0 + k, [px, pz] = point(i, p.u[k]);
+      addPoint(px, pz, p.width / 2 + 0.5);
+      if (p.open[k] > 0.05) mark(p.u[k] > 0 ? fl.noWalkR : fl.noWalkL, s[i] - 1, s[i] + 1);
+    }
+    return sp;
+  });
+  // The scooter path for travel direction `dir` at distance `dist` (interpolated), or null.
+  function scooterAt(dist, dir) {
+    for (const p of scooterPaths) {
+      if (p.dir !== dir || dist < s[p.i0] || dist > s[p.i1]) continue;
+      const i = Math.min(p.i1 - 1, indexAt(dist)), k = i - p.i0, t = Math.min(1, Math.max(0, (dist - s[i]) / ((s[i + 1] - s[i]) || 1)));
+      const u = p.u[k] + (p.u[k + 1] - p.u[k]) * t, open = p.open[k] + (p.open[k + 1] - p.open[k]) * t;
+      const yR = y[i] + (y[i + 1] - y[i]) * t, gR = groundY[i] + (groundY[i + 1] - groundY[i]) * t;
+      return { path: p, u, open, width: p.width, deck: p.deck, y: p.deck ? yR : yR + (gR - yR) * open };
+    }
+    return null;
+  }
+  // --- 國10 viaduct overhead (route.json overhead, OSM line, model height/width): decks in the
+  // route frame, each point [x, z, nearest sample, pier]. underDeck marks samples under a deck
+  // (no median trees there).
+  const underDeck = new Uint8Array(n);
+  const overhead = (data.overhead || []).map(o => {
+    const P = o.pts, m = P.length, half = o.width / 2;
+    const L = [], R = [], Yt = [];
+    for (let k = 0; k < m; k++) {
+      const a = P[Math.max(0, k - 1)], b = P[Math.min(m - 1, k + 1)];
+      let dx = b[0] - a[0], dz = b[1] - a[1];
+      const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+      L.push([P[k][0] + dz * half, P[k][1] - dx * half]); R.push([P[k][0] - dz * half, P[k][1] + dx * half]);
+      Yt.push(groundY[P[k][2]] + o.height);
+      const [px, pz] = P[k], i = P[k][2];
+      const tl = Math.hypot(tx[i], tz[i]) || 1, u = ((px - x[i]) * -tz[i] + (pz - z[i]) * tx[i]) / tl;
+      if (Math.abs(u) < half + 2 + Math.max(cs.outer[i], -cs.left[i])) for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 2); j++) underDeck[j] = 1;
+    }
+    return { ...o, L, R, Yt };
+  });
+  // Surface height at (dist, u): the ground-level scooter lane where u lies on it, else the road.
+  function heightAt(dist, u) {
+    const f = frame(dist);
+    for (const dir of [1, -1]) {
+      const sp = scooterAt(dist, dir);
+      if (sp && !sp.deck && Math.abs(u - sp.u) <= sp.width / 2 + 0.6) return sp.y;
+    }
+    return f.y;
+  }
+
   function clearance(px, pz) {
     // distance to the nearest road edge (negative = on a road)
     const cx = Math.floor(px / CELL), cz = Math.floor(pz / CELL);
@@ -248,7 +303,7 @@ export function createRoute(data) {
       grade: (y[i + 1] - y[i]) / ((s[i + 1] - s[i]) || 1),
       curv: lerp(curv), ownA: lerp(cs.ownA), ownB: lerp(cs.ownB), outer: lerp(cs.outer), left: lerp(cs.left),
       opp: lerp(cs.opp), median: lerp(cs.median), rail: lerp(cs.rail), sidewalk: lerp(cs.sidewalk), laneW: lerp(cs.laneW), lanes: lanes[t < 0.5 ? i : i + 1],
-      island: lerp(cs.island), box: fl.box[t < 0.5 ? i : i + 1],
+      island: lerp(cs.island), box: fl.box[t < 0.5 ? i : i + 1], sep: lerp(cs.sep), fast: cs.fast[t < 0.5 ? i : i + 1],
       name: data.names[S.name[t < 0.5 ? i : i + 1]], env: S.env[i],
       limit: S.limit ? S.limit[t < 0.5 ? i : i + 1] : data.names[S.name[t < 0.5 ? i : i + 1]].limit,
     };
@@ -269,7 +324,7 @@ export function createRoute(data) {
     }
     return out;
   }
-  const out = { data, n, step, length: s[n - 1], x, z, y, groundY, s, tx, tz, curv, kind, lanes, cs, env: S.env, flags: fl, junctions, signals, ghosts, clearance, indexAt, point, clampU, frame, project };
+  const out = { data, n, step, length: s[n - 1], x, z, y, groundY, s, tx, tz, curv, kind, lanes, cs, env: S.env, flags: fl, junctions, signals, ghosts, scooterPaths, overhead, underDeck, scooterAt, heightAt, clearance, indexAt, point, clampU, frame, project };
   // Landmarks (OSM footprints / points; drive-landmarks.js): procedural scenery keeps out of them.
   const lm = indexLandmarks(out);
   out.landmarks = lm.list; out.landmarkHit = (x, z, pad = 0, except = null) => lm.hit(x, z, pad, except) || (except === null && lm.viewHit(x, z, pad)) || null;
@@ -379,7 +434,7 @@ function ribbon(B, r, i0, i1, ua, ub, yOff, ox, oz, skip = null, down = false) {
   let prev = null;
   for (let i = i0; i <= i1; i++) {
     if (skip && skip(i)) { prev = null; continue; }
-    const yy = r.y[i] + yOff, ny = down ? -1 : 1;
+    const yy = typeof yOff === 'function' ? yOff(i) : r.y[i] + yOff, ny = down ? -1 : 1;
     const [ax, az] = r.point(i, ua(i)), [bx, bz] = r.point(i, ub(i));
     const a = B.vertex(ax - ox, yy, az - oz, 0, ny, 0, 0, r.s[i] / 4);
     const b = B.vertex(bx - ox, yy, bz - oz, 0, ny, 0, 1, r.s[i] / 4);
@@ -461,10 +516,31 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
   const isFreeway = i => cs.median[i] > 0.5 || hasIsland(i);   // divided: edge lines instead of the yellow centre line
   line(B.white, i => cs.ownB[i] + 0.1, false, inBox);
   line(B.white, i => cs.ownA[i] - 0.1, false, i => (twoWay(i) && !isFreeway(i)) || inBox(i));
-  for (let k = 1; k < 4; k++) {
-    const has = i => Math.round(r.lanes[i]) > k;
-    line(B.white, i => cs.ownA[i] + k * cs.laneW[i], true, i => !has(i) || inBox(i));
-    line(B.white, i => -(cs.ownA[i] + k * cs.laneW[i]), true, i => !has(i) || !twoWay(i) || inBox(i));
+  // 快慢車道分隔: lane k sits beyond the separator when k >= fast
+  const hasSep = i => cs.sep && cs.sep[i] > 0.6 && cs.fast[i] > 0;
+  const laneLine = (i, k) => cs.ownA[i] + k * cs.laneW[i] + (hasSep(i) && k > cs.fast[i] ? cs.sep[i] : 0);
+  for (let k = 1; k < 6; k++) {
+    const has = i => Math.round(r.lanes[i]) > k, atSep = i => hasSep(i) && k === cs.fast[i];
+    line(B.white, i => laneLine(i, k), true, i => !has(i) || inBox(i) || atSep(i));
+    line(B.white, i => -laneLine(i, k), true, i => !has(i) || !twoWay(i) || inBox(i) || atSep(i));
+  }
+  if (cs.sep) {   // separator island: kerbed planted strip with edge lines, open across junctions
+    const noSep = i => !hasSep(i) || f.box[i] || skipSurf(i);
+    const sA = i => cs.ownA[i] + cs.fast[i] * cs.laneW[i], sB = i => sA(i) + cs.sep[i];
+    for (const sg of [1, -1]) {
+      const no = i => noSep(i) || (sg < 0 && !twoWay(i));
+      const a = i => sg > 0 ? sA(i) + 0.15 : -sB(i) + 0.15, b = i => sg > 0 ? sB(i) - 0.15 : -sA(i) - 0.15;
+      ribbon(B.island, r, i0, i1, a, b, 0.2, ox, oz, no);
+      wall(B.curb, r, i0, i1, a, i => Y[i], i => Y[i] + 0.2, ox, oz, -1, no);
+      wall(B.curb, r, i0, i1, b, i => Y[i], i => Y[i] + 0.2, ox, oz, 1, no);
+      line(B.white, i => sg * (sA(i) - 0.1), false, i => !hasSep(i) || inBox(i) || (sg < 0 && !twoWay(i)));
+      line(B.white, i => sg * (sB(i) + 0.1), false, i => !hasSep(i) || inBox(i) || (sg < 0 && !twoWay(i)));
+      for (let i = i0; i < i1; i++) {
+        if (no(i) || no(i + 1) || !inst.shrubs || r.s[i] % 9 >= r.step) continue;
+        const [px, pz] = r.point(i, sg * (sA(i) + sB(i)) / 2);
+        inst.shrubs.push([px - ox, Y[i] + 0.2, pz - oz, r.s[i] + sg, 0.7, 0.5, 0.7]);
+      }
+    }
   }
   line(B.white, i => -cs.ownB[i] - 0.1, false, i => !twoWay(i) || inBox(i));
   line(B.white, i => -cs.ownA[i] + 0.1, false, i => !twoWay(i) || !isFreeway(i) || (hasIsland(i) && inBox(i)));
@@ -481,7 +557,7 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
     for (let i = i0; i < i1; i++) {
       if (noIsland(i) || noIsland(i + 1)) continue;
       if (inst.shrubs && r.s[i] % 7 < r.step) { const [px, pz] = r.point(i, 0); inst.shrubs.push([px - ox, Y[i] + 0.2, pz - oz, r.s[i], 0.8, 0.55, 0.8]); }
-      if (inst.islandTrees && r.s[i] % 21 < r.step) { const [px, pz] = r.point(i, 0); inst.islandTrees.push([px - ox, Y[i] + 0.2, pz - oz]); }
+      if (inst.islandTrees && !r.underDeck[i] && r.s[i] % 21 < r.step) { const [px, pz] = r.point(i, 0); inst.islandTrees.push([px - ox, Y[i] + 0.2, pz - oz]); }
     }
   }
   // median barrier
@@ -527,6 +603,79 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
       inst.piers.push([px - ox, GY[i], pz - oz, yaw, 1.5, clr(i) - DECK, 1.5]);
     }
     inst.piers.push([cx - ox, Y[i] - DECK - 0.8, cz - oz, yaw, (cs.outer[i] - cs.left[i]) * 0.8, 0.8, 1.8]);
+  }
+}
+
+// 機車專用道 beside an urban overpass (route.json scooterPaths): its own strip at offset u(i),
+// opening from our outer lane like a gore; on a deck (same level as the overpass) with parapets
+// and piers, or on the ground beside the overpass.
+function buildScooterPath(B, r, sp, c0, c1, ox, oz, inst) {
+  const a = Math.max(c0, sp.i0), b = Math.min(c1, sp.i1);
+  if (a >= b) return;
+  const sg = Math.sign(sp.u[sp.u.length >> 1]) || 1, cs = r.cs, w = sp.width;
+  const k = i => i - sp.i0, open = i => sp.open[k(i)];
+  const edge = i => sg > 0 ? cs.outer[i] : -cs.left[i];
+  const pu = i => Math.abs(sp.u[k(i)]);
+  const inner = i => { const o = open(i); return (edge(i) - 0.1) + (pu(i) - w / 2 - (edge(i) - 0.1)) * o * o; };
+  const outerU = i => pu(i) + w / 2;
+  const Y = i => sp.deck ? r.y[i] : r.y[i] + (r.groundY[i] - r.y[i]) * open(i);
+  const clr = i => Y(i) - r.groundY[i];
+  const U = f => i => sg * f(i);
+  const lo = i => sg > 0 ? inner(i) : -outerU(i), hi = i => sg > 0 ? outerU(i) : -inner(i);
+  ribbon(B.road, r, a, b, lo, hi, i => Y(i) + 0.03, ox, oz);
+  // edge lines (the inner one once the path has left the road)
+  const lw = 0.15, line = (u, skip) => ribbon(B.white, r, a, b, i => u(i) - lw / 2, i => u(i) + lw / 2, i => Y(i) + 0.06, ox, oz, skip);
+  line(i => sg * (outerU(i) - 0.25), null);
+  line(i => sg * (pu(i) - w / 2 + 0.25), i => open(i) < 0.98);
+  if (!sp.deck) return;
+  const elevated = i => clr(i) > 0.8;
+  for (const [uf, face] of [[i => outerU(i) + 0.1, 1], [i => pu(i) - w / 2 - 0.1, -1]]) {
+    const off = i => !elevated(i) || (face < 0 && open(i) < 0.98);
+    wall(B.concrete, r, a, b, U(uf), i => Y(i), i => Y(i) + 0.95, ox, oz, -face * sg, off);
+    wall(B.concrete, r, a, b, U(uf), i => Y(i), i => Y(i) + 0.95, ox, oz, face * sg, off);
+    ribbon(B.concrete, r, a, b, i => sg * uf(i) - 0.1, i => sg * uf(i) + 0.1, i => Y(i) + 0.95, ox, oz, off);
+    wall(B.deck, r, a, b, U(uf), i => Math.max(r.groundY[i], Y(i) - DECK), i => Y(i), ox, oz, face * sg, i => clr(i) < 0.25 || (face < 0 && open(i) < 0.98));
+  }
+  ribbon(B.deckUnder, r, a, b, lo, hi, i => Y(i) - DECK, ox, oz, i => clr(i) < DECK + 0.4, true);
+  for (let i = a; i < b; i++) {
+    if (clr(i) < DECK + 1.2 || (r.s[i] % PIER_SPACING) >= (r.s[i + 1] - r.s[i])) continue;
+    const [px, pz] = r.point(i, sg * pu(i));
+    inst.piers.push([px - ox, r.groundY[i], pz - oz, Math.atan2(r.tx[i], r.tz[i]), 1.2, clr(i) - DECK, 1.2]);
+  }
+}
+
+// 國10 viaduct above the corridor (route.overhead): deck slab, fascias, parapets and piers for the
+// points whose nearest route sample lies in [c0, c1). World-space quads (OSM line, model height).
+const OV_DEPTH = 1.8, OV_PARAPET = 1.0;
+function buildOverhead(B, r, o, c0, c1, ox, oz, inst) {
+  const P = o.pts, { L, R, Yt } = o;
+  // quad facing (nx, ny, nz): the vertex order is flipped when its winding faces the other way
+  const quad = (Bq, a, b, c, d, nx, ny, nz) => {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    if ((uy * vz - uz * vy) * nx + (uz * vx - ux * vz) * ny + (ux * vy - uy * vx) * nz < 0) [b, d] = [d, b];
+    const ia = Bq.vertex(a[0] - ox, a[1], a[2] - oz, nx, ny, nz, 0, 0), ib = Bq.vertex(b[0] - ox, b[1], b[2] - oz, nx, ny, nz, 1, 0);
+    const ic = Bq.vertex(c[0] - ox, c[1], c[2] - oz, nx, ny, nz, 1, 1), id = Bq.vertex(d[0] - ox, d[1], d[2] - oz, nx, ny, nz, 0, 1);
+    Bq.quad(ia, ib, ic, id);
+  };
+  const side = (Bq, e0, e1, yb0, yb1, yt0, yt1, nx, nz) => quad(Bq, [e0[0], yb0, e0[1]], [e1[0], yb1, e1[1]], [e1[0], yt1, e1[1]], [e0[0], yt0, e0[1]], nx, 0, nz);
+  for (let k = 0; k < P.length - 1; k++) {
+    const i = P[k][2];
+    if (i < c0 || i >= c1) continue;
+    const y0 = Yt[k], y1 = Yt[k + 1];
+    const l0 = L[k], l1 = L[k + 1], r0 = R[k], r1 = R[k + 1];
+    let dx = P[k + 1][0] - P[k][0], dz = P[k + 1][1] - P[k][1];
+    const len = Math.hypot(dx, dz) || 1; dx /= len; dz /= len;
+    quad(B.deck, [l0[0], y0, l0[1]], [r0[0], y0, r0[1]], [r1[0], y1, r1[1]], [l1[0], y1, l1[1]], 0, 1, 0);
+    quad(B.deckUnder, [l0[0], y0 - OV_DEPTH, l0[1]], [r0[0], y0 - OV_DEPTH, r0[1]], [r1[0], y1 - OV_DEPTH, r1[1]], [l1[0], y1 - OV_DEPTH, l1[1]], 0, -1, 0);
+    for (const [e0, e1, sg] of [[l0, l1, 1], [r0, r1, -1]]) {
+      const nx = dz * sg, nz = -dx * sg;   // outward
+      const i0 = [e0[0] - nx * 0.25, e0[1] - nz * 0.25], i1 = [e1[0] - nx * 0.25, e1[1] - nz * 0.25];
+      side(B.deck, e0, e1, y0 - OV_DEPTH, y1 - OV_DEPTH, y0, y1, nx, nz);
+      side(B.concrete, e0, e1, y0, y1, y0 + OV_PARAPET, y1 + OV_PARAPET, nx, nz);
+      side(B.concrete, i0, i1, y0, y1, y0 + OV_PARAPET, y1 + OV_PARAPET, -nx, -nz);
+      quad(B.concrete, [e0[0], y0 + OV_PARAPET, e0[1]], [e1[0], y1 + OV_PARAPET, e1[1]], [i1[0], y1 + OV_PARAPET, i1[1]], [i0[0], y0 + OV_PARAPET, i0[1]], 0, 1, 0);
+    }
+    if (P[k][3]) inst.piers.push([P[k][0] - ox, r.groundY[i], P[k][1] - oz, Math.atan2(dx, dz), 2.0, Yt[k] - OV_DEPTH - r.groundY[i], 2.0]);
   }
 }
 
@@ -673,6 +822,8 @@ export function createChunkBuilder(THREE, route, mats) {
 
     // --- our road --------------------------------------------------------------------------
     buildRoadBody(B, route, i0, i1, ox, oz, inst, { avoidPier: avoidMainPier });
+    for (const sp of route.scooterPaths) buildScooterPath(B, route, sp, i0, i1, ox, oz, inst);
+    for (const o of route.overhead) buildOverhead(B, route, o, i0, i1, ox, oz, inst);
 
     // --- ghost mainlines anchored in this chunk -------------------------------------------
     for (const g of route.ghosts) {
@@ -908,12 +1059,15 @@ export function createChunkBuilder(THREE, route, mats) {
     addSignList(signs, 1);
     addSignList(route.data.northSigns, -1);
 
-    // --- 禁行機車 inner-lane stencils on 3-lane divided arterials ---------------------------
+    // --- 禁行機車 stencils: inner lane on 3-lane divided arterials, every fast lane (快車道)
+    // beside a slow road --------------------------------------------------------------------
     for (let i = i0; i < i1; i++) {
-      if (cs.island[i] < 0.6 || Math.round(route.lanes[i]) < 3 || route.flags.box[i]) continue;
+      const sepHere = cs.sep[i] > 0.6 && cs.fast[i] > 0;
+      if ((!sepHere && (cs.island[i] < 0.6 || Math.round(route.lanes[i]) < 3)) || route.flags.box[i]) continue;
       if (route.s[i] % 140 >= route.step) continue;
-      const uIn = cs.ownA[i] + 0.5 * cs.laneW[i];
-      for (const dir of [1, -1]) {
+      const us = [];
+      for (let k = 0; k < (sepHere ? cs.fast[i] : 1); k++) us.push(cs.ownA[i] + (k + 0.5) * cs.laneW[i]);
+      for (const dir of [1, -1]) for (const uIn of us) {
         const [px, pz] = route.point(i, dir * uIn);
         const m = new THREE.Mesh(noScooterGeo, mats.noScooter);
         m.position.set(px - ox, route.y[i] + 0.055, pz - oz);

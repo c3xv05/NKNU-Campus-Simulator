@@ -1,0 +1,1112 @@
+{
+"note": "Tags of the OSM ways in routes/source/{highway,surface}-osm-maxspeed.json, read from api.openstreetmap.org on 2026-12-09 by scripts/fetch-drive-way-tags.py. Data © OpenStreetMap contributors, ODbL 1.0. Ways of surface-n10 added on 2026-12-10 by scripts/fetch-drive-route-source.py.",
+"ways": {
+"23875957": {
+"name": "大中二路",
+"highway": "residential",
+"oneway": "yes"
+},
+"23939182": {
+"name": "高楠公路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes",
+"bridge": "yes",
+"layer": "1"
+},
+"23939183": {
+"name": "高楠公路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"23978229": {
+"name": "中山高速公路",
+"ref": "1",
+"highway": "motorway",
+"oneway": "yes",
+"lanes": "5"
+},
+"23978230": {
+"name": "中山高速公路",
+"ref": "1",
+"highway": "motorway",
+"oneway": "yes",
+"bridge": "yes",
+"layer": "2"
+},
+"23978231": {
+"name": "中山高速公路",
+"ref": "1",
+"highway": "motorway",
+"oneway": "yes"
+},
+"24275650": {
+"name": "德民路",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"25015685": {
+"name": "鳳澄路",
+"highway": "tertiary",
+"oneway": "no",
+"lanes": "4"
+},
+"25303530": {
+"name": "大中一路",
+"highway": "residential",
+"oneway": "yes",
+"bridge": "yes",
+"layer": "2"
+},
+"25303538": {
+"name": "大中一路",
+"highway": "residential",
+"oneway": "yes",
+"bridge": "yes",
+"layer": "2"
+},
+"25360190": {
+"name": "四維一路",
+"highway": "tertiary"
+},
+"25670365": {
+"name": "民族一路",
+"ref": "1戊",
+"highway": "primary",
+"oneway": "yes"
+},
+"25688436": {
+"name": "高雄交流道",
+"highway": "motorway_link",
+"oneway": "yes"
+},
+"25688439": {
+"name": "高雄交流道",
+"highway": "motorway_link",
+"oneway": "yes",
+"bridge": "yes",
+"layer": "1"
+},
+"25706466": {
+"name": "旗楠路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes"
+},
+"25824181": {
+"name": "建國一路",
+"ref": "1戊",
+"highway": "primary",
+"lanes": "4"
+},
+"25824809": {
+"name": "輔仁路",
+"highway": "residential"
+},
+"28213117": {
+"name": "和平一路",
+"highway": "tertiary"
+},
+"60675170": {
+"name": "旗楠路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"75852430": {
+"name": "德民路",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"93838299": {
+"name": "鼎金系統交流道",
+"highway": "motorway_link",
+"oneway": "yes",
+"bridge": "yes",
+"layer": "1"
+},
+"93838305": {
+"name": "鼎金系統交流道",
+"highway": "motorway_link",
+"oneway": "yes",
+"bridge": "yes",
+"layer": "1"
+},
+"99543575": {
+"name": "建國一路",
+"ref": "1戊",
+"highway": "primary",
+"oneway": "yes"
+},
+"103678969": {
+"name": "高楠公路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "3"
+},
+"118106298": {
+"name": "中山高速公路",
+"ref": "1",
+"highway": "motorway",
+"oneway": "yes",
+"lanes": "5",
+"bridge": "yes",
+"layer": "1"
+},
+"126247872": {
+"name": "德民新橋",
+"highway": "tertiary",
+"oneway": "yes",
+"bridge": "yes",
+"layer": "1"
+},
+"126247891": {
+"name": "土庫一路",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"155021914": {
+"name": "燕巢交流道",
+"highway": "motorway_link",
+"oneway": "yes",
+"lanes": "1"
+},
+"179173669": {
+"highway": "service",
+"oneway": "no"
+},
+"184383560": {
+"name": "大中一路",
+"highway": "residential",
+"oneway": "yes",
+"lanes": "3"
+},
+"184383561": {
+"name": "大中一路",
+"highway": "residential",
+"oneway": "yes"
+},
+"205311744": {
+"name": "高雄支線",
+"ref": "10",
+"highway": "motorway",
+"oneway": "yes",
+"lanes": "3",
+"bridge": "yes",
+"layer": "2"
+},
+"208074695": {
+"name": "鳳東路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes"
+},
+"210397766": {
+"name": "鼎金系統交流道",
+"highway": "motorway_link",
+"oneway": "yes",
+"lanes": "1"
+},
+"211075382": {
+"name": "澄觀路二段",
+"ref": "186",
+"highway": "secondary",
+"oneway": "yes"
+},
+"211075384": {
+"name": "澄觀路二段",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"212429270": {
+"name": "高雄交流道",
+"highway": "motorway_link",
+"oneway": "yes"
+},
+"212429272": {
+"name": "高雄交流道",
+"highway": "motorway_link",
+"oneway": "yes",
+"bridge": "yes",
+"layer": "1"
+},
+"212429273": {
+"name": "高雄交流道",
+"highway": "motorway_link",
+"oneway": "yes"
+},
+"216631987": {
+"name": "和平路一段",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"217157516": {
+"name": "和平路一段",
+"highway": "tertiary",
+"oneway": "no"
+},
+"217157520": {
+"name": "鳳澄路",
+"ref": "高46",
+"highway": "tertiary",
+"oneway": "no"
+},
+"217157522": {
+"name": "和平路一段",
+"ref": "高46-1",
+"highway": "tertiary",
+"oneway": "no"
+},
+"218708936": {
+"highway": "unclassified",
+"oneway": "yes",
+"bridge": "yes"
+},
+"218708939": {
+"highway": "unclassified",
+"oneway": "yes"
+},
+"218881803": {
+"highway": "unclassified",
+"oneway": "yes"
+},
+"219634130": {
+"name": "中山高速公路",
+"ref": "1",
+"highway": "motorway",
+"oneway": "yes",
+"lanes": "4",
+"bridge": "yes",
+"layer": "2"
+},
+"219634132": {
+"name": "中山高速公路",
+"ref": "1",
+"highway": "motorway",
+"oneway": "yes",
+"lanes": "4",
+"layer": "1"
+},
+"231305787": {
+"name": "澄觀路一段",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"231312161": {
+"name": "澄觀路一段",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"231313759": {
+"name": "高雄支線",
+"ref": "10",
+"highway": "motorway",
+"oneway": "yes",
+"lanes": "3",
+"bridge": "yes",
+"layer": "1"
+},
+"244042219": {
+"name": "中正一路",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"244507807": {
+"name": "和平一路",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"249327637": {
+"name": "和平一路",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"266765356": {
+"name": "和平一路",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"267945802": {
+"name": "四維一路",
+"highway": "tertiary"
+},
+"268219244": {
+"name": "高楠公路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"271982162": {
+"name": "高楠公路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"271982165": {
+"name": "高楠公路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "3"
+},
+"275631033": {
+"name": "和平一路",
+"highway": "tertiary"
+},
+"277509893": {
+"name": "澄觀路",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"277509894": {
+"name": "澄觀路",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"277513831": {
+"name": "高雄支線",
+"ref": "10",
+"highway": "motorway",
+"oneway": "yes",
+"lanes": "3"
+},
+"277513836": {
+"highway": "tertiary",
+"oneway": "yes"
+},
+"277513842": {
+"name": "嘉保路",
+"highway": "tertiary",
+"oneway": "yes",
+"lanes": "2"
+},
+"277513845": {
+"name": "橫山路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes"
+},
+"277513846": {
+"name": "橫山路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"277513850": {
+"name": "鳳東路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"280277104": {
+"name": "高楠公路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "3"
+},
+"280277107": {
+"name": "高楠公路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "3"
+},
+"281979258": {
+"name": "大中一路",
+"highway": "residential",
+"oneway": "yes"
+},
+"286066488": {
+"name": "旗楠路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"286066490": {
+"name": "旗楠路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"286066513": {
+"name": "旗楠路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes"
+},
+"293423263": {
+"name": "橫山路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"293423269": {
+"name": "鳳東路",
+"ref": "22;186",
+"highway": "primary",
+"oneway": "yes"
+},
+"293423732": {
+"highway": "residential",
+"oneway": "yes"
+},
+"293423737": {
+"name": "深中路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"293423739": {
+"name": "深中路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"293440897": {
+"name": "鳳東路",
+"ref": "22;186",
+"highway": "primary",
+"oneway": "yes"
+},
+"293501347": {
+"name": "和平一路",
+"highway": "tertiary"
+},
+"294647551": {
+"name": "高楠公路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2",
+"bridge": "yes",
+"layer": "1"
+},
+"294647552": {
+"name": "高楠公路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"294650134": {
+"name": "澄觀路",
+"highway": "tertiary",
+"oneway": "yes",
+"bridge": "yes",
+"layer": "1"
+},
+"294650137": {
+"name": "澄觀路",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"294715689": {
+"name": "檨仔橋",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"bridge": "yes"
+},
+"294715691": {
+"name": "旗楠路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes"
+},
+"294715703": {
+"name": "鳳山厝橋",
+"ref": "22;186",
+"highway": "primary",
+"oneway": "yes",
+"bridge": "yes"
+},
+"294715704": {
+"name": "鳳旗路",
+"ref": "22;186",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"294715705": {
+"name": "鳳澄路",
+"highway": "tertiary",
+"oneway": "no",
+"lanes": "4",
+"bridge": "yes"
+},
+"294715706": {
+"name": "鳳澄路",
+"highway": "tertiary",
+"oneway": "no",
+"lanes": "4"
+},
+"294820979": {
+"name": "高楠公路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"294896758": {
+"name": "旗楠路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"294896760": {
+"name": "土庫橋",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2",
+"bridge": "yes",
+"layer": "1"
+},
+"306710760": {
+"name": "旗楠路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"313379125": {
+"name": "旗楠路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"313518314": {
+"name": "高楠公路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"379748336": {
+"name": "大中一路",
+"highway": "residential",
+"oneway": "yes",
+"lanes": "3"
+},
+"383444257": {
+"name": "鳳東路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"398449830": {
+"name": "橫山路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"398449833": {
+"name": "大仁路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"398449841": {
+"name": "深興路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"403203763": {
+"name": "大中一路",
+"highway": "residential",
+"oneway": "yes",
+"layer": "1"
+},
+"403203767": {
+"name": "鼎金系統交流道",
+"highway": "motorway_link",
+"oneway": "yes",
+"bridge": "yes",
+"layer": "2"
+},
+"404274529": {
+"name": "中山高速公路",
+"ref": "1",
+"highway": "motorway",
+"oneway": "yes",
+"bridge": "yes",
+"layer": "1"
+},
+"404274530": {
+"name": "中山高速公路",
+"ref": "1",
+"highway": "motorway",
+"oneway": "yes",
+"lanes": "5"
+},
+"405985982": {
+"name": "和平一路",
+"highway": "tertiary"
+},
+"418009003": {
+"name": "高雄支線",
+"ref": "10",
+"highway": "motorway",
+"oneway": "yes",
+"lanes": "3",
+"bridge": "yes",
+"layer": "2"
+},
+"432348268": {
+"name": "中山高速公路",
+"ref": "1",
+"highway": "motorway",
+"oneway": "yes",
+"lanes": "5"
+},
+"432348271": {
+"name": "中山高速公路",
+"ref": "1",
+"highway": "motorway",
+"oneway": "yes",
+"lanes": "4",
+"layer": "1"
+},
+"436736988": {
+"name": "中山高速公路",
+"ref": "1",
+"highway": "motorway",
+"oneway": "yes",
+"lanes": "5",
+"bridge": "yes",
+"layer": "1"
+},
+"436736991": {
+"name": "中山高速公路",
+"ref": "1",
+"highway": "motorway",
+"oneway": "yes",
+"lanes": "5"
+},
+"532763826": {
+"name": "中山高速公路",
+"ref": "1",
+"highway": "motorway",
+"oneway": "yes",
+"lanes": "5",
+"bridge": "viaduct",
+"layer": "1"
+},
+"532763827": {
+"name": "中山高速公路",
+"ref": "1",
+"highway": "motorway",
+"oneway": "yes",
+"lanes": "5"
+},
+"532763830": {
+"name": "中山高速公路",
+"ref": "1",
+"highway": "motorway",
+"oneway": "yes",
+"lanes": "4",
+"bridge": "viaduct",
+"layer": "1"
+},
+"532763833": {
+"name": "中山高速公路",
+"ref": "1",
+"highway": "motorway",
+"oneway": "yes",
+"lanes": "4"
+},
+"564684798": {
+"name": "澄觀路二段",
+"ref": "186",
+"highway": "secondary",
+"oneway": "yes"
+},
+"564684812": {
+"name": "澄觀路二段",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"564743837": {
+"name": "民族一路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes"
+},
+"564743843": {
+"name": "民族橋",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes",
+"bridge": "yes",
+"layer": "1"
+},
+"564743847": {
+"name": "民族一路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes"
+},
+"564743848": {
+"name": "高楠公路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes"
+},
+"611848232": {
+"name": "民族一路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes"
+},
+"625705851": {
+"name": "鼎金系統交流道",
+"highway": "motorway_link",
+"oneway": "yes",
+"lanes": "1",
+"bridge": "viaduct",
+"layer": "2"
+},
+"641573591": {
+"name": "民族一路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes"
+},
+"641575033": {
+"name": "大中二路",
+"highway": "residential",
+"oneway": "yes",
+"lanes": "3"
+},
+"641575037": {
+"name": "民族一路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes"
+},
+"655298049": {
+"name": "旗楠路",
+"ref": "22;186",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"738261139": {
+"name": "和平路二段",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"740876920": {
+"name": "高雄支線",
+"ref": "10",
+"highway": "motorway",
+"oneway": "yes",
+"lanes": "3",
+"bridge": "yes",
+"layer": "1"
+},
+"741240439": {
+"name": "深中路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"741826732": {
+"name": "深興路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"741826735": {
+"name": "深興路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"741826736": {
+"name": "大仁路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"741826738": {
+"name": "橫山路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"741826739": {
+"name": "橫山路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "3"
+},
+"741826740": {
+"name": "橫山路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "3"
+},
+"741826741": {
+"name": "鳳東路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"747215122": {
+"name": "鳳旗路",
+"ref": "22;186",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"747215124": {
+"name": "旗楠路",
+"ref": "22;186",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"747215126": {
+"name": "旗楠路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"753276579": {
+"name": "和平一路",
+"highway": "tertiary",
+"lanes": "4"
+},
+"769052725": {
+"name": "大中一路",
+"highway": "residential",
+"oneway": "yes"
+},
+"769052726": {
+"name": "大中一路",
+"highway": "residential",
+"oneway": "yes",
+"bridge": "yes",
+"layer": "1"
+},
+"782085376": {
+"highway": "service"
+},
+"792751732": {
+"name": "深興路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"792751733": {
+"name": "大崎橋",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2",
+"bridge": "yes",
+"layer": "1"
+},
+"795472609": {
+"name": "旗楠路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"795472610": {
+"name": "旗楠路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"822587696": {
+"name": "高楠公路1003巷",
+"highway": "service"
+},
+"822597910": {
+"name": "澄觀路一段",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"822597911": {
+"name": "澄觀路一段",
+"highway": "tertiary",
+"oneway": "yes",
+"bridge": "yes",
+"layer": "1"
+},
+"882216257": {
+"name": "大中一路",
+"highway": "residential",
+"oneway": "yes",
+"bridge": "yes",
+"layer": "2"
+},
+"1013751388": {
+"name": "和平路二段",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"1013857464": {
+"name": "民族一路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes"
+},
+"1081659754": {
+"name": "燕巢交流道",
+"highway": "motorway_link",
+"oneway": "yes",
+"lanes": "1"
+},
+"1086966701": {
+"name": "民族一路",
+"ref": "1戊",
+"highway": "primary",
+"oneway": "yes"
+},
+"1092322832": {
+"name": "澄觀路",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"1092322839": {
+"name": "澄觀路",
+"highway": "residential",
+"oneway": "yes"
+},
+"1092391390": {
+"name": "大中一路",
+"highway": "residential",
+"oneway": "yes"
+},
+"1120100530": {
+"name": "澄觀路一段",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"1127462039": {
+"name": "澄觀路二段",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"1177172900": {
+"highway": "primary_link"
+},
+"1181335184": {
+"name": "深中路",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"1181335185": {
+"name": "四十四號橋",
+"ref": "22",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2",
+"bridge": "yes"
+},
+"1191876441": {
+"highway": "service"
+},
+"1246244114": {
+"name": "民族一路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes"
+},
+"1246244116": {
+"name": "民族一路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "2"
+},
+"1419579658": {
+"name": "民族一路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes"
+},
+"1419579659": {
+"name": "高楠公路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes"
+},
+"1421981320": {
+"name": "和平一路",
+"highway": "tertiary",
+"lanes": "4"
+},
+"1421981321": {
+"name": "和平一路",
+"highway": "tertiary",
+"lanes": "4"
+},
+"1456410823": {
+"name": "澄觀路",
+"highway": "tertiary",
+"oneway": "yes"
+},
+"1465030882": {
+"name": "高楠公路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes"
+},
+"1465030884": {
+"name": "高楠公路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes"
+},
+"1549327282": {
+"name": "高楠公路",
+"ref": "1",
+"highway": "primary",
+"oneway": "yes",
+"lanes": "3"
+},
+"1582394818": {
+"name": "四維二路",
+"highway": "tertiary"
+}
+}
+}

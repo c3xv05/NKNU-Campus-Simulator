@@ -43,7 +43,7 @@ document.addEventListener('contextmenu', e => { if (matchMedia('(pointer:coarse)
 document.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
 
 const params = new URLSearchParams(location.search);
-const routeId = ROUTES[params.get('route')] ? params.get('route') : 'highway';
+const routeId = ROUTES[params.get('route')] ? params.get('route') : 'surface-n10';
 const routeInfo = ROUTES[routeId];
 const startCampus = routeInfo.startCampus || 'yanchao';
 const endCampus = routeInfo.endCampus || 'heping';
@@ -105,8 +105,8 @@ function setupStart() {
   $('startTitle').textContent = `${routeInfo.label} · 約 ${km} km`;
   const actions = $('startActions');
   actions.innerHTML = '';
-  $('startText').innerHTML = routeId === 'surface'
-    ? '汽車與機車都不能召喚，必須從學校出發：<br>在燕巢校區開車（致理大樓 B1 車庫）或騎機車到大門，選擇「平面道路」後直接出大門；和平校區的大門也可以出發。'
+  $('startText').innerHTML = routeInfo.allows.includes('scooter')
+    ? `汽車與機車都不能召喚，必須從學校出發：<br>在燕巢校區開車（致理大樓 B1 車庫）或騎機車到大門，選擇「${routeInfo.label}」後直接出大門；和平校區的大門也可以出發。`
     : '汽車不能召喚，必須從學校開出來：<br>在燕巢校區（致理大樓 B1 車庫）上車，開到大門，選擇「國道」後直接開出大門；和平校區的大門也可以出發。國道不能騎機車。';
   for (const [href, text] of [['./index.html', '前往燕巢校區'], ['./heping.html', '前往和平校區']]) {
     const a = document.createElement('a'); a.className = 'button' + (href.includes('heping') ? ' secondary' : ''); a.href = href; a.textContent = text; actions.append(a);
@@ -123,8 +123,11 @@ function setupStart() {
       b.onclick = () => start({ vehicle: m.id, color: m.colors[0], from: $('devFromHeping').checked ? 'heping' : 'yanchao' }, true);
       list.append(b);
     }
-    const other = routeId === 'surface' ? 'highway' : 'surface', a = document.createElement('a');
-    a.className = 'button secondary'; a.href = './drive.html?route=' + other; a.textContent = '改測' + ROUTES[other].label; list.append(a);
+    for (const other of ['highway', 'surface-n10', 'surface']) {
+      if (other === routeId || (routeId === 'highway-north' && other === 'highway')) continue;
+      const a = document.createElement('a');
+      a.className = 'button secondary'; a.href = './drive.html?route=' + other; a.textContent = '改測' + ROUTES[other].label; list.append(a);
+    }
   };
   refreshDev();
   window.addEventListener('campus-developer-auth', refreshDev);
@@ -263,10 +266,12 @@ function curveLimit(sFrom, ahead, dir = 1) {
   return v;
 }
 function laneCentres(f, dir = 1) {
-  const n = Math.max(1, Math.round(f.lanes)), out = [];
-  for (let k = 0; k < n; k++) out.push(dir * (f.ownA + (k + 0.5) * f.laneW));
+  const n = Math.max(1, Math.round(f.lanes)), out = [], sep = f.sep > 0.6 && f.fast > 0 ? f.sep : 0;
+  for (let k = 0; k < n; k++) out.push(dir * (f.ownA + (k + 0.5) * f.laneW + (sep && k >= f.fast ? sep : 0)));
   return out;
 }
+// 快慢車道分隔: the separator island between the fast and slow lanes (|u| range), or null.
+const separator = f => f.sep > 0.6 && f.fast > 0 ? [f.ownA + f.fast * f.laneW, f.ownA + f.fast * f.laneW + f.sep] : null;
 const headingFor = (f, dir) => Math.atan2(-f.tx * dir, -f.tz * dir);
 function topSpeed() { return car.spec.scooter ? SCOOTER_TOP : car.spec.bus ? BUS_TOP : Math.max(car.spec.topSpeed, car.spec.limited ? 130 * KMH : ROUTE_TOP); }
 // Scooters keep to the outermost lane (機慢車道 side) on the autopilot.
@@ -339,6 +344,8 @@ function seedTraffic() {
 }
 const effLane = (t, lanesCount) => t.scooter ? lanesCount - 1 : Math.min(t.lane, lanesCount - 1);
 function laneU(t, f) {
+  const sp = t.scooter ? route.scooterAt(t.s, t.dir) : null;
+  if (sp) return sp.u;                          // 機車專用道 (signed in the route frame)
   const lanes = laneCentres(f), k = effLane(t, lanes.length);
   const u = lanes[k] + (t.scooter ? (t.side ?? 0.9) : 0);
   return t.dir > 0 ? u : -u;
@@ -706,8 +713,37 @@ function loop(t) {
 }
 
 // Road boundaries for the car body at s: the whole carriageway, or one side of a freeway median.
-function roadBounds(f, u) {
+// Scooters may also ride a 機車專用道 on that side; once it has left the road (open = 1) the gap
+// between the road edge and the path (a drop beside a deck, or a deck above the ground lane)
+// cannot be crossed: [lo, hi] is then the band (road or path) nearer to u.
+function scooterBand(s, u) {
+  if (!car.spec.scooter) return null;
+  const sp = route.scooterAt(clampS(s), Math.sign(u) || 1);
+  if (!sp) return null;
+  const a = Math.abs(sp.u) - sp.width / 2 + 0.4, b = Math.abs(sp.u) + sp.width / 2 - 0.4;
+  return { sp, a, b };
+}
+function roadBounds(f, u, s = null) {
   const m = car.spec.scooter ? 0.5 : 1.0;
+  const band = s === null ? null : scooterBand(s, u);
+  if (band) {
+    const [lo, hi] = roadBoundsPlain(f, u, m), sg = Math.sign(band.sp.u);
+    if (band.sp.open < 0.98) return sg > 0 ? [lo, sg * band.b] : [-band.b, hi];
+    const au = Math.abs(u), roadEdge = sg > 0 ? hi : -lo;
+    if (au > (roadEdge + band.a) / 2) return sg > 0 ? [band.a, band.b] : [-band.b, -band.a];
+    return [lo, hi];
+  }
+  return roadBoundsPlain(f, u, m);
+}
+function roadBoundsPlain(f, u, m) {
+  const [lo, hi] = roadBoundsBase(f, u, m), sp = separator(f);
+  if (!sp || f.box) return [lo, hi];
+  // separator island: fast and slow lanes join only across junctions
+  const au = Math.abs(u), slow = au > (sp[0] + sp[1]) / 2;
+  if (u >= 0) return slow ? [Math.max(lo, sp[1] + 0.1 + m), hi] : [lo, Math.min(hi, sp[0] - 0.1 - m)];
+  return slow ? [lo, Math.min(hi, -sp[1] - 0.1 - m)] : [Math.max(lo, -sp[0] + 0.1 + m), hi];
+}
+function roadBoundsBase(f, u, m) {
   if (f.opp > 0.5 && f.median > 0.5) return u >= 0 ? [0.3 + m, f.outer - m] : [f.left + m, -0.3 - m];
   // planted median island: open only across junctions (turning / U-turn there)
   if (f.opp > 0.5 && f.island > 0.6 && !f.box) { const e = f.island / 2 + 0.05; return u >= 0 ? [e + m, f.outer - m] : [f.left + m, -e - m]; }
@@ -730,6 +766,7 @@ function tryAutopilotOvertake(f, lanes, target) {
   for (const delta of [-1, 1]) {
     const nl = car.lane + delta;
     if (nl < 0 || nl >= lanes.length) continue;
+    if (separator(f) && !f.box && (nl >= f.fast) !== (car.lane >= f.fast)) continue;   // not across the separator island
     const uCand = lanes[nl];
     const clear = traffic.every(t => {
       if (t.dir !== car.dir) return true;
@@ -786,7 +823,8 @@ function step(realDt) {
       car.s += car.dir * car.v * dt;
       car.distance += Math.abs(car.s - sBefore);
       car.maxKmh = Math.max(car.maxKmh, Math.abs(car.v) * 3.6);
-      const want = lanes[car.lane] + (car.spec.scooter && car.lane === lanes.length - 1 ? car.dir * 0.8 : 0);
+      const sp = car.spec.scooter ? route.scooterAt(clampS(car.s), car.dir) : null;
+      const want = sp ? sp.u : lanes[car.lane] + (car.spec.scooter && car.lane === lanes.length - 1 ? car.dir * 0.8 : 0);
       car.u += (want - car.u) * Math.min(1, subReal * 2.4);
       const g = route.frame(clampS(car.s)), uc = route.clampU(g.i, car.u);
       car.x = g.x - g.tz * uc; car.z = g.z + g.tx * uc; car.heading = headingFor(g, car.dir);
@@ -816,7 +854,7 @@ function step(realDt) {
   const nx = car.x - Math.sin(car.heading) * car.v * realDt, nz = car.z - Math.cos(car.heading) * car.v * realDt;
   const p = route.project(nx, nz, car.s);
   const f = route.frame(clampS(p.s));
-  const [lo, hi] = roadBounds(f, car.u);
+  const [lo, hi] = roadBounds(f, car.u, p.s);
   let u = p.u;
   if (u < lo || u > hi) {
     u = Math.max(lo, Math.min(hi, u));
@@ -840,11 +878,23 @@ function step(realDt) {
   // driving against the lanes of a divided road
   const wrongWay = f.opp > 0.5 && Math.abs(car.v) > 2 && car.dir * Math.sign(car.u) < 0 && Math.abs(car.u) > 1.5;
   if (wrongWay && now() - (car.wrongAt || 0) > 4000) { toast('⚠️ 逆向行駛！請回到右側車道', 2400); car.wrongAt = now(); }
+  // scooter on the fast lanes beside a slow road (快慢車道分隔)
+  const sepF = separator(f);
+  if (car.spec.scooter && sepF && Math.abs(car.v) > 2 && car.dir * car.u > 0 && Math.abs(car.u) < sepF[0] && now() - (car.noScooterAt || 0) > 4500) {
+    toast('⚠️ 快車道禁行機車，請行駛慢車道', 2400); car.noScooterAt = now(); car.noScooterWarns++;
+  }
   // scooter entering innermost 禁行機車 lane on 3-lane divided arterials
-  if (car.spec.scooter && f.island > 0.6 && Math.round(f.lanes) >= 3 && Math.abs(car.v) > 2 && car.dir * car.u > 0) {
+  if (car.spec.scooter && !sepF && f.island > 0.6 && Math.round(f.lanes) >= 3 && Math.abs(car.v) > 2 && car.dir * car.u > 0) {
     const lat = Math.abs(car.u);
     if (lat >= f.ownA && lat < f.ownA + f.laneW && now() - (car.noScooterAt || 0) > 4500) {
       toast('⚠️ 內側車道禁行機車，請靠外側行駛', 2400); car.noScooterAt = now(); car.noScooterWarns++;
+    }
+  }
+  // scooter on the overpass deck beside its 機車專用道
+  if (car.spec.scooter && Math.abs(car.v) > 2) {
+    const sp = route.scooterAt(clampS(car.s), car.dir);
+    if (sp && sp.open > 0.98 && f.y - f.groundY > 1 && Math.abs(car.u) < Math.abs(sp.u) - sp.width / 2 && now() - (car.noScooterAt || 0) > 4500) {
+      toast(`⚠️ 機車請行駛${sp.path.name}`, 2600); car.noScooterAt = now(); car.noScooterWarns++;
     }
   }
   // red light crossed in manual driving
@@ -899,7 +949,7 @@ function placeMesh(mesh, s, u, heading, dir) {
   const f = route.frame(clampS(s));
   const uc = route.clampU(f.i, u);
   const x = f.x - f.tz * uc, z = f.z + f.tx * uc;
-  mesh.position.set(x - world.ox, f.y + 0.03, z - world.oz);
+  mesh.position.set(x - world.ox, route.heightAt(clampS(s), u) + 0.03, z - world.oz);
   mesh.rotation.order = 'YXZ';
   mesh.rotation.set(Math.atan(f.grade) * dir, heading, 0);
   return f;

@@ -28,12 +28,14 @@ RULES = {
         ('中山高速公路', 'freeway', 3, 100),
         ('高雄交流道', 'ramp', 2, 50),
         ('中正一路', 'urban', 3, 60), ('輔仁路', 'urban', 1, 40),
-        ('四維一路', 'urban', 2, 50), ('四維二路', 'urban', 2, 50), ('和平一路', 'urban', 2, 50),
+        # 四維一路 (eastern section, OSM tertiary two-way, untagged lanes) and 四維二路: the
+        # NLSC 2024 orthophoto shows a narrow street, one lane each way plus kerb parking.
+        ('四維一路', 'urban', 1, 50), ('四維二路', 'urban', 1, 50), ('和平一路', 'urban', 2, 50),
         ('和平校區入口', 'urban', 1, 20),
     ],
     'highway-north': [
         ('', 'urban', 1, 20),            # campus access road (Heping entrance / Yanchao gate)
-        ('和平一路', 'urban', 2, 50), ('四維二路', 'urban', 2, 50), ('四維一路', 'urban', 2, 50),
+        ('和平一路', 'urban', 2, 50), ('四維二路', 'urban', 1, 50), ('四維一路', 'urban', 1, 50),
         ('輔仁路', 'urban', 1, 40), ('中正一路', 'urban', 3, 50),
         ('高雄交流道', 'ramp', 2, 40),
         ('中山高速公路', 'freeway', 3, 100),
@@ -51,20 +53,49 @@ RULES = {
         ('深中路', 'urban', 2, 60), ('深興路', 'urban', 2, 60), ('大仁路', 'urban', 2, 60),
         ('橫山路', 'urban', 2, 60), ('鳳東路', 'urban', 2, 50), ('鳳旗路', 'urban', 2, 50),
         ('旗楠路', 'urban', 2, 60), ('檨仔橋', 'urban', 2, 60),
-        ('土庫一路', 'urban', 1, 50), ('德民新橋', 'urban', 2, 50), ('德民路', 'urban', 2, 50),
-        ('高楠公路', 'urban', 3, 60), ('民族一路', 'urban', 3, 50), ('建國一路', 'urban', 3, 50),
+        # 土庫一路 / 建國一路: 2 lanes each way read from the NLSC 2024 orthophoto (2026-12-10, model
+        # reading at two points each; OSM has no lanes tag there except a short 建國一路 stretch = 2).
+        ('土庫一路', 'urban', 2, 50), ('德民新橋', 'urban', 2, 50), ('德民路', 'urban', 2, 50),
+        ('高楠公路', 'urban', 3, 60), ('民族一路', 'urban', 3, 50), ('建國一路', 'urban', 2, 50),
+        ('和平一路', 'urban', 2, 50), ('和平校區入口', 'urban', 1, 20),
+    ],
+    # 平面道路「國10下」 (user 2026-12-10): 台22 to 鳳山厝, then 鳳澄路 and the one-way frontage roads
+    # on both sides of the 國10 viaduct (和平路 / 澄觀路, OSM lanes where tagged, else 2), 大中一路
+    # and 民族一路 as the other surface route. Lanes per direction are model approximations.
+    'surface-n10': [
+        ('', 'urban', 1, 30),
+        ('深中路', 'urban', 2, 60), ('深興路', 'urban', 2, 60), ('大仁路', 'urban', 2, 60),
+        ('橫山路', 'urban', 2, 60), ('鳳東路', 'urban', 2, 50), ('鳳澄路', 'urban', 2, 50),
+        ('和平路一段', 'urban', 2, 50), ('和平路二段', 'urban', 2, 60),
+        ('澄觀路二段', 'urban', 2, 50), ('澄觀路一段', 'urban', 2, 50), ('澄觀路', 'urban', 2, 50),
+        ('大中一路', 'urban', 2, 50),
+        ('民族一路', 'urban', 3, 50), ('建國一路', 'urban', 2, 50),
         ('和平一路', 'urban', 2, 50), ('和平校區入口', 'urban', 1, 20),
     ],
 }
 # OSRM step names that only describe a few metres of a side lane are folded into the main road.
 NAME_ALIAS = {'surface': {'高楠公路1003巷': '高楠公路'}}
 # Planted median island (m) on divided arterials (MODEL APPROXIMATION, not surveyed).
-MEDIAN = {'surface': {'高楠公路': 2.0, '民族一路': 2.4, '建國一路': 2.0}}
+MEDIAN = {'surface': {'高楠公路': 2.0, '民族一路': 2.4, '建國一路': 2.0},
+          'surface-n10': {'民族一路': 2.4, '建國一路': 2.0}}
+# Medians measured from OSM (user 2026-12-10, 平面道路「國10下」): on these names each direction is
+# its own one-way OSM way and the two carriageways run on either side of the 國10 viaduct piers
+# (median 20-45 m). Per sample, the opposite-direction way of the same name (routes/source/<id>-side-ways.json)
+# at centre distance D gives median = D - 0.7 - lanes * 3.3 (our lanes mirrored), median-filtered over
+# +-MEDIAN_OSM_WINDOW m and written as samples.island. Where none is found the name's MEDIAN value is kept.
+MEDIAN_OSM = {'surface-n10': ('和平路一段', '和平路二段', '澄觀路二段', '澄觀路一段', '澄觀路', '大中一路')}
+MEDIAN_OSM_RANGE = (4.0, 70.0)
+MEDIAN_OSM_WINDOW = 40
+MEDIAN_OSM_MIN = 1.2
+MEDIAN_OSM_END = 60.0
+MEDIAN_OSM_RATE = 0.1   # max change of the median per metre (pull-down envelope: no swerving carriageways)
 # Roadside environment by latitude (rural north of the first value, urban south of the second).
-ENV_LAT = {'highway': (22.745, 22.690), 'highway-north': (22.745, 22.690), 'surface': (22.755, 22.728)}
+ENV_LAT = {'highway': (22.745, 22.690), 'highway-north': (22.745, 22.690), 'surface': (22.755, 22.728),
+           'surface-n10': (22.755, 22.700)}
 # Model-display labels for refs.
 REF_LABEL = {'10': '國道10號', '1': '國道1號', '22': '台22線'}
-REF_LABEL_ROUTE = {'surface': {'1': '台1線', '1戊': '台1戊線', '22': '台22線', '22; 186': '台22線'}}
+REF_LABEL_ROUTE = {'surface': {'1': '台1線', '1戊': '台1戊線', '22': '台22線', '22; 186': '台22線'},
+                   'surface-n10': {'1': '台1線', '1戊': '台1戊線', '22': '台22線', '22; 186': '台22線', '高46-1': '高46-1'}}
 # Gantry texts before each exit / system interchange (model text, simplified).
 EXIT_SIGNS = {
     'highway': [
@@ -88,8 +119,8 @@ NORTH_EXIT_SIGNS = {
         ('高雄交流道', ['高雄', '中正一路 出口']),
     ],
 }
-ARRIVAL_NAME = {'highway': '和平校區入口', 'surface': '和平校區入口', 'highway-north': '燕巢校區入口'}
-DEPART_NAME = {'highway': '校區聯絡道', 'surface': '校區聯絡道', 'highway-north': '和平校區入口'}
+ARRIVAL_NAME = {'highway': '和平校區入口', 'surface': '和平校區入口', 'surface-n10': '和平校區入口', 'highway-north': '燕巢校區入口'}
+DEPART_NAME = {'highway': '校區聯絡道', 'surface': '校區聯絡道', 'surface-n10': '校區聯絡道', 'highway-north': '和平校區入口'}
 # Vertical profile (MODEL APPROXIMATION, not surveyed): freeway mainlines on viaducts, the
 # system interchange ramp flies over at a higher level, surface bridges arch modestly, ramps climb at <= GRADE.
 ELEVATION = {
@@ -102,6 +133,64 @@ ELEVATION_PEAK = {
     'surface': {'德民新橋': 4.5, '檨仔橋': 3.2},
 }
 GRADE = 0.045
+# Freeway viaducts follow OSM (user 2026-12-10): a freeway sample is drawn on its viaduct level
+# only where most of the tagged OSM length within VIADUCT_WINDOW m (each side) is bridge=*.
+# 國10 is tagged as bridges throughout; 國1 between 鼎金 and 高雄交流道 is untagged roadway with
+# 40-60 m bridges every ~400 m (over cross streets, which the model does not draw), so it sits on
+# the ground. Stretches with no tagged way nearby keep the ELEVATION level.
+VIADUCT_WINDOW = 300.0
+VIADUCT_SHARE = 0.5
+# Urban overpasses from OSM (user 2026-12-10): an urban stretch tagged bridge=* with layer >= 1 for
+# at least OVERPASS_MIN m (e.g. 高楠公路 over the 縱貫線 railway and 後勁溪 at 楠梓, 528 m) rises to
+# OVERPASS_HEIGHT (MODEL APPROXIMATION of a rail overpass deck) with its ramps inside the tagged
+# span. Shorter / layer-less bridges (river crossings) stay level; ELEVATION_PEAK names keep their
+# own height. A junction on a raised span is an error (signals must stay on the ground).
+OVERPASS_MIN = 300.0
+OVERPASS_HEIGHT = 7.0
+# 機車專用道 at the 高楠公路 overpass (user 2026-12-10): scooters leave the main deck. Southbound
+# (dir 1) they ride the parallel scooter-only bridge (OSM 25724904, bridge layer 1, at the same deck
+# level), northbound (dir -1) the ground-level lane beside the overpass (OSM 23787576/7, 313225089).
+# The OSM ways (routes/source/scooter-paths-osm.json, scripts/fetch-drive-scooter-paths.py) give
+# the lateral offset u(s) where they run parallel, within SCOOTER_MAX_U of the route line; beyond that span
+# (where the real lane bends away under ramps) the offset is held constant until the main road is
+# back on the ground (MODEL APPROXIMATION), and `blend` (north end, south end) m transitions lead
+# from / back to the outermost lane. The path keeps SCOOTER_CLEAR m between its inner edge and our road edge.
+SCOOTER_PATHS = {
+    'surface': [
+        {'dir': 1, 'deck': True, 'name': '機車專用道（往高雄市區、楠梓方向）',
+         'ways': [799123656, 25724904, 25724915], 'span': (11960.0, 12740.0), 'blend': (36.0, 60.0)},
+        {'dir': -1, 'deck': False, 'name': '機車專用道（往橋頭／後勁方向）',
+         'ways': [23787576, 23787577, 313225089], 'span': (11940.0, 12680.0), 'blend': (36.0, 60.0)},
+    ],
+}
+# 快慢車道分隔 (user 2026-12-10): on FRONTAGE_NAMES each direction is mapped in OSM as two
+# parallel one-way ways of the same name, the fast road (快車道, 2-3 lanes, often motorcycle=no)
+# and the slow road (慢車道, 1-2 lanes) beyond a planted separator island. OSRM follows one of
+# them; the other comes from routes/source/surface-side-ways.json (scripts/fetch-drive-side-ways.py).
+# Where a same-direction way of the same name runs parallel within FRONTAGE_RANGE m, the cross
+# section becomes fast lanes + separator + slow lanes (samples.fast / samples.sep): fast lanes =
+# that road's OSM lanes (else FRONTAGE_FAST), slow lanes = its OSM lanes (else FRONTAGE_SLOW), and
+# the separator = centre distance minus half of both roads (clamped). The line is aligned so that
+# the road OSRM follows sits on its OSM way. The other direction mirrors ours (MODEL APPROXIMATION).
+FRONTAGE_NAMES = {'surface': ('高楠公路', '民族一路'), 'surface-n10': ('民族一路',)}
+FRONTAGE_RANGE = (3.0, 18.0)
+FRONTAGE_FAST = 2
+FRONTAGE_SLOW = 1
+FRONTAGE_SEP = (1.2, 6.0)
+FRONTAGE_MIN_RUN = 150.0
+# 國10 viaduct overhead (user 2026-12-10, 平面道路「國10下」): the OSM 國道10號 carriageways near the
+# route (routes/source/<id>-viaduct.json) are drawn as elevated decks in the route frame, resampled
+# every OVERHEAD_STEP m and kept within OVERHEAD_RANGE m of the line. Deck height above the ground
+# and width are MODEL APPROXIMATIONS (OSM gives the line, lanes and bridge tags only). A pier every
+# PIER_EVERY points, left out where it would stand on our road (|u| < road edge + 1 m) or in a junction.
+OVERHEAD_STEP = 4.0
+OVERHEAD_RANGE = 220.0
+OVERHEAD_HEIGHT = 9.0
+OVERHEAD_LANE_W = 3.5
+OVERHEAD_SHOULDER = 2.0
+SCOOTER_WIDTH = 3.0
+SCOOTER_MAX_U = 16.5
+SCOOTER_CLEAR = 1.2
 GHOST_LENGTH = 700.0   # mainline drawn beyond our diverge / before our merge
 GORE = 300.0           # ramp distance near a diverge / merge without the inner guardrail
 SIGNAL_SPACING = 120.0
@@ -117,11 +206,13 @@ CAMPUS_FRAMES = {
     'highway': {'yanchao': ('start', [120.407, 22.7865]), 'heping': ('end', [120.3213, 22.6255])},
     'highway-north': {'heping': ('start', [120.3213, 22.6255]), 'yanchao': ('end', [120.407, 22.7865])},
     'surface': {'yanchao': ('start', [120.407, 22.7865]), 'heping': ('end', [120.3213, 22.6255])},
+    'surface-n10': {'yanchao': ('start', [120.407, 22.7865]), 'heping': ('end', [120.3213, 22.6255])},
 }
 ROUTE_TITLE = {
     'highway': '國道路線：燕巢 → 國10 → 國1 → 和平',
     'highway-north': '國道北上：和平 → 國1 → 國10 → 燕巢',
-    'surface': '平面道路：燕巢 → 台22 → 高楠公路 → 民族一路 → 和平',
+    'surface': '平面道路（德民新橋）：燕巢 → 台22 → 高楠公路 → 民族一路 → 和平',
+    'surface-n10': '平面道路（國10下）：燕巢 → 台22 → 和平路／澄觀路（國10下）→ 大中一路 → 民族一路 → 和平',
 }
 
 R = 6371008.8
@@ -190,6 +281,397 @@ def real_limits(route_id, out, out_attr, lon0, lat0):
     return limits, osm_flags
 
 
+# Carriageway alignment (user 2026-12-09: route accuracy). OSM maps dual carriageways as two
+# one-way ways and OSRM follows the one we drive on, so its line is the centre of OUR carriageway.
+# drive-world.js draws a two-way road centred on the route line with our lanes on the right
+# (u = ownA .. ownA + lanes * laneW), so on one-way OSM roads the line is moved left by the
+# distance to the centre of our lanes; the real lanes then sit on the OSM line. Roads tagged
+# two-way (a single OSM way, e.g. 四維一路) keep the line on the road centre. Ramps are drawn
+# centred and stay put. Lane widths / ownA mirror drive-world.js crossSection().
+LANE_W = {'urban': 3.3, 'ramp': 3.6, 'freeway': 3.75}
+ONEWAY_SOURCES = ('highway', 'surface', 'surface-n10')   # routes with an OSM node -> way lookup
+ALIGN_BLEND = 60   # 1 m samples each side: ~120 m lateral transitions
+ALIGN_END = 150.0  # metres at each campus end where the line stays where the gate links expect it
+
+
+def own_lane_centre(kind, lanes, median):
+    if kind == 'freeway':
+        return 1.6 + lanes * LANE_W['freeway'] / 2
+    if kind == 'urban':
+        return (median / 2 + 0.35 if median > 0 else 0.2) + lanes * LANE_W['urban'] / 2
+    return 0.0
+
+
+def oneway_names():
+    """OSRM step name -> True when most of the length of its looked-up OSM ways is oneway=yes.
+
+    Pooled over the routes with a node -> way lookup (highway, surface); highway-north has none of
+    its own and uses the same table (the same dual carriageways in the other direction)."""
+    tag_path = ROOT / 'routes/source/osm-way-tags.json'
+    if not tag_path.exists():
+        return {}
+    tags = json.loads(tag_path.read_text())['ways']
+    yes, known = {}, {}
+    for rid in ONEWAY_SOURCES:
+        way_path = ROOT / f'routes/source/{rid}-osm-maxspeed.json'
+        if way_path.exists():
+            _oneway_lengths(rid, tags, json.loads(way_path.read_text()), yes, known)
+    return {nm: yes.get(nm, 0.0) >= 0.5 * L for nm, L in known.items() if L > 0}
+
+
+def _oneway_lengths(rid, tags, src, yes, known):
+    co = src['coordinates']
+    lon0, lat0 = co[0]
+    pts = [project(lon, lat, lon0, lat0) for lon, lat in co]
+    seg = [None] * (len(pts) - 1)
+    for run in src['runs']:
+        t = tags.get(str(run['way'])) if run.get('way') else None
+        for k in range(run['from'], run['to']):
+            seg[k] = None if t is None else t.get('oneway') == 'yes'
+    steps = [st for leg in json.loads((ROOT / f'routes/source/{rid}-osrm.json').read_text())['routes'][0]['legs'] for st in leg['steps']]
+    cur = 0
+    for st in steps:
+        name = NAME_ALIAS.get(rid, {}).get(st.get('name', ''), st.get('name', ''))
+        c = [project(lon, lat, lon0, lat0) for lon, lat in st['geometry']['coordinates']]
+        for (ax, az), (bx, bz) in zip(c, c[1:]):
+            L = math.hypot(bx - ax, bz - az)
+            mx, mz = (ax + bx) / 2, (az + bz) / 2
+            best, bk = 1e18, cur
+            for k in range(max(0, cur - 3), min(len(seg), cur + 60)):
+                (px, pz), (qx, qz) = pts[k], pts[k + 1]
+                dx, dz = qx - px, qz - pz
+                f = max(0.0, min(1.0, ((mx - px) * dx + (mz - pz) * dz) / ((dx * dx + dz * dz) or 1.0)))
+                d = (px + dx * f - mx) ** 2 + (pz + dz * f - mz) ** 2
+                if d < best:
+                    best, bk = d, k
+            cur = bk
+            if seg[bk] is not None:
+                known[name] = known.get(name, 0.0) + L
+                yes[name] = yes.get(name, 0.0) + (L if seg[bk] else 0.0)
+
+
+# Lane counts from OSM (user 2026-12-10: route accuracy). Where the way under a point carries a
+# `lanes` tag, lanes per direction = lanes (oneway=yes) or half of it rounded up (two-way); untagged
+# stretches keep the RULES value (model approximation). highway-north has no node -> way lookup of
+# its own: on freeway / urban roads it takes the southbound carriageway beside it (anti-parallel,
+# within LANES_OPPOSITE m), assuming the same count both ways; its ramps keep the rule value.
+LANES_OWN = 15.0
+LANES_OPPOSITE = 60.0
+LANES_MIN_RUN = 150.0   # metres; shorter OSM changes keep the value before them
+LANE_TAPER = 50.0       # metres per added / dropped lane (OSM counts jump, e.g. 鼎金 ramp 1 -> 國1 5)
+
+
+def _osm_segments(rid, tags, value):
+    """Per OSRM coordinate segment of `rid`: value(tags of the way under it), None where unknown."""
+    path = ROOT / f'routes/source/{rid}-osm-maxspeed.json'
+    if not path.exists():
+        return [], None
+    src = json.loads(path.read_text())
+    co = src['coordinates']
+    segs = [None] * (len(co) - 1)
+    for run in src['runs']:
+        t = tags.get(str(run['way'])) if run.get('way') else None
+        val = value(t) if t is not None else None
+        for k in range(run['from'], run['to']):
+            segs[k] = val
+    return segs, co
+
+
+def osm_values(route_id, points, attrs, lon0, lat0, value):
+    """value(tags) of the OSM way under each point (None where unknown / unmatched).
+
+    Own carriageway within LANES_OWN m; highway-north (no lookup of its own) reads the southbound
+    carriageway beside it (anti-parallel, within LANES_OPPOSITE m) except on its ramps."""
+    n = len(points)
+    tag_path = ROOT / 'routes/source/osm-way-tags.json'
+    if not tag_path.exists():
+        return [None] * n
+    tags = json.loads(tag_path.read_text())['ways']
+    opposite = route_id == 'highway-north'
+    segs, co = _osm_segments('highway' if opposite else route_id, tags, value)
+    if not co:
+        return [None] * n
+    P = [project(lon, lat, lon0, lat0) for lon, lat in co]
+    CELL, grid = 50.0, {}
+    for k in range(len(P) - 1):
+        if segs[k] is None:
+            continue
+        (ax, az), (bx, bz) = P[k], P[k + 1]
+        for cx in range(int(math.floor(min(ax, bx) / CELL)) - 1, int(math.floor(max(ax, bx) / CELL)) + 2):
+            for cz in range(int(math.floor(min(az, bz) / CELL)) - 1, int(math.floor(max(az, bz) / CELL)) + 2):
+                grid.setdefault((cx, cz), []).append(k)
+    limit = LANES_OPPOSITE if opposite else LANES_OWN
+    vals = [None] * n
+    for i, (x, z) in enumerate(points):
+        if opposite and attrs[i]['kind'] == 'ramp':
+            continue
+        a, b = points[max(0, i - 3)], points[min(n - 1, i + 3)]
+        tx, tz = b[0] - a[0], b[1] - a[1]
+        tl = math.hypot(tx, tz) or 1.0
+        best, bv = limit, None
+        for k in grid.get((int(math.floor(x / CELL)), int(math.floor(z / CELL))), ()):
+            (ax, az), (bx, bz) = P[k], P[k + 1]
+            dx, dz = bx - ax, bz - az
+            L = math.hypot(dx, dz) or 1.0
+            dot = (dx * tx + dz * tz) / (L * tl)
+            if (dot > -0.7) if opposite else (dot < 0.7):
+                continue
+            f = max(0.0, min(1.0, ((x - ax) * dx + (z - az) * dz) / (L * L)))
+            d = math.hypot(ax + dx * f - x, az + dz * f - z)
+            if d < best:
+                best, bv = d, segs[k]
+        vals[i] = bv
+    return vals
+
+
+def _osm_lanes(t):
+    if str(t.get('lanes', '')).isdigit() and int(t['lanes']) > 0:
+        n = int(t['lanes'])
+        return n if t.get('oneway') == 'yes' else (n + 1) // 2
+    return None
+
+
+def lane_counts(route_id, points, attrs, lon0, lat0):
+    """Per-point lanes per direction and a flag (1 = from an OSM lanes tag)."""
+    rules = [a['lanes'] for a in attrs]
+    n = len(points)
+    vals = osm_values(route_id, points, attrs, lon0, lat0, _osm_lanes)
+    out = [v if v is not None else rules[i] for i, v in enumerate(vals)]
+    flag = [1 if v is not None else 0 for v in vals]
+    # merge runs shorter than LANES_MIN_RUN (tagging seams, junction nodes) into the run before
+    arc = [0.0]
+    for i in range(1, n):
+        arc.append(arc[-1] + math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]))
+    i = 0
+    while i < n:
+        j = i
+        while j < n and out[j] == out[i]:
+            j += 1
+        if i > 0 and j < n and arc[j - 1] - arc[i] < LANES_MIN_RUN:
+            for k in range(i, j):
+                out[k], flag[k] = out[i - 1], flag[i - 1]
+        i = j
+    return out, flag
+
+
+def frontage(route_id, points, attrs, lon0, lat0):
+    """Per point: (role, fast lanes, slow lanes, separator m) with role 'fast' / 'slow' / None."""
+    n = len(points)
+    path = ROOT / f'routes/source/{route_id}-side-ways.json'
+    none = [(None, 0, 0, 0.0)] * n
+    if not path.exists():
+        return none
+    side = json.loads(path.read_text())['ways']
+    segs = []
+    for w in side.values():
+        if w['tags'].get('oneway') != 'yes':
+            continue
+        P = [project(lon, lat, lon0, lat0) for lon, lat in w['coordinates']]
+        lanes = _osm_lanes(w['tags'])
+        for a, b in zip(P, P[1:]):
+            segs.append((a, b, w['tags']['name'], lanes))
+    CELL, grid = 40.0, {}
+    for k, ((ax, az), (bx, bz), _, _) in enumerate(segs):
+        for cx in range(int(math.floor(min(ax, bx) / CELL)) - 1, int(math.floor(max(ax, bx) / CELL)) + 2):
+            for cz in range(int(math.floor(min(az, bz) / CELL)) - 1, int(math.floor(max(az, bz) / CELL)) + 2):
+                grid.setdefault((cx, cz), []).append(k)
+    own = osm_values(route_id, points, attrs, lon0, lat0, _osm_lanes)
+    raw = []
+    for i, (x, z) in enumerate(points):
+        if attrs[i]['name'] not in FRONTAGE_NAMES.get(route_id, ()) or attrs[i]['kind'] != 'urban':
+            raw.append(None); continue
+        a, b = points[max(0, i - 3)], points[min(n - 1, i + 3)]
+        tx, tz = b[0] - a[0], b[1] - a[1]
+        tl = math.hypot(tx, tz) or 1.0
+        tx, tz = tx / tl, tz / tl
+        best = None
+        for k in grid.get((int(math.floor(x / CELL)), int(math.floor(z / CELL))), ()):
+            (ax, az), (bx, bz), name, lanes = segs[k]
+            if name != attrs[i]['name']:
+                continue
+            dx, dz = bx - ax, bz - az
+            L = math.hypot(dx, dz) or 1.0
+            if (dx * tx + dz * tz) / L < 0.9:
+                continue
+            f = ((x - ax) * dx + (z - az) * dz) / (L * L)
+            if f < 0 or f > 1:
+                continue
+            qx, qz = ax + dx * f, az + dz * f
+            u = (qx - x) * -tz + (qz - z) * tx          # + = right of travel
+            if FRONTAGE_RANGE[0] <= abs(u) <= FRONTAGE_RANGE[1] and (best is None or abs(u) < abs(best[0])):
+                best = (u, lanes)
+        raw.append(best)
+    # merge short runs (junction nodes, way seams) into the run before
+    role = ['slow' if r and r[0] < 0 else 'fast' if r else None for r in raw]
+    arc = [0.0]
+    for i in range(1, n):
+        arc.append(arc[-1] + math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]))
+    i = 0
+    while i < n:
+        j = i
+        while j < n and role[j] == role[i]:
+            j += 1
+        if arc[j - 1] - arc[i] < FRONTAGE_MIN_RUN:
+            fill = role[i - 1] if i > 0 else (role[j] if j < n else None)
+            for k in range(i, j):
+                role[k] = fill
+        i = j
+    # separator from the centre distance, averaged over each run (+-20 m window)
+    res = []
+    for i in range(n):
+        if role[i] is None:
+            res.append((None, 0, 0, 0.0)); continue
+        mine = own[i] or (FRONTAGE_SLOW if role[i] == 'slow' else FRONTAGE_FAST)
+        dist, other, cnt = 0.0, None, 0
+        for k in range(max(0, i - 20), min(n, i + 21)):
+            if raw[k] and role[k] == role[i] and ((raw[k][0] < 0) == (role[i] == 'slow')):
+                dist += abs(raw[k][0]); cnt += 1
+                other = other or raw[k][1]
+        if not cnt:
+            res.append(res[-1] if res and res[-1][0] == role[i] else (role[i], 0, 0, 0.0)); continue
+        dist /= cnt
+        fast_n, slow_n = (other or FRONTAGE_FAST, mine) if role[i] == 'slow' else (mine, other or FRONTAGE_SLOW)
+        sep = max(FRONTAGE_SEP[0], min(FRONTAGE_SEP[1], dist - (fast_n + slow_n) * LANE_W['urban'] / 2))
+        res.append((role[i], fast_n, slow_n, sep))
+    return [r if r[1] else (None, 0, 0, 0.0) for r in res]
+
+
+def taper_lanes(values, points):
+    """Pull-down envelope: lane counts grow / shrink by at most one lane per LANE_TAPER metres."""
+    v = list(values)
+    for i in range(1, len(v)):
+        ds = math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1])
+        v[i] = min(v[i], v[i - 1] + ds / LANE_TAPER)
+    for i in range(len(v) - 2, -1, -1):
+        ds = math.hypot(points[i + 1][0] - points[i][0], points[i + 1][1] - points[i][1])
+        v[i] = min(v[i], v[i + 1] + ds / LANE_TAPER)
+    return v
+
+
+def median_osm(route_id, points, attrs, lon0, lat0):
+    """Per point: the median measured from the opposite OSM carriageway (MEDIAN_OSM), else None."""
+    names = MEDIAN_OSM.get(route_id, ())
+    n = len(points)
+    path = ROOT / f'routes/source/{route_id}-side-ways.json'
+    if not names or not path.exists():
+        return [None] * n
+    segs = []
+    for w in json.loads(path.read_text())['ways'].values():
+        if w['tags'].get('oneway') == 'yes' and w['tags'].get('name') in names:
+            P = [project(lon, lat, lon0, lat0) for lon, lat in w['coordinates']]
+            segs += [(a, b, w['tags']['name']) for a, b in zip(P, P[1:])]
+    CELL, grid = 40.0, {}
+    reach = int(math.ceil(MEDIAN_OSM_RANGE[1] / CELL))
+    for k, ((ax, az), (bx, bz), _) in enumerate(segs):
+        for cx in range(int(math.floor(min(ax, bx) / CELL)), int(math.floor(max(ax, bx) / CELL)) + 1):
+            for cz in range(int(math.floor(min(az, bz) / CELL)), int(math.floor(max(az, bz) / CELL)) + 1):
+                grid.setdefault((cx, cz), []).append(k)
+    raw = []
+    for i, (x, z) in enumerate(points):
+        if attrs[i]['name'] not in names or attrs[i]['kind'] != 'urban':
+            raw.append(None); continue
+        a, b = points[max(0, i - 3)], points[min(n - 1, i + 3)]
+        tx, tz = b[0] - a[0], b[1] - a[1]
+        tl = math.hypot(tx, tz) or 1.0
+        tx, tz = tx / tl, tz / tl
+        best, cx0, cz0 = None, int(math.floor(x / CELL)), int(math.floor(z / CELL))
+        seen = set()
+        for cx in range(cx0 - reach, cx0 + reach + 1):
+            for cz in range(cz0 - reach, cz0 + reach + 1):
+                for k in grid.get((cx, cz), ()):
+                    if k in seen:
+                        continue
+                    seen.add(k)
+                    (ax, az), (bx, bz), name = segs[k]
+                    if name != attrs[i]['name']:
+                        continue
+                    dx, dz = bx - ax, bz - az
+                    L = math.hypot(dx, dz) or 1.0
+                    if (dx * tx + dz * tz) / L > -0.9:      # opposite direction only
+                        continue
+                    f = ((x - ax) * dx + (z - az) * dz) / (L * L)
+                    if f < 0 or f > 1:
+                        continue
+                    u = (ax + dx * f - x) * -tz + (az + dz * f - z) * tx   # + = right of travel
+                    if -MEDIAN_OSM_RANGE[1] <= u <= -MEDIAN_OSM_RANGE[0] and (best is None or u > best):
+                        best = u
+        raw.append(None if best is None else max(MEDIAN_OSM_MIN, -best - 0.7 - attrs[i]['lanes'] * LANE_W['urban']))
+    # running median over +-window (junction nodes / slip roads give outliers), gaps inside a name run filled
+    W = MEDIAN_OSM_WINDOW
+    res = []
+    for i in range(n):
+        if attrs[i]['name'] not in names:
+            res.append(None); continue
+        vals = sorted(v for v in raw[max(0, i - W):i + W + 1] if v is not None)
+        res.append(vals[len(vals) // 2] if len(vals) >= W // 2 else None)
+    i = 0
+    while i < n:
+        if res[i] is not None or attrs[i]['name'] not in names:
+            i += 1; continue
+        j = i
+        while j < n and res[j] is None and attrs[j]['name'] in names:
+            j += 1
+        lo = res[i - 1] if i > 0 and res[i - 1] is not None else None
+        hi = res[j] if j < n and res[j] is not None else None
+        for k in range(i, j):
+            if lo is not None and hi is not None:
+                res[k] = lo + (hi - lo) * (k - i + 1) / (j - i + 1)
+            else:
+                res[k] = lo if lo is not None else hi
+        i = j
+    # pull-down envelope (the name's MEDIAN value, or 0, outside the measured names)
+    fixed = MEDIAN.get(route_id, {})
+    v = [r if r is not None else (fixed.get(attrs[i]['name']) or 0.0) for i, r in enumerate(res)]
+    # the last / first MEDIAN_OSM_END m next to an unmeasured road take that road's value (turns there)
+    arc = [0.0]
+    for i in range(1, n):
+        arc.append(arc[-1] + math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]))
+    for i in range(1, n):
+        if (res[i] is None) != (res[i - 1] is None):
+            k = i if res[i] is None else i - 1          # the unmeasured side
+            j = i - 1 if res[i] is None else i          # step into the measured side
+            step = -1 if res[i] is None else 1
+            while 0 <= j < n and res[j] is not None and abs(arc[j] - arc[k]) < MEDIAN_OSM_END:
+                v[j] = min(v[j], v[k]); j += step
+    for i in range(1, n):
+        ds = math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1])
+        v[i] = min(v[i], v[i - 1] + ds * MEDIAN_OSM_RATE)
+    for i in range(n - 2, -1, -1):
+        ds = math.hypot(points[i + 1][0] - points[i][0], points[i + 1][1] - points[i][1])
+        v[i] = min(v[i], v[i + 1] + ds * MEDIAN_OSM_RATE)
+    return [v[i] if res[i] is not None else None for i in range(n)]
+
+
+def align_carriageway(route_id, points, attrs):
+    """Shift the 1 m smoothed line left onto the road centre where OSM is one-way (see above)."""
+    oneway = oneway_names()
+    ends = {'', ARRIVAL_NAME.get(route_id), DEPART_NAME.get(route_id)}
+    med = MEDIAN.get(route_id, {})
+    def centre(a):
+        m = a['median'] if a.get('median') is not None else med.get(a['name'], 0.0)
+        if a.get('role'):   # 快慢車道: put the road OSRM follows (fast or slow) on its OSM way
+            base, w = (m / 2 + 0.35 if m > 0 else 0.2), LANE_W['urban']
+            slow_n = a['lanesFull'] - a['fast']
+            return base + a['fast'] * w / 2 if a['role'] == 'fast' else base + a['fast'] * w + a['sep'] + slow_n * w / 2
+        return own_lane_centre(a['kind'], a['lanes'], m)
+    raw = [centre(a) if a['name'] not in ends and oneway.get(a['name']) else 0.0 for a in attrs]
+    d = blend(raw, ALIGN_BLEND)
+    n, res = len(points), []
+    arc = [0.0]
+    for i in range(1, n):
+        arc.append(arc[-1] + math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]))
+    for i in range(n):   # smoothstep to zero at both campus ends
+        t = max(0.0, min(1.0, min(arc[i], arc[-1] - arc[i]) / ALIGN_END))
+        d[i] *= t * t * (3 - 2 * t)
+    for i, (x, z) in enumerate(points):
+        a, b = points[max(0, i - 3)], points[min(n - 1, i + 3)]
+        tx, tz = b[0] - a[0], b[1] - a[1]
+        l = math.hypot(tx, tz) or 1.0
+        tx, tz = tx / l, tz / l
+        res.append((x + tz * d[i], z - tx * d[i]))   # left of travel (drive-world point(): right = (-tz, tx))
+    return res, d
+
+
 def campus_links(route_id, out, lon0, lat0):
     links = {}
     for campus, (end, origin) in CAMPUS_FRAMES.get(route_id, {}).items():
@@ -232,6 +714,146 @@ def landmark_kind(tags):
     if 'historic' in tags:
         return 'monument'
     return 'tower'
+
+
+def scooter_paths(route_id, out, s, lanes, out_attr, elev, lon0, lat0):
+    """機車專用道 beside urban overpasses (SCOOTER_PATHS): per-sample lateral offset u (signed in
+    the route frame, + = right of the southbound direction) and transition progress `open`."""
+    specs = SCOOTER_PATHS.get(route_id)
+    if not specs:
+        return []
+    src = json.loads((ROOT / 'routes/source/scooter-paths-osm.json').read_text())['ways']
+    n = len(out)
+    res = []
+    for p in specs:
+        d = p['dir']
+        i0 = min(range(n), key=lambda i: abs(s[i] - p['span'][0]))
+        i1 = min(range(n), key=lambda i: abs(s[i] - p['span'][1]))
+        a0, a1 = max(0, i0 - 60), min(n - 1, i1 + 60)
+        # project the OSM ways (densified to ~2 m) onto the route line
+        hits = {}
+        for w in p['ways']:
+            pts = [project(lon, lat, lon0, lat0) for lon, lat in src[str(w)]['coordinates']]
+            for (ax, az), (bx, bz) in zip(pts, pts[1:]):
+                m = max(1, int(math.hypot(bx - ax, bz - az) / 2))
+                for k in range(m + 1):
+                    px, pz = ax + (bx - ax) * k / m, az + (bz - az) * k / m
+                    best = None
+                    for i in range(a0, a1):
+                        dx, dz = out[i + 1][0] - out[i][0], out[i + 1][1] - out[i][1]
+                        L2 = dx * dx + dz * dz or 1.0
+                        f = max(0.0, min(1.0, ((px - out[i][0]) * dx + (pz - out[i][1]) * dz) / L2))
+                        qx, qz = out[i][0] + dx * f, out[i][1] + dz * f
+                        dd = (px - qx) ** 2 + (pz - qz) ** 2
+                        if best is None or dd < best[0]:
+                            L = math.sqrt(L2)
+                            best = (dd, s[i] + f * L, ((px - qx) * -dz + (pz - qz) * dx) / L)
+                    _, sp, up = best
+                    if up * d > 0 and abs(up) <= SCOOTER_MAX_U:
+                        hits.setdefault(round(sp / STEP), []).append(abs(up))
+        core = {}
+        for i in range(i0, i1 + 1):
+            if i in hits:
+                core[i] = sum(hits[i]) / len(hits[i])
+        if not core:
+            raise SystemExit(f'{route_id}: scooter path {p["name"]} has no OSM geometry near the route')
+        known = sorted(core)
+        u_abs = []
+        for i in range(i0, i1 + 1):
+            if i in core:
+                v = core[i]
+            elif i < known[0]:
+                v = core[known[0]]
+            elif i > known[-1]:
+                v = core[known[-1]]
+            else:
+                lo = max(k for k in known if k < i); hi = min(k for k in known if k > i)
+                v = core[lo] + (core[hi] - core[lo]) * (i - lo) / (hi - lo)
+            u_abs.append(v)
+        u_abs = blend(u_abs, 3)
+        bn0, bn1 = int(p['blend'][0] / STEP), int(p['blend'][1] / STEP)
+        us, opens = [], []
+        for k, i in enumerate(range(i0, i1 + 1)):
+            a = out_attr[i]
+            med = MEDIAN.get(route_id, {}).get(a['name']) or 0
+            base = (med / 2 + 0.35 if med > 0 else 0.2)
+            edge = base + 0.4 + lanes[i] * LANE_W['urban']
+            lane_c = base + (lanes[i] - 0.5) * LANE_W['urban']
+            full = max(u_abs[k], edge + SCOOTER_CLEAR + SCOOTER_WIDTH / 2)
+            t = min(1.0, k / bn0, (i1 - i0 - k) / bn1)
+            if t < 1.0 and elev[i] > 0.3:
+                raise SystemExit(f'{route_id}: scooter path {p["name"]} transition at {s[i]:.0f} m is on the raised road')
+            t = t * t * (3 - 2 * t)
+            us.append(round(d * (lane_c + (full - lane_c) * t), 2))
+            opens.append(round(t, 3))
+        res.append({'name': p['name'], 'dir': d, 'deck': p['deck'], 'width': SCOOTER_WIDTH,
+                    'i0': i0, 's0': round(s[i0], 1), 's1': round(s[i1], 1), 'u': us, 'open': opens})
+    return res
+
+
+def overhead_viaduct(route_id, out, samples, junction_s):
+    """國10 decks above the route corridor: [{name, ref, width, height, pts: [[x, z, i, pier], ...]}]."""
+    path = ROOT / f'routes/source/{route_id}-viaduct.json'
+    if not path.exists():
+        return []
+    lon0, lat0 = samples['_origin']
+    n = len(out)
+    CELL, grid = 50.0, {}
+    for i, (x, z) in enumerate(out):
+        grid.setdefault((int(x // CELL), int(z // CELL)), []).append(i)
+    def nearest(x, z):
+        best, bi = 1e18, None
+        cx, cz = int(x // CELL), int(z // CELL)
+        r = int(math.ceil(OVERHEAD_RANGE / CELL)) + 1
+        for gx in range(cx - r, cx + r + 1):
+            for gz in range(cz - r, cz + r + 1):
+                for i in grid.get((gx, gz), ()):
+                    d = (out[i][0] - x) ** 2 + (out[i][1] - z) ** 2
+                    if d < best:
+                        best, bi = d, i
+        return math.sqrt(best), bi
+    def road(i):   # |u| range of each carriageway (kerb to kerb)
+        isl = samples['island'][i] if 'island' in samples else 0.0
+        a = isl / 2 if isl > 0 else 0.0
+        return a, a + 0.75 + samples['lanes'][i] * LANE_W['urban'] + samples['sep'][i]
+    res = []
+    ways = json.loads(path.read_text())['ways']
+    for wid in sorted(ways, key=int):
+        w = ways[wid]
+        P = [project(lon, lat, lon0, lat0) for lon, lat in w['coordinates']]
+        pts = []
+        for a, b in zip(P, P[1:]):
+            L = math.hypot(b[0] - a[0], b[1] - a[1])
+            k = max(1, int(round(L / OVERHEAD_STEP)))
+            pts += [(a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k) for j in range(k)]
+        pts.append(P[-1])
+        lanes = int(w['tags'].get('lanes', '2').split(';')[0])
+        runs, cur = [], []
+        for k, (x, z) in enumerate(pts):
+            d, i = nearest(x, z)
+            if i is None or d > OVERHEAD_RANGE:
+                if len(cur) > 1:
+                    runs.append(cur)
+                cur = []
+                continue
+            tx, tz = out[min(n - 1, i + 1)][0] - out[max(0, i - 1)][0], out[min(n - 1, i + 1)][1] - out[max(0, i - 1)][1]
+            tl = math.hypot(tx, tz) or 1.0
+            u = ((x - out[i][0]) * -tz + (z - out[i][1]) * tx) / tl
+            ra, rb = road(i)
+            on_road = ra - 1.0 < abs(u) < rb + 1.0
+            near_j = any(abs(samples_s(i) - js) < 30 for js in junction_s)
+            pier = 1 if k % 8 == 0 and not on_road and not near_j else 0
+            cur.append([round(x, 2), round(z, 2), i, pier])
+        if len(cur) > 1:
+            runs.append(cur)
+        for r in runs:
+            res.append({'name': '國道10號', 'ref': w['tags'].get('ref', ''), 'way': int(wid),
+                        'width': lanes * OVERHEAD_LANE_W + OVERHEAD_SHOULDER, 'height': OVERHEAD_HEIGHT, 'pts': r})
+    return res
+
+
+def samples_s(i):
+    return i * STEP
 
 
 def build_landmarks(route_id, out, s, lon0, lat0):
@@ -313,6 +935,8 @@ def resample(points, attrs, step):
         carry = seg - (d - step)
     if math.hypot(out[-1][0] - points[-1][0], out[-1][1] - points[-1][1]) > step * 0.3:
         out.append(points[-1]); out_attr.append(attrs[-1])
+    else:
+        out[-1] = points[-1]   # the route must end exactly on its end point (campus gate lines)
     return out, out_attr
 
 
@@ -377,6 +1001,17 @@ def build(route_id):
     sig = blend(sig_raw, 30)
     sm = smooth(fine, sig, 1.0)
     sm = smooth(sm, [s * 0.5 for s in sig], 1.0)
+    lane_n, lane_osm = lane_counts(route_id, sm, fine_attr, lon0, lat0)
+    front = frontage(route_id, sm, fine_attr, lon0, lat0)
+    lane_n = [f[1] + f[2] if f[0] else v for v, f in zip(lane_n, front)]
+    lane_t = taper_lanes(lane_n, sm)
+    # where the lane taper leaves no slow lane beside the fast ones, there is no separator
+    front = [f if f[0] and lane_t[i] >= f[1] + 1 - 1e-6 else (None, 0, 0, 0.0) for i, f in enumerate(front)]
+    fine_attr = [dict(a, lanes=lane_t[i], lanesFull=lane_n[i], lanesOsm=lane_osm[i], role=front[i][0], fast=front[i][1], sep=front[i][3])
+                 for i, a in enumerate(fine_attr)]
+    med_osm = median_osm(route_id, sm, fine_attr, lon0, lat0)
+    fine_attr = [dict(a, median=med_osm[i]) for i, a in enumerate(fine_attr)]
+    sm, align_d = align_carriageway(route_id, sm, fine_attr)
     out, out_attr = resample(sm, fine_attr, STEP)
 
     n = len(out)
@@ -424,7 +1059,13 @@ def build(route_id):
         'env': [envs.index(env_at(i)) for i in range(n)],
         'limit': limits,
         'limitOsm': limit_src,
+        'lanesOsm': [a['lanesOsm'] for a in out_attr],
+        'fast': [a['fast'] for a in out_attr],
+        'sep': [round(a['sep'], 2) for a in out_attr],
     }
+    if MEDIAN_OSM.get(route_id):   # per-sample planted median (OSM-measured, else the name's value)
+        samples['island'] = [round(a['median'] if a.get('median') is not None else (MEDIAN.get(route_id, {}).get(a['name']) or 0.0), 2)
+                             for a in out_attr]
 
     # --- terrain elevation (Yanchao foothills ~36 m sloping smoothly down to Kaohsiung plain 0 m) ---
     ground_y = []
@@ -438,15 +1079,36 @@ def build(route_id):
     # --- vertical clearance profile above ground (viaducts & bridges) ----------------------
     level = ELEVATION.get(route_id, {})
     peaks = ELEVATION_PEAK.get(route_id, {})
+    bridge = osm_values(route_id, out, out_attr, lon0, lat0, lambda t: bool(t.get('bridge')))
+    win = int(VIADUCT_WINDOW / STEP)
+    viaduct = []
+    for i in range(n):
+        known = [bridge[k] for k in range(max(0, i - win), min(n, i + win + 1)) if bridge[k] is not None]
+        viaduct.append(True if not known else sum(known) >= VIADUCT_SHARE * len(known))
     target = [0.0] * n
     for i, a in enumerate(out_attr):
         if a['kind'] == 'freeway':
-            target[i] = level.get(a['name'], 6.0)
+            target[i] = level.get(a['name'], 6.0) if viaduct[i] else 0.0
         elif a['name'] in peaks and a['kind'] == 'urban':
             # Keep bridge ramps inside the bridge span so adjacent intersections stay at ground level.
             margin = 7
             if i >= margin and i < n - margin and out_attr[i - margin]['name'] == a['name'] and out_attr[i + margin]['name'] == a['name']:
                 target[i] = peaks[a['name']]
+    overpass = osm_values(route_id, out, out_attr, lon0, lat0,
+                          lambda t: bool(t.get('bridge')) and str(t.get('layer', '0')).lstrip('-').isdigit() and int(t.get('layer', '0')) >= 1)
+    overpass_spans = []
+    i = 0
+    while i < n:
+        if not overpass[i] or out_attr[i]['kind'] != 'urban' or out_attr[i]['name'] in peaks:
+            i += 1; continue
+        j = i
+        while j < n and overpass[j] and out_attr[j]['kind'] == 'urban':
+            j += 1
+        if (j - i) * STEP >= OVERPASS_MIN and not any(out_attr[k]['name'] in peaks for k in range(i, j)):
+            for k in range(i + 2, j - 2):   # keep the ends (and the vertical curve) inside the span
+                target[k] = max(target[k], OVERPASS_HEIGHT)
+            overpass_spans.append((i * STEP, (j - 1) * STEP))
+        i = j
     i = 0
     while i < n:  # ramps: interpolate between the levels on either side (+ optional peak)
         if out_attr[i]['kind'] != 'ramp':
@@ -502,6 +1164,10 @@ def build(route_id):
                 legs.append(round(rel, 1))
             if not legs:
                 continue
+            # drive-world.js draws no branch closer than ~25 deg to the road (|sin| < 0.42) and drops a
+            # junction left without one; drop it here too so its signal does not suppress the next one
+            if kind == 'urban' and all(abs(math.sin(math.radians(r))) < 0.42 for r in legs):
+                continue
             if kind == 'urban':
                 if any(abs(s[best] - j['s']) < 14 for j in junctions):
                     continue
@@ -509,6 +1175,10 @@ def build(route_id):
             elif kind == 'freeway' and min((abs(s[best] - s[t]) for t in transitions), default=1e9) > 120:
                 junctions.append({'s': round(s[best], 1), 'kind': 'interchange', 'legs': legs, 'size': len(x['bearings'])})
     junctions.sort(key=lambda j: j['s'])
+    for a0, a1 in overpass_spans:
+        on = [j['s'] for j in junctions if a0 <= j['s'] <= a1 and elev[min(n - 1, round(j['s'] / STEP))] > 0.05]
+        if on:
+            raise SystemExit(f'{route_id}: junctions {on} on the raised overpass {a0:.0f}-{a1:.0f} m')
     last_signal = -1e9
     for j in junctions:
         if j['kind'] != 'urban':
@@ -537,8 +1207,14 @@ def build(route_id):
         else:
             continue
         tx, tz = tangent_at(k)
-        ghosts.append({'s': round(s[i], 1), 'mode': mode, 'x': round(out[i][0], 2), 'z': round(out[i][1], 2), 'tx': round(tx, 5), 'tz': round(tz, 5),
-                       'y': round(ground_y[i] + elev[i], 2), 'groundY': round(ground_y[i], 2), 'lanes': src['lanes'], 'length': GHOST_LENGTH, 'name': src['name']})
+        # Anchor on the mainline's road centre: inside the ~120 m carriageway-alignment blend the
+        # transition sample sits between the mainline centre and the ramp, so extend the centre
+        # line from a sample beyond the blend along its tangent instead.
+        far = max(0, min(n - 1, i - 40 if mode == 'continue' else i + 40))
+        ftx, ftz = tangent_at(far)
+        gx, gz = out[far][0] + ftx * (s[i] - s[far]), out[far][1] + ftz * (s[i] - s[far])
+        ghosts.append({'s': round(s[i], 1), 'mode': mode, 'x': round(gx, 2), 'z': round(gz, 2), 'tx': round(tx, 5), 'tz': round(tz, 5),
+                       'y': round(ground_y[i] + elev[i], 2), 'groundY': round(ground_y[i], 2), 'lanes': src['lanesFull'], 'length': GHOST_LENGTH, 'name': src['name']})
 
     # Sections (first sample of each new road name) for HUD and street signs.
     sections = []
@@ -596,12 +1272,20 @@ def build(route_id):
         'junctions': junctions,
         'ghosts': ghosts,
         'gore': GORE,
-        'elevation': 'MODEL APPROXIMATION: foothills groundY 0..36 m + freeway viaducts %s, ramp/bridge peaks %s, max grade %.1f%%' % (ELEVATION.get(route_id), ELEVATION_PEAK.get(route_id), GRADE * 100),
+        'elevation': 'MODEL APPROXIMATION: foothills groundY 0..36 m + freeway viaducts %s where OSM tags most of +-%g m as bridge (else on the ground), ramp/bridge peaks %s, max grade %.1f%%' % (ELEVATION.get(route_id), VIADUCT_WINDOW, ELEVATION_PEAK.get(route_id), GRADE * 100),
         'campusLinks': campus_links(route_id, out, lon0, lat0),
         'landmarks': build_landmarks(route_id, out, s, lon0, lat0),
+        'scooterPaths': scooter_paths(route_id, out, s, lanes, out_attr, elev, lon0, lat0),
         'landmarkSource': 'routes/source/landmarks-osm.json (api.openstreetmap.org, © OpenStreetMap contributors, ODbL 1.0); models are generic per kind (model approximation)',
         'samples': samples,
     }
+    samples['_origin'] = (lon0, lat0)
+    over = overhead_viaduct(route_id, out, samples, [j['s'] for j in junctions])
+    del samples['_origin']
+    if over:
+        result['overhead'] = over
+        result['overheadSource'] = ('routes/source/%s-viaduct.json (api.openstreetmap.org, © OpenStreetMap contributors, ODbL 1.0); '
+                                    'deck height %g m and width are model approximations' % (route_id, OVERHEAD_HEIGHT))
     out_dir = ROOT / 'routes' / route_id
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / 'route.json').write_text(json.dumps(result, ensure_ascii=False, separators=(',', ':')) + '\n')

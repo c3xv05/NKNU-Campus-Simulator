@@ -14,12 +14,16 @@ export const WEATHER_PREF = 'nknu-weather-pref';
 export const HANDOFF_MAX_AGE = 10 * 60 * 1000;
 export const PROGRESS_MAX_AGE = 30 * 60 * 1000;
 // Routes between the campuses. User rules: the highway allows cars and the school bus only,
-// never scooters; the surface route (via 民族路) allows scooters, cars and the school bus.
+// never scooters; the surface routes (國10下 = default, and 德民新橋, both via 民族路) allow scooters,
+// cars and the school bus.
 // highway (燕巢 → 和平) and highway-north (和平 → 燕巢) each use real directional OSRM ramps.
 export const ROUTES = {
   highway: { file: './routes/highway/route.json', label: '國道路線', short: '國道', allows: ['car', 'bus'], startCampus: 'yanchao', endCampus: 'heping' },
   'highway-north': { file: './routes/highway-north/route.json', label: '國道北上路線', short: '國道北上', allows: ['car', 'bus'], startCampus: 'heping', endCampus: 'yanchao', offsets: { heping: [-138.15, -12.79], yanchao: [-8933.86, 17889.62] } },
-  surface: { file: './routes/surface/route.json', label: '平面道路（民族路）', short: '平面道路', allows: ['car', 'bus', 'scooter'], startCampus: 'yanchao', endCampus: 'heping' },
+  surface: { file: './routes/surface/route.json', label: '平面道路（德民新橋）', short: '平面道路（德民新橋）', allows: ['car', 'bus', 'scooter'], startCampus: 'yanchao', endCampus: 'heping' },
+  // 平面道路「國10下」 (user 2026-12-10): 台22 → 和平路／澄觀路 under the 國10 viaduct → 大中一路 →
+  // 民族一路. The default surface route and the autopilot's route; same gate end points as surface.
+  'surface-n10': { file: './routes/surface-n10/route.json', label: '平面道路（國10下）', short: '平面道路（國10下）', allows: ['car', 'bus', 'scooter'], startCampus: 'yanchao', endCampus: 'heping' },
 };
 export const SHUTTLE_SCHEDULE = [
   { id: 'now', label: '立即發車（目前校園時間）', hour: null },
