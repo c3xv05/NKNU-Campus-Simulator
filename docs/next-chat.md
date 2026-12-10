@@ -1,5 +1,13 @@
 # 新對話接續摘要
 
+## 2026-12-10（歸燕食巢 2F–4F 柱位、梯廳雙開玻璃門、207／307／407 關閉與門位修正）
+
+依使用者確認與 `floor-2F/3F/4F.pdf` 疊圖修正（`scripts/build-swallow-interior.py`、`buildings/swallow-restaurant/interior.json`、`tests/swallow-interior.mjs`）：
+- **2F–4F 柱位補齊**：補上北面 C 軸壁柱、南面 A 軸壁柱、前棟（頂好影印店／3F 凸窗／404A）北角兩柱，以及 4F 西側 B 軸柱（`x=-24.5, -17.5`）。
+- **2F–4F 梯廳北口兩組雙開玻璃門**：於 `y=2.75` 補上兩組可推開玻璃門（`x=-0.62..1.14`、`1.34..3.10`）、門柱與門楣（同 1F 樣式）；2F 頂好影印店與 SR201 撞球室亦加上雙開推拉門。
+- **207／307／407 關閉**：1F–4F 儲藏室門統一對齊 `y=7.95..8.80`，207／307／407 比照 108 加上常關木門扇（`DOOR_LEAVES`），`tests/swallow-interior.mjs` 驗證四間儲藏室皆封閉。
+- **門位與門楣清理**：2F–4F 甲梯（`-26.22..-25.01`）與丙梯（`24.98..26.19`）對齊原圖；4F 401–410 各房門洞依原圖門扇對位；修正 T 字牆門楣過厚與壁柱間假門楣。
+
 ## 2026-12-10（歸燕食巢 1F 樓梯周邊牆面、電梯梯廳門與三處出入口修正）
 
 依使用者檢視並對照 `buildings/swallow-restaurant/source/floor-1F.pdf` CAD 綠色門框記號修正（`scripts/build-swallow-interior.py`、`buildings/zhili/interior.js`、`buildings/swallow-restaurant/interior.json`、`tests/swallow-interior.mjs`）：
