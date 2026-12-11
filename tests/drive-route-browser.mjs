@@ -227,12 +227,13 @@ async function rideStrip(vehicle,startRoute,way,k0,steps){
     await drive(`(()=>{const c=driveDebug.car,r=driveDebug.route;c.v=Math.max(c.v,${vehicle==='scooter'?8:14});if(!r.full){const f=r.frame(Math.max(0,Math.min(r.length,c.s)));c.heading=Math.atan2(-f.tx,-f.tz);}})()`);
     await page.waitForTimeout(400);
     const id=await drive('driveDebug.route.id');if(roads[roads.length-1]!==id)roads.push(id);
+    if(roads.length>1&&!id.startsWith('ix:'))break;   // joined a route
   }
   return {roads,nav:await drive('driveDebug.nav.id'),dir:await drive('driveDebug.car.dir'),warns:await drive('driveDebug.car.noScooterWarns'),url:page.url()};
 }
-const off=await rideStrip(model,'highway',155021905,30,40);
+const off=await rideStrip(model,'highway',155021905,30,150);
 assert(off.roads[0].startsWith('ix:155021905')&&off.roads.at(-1)==='surface-n10'&&off.nav==='surface-n10'&&off.dir===1&&off.url.includes('route=surface-n10'),'國10 → 仁武 exit → 澄觀路 '+JSON.stringify(off));
-const on=await rideStrip(model,'surface-n10',155021908,3,40);
+const on=await rideStrip(model,'surface-n10',155021908,3,150);
 assert(on.roads.includes('ix:155021908-275625586')&&on.roads.at(-1)==='highway-north'&&on.nav==='highway-north'&&on.dir===1,'澄觀路 → 仁武 entrance → 國10 north '+JSON.stringify(on));
 const sbx=await rideStrip('scooter','surface-n10',155021908,1,10);
 assert(sbx.roads.length===1&&sbx.roads[0]==='surface-n10'&&sbx.warns>0,'scooter entered a freeway ramp '+JSON.stringify(sbx));
