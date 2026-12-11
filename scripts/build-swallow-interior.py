@@ -202,6 +202,7 @@ SPACES_DEF = {
         ('4F 走廊', None, 'corridor', [-14.0, 1.0]),
         ('4F 梯廳', '404', 'corridor', [1.3, 5.8]),
         ('411 東側多功能大廳', '411', 'corridor', [16.0, -2.5]),
+        ('4F 練舞室', None, 'recreation', [16.5, 6.5]),
         ('401 研討教室(西)', '401', 'classroom', [-23.0, -5.5]),
         ('402 研討教室(中)', '402', 'classroom', [-10.5, -5.5]),
         ('404 多功能會議室', '404', 'conference', [2.0, -3.5]),
@@ -307,6 +308,9 @@ PARTITIONS = {
     '4': [
         *_NORTH_PILASTERS_234, *_SOUTH_PILASTERS_234,
         [-3.85, -14.65, -3.15, -13.95], [3.15, -14.65, 3.85, -13.95],                                       # 404A front-bay corner columns
+        # user 2026-12-11: partition between 乙梯 (utility shaft x=8.55) and 丙梯 (x=24.70) flush with north face of B-axis
+        # columns (y=2.625..2.825), with a regular single wooden door (x=8.85..9.85) to the left of the x=10.5 column.
+        [8.55, 2.625, 8.85, 2.825], [9.85, 2.625, 24.70, 2.825],
     ],
 }
 
@@ -325,7 +329,7 @@ DOOR_LEAVES = {'B': [[28.80, -9.85, 28.86, -8.65], [28.52, -9.85, 28.58, -8.65]]
 # Furniture kinds for the 2026-12 room names that scripts/furnish.py's keywords do not know (passed as 'kind').
 FURNISH_KIND = {'學生輔導中心主任室': 'principal', '研究小間(西)': 'office', '研究小間(東)': 'office', '學輔中心測驗室': 'office',
                 '個別諮商室(乙)': 'lounge', '個別諮商室(甲)': 'lounge', '團體諮商室': 'conference', '休息間': 'lounge',
-                '書局': None, '健身房': None, '南北貨存放區': 'storage', '瓦斯桶放置區': 'storage', '水塔': None}
+                '書局': None, '健身房': None, '4F 練舞室': None, '南北貨存放區': 'storage', '瓦斯桶放置區': 'storage', '水塔': None}
 
 WALL_BAND = .22
 OPEN_TO = {'corridor'}
@@ -1032,7 +1036,7 @@ def add_canteen_and_hall_furniture(k, keep, walls_final):
             add_pingpong(cx, -12.4, end=.65)
 
     elif k == '4':
-        # 4F East Open Activity Hall (411): ping-pong tables (detailed undercarriage & net) + upgraded activity tables
+        # 4F East Open Activity Hall (411): ping-pong tables (detailed undercarriage & net) + upgraded activity tables (north of 練舞室)
         H4 = '411 東側多功能大廳'
         for cx, cy in ((13.5, -6.0), (20.5, -6.0)):
             tr = [cx - 1.37, cy - 0.76, cx + 1.37, cy + 0.76]
@@ -1047,8 +1051,32 @@ def add_canteen_and_hall_furniture(k, keep, walls_final):
                         add_box([lx, ly, lx + .05, ly + .05], 0.0, 0.68, 'metal', H4, block=False)
                     add_box([lx + .01, tr[1] + .20, lx + .04, tr[3] - .20], 0.16, 0.20, 'metal', H4, block=False)
         for cx in (13.5, 18.5, 23.5):
-            for cy in (-1.0, 5.8, 8.4):
-                add_dining_set(cx, cy, w=1.8, d=0.90, room=H4, top_m='wood')
+            add_dining_set(cx, -1.0, w=1.8, d=0.90, room=H4, top_m='wood')
+        # 4F 練舞室 (user 2026-12-11): space between 乙梯 (x=8.55) and 丙梯 (x=24.70) partitioned off along north face of B-axis
+        # columns (y=2.625..2.825), regular wooden door at x=8.85..9.85, mirrors + barre on the right (east / 丙梯) wall.
+        D4 = '4F 練舞室'
+        # Hardwood dance floor mat across the studio (flush, non-blocking)
+        add_box([8.65, 2.88, 24.60, 9.95], 0.0, 0.015, 'wood', D4, block=False)
+        # Swung-open wooden door leaf resting inside on the west jamb (non-blocking visual for 一般木門)
+        add_box([8.83, 2.84, 8.88, 3.76], 0.015, 2.17, 'wood', D4, block=False)                                    # wooden door leaf
+        add_box([8.80, 3.58, 8.91, 3.68], 1.00, 1.04, 'metal', D4, block=False)                                    # lever handle
+        # Full-length dance mirror wall along the right/east wall (x=24.60..24.67, y=3.45..9.50, clear of NE/SE pilasters)
+        add_box([24.63, 3.43, 24.67, 9.52], 0.15, 2.38, 'dark', D4, block=False)                                   # mirror backing frame
+        for mi in range(4):
+            my0 = 3.47 + mi * 1.50
+            add_box([24.60, my0 + .02, 24.64, my0 + 1.48], 0.19, 2.34, 'glass', D4, block=False)                   # mirror glass panel
+            if mi > 0:
+                add_box([24.595, my0 - .015, 24.65, my0 + .015], 0.18, 2.35, 'metal', D4, block=False)             # vertical seam trim
+        add_box([24.46, 3.60, 24.51, 9.35], 0.98, 1.03, 'wood', D4, block=False)                                   # wooden dance barre
+        for by in (3.80, 5.20, 6.60, 8.00, 9.15):
+            add_box([24.48, by - .015, 24.63, by + .015], 0.96, 1.00, 'metal', D4, block=False)                    # barre wall brackets
+        # Waiting bench along the left/west wall (south of the open door) & PA speaker in SW corner
+        add_box([8.62, 4.40, 9.12, 8.60], 0.42, 0.47, 'wood', D4, block=True)                                      # waiting bench seat
+        for by in (4.60, 6.50, 8.35):
+            add_box([8.68, by, 9.06, by + .06], 0.015, 0.42, 'metal', D4, block=False)                             # bench legs
+        add_box([8.68, 9.36, 9.18, 9.86], 0.015, 0.95, 'dark', D4, block=True)                                     # PA speaker cabinet
+        add_box([9.16, 9.42, 9.20, 9.80], 0.14, 0.86, 'metal', D4, block=False)                                    # speaker grille
+        add_box([9.17, 9.56, 9.21, 9.66], 0.88, 0.92, 'orange', D4, block=False)                                   # LED indicator
 
     elif k == 'B':
         # B106 concrete water tank inside B113 (drawn 5.05 x 4.60 m in floor-B1.pdf, clear of B113 doorway)
