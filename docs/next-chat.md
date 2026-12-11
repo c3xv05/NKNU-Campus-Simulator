@@ -1,5 +1,23 @@
 # 新對話接續摘要
 
+## 2026-12-11（歸燕食巢卸貨斜坡接馬路、取消文萃樓前停車格、文萃樓周邊地形對照）
+
+使用者：「開始處理文萃樓，在那之前先把對面歸燕地下車道銜接上馬路，現在是高於馬路的。然後文萃樓前面停車格先取消，重新檢視一下文萃樓周遭地形，對比真實狀況」。
+- **歸燕食巢下沉卸貨區斜坡**（`scripts/build-swallow-interior.py`、`buildings/swallow-restaurant/interior.json` 的 `site`）：
+  - 原斜坡頂停在建築基準 0.0 m（餐廳平台高），但北側地面往 381735518 道路下降，路緣實際約 −1.5～−1.6 m，斜坡頂高出馬路約 1.5 m，中間隔一塊草地。
+  - 斜坡改為一路接到 381735518 的路緣與西側 S 形人行道尖端（`RAMP_EDGE`，2026-12-11 在遊戲中以 `roadNetwork.walkHeight`／`siteDetails.sidewalkAt` 量測），頂端高度＝路面／人行道高度；坡度由 31～39% 降為約 20～27%。道路、人行道未改。
+  - 路緣外 0.35 m 加一圈略低於路面的收邊面，補掉直線弦與彎曲路緣之間的細縫；地形挖除範圍延伸到新路緣線。
+  - 兩側擋土牆改為隨外側地面逐階下降（每 1 m 一階，牆頂＝外側地面＋1.0 m，`WEST_GROUND`／`EAST_GROUND` 為量測值），尾端停在人行道／路緣，不伸進路面。
+  - 只把新的 `site` 接回已提交的 `interior.json`（重新執行整支腳本時，樓板三角網格順序會有與本次無關的差異）。
+  - `tests/swallow-interior.mjs` 改為檢查斜坡頂與路面同高、從路緣連續走到鐵捲門、牆頂高度。
+- **取消文萃樓前停車格**：`campus.grassParking`（原「霽遠草皮停車格」，霽遠樓 2026-11-22 移位後落在文萃樓東南側前方）已自 `data/campus.json` 移除；`facilities/jiyuan-access/layout.json` 保留原資料並標 `enabled:false`，`scripts/build-jiyuan-access.py` 遇到 `enabled:false` 不再加回。`tests/jiyuan-s05.mjs` 改為檢查已移除。
+- **文萃樓周邊地形對照（只做比對，未改地形，待使用者決定）**：
+  - 真實資料：NLSC `MOI_CONTOUR_2`（2010–2015 光達等高線，10 m 間距）與 PHOTO2 2023 正射影像，影像只在暫存區、未放進專案。
+  - 真實：140 m 等高線斜穿文萃樓東南側；往西北約 40–60 m 降到 130 m（林地谷地）；附近沒有 150 m 線。
+  - 遊戲（高度＝SRTM 平滑值＋90.60 m 基準）：文萃樓平台 148.4 m（高約 6–8 m）；北側 (−270, −100) 有 160–163 m 山丘（`data/yongji-terrain.js` 的 S06 西側山脊 `westRise*` 尾端，使用者 2026-11-11 觀察「S06 西側往上山坡」，22 m 為模型值），比真實高約 15–20 m；西側 (−320, −60) 144 m（真實約 130–135 m；SRTM 為含樹冠的地表模型）。
+  - 正射影像：真實文萃樓量體比遊戲輪廓大很多（約 45×30 m，多個屋頂分區），東北側有一塊鋪面停車場；遊戲的 399908546 支路與現況的混凝土步道位置不同。以上待使用者確認後再處理。
+- 驗證：`swallow-interior`、`jiyuan-s05` 通過；全部 node 測試中只有 main 原本就失敗的 `jiyuan-interior`、`zones`、`photo-buildings`（known-failures）失敗。瀏覽器截圖確認斜坡接路、無縫、文萃樓前草地。
+
 ## 2026-12-11（歸燕食巢 4F 乙丙梯之間改隔為練舞室）
 
 依使用者指示（`scripts/build-swallow-interior.py`、`buildings/swallow-restaurant/interior.json`）：
