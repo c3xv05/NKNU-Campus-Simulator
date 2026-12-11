@@ -802,3 +802,7 @@ floor_spaces 在每個空間遮罩做小閉運算（走廊5格、其他3格，0.
 ## 2026-12-04：開發者限定車種加入七台超跑
 
 依使用者指定的外型與化名（大牛、賓賓哥跑車、寶寶馬、威孟龍、老麥、寶傑、馬金），極速 86–100 km/h，與超級卡車同在開發者「🚚 限定車種」選單、同時只出現一台。模型在 `vehicles/limited-cars.js`，不含品牌標誌。詳見 docs/next-chat.md 同日條目；測試 `tests/limited-cars-browser.mjs`。
+
+## 2026-12-11：S06 人行道鋸齒、道路圓弧、水滴形安全島圓順與墊高
+
+見 docs/next-chat.md 同日條目。技術要點：裁切包絡的逐頂點16邊形造成S06鋸齒（pavement.js SMOOTH_ENVELOPE）；中心線以法線方向最小平方平順（scripts/smooth-s06-centerline.py）；安全島 opening/closing＋高斯平順，墊高經 data/sidewalk-raises.js 由 sidewalk-surface.js 同時套用於顯示與行走。
