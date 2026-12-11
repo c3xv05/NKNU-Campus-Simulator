@@ -110,6 +110,14 @@
   - 分隔島與車道數為示意。
 - 校車、燕巢大門與和平入口外觀細修。和平校區只能駕駛從燕巢開來的車（和平沒有車庫）。
 
+## 地形海拔與校門口路段（2026-12-11）
+
+- **真實地形海拔**：`scripts/fetch-drive-elevation.py` 沿四條路線取樣 Mapzen Terrain Tiles / USGS SRTM（zoom 14，與燕巢校區 `SOURCES.md` 相同來源），寫入 `routes/source/drive-elevation.json`（每條路線約 16 m 一點）。
+  - `scripts/build-drive-route.py` 取代原本 0–36 m 的線性近似，改用真實海拔：燕巢校門約 91 m、沿校區聯絡道陡降至深中路約 55 m、橫山路降至約 30 m、高雄市區與和平校區約 7–15 m。
+  - 橫山以南（`lat < 22.76`）以 ±200 m 25 百分位下包絡壓低高樓／高架橋造成的 SRTM DSM 尖峰，再做高斯縱坡平滑（山區 70 m、平原 120 m）。
+  - `drive.html`／`drive.js` HUD 顯示即時「`海拔 XX m`」與坡度箭頭（`↗`／`↘`，|坡度| ≥ 2%）；`drive.js` 遠山改錨定於海拔 0 m；`drive-world.js` 路側建物、樹幹與校門柱基座向下延伸避免在斜坡懸空。
+- **校門口至深中路無中途路口**：`build-drive-route.py` 略過 `校區聯絡道` 與 `燕巢校區入口` 上非轉向的 OSRM 細支路口，保留右轉（或左轉）深中路的 T 字路口。
+
 ## 開發
 
 ```sh
@@ -118,6 +126,7 @@ python scripts/fetch-drive-way-tags.py           # 只在要更新 OSM way 標�
 python scripts/fetch-drive-scooter-paths.py      # 只在要更新機車專用道（SCOOTER_PATHS）的 OSM 線形時
 python scripts/fetch-drive-side-ways.py          # 只在要更新快慢車道（FRONTAGE_NAMES）的 OSM 平行 way 時
 python scripts/fetch-drive-route-source.py surface-n10   # 只在要更新國10下路線來源時
+python scripts/fetch-drive-elevation.py          # 只在要更新四條路線的 SRTM 地形海拔來源時
 python scripts/fetch-drive-landmarks.py highway surface --add surface-n10   # 只補新路線的地標
 python scripts/build-drive-route.py highway highway-north surface surface-n10
 node tests/drive-route.mjs

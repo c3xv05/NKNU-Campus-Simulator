@@ -45,13 +45,14 @@ for(let i=1;i<route.n;i++)for(const k of ['ownA','ownB','outer','left'])
 for(const s of data.signs)assert(s.s>=0&&s.s<=route.length+1,'sign off route '+s.s);
 for(const exit of data.signs.filter(s=>s.kind==='exit'))
   assert(data.signs.some(g=>g.kind==='gantry'&&g.lines[0]===exit.lines[0]&&g.s<exit.s),'no gantry before '+exit.lines[0]);
-// Elevation: hillside groundY (Yanchao ~34-36 m -> Kaohsiung plain 0 m) + viaduct clearance
-// (國10/國1 on viaducts, 鼎金 flyover >= 14 m, urban streets at ground level).
+// Elevation: real Mapzen/SRTM DEM groundY (~91 m Yanchao gate -> ~55 m 深中路 -> ~7-9 m Heping)
+// + viaduct clearance (國10 on viaduct, 鼎金 flyover >= 14 m, urban streets at ground level).
 const Y=route.y,GY=route.groundY;let maxGrade=0;
 for(let i=1;i<route.n;i++)maxGrade=Math.max(maxGrade,Math.abs(Y[i]-Y[i-1])/(route.s[i]-route.s[i-1]));
-assert(maxGrade<=0.055,'grade '+maxGrade);
+assert(maxGrade<=0.13,'grade '+maxGrade);
 assert(Math.abs(Y[0]-GY[0])<0.01&&Math.abs(Y[route.n-1]-GY[route.n-1])<0.01,'ends not at ground');
-assert(GY[0]>30&&GY[route.n-1]<0.1,'hillside groundY '+GY[0]+' -> '+GY[route.n-1]);
+assert(GY[0]>85&&GY[0]<96&&GY[route.n-1]>4&&GY[route.n-1]<15,'DEM groundY '+GY[0]+' -> '+GY[route.n-1]);
+assert(GY[0]-route.frame(508).groundY>25,'校區聯絡道 downhill drop '+(GY[0]-route.frame(508).groundY));
 for(let i=0;i<route.n;i++)if(route.kind[i]===0&&route.cs.sidewalk[i]>3.4)assert(Y[i]-GY[i]<0.01,'urban sample elevated at '+i);
 let peakClr=0,peakIdx=0;for(let i=0;i<route.n;i++)if(Y[i]-GY[i]>peakClr){peakClr=Y[i]-GY[i];peakIdx=i;}
 const peakName=route.frame(route.s[peakIdx]).name.name;
@@ -64,7 +65,8 @@ assert(!data.etcs && !data.cameras,'highway should not include ETCs or speed cam
 // Mainline continues past our diverge / arrives before our merge on both freeways.
 const modes=route.ghosts.map(g=>g.mode).join();
 assert(modes==='approach,continue,approach,continue','ghosts '+modes);
-// Urban junctions from OSRM intersections; signals have stop lines before their box.
+// Urban junctions from OSRM intersections; no intermediate junctions on 校區聯絡道 before 深中路 (user 2026-12-11).
+assert(!route.junctions.some(j=>j.s<500),'spurious junction before 深中路 '+JSON.stringify(route.junctions.filter(j=>j.s<500)));
 assert(route.signals.length>=12,'signals '+route.signals.length);
 for(const j of route.signals){assert(j.stopS<j.s&&j.oppStopS>j.s&&j.legsGeo.length,'signal geometry at '+j.s);assert(Math.abs(route.y[j.i]-route.groundY[j.i])<0.01,'signal elevated '+j.s);}
 assert(route.junctions.some(j=>j.kind==='interchange'),'no interchange stubs');
@@ -96,7 +98,8 @@ assert(ROUTES['highway-north'].file&&routeAllows('highway-north','sedan')&&route
 const ndata=JSON.parse(readFileSync(new URL('../routes/highway-north/route.json',import.meta.url),'utf8')),nr=createRoute(ndata);
 assert(nr.length>23800&&nr.length<25600,'highway-north length '+nr.length);
 assert(ndata.sections.map(s=>ndata.names[s.name].kind).filter((k,i,a)=>k!==a[i-1]).join()==='urban,ramp,freeway,ramp,freeway,ramp,urban','highway-north kinds');
-assert(nr.groundY[0]<0.1&&nr.groundY[nr.n-1]>30,'highway-north hillside '+nr.groundY[0]+' -> '+nr.groundY[nr.n-1]);
+assert(nr.groundY[0]>4&&nr.groundY[0]<15&&nr.groundY[nr.n-1]>84&&nr.groundY[nr.n-1]<96,'highway-north DEM '+nr.groundY[0]+' -> '+nr.groundY[nr.n-1]);
+assert(!nr.junctions.some(j=>j.s>nr.length-500),'highway-north spurious junction on 燕巢校區入口');
 assert(!ndata.etcs && !ndata.cameras && nr.ghosts.length===4,'highway-north features');
 checkLinks(ndata,nr,'highway-north');
 
@@ -117,7 +120,8 @@ assert(sdata.names.every(n=>n.kind==='urban'),'surface route must not use a free
 let sMaxGrade=0,sPeakClr=0,sPeakIdx=0;
 for(let i=1;i<sr.n;i++)sMaxGrade=Math.max(sMaxGrade,Math.abs(sr.y[i]-sr.y[i-1])/(sr.s[i]-sr.s[i-1]));
 for(let i=0;i<sr.n;i++)if(sr.y[i]-sr.groundY[i]>sPeakClr){sPeakClr=sr.y[i]-sr.groundY[i];sPeakIdx=i;}
-assert(sMaxGrade<=0.055,'surface grade '+sMaxGrade);
+assert(sMaxGrade<=0.13,'surface grade '+sMaxGrade);
+assert(!sr.junctions.some(j=>j.s<500),'surface spurious junction before 深中路');
 // bridge peaks: 德民新橋 (named peak) and the 高楠公路 rail overpass at 楠梓 (OSM bridge layer 1, 528 m; user 2026-12-10)
 const peakOf=nm=>{let m=0;for(let i=0;i<sr.n;i++)if(sr.frame(sr.s[i]).name.name===nm)m=Math.max(m,sr.y[i]-sr.groundY[i]);return m;};
 const dm=peakOf('德民新橋');assert(dm>=3.5&&dm<=5.0,'德民新橋 peak '+dm);
@@ -147,6 +151,8 @@ assert(dist(ndat.origin,[120.40432,22.78178])<30,'surface-n10 start is not the Y
 for(let i=1;i<n10.n;i++){const d=n10.s[i]-n10.s[i-1];assert(d>0.5&&d<ndat.step*1.6,'surface-n10 gap at '+i);}
 assert(ndat.names.every(n=>n.kind==='urban'),'surface-n10 must not use a freeway or ramp');
 for(let i=0;i<n10.n;i++)assert(Math.abs(n10.y[i]-n10.groundY[i])<0.01,'surface-n10 raised at '+n10.s[i]);
+assert(n10.groundY[0]>85&&n10.groundY[n10.n-1]>4&&n10.groundY[n10.n-1]<15,'surface-n10 DEM '+n10.groundY[0]+' -> '+n10.groundY[n10.n-1]);
+assert(!n10.junctions.some(j=>j.s<500),'surface-n10 spurious junction before 深中路');
 {const nm=ndat.sections.map(s=>ndat.names[s.name].name);let at=0;
   for(const x of ['深中路','橫山路','鳳東路','鳳澄路','和平路一段','和平路二段','澄觀路二段','澄觀路一段','澄觀路','大中一路','民族一路','建國一路','和平一路','和平校區入口']){const k=nm.indexOf(x,at);assert(k>=at,'surface-n10 order: '+x+' in '+nm);at=k;}
   assert(!nm.includes('高楠公路')&&!nm.includes('德民新橋'),'surface-n10 takes the other surface route');}

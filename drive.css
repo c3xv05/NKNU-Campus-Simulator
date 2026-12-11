@@ -12,6 +12,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #e8cfc2;outline-offset:3p
 .ref{font-size:12px;background:#3f6c58;border-radius:6px;padding:2px 7px;font-weight:700}
 .hud-speed{display:flex;align-items:baseline;gap:6px}
 #speedValue{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+#altitude{margin-left:6px;padding:2px 7px;border-radius:7px;background:#47514d;color:#ece6da;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 #limit{margin-left:auto;width:42px;height:42px;border-radius:50%;background:#f4f1ea;color:#3a3f3d;border:5px solid #b8796b;display:grid;place-items:center;font-weight:800;font-size:14px}
 #limit.over{animation:pulse 1s infinite}@keyframes pulse{50%{background:#e8cfc2}}
 #progressBar{height:6px;background:#47514d;border-radius:4px;overflow:hidden}#progressFill{display:block;height:100%;width:0;background:#c9b6a2}
@@ -61,6 +62,7 @@ small{font-size:12px;color:#d8d2c6}
  #hud{top:max(8px,env(safe-area-inset-top));left:8px;width:calc(100vw - 156px);max-width:250px;padding:8px 10px;gap:6px;border-radius:14px}
  .hud-road{font-size:14px;gap:5px}
  #speedValue{font-size:24px}
+ #altitude{margin-left:3px;padding:1px 5px;font-size:10px}
  #limit{width:34px;height:34px;border-width:4px;font-size:12px}
  .hud-drive button{min-height:30px;padding:4px 6px;font-size:11px}
  .hud-tools{grid-template-columns:repeat(3,1fr);gap:3px}
