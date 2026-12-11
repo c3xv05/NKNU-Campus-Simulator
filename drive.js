@@ -7,6 +7,7 @@
 // Cars and the school bus cannot be summoned: without a handoff only a developer may pick a model.
 // The surface route (民族路) also takes scooters (campus scooter + rider); the highway never does.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
+import { createTerrain } from './drive-terrain.js';
 import { createRoute, createMaterials, createChunkBuilder, disposeGroup, updateSignals, signalPhase, CHUNK_SAMPLES } from './drive-world.js';
 import { DRIVE_MODELS, buildVehicleMesh } from './vehicles/garage-cars.js';
 import { isDeveloper } from './developer-auth.js';
@@ -87,7 +88,7 @@ if (!routeInfo.file) {
 }
 
 setLoadProgress(25, '讀取路線資料…');
-const routeRes = await fetch(routeInfo.file);
+const [routeRes, terrainRes] = await Promise.all([fetch(routeInfo.file), fetch('./routes/terrain.json')]);
 if (!routeRes.ok) {
   $('loadBox')?.classList.add('error');
   setLoadProgress(100, '載入失敗');
@@ -96,7 +97,9 @@ if (!routeRes.ok) {
 }
 setLoadProgress(65, '建立路線…');
 const data = await routeRes.json();
-const route = createRoute(data);
+// shared ground of every drive route (drive-terrain.js); without it the ground beside the road stays level
+const terrain = terrainRes.ok ? createTerrain(await terrainRes.json()) : null;
+const route = createRoute(data, { terrain });
 setLoadProgress(100, '載入完成');
 if ($('loadBox')) $('loadBox').hidden = true;
 

@@ -112,11 +112,21 @@
 
 ## 地形海拔與校門口路段（2026-12-11）
 
-- **真實地形海拔**：`scripts/fetch-drive-elevation.py` 沿四條路線取樣 Mapzen Terrain Tiles / USGS SRTM（zoom 14，與燕巢校區 `SOURCES.md` 相同來源），寫入 `routes/source/drive-elevation.json`（每條路線約 16 m 一點）。
-  - `scripts/build-drive-route.py` 取代原本 0–36 m 的線性近似，改用真實海拔：燕巢校門約 91 m、沿校區聯絡道陡降至深中路約 55 m、橫山路降至約 30 m、高雄市區與和平校區約 7–15 m。
-  - 橫山以南（`lat < 22.76`）以 ±200 m 25 百分位下包絡壓低高樓／高架橋造成的 SRTM DSM 尖峰，再做高斯縱坡平滑（山區 70 m、平原 120 m）。
+- **真實地形海拔**：Mapzen Terrain Tiles / USGS SRTM（zoom 14，與燕巢校區 `SOURCES.md` 相同來源）。燕巢校門約 93 m、沿校區聯絡道陡降至深中路約 55 m、橫山路降至約 30 m、高雄市區與和平校區約 7–15 m。
+  - 2026-12-11 起改為**共用地形網格**（見下節「同一張地圖」），取代原本沿各路線取樣的 `drive-elevation.json`。
   - `drive.html`／`drive.js` HUD 顯示即時「`海拔 XX m`」與坡度箭頭（`↗`／`↘`，|坡度| ≥ 2%）；`drive.js` 遠山改錨定於海拔 0 m；`drive-world.js` 路側建物、樹幹與校門柱基座向下延伸避免在斜坡懸空。
 - **校門口至深中路無中途路口**：`build-drive-route.py` 略過 `校區聯絡道` 與 `燕巢校區入口` 上非轉向的 OSRM 細支路口，保留右轉（或左轉）深中路的 T 字路口。
+
+## 同一張地圖：共用座標與地形（2026-12-11）
+
+使用者要求國道與平面道路在同一張地圖上，才能臨時下交流道改走平面道路。第一步：
+- **共用座標**：四條路線（含 `highway-north`）都以燕巢大門 (120.40432, 22.78178) 為原點（`FRAME_ORIGIN`），x 向東、z 向南。各路線的 `campusLinks` 位移因此相同，`campus-link.js` 的 `highway-north` 不再有自己的位移。
+- **共用地形**：`scripts/fetch-drive-terrain.py` 讀 Terrarium 圖塊，寫出 `routes/terrain.json`：40 m 網格，只存路線 1 km 內的格子，約 150 KB。
+  - 平原用 ±200 m 25 百分位壓低高樓、高架造成的尖峰。
+  - 高斯平滑：山區 70 m、平原 120 m。
+- **讀取**：`drive-terrain.js`（JS）與 `build-drive-route.py` 的 `terrain_height()`（Python）用同一套 Catmull-Rom 雙三次內插，實測相差約 1 mm。
+- **路面高度**：路面地面高度 = 網格高度，加沿路 30 m 高斯縱坡（`ROAD_VCURVE`）與 12% 坡度上限（`ROAD_MAX_GRADE`）。
+- **路邊地形**：從車道、人行道外 3 m 起，在 25 m 內漸變到網格高度（`groundAtU`）。路邊建築、樹與地標也放在這個高度上。
 
 ## 開發
 
@@ -126,7 +136,7 @@ python scripts/fetch-drive-way-tags.py           # 只在要更新 OSM way 標�
 python scripts/fetch-drive-scooter-paths.py      # 只在要更新機車專用道（SCOOTER_PATHS）的 OSM 線形時
 python scripts/fetch-drive-side-ways.py          # 只在要更新快慢車道（FRONTAGE_NAMES）的 OSM 平行 way 時
 python scripts/fetch-drive-route-source.py surface-n10   # 只在要更新國10下路線來源時
-python scripts/fetch-drive-elevation.py          # 只在要更新四條路線的 SRTM 地形海拔來源時
+python scripts/fetch-drive-terrain.py            # 只在要更新共用地形網格（routes/terrain.json）時
 python scripts/fetch-drive-landmarks.py highway surface --add surface-n10   # 只補新路線的地標
 python scripts/build-drive-route.py highway highway-north surface surface-n10
 node tests/drive-route.mjs

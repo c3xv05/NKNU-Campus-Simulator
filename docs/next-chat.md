@@ -1,5 +1,18 @@
 # 新對話接續摘要
 
+## 2026-12-11（兩校區路程：四條路線同一張地圖、共用地形）
+
+使用者要求匝道照實際位置重畫、可臨時下交流道改走平面道路；計畫分三步，本次完成第 1 步。
+- **共用座標**：四條路線（含北上國道）改用同一個座標系，原點為燕巢校門（`FRAME_ORIGIN = (120.40432, 22.78178)`），不再各自以路線起點為原點。`campus-link.js` 的 `CAMPUSES` 偏移改為燕巢 `[-274.74, 524.84]`、和平 `[8511.08, -17377.57]`，四條路線共用，北上國道不再有獨立偏移。
+- **共用地形**：新增 `scripts/fetch-drive-terrain.py` → `routes/terrain.json`（Terrarium／SRTM z14，40 m 網格，只留路線 1 km 內，152 KB），取代上一筆的 `fetch-drive-elevation.py`／`drive-elevation.json`（已刪除）。
+  - 執行端 `drive-terrain.js` 以雙三次內插取高；`build-drive-route.py` 以同一演算法（誤差約 1 mm）沿路取樣，做 30 m 豎曲線平滑與 12% 坡度上限。
+  - 路側地形在人行道外 3 m 起，以 25 m 漸變接到網格（`groundAtU`）。路側建物、樹、地標也都改用這個高度。
+  - 與上一版各路線各自取樣相比，路面平均差 1.2–1.5 m，最大 4.5–6 m。
+- **待辦**（已獲使用者同意的計畫）：
+  - 第 2 步：依 OSM `routes/source/interchanges-osm.json`（`scripts/fetch-drive-interchanges.py`）重畫燕巢、仁武、鼎金系統、高雄交流道的全部匝道。
+  - 第 3 步：路網化，在交流道或路口自動換路線；機車禁入國道匝道。
+- **驗證**：`tests/drive-route.mjs`、`tests/drive-route-browser.mjs` 通過。
+
 ## 2026-12-11（歸燕食巢 4F 乙丙梯之間改隔為練舞室）
 
 依使用者指示（`scripts/build-swallow-interior.py`、`buildings/swallow-restaurant/interior.json`）：

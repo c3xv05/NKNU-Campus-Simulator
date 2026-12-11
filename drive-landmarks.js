@@ -436,7 +436,9 @@ export function createLandmarkBuilder(THREE, route, mats) {
       if (l.view) guideSign(group, l, ox, oz);
       const other = (x, z) => { const h = route.landmarkOnly(x, z, 2, l); return !!h && h.kind !== 'park' && h.area < l.area; };
       const g = new THREE.Group(); g.name = 'landmark:' + l.name; g.userData.landmark = l.id;
-      g.position.y = route.groundY ? route.groundY[l.i] : 0;
+      // on the shared terrain (drive-terrain.js) at the landmark, level with the road near it
+      const [lx, lz] = l.centre || l.at || [0, 0];
+      g.position.y = route.groundAtU && route.terrain ? route.groundAtU(l.i, route.project(lx, lz, l.s).u) : (route.groundY ? route.groundY[l.i] : 0);
       group.add(g);
       if ((l.kind === 'school' || l.kind === 'university') && l.poly && l.area > 2500) campus(g, l, ox, oz, rand, other);
       else if (l.kind === 'temple') temple(g, l, ox, oz);
