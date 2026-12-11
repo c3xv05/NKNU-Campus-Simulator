@@ -6,9 +6,13 @@
 // turn back at any time; reaching a campus gate drives straight into that campus page.
 // Cars and the school bus cannot be summoned: without a handoff only a developer may pick a model.
 // The surface route (民族路) also takes scooters (campus scooter + rider); the highway never does.
+// All routes and the OSM interchange ramps / mainlines are one road network (drive-network.js): the
+// car drives one road at a time and moves onto another where it leaves its road onto it, so a
+// driver may leave the freeway at an interchange for a surface road (scooters never enter a ramp).
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
 import { createTerrain } from './drive-terrain.js';
-import { createRoute, createMaterials, createChunkBuilder, disposeGroup, updateSignals, signalPhase, CHUNK_SAMPLES } from './drive-world.js';
+import { createMaterials, createChunkBuilder, disposeGroup, updateSignals, signalPhase, CHUNK_SAMPLES } from './drive-world.js';
+import { createNetwork, ROUTE_ORDER } from './drive-network.js';
 import { DRIVE_MODELS, buildVehicleMesh } from './vehicles/garage-cars.js';
 import { isDeveloper } from './developer-auth.js';
 import { CAMPUSES, DRIVE_HANDOFF, DRIVE_PROGRESS, CAMPUS_ARRIVAL, PROGRESS_MAX_AGE, ROUTES, routeAllows, gateSide, toCampus, readFresh, saveTimePref, readTimePref, saveAudioPref, readAudioPref, saveWeatherPref, readWeatherPref } from './campus-link.js';
@@ -44,11 +48,14 @@ document.addEventListener('contextmenu', e => { if (matchMedia('(pointer:coarse)
 document.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
 
 const params = new URLSearchParams(location.search);
-const routeId = ROUTES[params.get('route')] ? params.get('route') : 'surface-n10';
-const routeInfo = ROUTES[routeId];
-const startCampus = routeInfo.startCampus || 'yanchao';
-const endCampus = routeInfo.endCampus || 'heping';
-const destFor = dir => dir > 0 ? endCampus : startCampus;
+// routeId / routeInfo / startCampus / endCampus: the route being followed (nav); it changes when the
+// car moves onto another route of the network.
+let routeId = ROUTES[params.get('route')] ? params.get('route') : 'surface-n10';
+let routeInfo = ROUTES[routeId];
+let startCampus = routeInfo.startCampus || 'yanchao';
+let endCampus = routeInfo.endCampus || 'heping';
+// on an interchange strip the destination is the one of the route followed before it (car.navDir)
+const destFor = dir => ((route && !route.full) ? car.navDir : dir) > 0 ? endCampus : startCampus;
 
 function readHandoff() {
   const h = readFresh(DRIVE_HANDOFF);
@@ -88,19 +95,21 @@ if (!routeInfo.file) {
 }
 
 setLoadProgress(25, '讀取路線資料…');
-const [routeRes, terrainRes, ixRes] = await Promise.all([fetch(routeInfo.file), fetch('./routes/terrain.json'), fetch('./routes/interchanges.json')]);
-if (!routeRes.ok) {
+const [routeResList, terrainRes, ixRes] = await Promise.all([Promise.all(ROUTE_ORDER.map(id => fetch(ROUTES[id].file))), fetch('./routes/terrain.json'), fetch('./routes/interchanges.json')]);
+if (routeResList.some(r => !r.ok)) {
   $('loadBox')?.classList.add('error');
   setLoadProgress(100, '載入失敗');
   $('startText').textContent = '路線資料載入失敗，請重新整理後再試。';
   throw new Error('route fetch failed');
 }
 setLoadProgress(65, '建立路線…');
-const data = await routeRes.json();
+const routeDataList = await Promise.all(routeResList.map(r => r.json()));
 // shared ground of every drive route (drive-terrain.js); without it the ground beside the road stays level
 const terrain = terrainRes.ok ? createTerrain(await terrainRes.json()) : null;
 const interchanges = ixRes.ok ? await ixRes.json() : null;   // OSM ramps and mainlines (build-drive-interchanges.py)
-const route = createRoute(data, { terrain, interchanges });
+const net = createNetwork({ routes: ROUTE_ORDER.map((id, k) => ({ id, data: routeDataList[k], info: ROUTES[id] })), interchanges, terrain });
+// route: the road the car is on (a route or an interchange strip); nav: the route being followed
+let route = net.byId[routeId], data = route.data, nav = route;
 setLoadProgress(100, '載入完成');
 if ($('loadBox')) $('loadBox').hidden = true;
 
@@ -197,8 +206,14 @@ dayNight.setLamps({
     mats.building.emissiveIntensity = n * 0.25;
   },
 });
-const buildChunk = createChunkBuilder(THREE, route, mats);
-const chunks = new Map();
+const builders = new Map();
+const builderFor = r => { if (!builders.has(r.idx)) builders.set(r.idx, createChunkBuilder(THREE, r, mats, { roadOnly: !r.full, network: net })); return builders.get(r.idx); };
+const chunkCentres = net.roads.map(r => {
+  const list = [];
+  for (let c = 0; c * CHUNK_SAMPLES < r.n - 1; c++) { const i = Math.min(r.n - 1, c * CHUNK_SAMPLES + CHUNK_SAMPLES / 2); list.push([r.x[i], r.z[i]]); }
+  return list;
+});
+const chunks = new Map();   // `${road idx}:${chunk}` → group
 const world = { ox: 0, oz: 0 };
 
 // Weather: clear / cloudy / rain (Kaohsiung afternoon thunderstorm)
@@ -225,19 +240,23 @@ const rainSystem = (() => {
 const cloudyTint = new THREE.Color(0x8e9699), rainTint = new THREE.Color(0x525c64);
 
 function placeChunk(g) { g.position.set(g.userData.ox - world.ox, 0, g.userData.oz - world.oz); g.updateMatrixWorld(true); }
-function updateChunks(sCar) {
-  const cur = Math.floor(route.indexAt(sCar) / CHUNK_SAMPLES);
-  const ahead = car.dir > 0 ? [-1, 4] : [-4, 1];
-  const want = new Set();
-  for (let c = cur + ahead[0]; c <= cur + ahead[1]; c++) if (c >= 0 && c * CHUNK_SAMPLES < route.n - 1) want.add(c);
-  for (const [c, g] of chunks) if (!want.has(c)) { scene.remove(g); disposeGroup(g); chunks.delete(c); }
+// Every road of the network streams the chunks (400 m) whose middle is near the car: up to 1.5 km
+// ahead, 0.7 km behind; the nearest are built first.
+function updateChunks() {
+  const hx = -Math.sin(car.heading) * (car.v < 0 ? -1 : 1), hz = -Math.cos(car.heading) * (car.v < 0 ? -1 : 1);
+  const want = new Map();
+  for (const r of net.roads) chunkCentres[r.idx].forEach(([x, z], c) => {
+    const dx = x - car.x, dz = z - car.z, d = Math.hypot(dx, dz);
+    if (d < (dx * hx + dz * hz > 0 ? 1500 : 700)) want.set(r.idx + ':' + c, [d, r, c]);
+  });
+  for (const [k, g] of chunks) if (!want.has(k)) { scene.remove(g); disposeGroup(g); chunks.delete(k); }
   const maxBuild = car.autopilot && car.mult >= 5 ? 5 : 2;
   let built = 0;
-  for (const c of [...want].sort((a, b) => Math.abs(a - cur) - Math.abs(b - cur))) {
-    if (chunks.has(c)) continue;
-    if (built >= maxBuild && Math.abs(c - cur) > 1) break;
-    const g = buildChunk(c); if (!g) continue;
-    placeChunk(g); scene.add(g); chunks.set(c, g); built++;
+  for (const [k, [d, r, c]] of [...want].sort((a, b) => a[1][0] - b[1][0])) {
+    if (chunks.has(k)) continue;
+    if (built >= maxBuild && d > 450) break;
+    const g = builderFor(r)(c); if (!g) continue;
+    placeChunk(g); scene.add(g); chunks.set(k, g); built++;
   }
 }
 function rebase(x, z) {
@@ -251,14 +270,20 @@ function rebase(x, z) {
 // towards endCampus (increasing s), -1 towards startCampus.
 // ---------------------------------------------------------------------------------------------
 const car = { x: 0, z: 0, heading: 0, v: 0, s: 4, u: 0, dir: 1, lane: 0, steer: 0, spec: null, mesh: null, cockpit: null, autopilot: false, passenger: false, view: 'chase', mult: 5, simTime: 0, realTime: 0, done: false, redRuns: 0, maxKmh: 0, distance: 0, noScooterWarns: 0, overtakeAt: 0 };
+const CAR = car;          // the real car where a function shadows `car` with its view along the route followed
+const curRoad = () => route;
 const keys = {};
 const touch = { left: false, right: false, gas: false, brake: false };
 
-// Time at the real limits from each sample to either end (for the ETA).
-const tToEnd = new Float64Array(route.n), tToStart = new Float64Array(route.n);
-const limitAtSample = i => (data.samples.limit ? data.samples.limit[i] : data.names[data.samples.name[i]].limit) * KMH;
-for (let i = route.n - 2; i >= 0; i--) tToEnd[i] = tToEnd[i + 1] + (route.s[i + 1] - route.s[i]) / limitAtSample(i);
-for (let i = 1; i < route.n; i++) tToStart[i] = tToStart[i - 1] + (route.s[i] - route.s[i - 1]) / limitAtSample(i);
+// Time at the real limits from each sample to either end of a route (for the ETA).
+function etaTable(r) {
+  if (r.eta) return r.eta;
+  const d = r.data, toEnd = new Float64Array(r.n), toStart = new Float64Array(r.n);
+  const lim = i => (d.samples.limit ? d.samples.limit[i] : d.names[d.samples.name[i]].limit) * KMH;
+  for (let i = r.n - 2; i >= 0; i--) toEnd[i] = toEnd[i + 1] + (r.s[i + 1] - r.s[i]) / lim(i);
+  for (let i = 1; i < r.n; i++) toStart[i] = toStart[i - 1] + (r.s[i] - r.s[i - 1]) / lim(i);
+  return (r.eta = { toEnd, toStart });
+}
 
 const clampS = s => Math.max(0, Math.min(route.length, s));
 function curveLimit(sFrom, ahead, dir = 1) {
@@ -316,7 +341,7 @@ const tHeadMat = new THREE.MeshBasicMaterial({ color: 0xfff5d6 });
 const tBrakeDim = new THREE.MeshBasicMaterial({ color: 0x7a1c1c });
 const tBrakeBright = new THREE.MeshBasicMaterial({ color: 0xff2b2b });
 const riderMats = [0x3f6478, 0x9b2d30, 0xc9b99b, 0x2b2f33].map(c => new THREE.MeshLambertMaterial({ color: c }));
-const SCOOTER_SHARE = routeInfo.allows.includes('scooter') ? 0.3 : 0;   // scooters only where they may ride
+const scooterShare = () => route.allows.includes('scooter') ? 0.3 : 0;   // scooters only where they may ride
 const glassMat = new THREE.MeshLambertMaterial({ color: 0x2c3a44 });
 const bodyMats = trafficColours.map(c => new THREE.MeshLambertMaterial({ color: c }));
 const traffic = [];
@@ -336,7 +361,7 @@ function spawnTraffic(s, dir) {
   if (s < 10 || s > route.length - 30) return null;
   const f = route.frame(s);
   if (dir < 0 && f.opp < 0.5) return null;
-  const lanes = Math.max(1, Math.round(f.lanes)), scooter = Math.random() < SCOOTER_SHARE;
+  const lanes = Math.max(1, Math.round(f.lanes)), scooter = Math.random() < scooterShare();
   const t = { s, dir, scooter, lane: scooter ? lanes - 1 : Math.floor(Math.random() * lanes), v: f.limit * KMH * 0.85, want: 0.8 + Math.random() * 0.2, mesh: trafficMesh(Math.random(), scooter) };
   traffic.push(t); return t;
 }
@@ -456,7 +481,7 @@ function saveProgress() {
   if (!started || car.done || !car.spec || car.developerTest) return;
   try {
     sessionStorage.setItem(DRIVE_PROGRESS, JSON.stringify({
-      route: routeId, vehicle: car.spec.id, color: car.color, from: car.from, passenger: car.passenger,
+      route: routeId, road: route.id, navDir: navDir(), vehicle: car.spec.id, color: car.color, from: car.from, passenger: car.passenger,
       pos: [car.x, car.z], heading: car.heading, speed: car.v, s: car.s, u: car.u, dir: car.dir,
       simTime: car.simTime, realTime: car.realTime, redRuns: car.redRuns,
       maxKmh: car.maxKmh, distance: car.distance,
@@ -486,7 +511,8 @@ function start(h, developerTest = false) {
   car.from = h.from === 'heping' ? 'heping' : 'yanchao';
   if (h.pos) {
     car.x = h.pos[0]; car.z = h.pos[1]; car.heading = h.heading || 0; car.v = Math.max(0, h.speed || 0);
-    const p = route.project(car.x, car.z, h.s ?? null); car.s = p.s; car.u = p.u;
+    if (h.road && net.byId[h.road] && !net.byId[h.road].full) { route = net.byId[h.road]; data = route.data; car.navDir = h.navDir === -1 ? -1 : 1; }
+    const p = route.project(car.x, car.z, h.road === route.id ? h.s ?? null : null); car.s = p.s; car.u = p.u;
     const f = route.frame(clampS(car.s));
     car.dir = h.dir === 1 || h.dir === -1 ? h.dir : ((-Math.sin(car.heading) * f.tx - Math.cos(car.heading) * f.tz) >= 0 ? 1 : -1);
   } else {
@@ -501,7 +527,7 @@ function start(h, developerTest = false) {
   if (car.passenger) car.view = 'window';
   car.lane = preferredLane(laneCentres(route.frame(clampS(car.s)), car.dir));
   rebase(car.x, car.z);
-  updateChunks(car.s); updateChunks(car.s);
+  updateChunks(); updateChunks();
   seedTraffic();
   $('start').hidden = true; $('hud').hidden = false; $('minimapBox').hidden = false;
   $('hint').hidden = car.passenger || matchMedia('(pointer:coarse)').matches;
@@ -519,6 +545,106 @@ function start(h, developerTest = false) {
   last = performance.now();
   requestAnimationFrame(loop);
 }
+// ---------------------------------------------------------------------------------------------
+// Road network (drive-network.js): the car drives one road at a time. Where it leaves its road onto
+// another road at the same level (an interchange ramp, the mainline, the surface road below a ramp's
+// end) it moves onto that road; scooters never enter a freeway road. The autopilot follows its route,
+// or an interchange strip to its end and then the road it joins.
+// ---------------------------------------------------------------------------------------------
+const vehicleKind = () => car.spec.scooter ? 'scooter' : car.spec.id === 'school-bus' ? 'bus' : 'car';
+const usable = r => r.allows.includes(vehicleKind());
+const navDir = () => route.full ? car.dir : (car.navDir || 1);
+// Follow route r: HUD, minimap, destination and gates; the address bar names it so a reload resumes it.
+function setNav(r) {
+  if (nav === r) return;
+  nav = r; routeId = r.id; routeInfo = r.info; startCampus = r.startCampus; endCampus = r.endCampus;
+  refreshNavCaches();
+  try { const q = new URLSearchParams(location.search); q.set('route', routeId); history.replaceState(null, '', location.pathname + '?' + q); } catch {}
+}
+// Put the car on road r at (s, u) travelling dir (+1 = along r).
+function setRoad(r, s, u, dir, quiet = false) {
+  if (route.full) car.navDir = car.dir;
+  const changedNav = r.full && r !== nav;
+  route = r; data = r.data;
+  if (r.full) setNav(r);
+  car.s = s; car.u = u; car.dir = dir; car.navS = null;
+  const lanes = laneCentres(route.frame(clampS(s)), dir);
+  car.lane = lanes.reduce((best, uu, k) => Math.abs(uu - u) < Math.abs(lanes[best] - u) ? k : best, 0);
+  lastSign = -1; signToastAt = now() + 1500;   // no toast for the signs already passed on the new route
+  seedTraffic();
+  if (r.full && dir < 0) { preferNatural(); if (route !== r) return; }
+  if (quiet) return;
+  if (changedNav) toast(`改走${routeInfo.short} · 前往${CAMPUSES[destFor(dir)].label}`, 2400);
+  else if (!r.full) toast(`駛入 ${r.data.names[0].name}`, 1800);
+}
+// Another road whose carriageway holds (x, z) at height y, entered in a direction it allows.
+// off: the car has left its own road; otherwise (a strip running on a route) only the road that
+// draws this stretch. Roads drawn by ours, or drawing ours here, are the same carriageway.
+function findTransfer(x, z, y, off, fi, margin = off ? 0.3 : 1.5) {
+  const sg = Math.sign(car.v) || 1, fx = -Math.sin(car.heading) * sg, fz = -Math.cos(car.heading) * sg;
+  const options = [];
+  let blocked = null;
+  for (const c of net.roadsAt(x, z, y, { margin, exclude: route, dy: 1.2 })) {
+    // a ramp drawn by our road here is still taken (that is how it leaves); a twin route is not
+    if (off && ((c.road.full && c.road.shadowBy[c.f.i] === route.idx) || route.shadowBy[fi] === c.road.idx)) continue;
+    if (!off && c.road.idx !== route.shadowBy[fi]) continue;
+    const dir = c.f.tx * fx + c.f.tz * fz >= 0 ? 1 : -1;
+    if (c.f.opp < 0.5 && dir < 0) continue;
+    if (!usable(c.road)) { blocked = c; continue; }
+    options.push({ ...c, dir });
+  }
+  // a route travelled its own way, then a strip, then a route travelled backwards
+  // (a route whose stretch here is drawn by another one comes after the one drawing it)
+  const rank = o => (o.road.full ? (o.dir > 0 ? 0 : 2) : 1) * 1000 + (o.road.shadow[o.f.i] ? 500 : 0) + o.road.idx;
+  options.sort((a, b) => rank(a) - rank(b));
+  if (!options.length && blocked && off && car.spec.scooter && now() - (car.noScooterAt || 0) > 3500) {
+    toast('⛔ 機車不得行駛國道及交流道匝道', 2600); car.noScooterAt = now(); car.noScooterWarns++;
+  }
+  return options[0] || null;
+}
+// After turning back on a route, follow the route that runs this way here, if there is one
+// (e.g. 國道 → 國道北上), so the autopilot takes that direction's own ramps.
+function preferNatural() {
+  if (!route.full || car.dir > 0) return;
+  const y = route.heightAt(clampS(car.s), car.u);
+  for (const c of net.roadsAt(car.x, car.z, y, { margin: -3.5, exclude: route, dy: 0.8 })) {   // twin centre lines differ by a few metres
+    if (!c.road.full || !usable(c.road) || c.road.endCampus !== startCampus) continue;
+    if (c.f.tx * route.frame(clampS(car.s)).tx + c.f.tz * route.frame(clampS(car.s)).tz > -0.8) continue;
+    const fc = c.road.frame(Math.max(0, Math.min(c.road.length, c.s)));
+    setRoad(c.road, c.s, Math.max(fc.left + 1, Math.min(fc.outer - 1, c.u)), 1, true);
+    return;
+  }
+}
+// Autopilot / manual on an interchange strip: onto the route drawing this stretch, or at the strip's
+// end onto the road it joins.
+function stripTransfer() {
+  if (route.full) return false;
+  const fi = route.indexAt(clampS(car.s));
+  if (route.shadowBy[fi] >= 0) {
+    const tr = findTransfer(car.x, car.z, route.heightAt(clampS(car.s), car.u), false, fi);
+    if (tr) { setRoad(tr.road, tr.s, tr.u, tr.dir); return true; }
+  }
+  if (car.s < route.length - 0.5) return false;
+  const f = route.frame(route.length), x = f.x + f.tx * 1.5 - f.tz * car.u, z = f.z + f.tz * 1.5 + f.tx * car.u;
+  // (a ramp's end may lie a little beyond the modelled width of the road it joins)
+  const tr = findTransfer(x, z, f.y, true, route.n - 1, -4.5) || findTransfer(f.x + f.tx * 1.5, f.z + f.tz * 1.5, f.y, true, route.n - 1, -4.5);
+  if (tr) { setRoad(tr.road, tr.s, tr.u, tr.dir); clampToRoad(); return true; }
+  deadEnd();
+  return false;
+}
+// Keep the car inside the carriageway it has just joined.
+function clampToRoad() {
+  const f = route.frame(clampS(car.s)), [lo, hi] = roadBounds(f, car.u, car.s);
+  car.u = Math.max(lo, Math.min(hi, car.u));
+  const uc = route.clampU(f.i, car.u); car.x = f.x - f.tz * uc; car.z = f.z + f.tx * uc;
+}
+// The end of a ramp onto a road outside the model.
+function deadEnd() {
+  if (now() - (car.deadEndAt || 0) < 5000) return;
+  car.deadEndAt = now();
+  toast(`${route.data.names[0].name}通往的道路不在模型範圍內，請倒車返回`, 3200);
+}
+
 // Put the car on the first lane of its direction at s (developer jumps and tests).
 function placeAt(s) {
   car.s = Math.max(1, Math.min(route.length - 1, s));
@@ -656,6 +782,7 @@ function turnBack() {
   const lanes = laneCentres(f, car.dir); car.lane = preferredLane(lanes); car.u = lanes[car.lane];
   lastSign = -1;
   seedTraffic();
+  preferNatural();
   toast(`折返 · 前往${CAMPUSES[destFor(car.dir)].label}`);
 }
 
@@ -702,7 +829,7 @@ if ($('mapCloseBtn')) $('mapCloseBtn').onclick = () => closeMapModal();
 if ($('mapModal')) $('mapModal').addEventListener('click', e => { if (e.target === $('mapModal')) closeMapModal(); });
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); minimap.cacheKey = ''; });
 
-function jumpTo(s) { placeAt(s); car.v = Math.min(car.v, 60 * KMH); rebase(car.x, car.z); seedTraffic(); lastSign = -1; }
+function jumpTo(s) { if (route !== nav) { car.dir = navDir(); route = nav; data = nav.data; } placeAt(s); car.v = Math.min(car.v, 60 * KMH); rebase(car.x, car.z); seedTraffic(); lastSign = -1; }
 
 let last = performance.now(), lastSaveAt = 0;
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
@@ -783,7 +910,8 @@ function tryAutopilotOvertake(f, lanes, target) {
 }
 
 function checkPassengerPA() {
-  if (!car.passenger) return;
+  if (!CAR.passenger) return;
+  const car = navView(), route = nav;
   const destLabel = CAMPUSES[destFor(car.dir)].label;
   const rem = car.dir > 0 ? route.length - car.s : car.s;
   if (!paMidDone && rem < route.length * 0.52 && rem > 1200) {
@@ -832,6 +960,7 @@ function step(realDt) {
       car.u += (want - car.u) * Math.min(1, subReal * 2.4);
       const g = route.frame(clampS(car.s)), uc = route.clampU(g.i, car.u);
       car.x = g.x - g.tz * uc; car.z = g.z + g.tx * uc; car.heading = headingFor(g, car.dir);
+      if (!route.full && !stripTransfer() && car.s >= route.length - 0.5) { car.s = route.length - 0.5; car.v = 0; }
       if (jAhead && (stopLine(jAhead, car.dir) - (car.s + car.dir * car.spec.len / 2)) * car.dir < 0 && signalPhase(jAhead, car.simTime).state === 'red' && (stopLine(jAhead, car.dir) - frontBefore) * car.dir >= 0) {
         car.s = stopLine(jAhead, car.dir) - car.dir * car.spec.len / 2; car.v = 0;
       }
@@ -856,9 +985,20 @@ function step(realDt) {
   }
   blockByTraffic(realDt);
   const nx = car.x - Math.sin(car.heading) * car.v * realDt, nz = car.z - Math.cos(car.heading) * car.v * realDt;
-  const p = route.project(nx, nz, car.s);
-  const f = route.frame(clampS(p.s));
-  const [lo, hi] = roadBounds(f, car.u, p.s);
+  const xBefore = car.x, zBefore = car.z;
+  let p = route.project(nx, nz, car.s);
+  let f = route.frame(clampS(p.s));
+  let [lo, hi] = roadBounds(f, car.u, p.s);
+  // leaving our road onto another one (or a strip reaching the route that draws it): change roads
+  const offRoad = p.u < lo || p.u > hi || p.s < -0.5 || p.s > route.length + 0.5;
+  if (offRoad || (!route.full && route.shadowBy[f.i] >= 0)) {
+    const atEnd = !route.full && p.s > route.length + 0.5;
+    const tr = findTransfer(nx, nz, route.heightAt(clampS(car.s), car.u), offRoad, f.i, atEnd ? -4.5 : undefined);
+    if (tr) {
+      setRoad(tr.road, tr.s, tr.u, tr.dir);
+      p = { s: car.s, u: car.u }; f = route.frame(clampS(p.s)); [lo, hi] = roadBounds(f, car.u, p.s);
+    } else if (atEnd) { p = { s: route.length + 0.5, u: p.u }; car.v = Math.min(car.v, 0); deadEnd(); }   // strip end without a road
+  }
   let u = p.u;
   if (u < lo || u > hi) {
     u = Math.max(lo, Math.min(hi, u));
@@ -871,13 +1011,13 @@ function step(realDt) {
   }
   const uc = route.clampU(f.i, u);
   car.s = p.s; car.u = u; car.x = f.x - f.tz * uc; car.z = f.z + f.tx * uc;
-  car.distance += Math.abs(car.s - sBefore);
+  car.distance += Math.hypot(car.x - xBefore, car.z - zBefore);
   car.maxKmh = Math.max(car.maxKmh, Math.abs(car.v) * 3.6);
   // travel direction follows the motion along the road
   const along = (-Math.sin(car.heading) * f.tx - Math.cos(car.heading) * f.tz) * Math.sign(car.v);
   if (Math.abs(car.v) > 0.5 && Math.abs(along) > 0.3) {
     const d = along > 0 ? 1 : -1;
-    if (d !== car.dir) { car.dir = d; lastSign = -1; seedTraffic(); toast(`折返 · 前往${CAMPUSES[destFor(d)].label}`); }
+    if (d !== car.dir && !(f.opp < 0.5 && !route.full)) { car.dir = d; lastSign = -1; seedTraffic(); preferNatural(); toast(`折返 · 前往${CAMPUSES[destFor(car.dir)].label}`); }
   }
   // driving against the lanes of a divided road
   const wrongWay = f.opp > 0.5 && Math.abs(car.v) > 2 && car.dir * Math.sign(car.u) < 0 && Math.abs(car.u) > 1.5;
@@ -928,6 +1068,7 @@ function blockByTraffic(dt) {
 
 // Reaching either campus gate drives straight into that campus page.
 function checkGates() {
+  if (!route.full) return;
   for (const [campus, near] of [[startCampus, car.s < 40], [endCampus, car.s > route.length - 40]]) {
     if (!near) continue;
     const [cx, cz] = toCampus(campus, car.x, car.z, routeId);
@@ -981,7 +1122,7 @@ function render(realDt) {
     placeMesh(t.mesh, t.s, u, headingFor(tf, t.dir), t.dir);
   }
   updateCrossTraffic(realDt * mult);
-  updateChunks(car.s);
+  updateChunks();
   for (const g of chunks.values()) updateSignals(g, car.simTime);
 
   dayNight.update(car.mesh.position, f.y);
@@ -1092,9 +1233,17 @@ function render(realDt) {
 }
 
 // Passing a landmark (OSM): a short toast with its name (schools, temples, hospitals, …).
-const passLandmarks = route.landmarks.filter(l => MAJOR_KINDS.has(l.kind) && l.dist < 160);
+let passLandmarks = [];
 let lastLandmarkS = null, landmarkToastAt = 0, signToastAt = 0;
+// The car seen along the route followed (nav): its own s / dir there, also while on an interchange strip.
+function navView() {
+  if (route === nav) return car;
+  const p = nav.project(car.x, car.z, car.navS ?? null);
+  car.navS = p.s;
+  return { ...car, s: p.s, u: p.u, dir: car.navDir || 1 };
+}
 function announceLandmarks() {
+  const car = navView();
   const s = car.s;
   if (lastLandmarkS === null || Math.abs(s - lastLandmarkS) > 300) { lastLandmarkS = s; return; }
   const a = Math.min(lastLandmarkS, s), b = Math.max(lastLandmarkS, s);
@@ -1107,11 +1256,12 @@ function announceLandmarks() {
 
 function updateHud(f) {
   announceLandmarks();
+  const car = navView(), route = nav, data = nav.data, clampS = s => Math.max(0, Math.min(route.length, s));
   const kmh = Math.round(Math.abs(car.v) * 3.6);
   $('speedValue').textContent = kmh;
   const altEl = $('altitude');
   if (altEl) {
-    const alt = Math.round(route.heightAt(clampS(car.s), car.u));
+    const alt = Math.round(CAR.mesh.position.y);
     const pct = Math.round(f.grade * car.dir * 100);
     const arrow = pct >= 2 ? ` ↗${pct}%` : pct <= -2 ? ` ↘${Math.abs(pct)}%` : '';
     altEl.textContent = `海拔 ${alt} m${arrow}`;
@@ -1125,8 +1275,8 @@ function updateHud(f) {
   const left = car.dir > 0 ? Math.max(0, route.length - car.s) : Math.max(0, car.s);
   const done = car.dir > 0 ? car.s / route.length : 1 - car.s / route.length;
   $('progressFill').style.width = (100 * Math.max(0, Math.min(1, done))).toFixed(1) + '%';
-  const i = route.indexAt(clampS(car.s)), mult = car.autopilot ? car.mult : 1;
-  const eta = (car.dir > 0 ? tToEnd[i] : tToStart[i]) / mult;
+  const i = route.indexAt(clampS(car.s)), mult = car.autopilot ? car.mult : 1, eta0 = etaTable(route);
+  const eta = (car.dir > 0 ? eta0.toEnd[i] : eta0.toStart[i]) / mult;
   $('progressText').textContent = `前往${CAMPUSES[dest].label} · 剩 ${(left / 1000).toFixed(1)} km · 依速限約 ${formatDuration(eta)}（${mult}×）`;
   const signCd = car.autopilot && car.mult >= 10 ? 2600 : 0;
   if (car.dir > 0) {
@@ -1144,8 +1294,8 @@ function updateHud(f) {
   const oneWay = f.opp < 0.5;
   $('turnButton').disabled = car.passenger || !car.autopilot || oneWay;
   $('turnButton').title = oneWay ? '單向匝道無法折返' : '自動駕駛時折返（B）';
-  const j = nextSignal(car.s + car.dir * car.spec.len / 2, car.dir), hint = $('signalHint');
-  const dj = j ? (stopLine(j, car.dir) - (car.s + car.dir * car.spec.len / 2)) * car.dir : Infinity;
+  const j = nextSignal(CAR.s + CAR.dir * car.spec.len / 2, CAR.dir), hint = $('signalHint');
+  const dj = j ? (stopLine(j, CAR.dir) - (CAR.s + CAR.dir * car.spec.len / 2)) * CAR.dir : Infinity;
   hint.hidden = !(dj < 220);
   if (!hint.hidden) {
     const ph = signalPhase(j, car.simTime), label = { red: '紅燈', yellow: '黃燈', green: '綠燈' }[ph.state];
@@ -1160,11 +1310,17 @@ function formatDuration(sec) { const m = Math.floor(sec / 60), s = Math.round(se
 // Minimap & expandable full-route map (districts, key nodes, progress, labeled landmarks, live signals)
 // ---------------------------------------------------------------------------------------------
 const minimap = { zoom: false, headingUp: true, modalOpen: false, cacheKey: '', cache: document.createElement('canvas'), at: 0, modalAt: 0 };
-const routeBox = (() => {
+let routeBox = null, routeNodes = [];
+// Caches of the route followed (nav): its box, key nodes and passing landmarks.
+function refreshNavCaches() {
+  const route = nav, data = nav.data;
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (let i = 0; i < route.n; i++) { x0 = Math.min(x0, route.x[i]); x1 = Math.max(x1, route.x[i]); z0 = Math.min(z0, route.z[i]); z1 = Math.max(z1, route.z[i]); }
-  return { x0, x1, z0, z1 };
-})();
+  routeBox = { x0, x1, z0, z1 };
+  routeNodes = nodesOf(route, data);
+  passLandmarks = route.landmarks.filter(l => MAJOR_KINDS.has(l.kind) && l.dist < 160);
+  minimap.cacheKey = '';
+}
 const ORIGIN_LL = data.origin || [120.404314, 22.781771];
 const COS_LAT = Math.cos(ORIGIN_LL[1] * Math.PI / 180);
 const toLonLat = (x, z) => [ORIGIN_LL[0] + x / (111320 * COS_LAT), ORIGIN_LL[1] - z / 110940];
@@ -1221,7 +1377,7 @@ const NODE_LABELS = [
   ['建國一路', '建國一路', 2],
 ];
 
-const routeNodes = (() => {
+function nodesOf(route, data) {
   const out = [];
   const used = new Set();
   const secs = data.sections || [];
@@ -1233,11 +1389,12 @@ const routeNodes = (() => {
     used.add(match[1]);
     // Place highway/arterial labels near section midpoint; interchanges/bridges near entry
     const sAt = match[2] === 2 ? (sec.s + nextS) * 0.5 : sec.s + Math.min(220, (nextS - sec.s) * 0.35);
-    const i = route.indexAt(clampS(sAt));
+    const i = route.indexAt(Math.max(0, Math.min(route.length, sAt)));
     out.push({ s: sAt, i, x: route.x[i], z: route.z[i], label: match[1], prio: match[2], fullName: nm });
   }
   return out;
-})();
+}
+refreshNavCaches();
 
 const LANDMARK_COLOR = {
   park: '#8fa478', school: '#6fa0a8', university: '#5c8fb0', hospital: '#d96b6b',
@@ -1294,6 +1451,7 @@ function drawOutlinedText(ctx, text, x, y, fill = '#f4f1ea', stroke = '#2c3531',
 }
 
 function drawOverviewTo(ctx, W, H, opts = {}) {
+  const car = navView(), route = nav, clampS = s => Math.max(0, Math.min(route.length, s));
   const compact = !!opts.compact, detailed = !!opts.detailed;
   const pad = detailed ? 32 : compact ? 14 : 20;
   const scale = Math.min((W - 2 * pad) / Math.max(1, routeBox.x1 - routeBox.x0), (H - 2 * pad) / Math.max(1, routeBox.z1 - routeBox.z0));
@@ -1417,14 +1575,17 @@ function drawNearbyTo(ctx, W, H, compact) {
   ctx.strokeStyle = '#ffffff12'; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.arc(W / 2, H / 2, 300 * scale, 0, Math.PI * 2); ctx.stroke();
 
-  // Ghost continuing mainlines (freeway ramps / diverges)
-  ctx.strokeStyle = '#8b9690aa'; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(2, 14 * scale);
-  for (const g of route.ghosts || []) {
-    if (Math.hypot(g.x[0] - car.x, g.z[0] - car.z) > 1200 && Math.hypot(g.x[g.n - 1] - car.x, g.z[g.n - 1] - car.z) > 1200) continue;
-    ctx.beginPath();
-    ctx.moveTo(...P(g.x[0], g.z[0]));
-    ctx.lineTo(...P(g.x[g.n - 1], g.z[g.n - 1]));
-    ctx.stroke();
+  // Other roads of the network around the car (the other routes, interchange ramps and mainlines)
+  ctx.strokeStyle = '#8b9690aa'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const [ri, [k]] of net.nearSamples(car.x, car.z, 760)) {
+    const r = net.roads[ri];
+    if (r === route) continue;
+    ctx.lineWidth = Math.max(1.8, (r.cs.outer[k] - r.cs.left[k]) * scale);
+    const a = Math.max(0, k - 200), b = Math.min(r.n - 1, k + 200);
+    for (let i = a; i < b; i++) {
+      if (r.shadow[i]) continue;
+      ctx.beginPath(); ctx.moveTo(...P(r.x[i], r.z[i])); ctx.lineTo(...P(r.x[i + 1], r.z[i + 1])); ctx.stroke();
+    }
   }
 
   // Nearby urban cross-street legs
@@ -1541,6 +1702,7 @@ function drawNearbyTo(ctx, W, H, compact) {
 }
 
 function drawBigMap() {
+  const car = navView(), route = nav, data = nav.data, clampS = s => Math.max(0, Math.min(route.length, s));
   const cv = $('bigMap'); if (!cv) return;
   const rect = cv.getBoundingClientRect();
   const cssW = Math.max(260, Math.round(rect.width || 440));
@@ -1554,7 +1716,7 @@ function drawBigMap() {
   drawOverviewTo(ctx, cssW, cssH, { detailed: true });
   ctx.restore();
 
-  const f = route.frame(clampS(car.s));
+  const f = curRoad().frame(Math.max(0, Math.min(curRoad().length, CAR.s)));
   const distName = districtAt(car.x, car.z);
   const doneKm = ((car.dir > 0 ? car.s : route.length - car.s) / 1000).toFixed(1);
   const totalKm = (route.length / 1000).toFixed(1);
@@ -1596,15 +1758,16 @@ function drawMinimap() {
   ctx.restore();
 
   const f = route.frame(clampS(car.s));
+  const nv = navView();
   const distName = districtAt(car.x, car.z);
-  const doneKm = ((car.dir > 0 ? car.s : route.length - car.s) / 1000).toFixed(1);
-  const totalKm = (route.length / 1000).toFixed(1);
+  const doneKm = ((nv.dir > 0 ? nv.s : nav.length - nv.s) / 1000).toFixed(1);
+  const totalKm = (nav.length / 1000).toFixed(1);
   if ($('mapInfo')) $('mapInfo').textContent = compact ? `${distName} · ${f.name.name}` : `${distName} · ${f.name.name} · ${doneKm}/${totalKm} km`;
   if (minimap.modalOpen && now() - minimap.modalAt > 350) { minimap.modalAt = now(); drawBigMap(); }
 }
 
 const debugView = { top: 0, cam: null };
-window.driveDebug = { debugView, route, car, chunks, traffic, crossCars, jumpTo, start, setMultiplier, setAutopilot, turnBack, cycleWeather, get weather() { return weather; }, minimap, toggleMinimapMode, toggleMinimapHeading, openMapModal, closeMapModal, districtAt, look, resetLook, holdNavigation: false, entered: null, get world() { return world; } };
+window.driveDebug = { debugView, get route() { return route; }, get nav() { return nav; }, net, setRoad, car, chunks, traffic, crossCars, jumpTo, start, setMultiplier, setAutopilot, turnBack, cycleWeather, get weather() { return weather; }, minimap, toggleMinimapMode, toggleMinimapHeading, openMapModal, closeMapModal, districtAt, look, resetLook, holdNavigation: false, entered: null, get world() { return world; } };
 
 if (handoff) start(handoff);
 else setupStart();

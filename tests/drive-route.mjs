@@ -247,4 +247,27 @@ for(let i=0;i<route.n;i+=5){
   const f=nr.frame(p.s);if(nr.kind[f.i]!==2)continue;
   assert(Math.abs(f.y-route.y[i])<0.6,'highway / highway-north deck differ at '+route.s[i]);
 }
+// One road network (drive-network.js, user 2026-12-11): every route and ramp in one world, drawn once.
+const {createNetwork,ROUTE_ORDER}=await import('../drive-network.js');
+const {createTerrain}=await import('../drive-terrain.js');
+const rd=id=>JSON.parse(readFileSync(new URL(`../routes/${id}/route.json`,import.meta.url),'utf8'));
+const net=createNetwork({routes:ROUTE_ORDER.map(id=>({id,data:rd(id),info:ROUTES[id]})),interchanges:ix,terrain:createTerrain(JSON.parse(readFileSync(new URL('../routes/terrain.json',import.meta.url),'utf8')))});
+assert(net.roads.length===4+ix.strips.length,'network roads');
+const shN=r=>r.shadow.reduce((a,b)=>a+b,0);
+assert(shN(net.byId.highway)===0,'highway is never shadowed');
+assert(shN(net.byId['highway-north'])>net.byId['highway-north'].n*0.5,'highway-north mainline not drawn once');
+assert(shN(net.byId['surface-n10'])>200&&shN(net.byId.surface)>200,'shared surface stretches not drawn once');
+const strip=w=>net.roads.find(r=>!r.full&&r.strip.ways.includes(w));
+const exitR=strip(155021905),entR=strip(155021908),hwI=net.byId.highway.idx,n10I=net.byId['surface-n10'].idx;
+assert(exitR.shadowBy[0]===hwI&&exitR.shadowBy[exitR.n-1]===n10I&&exitR.shadow.some(v=>!v),'仁武 exit: leaves 國10, joins 澄觀路, drawn between');
+assert(entR.shadowBy[0]===n10I&&entR.shadowBy[entR.n-1]===hwI,'仁武 entrance: leaves 澄觀路, joins 國10');
+// a car on the free middle of the exit ramp is on the ramp only
+const km=exitR.n>>1,hereR=net.roadsAt(exitR.x[km],exitR.z[km],exitR.y[km],{dy:1.2});
+assert(hereR.length&&hereR[0].road===exitR,'ramp middle belongs to the ramp');
+// overlapping ramps are never drawn twice, a shadowed stretch is drawn by an unshadowed road
+for(const r of net.roads)for(let i=0;i<r.n;i+=7)if(r.shadow[i])assert(!net.roads[r.shadowBy[i]].shadow[net.roads[r.shadowBy[i]].project(r.x[i],r.z[i],null).i]||r.full,'shadow chain at '+r.id+' '+i);
+// the 國10 deck over 平面道路（國10下）is the freeway road itself where one runs there
+const ov=net.byId['surface-n10'].overhead;assert(ov.reduce((a,o)=>a+o.hide.reduce((x,y)=>x+y,0),0)>ov.reduce((a,o)=>a+o.pts.length,0)*0.8,'國10 deck drawn twice');
+// scooters: ramps and freeway mainlines are cars-only roads
+assert(net.roads.filter(r=>!r.full).every(r=>!r.allows.includes('scooter')),'scooter allowed on a ramp');
 console.log('drive-route: ok highway',Math.round(route.length),'m; highway-north',Math.round(nr.length),'m; surface',Math.round(sr.length),'m',sr.signals.length,'signals; surface-n10',Math.round(n10.length),'m',n10.signals.length,'signals');

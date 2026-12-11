@@ -1,0 +1,237 @@
+// Drive road network (drive.html): every route (routes/<id>/route.json) and every OSM interchange
+// ramp / mainline (routes/interchanges.json) is one road of a single world in the common drive frame.
+// Roads have a fixed priority (ROUTE_ORDER, then the interchange strips). Where a lower-priority road
+// runs on a higher-priority one (same carriageway, same level) its stretch is "shadowed": the higher
+// one draws it, with its junctions, signals and scenery. Scenery beside the roads is owned by the
+// nearest route, so it is generated once. The car drives one road at a time and moves to another one
+// where it leaves its own road onto it (drive.js): this is how a driver leaves the freeway at an
+// interchange onto a surface road and back. Junction legs, lanes and heights stay MODEL APPROXIMATIONS.
+
+import { createRoute } from './drive-world.js';
+
+export const ROUTE_ORDER = ['highway', 'highway-north', 'surface-n10', 'surface'];
+const FREEWAY_REF = { 中山高速公路: '國道1號', 高雄支線: '國道10號' };
+
+// route.json-like data for one interchange strip (one-way OSM motorway_link / motorway chain).
+function stripRouteData(src, step) {
+  const n = src.x.length, main = src.kind === 'mainline';
+  const name = main ? src.name : `${src.interchange.replace(/交流道$/, '')}匝道${src.destination ? '（往' + src.destination + '）' : ''}`;
+  return {
+    id: 'ix:' + src.id, step,
+    names: [{ name, ref: main ? FREEWAY_REF[src.name] || '' : '', kind: 'ramp', limit: main ? 100 : 50, road: main ? 'freeway' : 'ramp' }],
+    samples: { x: src.x, z: src.z, y: src.y, groundY: src.groundY, lanes: new Array(n).fill(src.lanes), name: new Array(n).fill(0), env: new Array(n).fill(0) },
+    junctions: [], signs: [], northSigns: [], ghosts: [], landmarks: [], scooterPaths: [], sections: [{ s: 0, name: 0 }],
+  };
+}
+
+// Road extents at a frame (whole carriageway, both directions).
+const extent = f => [f.left, f.outer];
+
+export function createNetwork({ routes, interchanges = null, terrain = null }) {
+  const roads = [];
+  for (const r of routes) {
+    const road = createRoute(r.data, { terrain, network: true });
+    Object.assign(road, { id: r.id, info: r.info, full: true, idx: roads.length, allows: r.info.allows, startCampus: r.info.startCampus || 'yanchao', endCampus: r.info.endCampus || 'heping' });
+    roads.push(road);
+  }
+  for (const st of interchanges ? interchanges.strips : []) {
+    const road = createRoute(stripRouteData(st, interchanges.step || 4), { terrain, network: true });
+    Object.assign(road, { id: 'ix:' + st.id, strip: st, full: false, idx: roads.length, allows: ['car', 'bus'], oneway: true });
+    roads.push(road);
+  }
+  for (const r of roads) r.shadowBy = new Int16Array(r.n).fill(-1);
+
+  // --- spatial index of every sample ---------------------------------------------------------
+  const CELL = 30, grid = new Map();
+  const gkey = (cx, cz) => cx * 73856093 ^ cz * 19349663;
+  for (const r of roads) for (let i = 0; i < r.n; i++) {
+    const k = gkey(Math.floor(r.x[i] / CELL), Math.floor(r.z[i] / CELL));
+    if (!grid.has(k)) grid.set(k, []);
+    grid.get(k).push(r.idx, i);
+  }
+  // Nearest sample of every road within `rad` m of (x, z): Map road idx → [i, d²].
+  function nearSamples(x, z, rad, filter = null) {
+    const out = new Map(), c = Math.ceil(rad / CELL), cx = Math.floor(x / CELL), cz = Math.floor(z / CELL), r2 = rad * rad;
+    for (let a = -c; a <= c; a++) for (let b = -c; b <= c; b++) {
+      const list = grid.get(gkey(cx + a, cz + b)); if (!list) continue;
+      for (let k = 0; k < list.length; k += 2) {
+        const ri = list[k], i = list[k + 1];
+        if (filter && !filter(roads[ri], i)) continue;
+        const r = roads[ri], d2 = (r.x[i] - x) ** 2 + (r.z[i] - z) ** 2;
+        if (d2 > r2) continue;
+        const cur = out.get(ri);
+        if (!cur || d2 < cur[1]) out.set(ri, [i, d2]);
+      }
+    }
+    return out;
+  }
+  // Position of (x, z) on road r near sample i: { s, u, f } (f = frame at the clamped s).
+  function locate(r, x, z, i) {
+    const p = r.project(x, z, r.s[i]);
+    return { s: p.s, u: p.u, f: r.frame(Math.max(0, Math.min(r.length, p.s))) };
+  }
+
+  // --- shadows: routes on higher-priority routes ---------------------------------------------
+  for (const R of roads) {
+    if (!R.full || R.idx === 0) continue;
+    for (let i = 0; i < R.n; i++) {
+      const near = nearSamples(R.x[i], R.z[i], 24, Q => Q.full && Q.idx < R.idx);
+      for (const [qi, [k]] of near) {
+        const Q = roads[qi], { s, u, f } = locate(Q, R.x[i], R.z[i], k);
+        if (s < 0 || s > Q.length) continue;
+        const par = Math.abs(R.tx[i] * f.tx + R.tz[i] * f.tz);
+        const half = Math.max(f.outer, -f.left), rHalf = Math.max(R.cs.outer[i], -R.cs.left[i]);
+        if (par < 0.94 || Math.abs(R.y[i] - f.y) > 0.8 || Math.abs(u) > Math.max(2.5, half * 0.3) || rHalf > half + 4) continue;
+        R.shadow[i] = 1; R.shadowBy[i] = qi;
+        R.flags.skipSurface[i] = 1; R.flags.noPier[i] = 1;
+        break;
+      }
+    }
+  }
+  // --- a ramp landing in a planted median (e.g. 鼎金 → 大中一路) opens the island there ------------
+  for (const st of roads) {
+    if (st.full) continue;
+    for (const [k0, step] of [[0, 1], [st.n - 1, -1]]) {
+      for (const [qi, [k]] of nearSamples(st.x[k0], st.z[k0], 40, Q => Q.full)) {
+        const Q = roads[qi];
+        let lo = Infinity, hi = -Infinity;
+        for (let i = k0; i >= 0 && i < st.n; i += step) {
+          const { s, u, f } = locate(Q, st.x[i], st.z[i], k);
+          if (s < 0 || s > Q.length || !(f.island > 0.6) || Math.abs(u) > f.island / 2 || Math.abs(st.y[i] - f.y) > 1.5) break;
+          lo = Math.min(lo, s); hi = Math.max(hi, s);
+        }
+        if (hi - lo < 4) continue;
+        for (let i = Q.indexAt(lo - 12); i < Q.n && Q.s[i] <= hi + 12; i++) Q.flags.box[i] = 1;
+      }
+    }
+  }
+  // --- strips against the routes: hidden where they run on a route at the same level ----------
+  for (const st of roads) {
+    if (st.full) continue;
+    for (let i = 0; i < st.n; i++) {
+      const near = nearSamples(st.x[i], st.z[i], 60, Q => Q.full);
+      const stripHalf = Math.max(-st.cs.left[i], st.cs.outer[i]);
+      for (const [qi, [k]] of near) {
+        const Q = roads[qi], { s, u, f } = locate(Q, st.x[i], st.z[i], k);
+        if (s < -2 || s > Q.length + 2 || Q.shadow[f.i]) continue;   // not drawn here: its drawing road decides
+        const sy = st.y[i], dy = Math.abs(sy - f.y);
+        if (sy >= f.y - 1.0 && u >= f.left - stripHalf - 2.5 && u <= f.outer + stripHalf + 2.5) st.flags.noPier[i] = 1;
+        if (dy >= 3.0 || u < f.left - stripHalf - 4 || u > f.outer + stripHalf + 4) continue;
+        if (u >= f.left - stripHalf * 0.5 && u <= f.outer + stripHalf * 0.5) st.flags.noMedian[i] = 1;
+        // the same level: the route draws it (a ramp leaving or joining it); 1.2–3 m apart the strip is
+        // drawn (rising from / descending to the route) without its rails over the route
+        const onIsland = f.island > 0.6 && !f.box && Math.abs(u) < f.island / 2 - 0.5;   // planted median: not paved
+        if (dy < 1.2 && !onIsland && u >= f.left - 1.8 && u <= f.outer + 1.8) { st.flags.skipSurface[i] = 1; if (st.shadowBy[i] < 0 || qi < st.shadowBy[i]) { st.shadow[i] = 1; st.shadowBy[i] = qi; } }   // the road drawing it: highest priority
+        const [lx, lz] = st.point(i, st.cs.left[i]), pl = Q.project(lx, lz, s);
+        if (pl.u >= f.left - 1.2 && pl.u <= f.outer + 1.2) st.flags.noRailL[i] = 1;
+        const [rx, rz] = st.point(i, st.cs.outer[i]), pr = Q.project(rx, rz, s);
+        if (pr.u >= f.left - 1.2 && pr.u <= f.outer + 1.2) st.flags.noRailR[i] = 1;
+      }
+    }
+  }
+
+  // --- shared clearance: distance to the nearest edge of any road of the network --------------
+  const hash = new Map(), HC = 40;
+  for (const r of roads) for (const [k, list] of r.hash) {
+    if (!hash.has(k)) hash.set(k, []);
+    hash.get(k).push(...list);
+  }
+  for (const r of roads) if (!r.full) for (let i = 0; i < r.n; i += 2) {   // strips: every other sample
+    const k = gkey(Math.floor(r.x[i] / HC), Math.floor(r.z[i] / HC));
+    if (!hash.has(k)) hash.set(k, []);
+    hash.get(k).push([r.x[i], r.z[i], r.cs.outer[i] + 1.5]);
+  }
+  function clearance(px, pz) {
+    const cx = Math.floor(px / HC), cz = Math.floor(pz / HC);
+    let best = Infinity;
+    for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
+      const list = hash.get(gkey(cx + a, cz + b)); if (!list) continue;
+      for (const [qx, qz, half] of list) { const d = Math.hypot(px - qx, pz - qz) - half; if (d < best) best = d; }
+    }
+    return best;
+  }
+  for (const r of roads) r.clearance = clearance;
+
+  // --- scenery ownership: the nearest route sample that is drawn by its own route ------------
+  const OC = 20, owner = new Map();
+  function ownerAt(x, z) {
+    const cx = Math.floor(x / OC), cz = Math.floor(z / OC), k = gkey(cx, cz);
+    if (owner.has(k)) return owner.get(k);
+    const qx = (cx + 0.5) * OC, qz = (cz + 0.5) * OC;
+    let best = -1;
+    for (const rad of [60, 160, 360, 700]) {
+      const near = nearSamples(qx, qz, rad, (r, i) => r.full && !r.shadow[i]);
+      let bd = Infinity;
+      for (const [ri, [, d2]] of near) if (d2 < bd) { bd = d2; best = ri; }
+      if (best >= 0) break;
+    }
+    owner.set(k, best);
+    return best;
+  }
+  const owns = (road, x, z) => { const o = ownerAt(x, z); return o < 0 || o === road.idx; };
+
+  // --- landmarks: drawn by the route that passes closest -----------------------------------
+  const lmBest = new Map();
+  for (const r of roads) if (r.full) for (const l of r.landmarks) {
+    const key = l.id ?? l.name + ':' + Math.round(l.centre?.[0] ?? 0);
+    const cur = lmBest.get(key);
+    if (!cur || l.dist < cur.l.dist) lmBest.set(key, { r, l });
+  }
+  for (const r of roads) if (r.full) for (const l of r.landmarks) {
+    const key = l.id ?? l.name + ':' + Math.round(l.centre?.[0] ?? 0);
+    l.foreign = lmBest.get(key).l !== l;
+  }
+
+  // --- signals of shadowed junctions follow the junction of the road that draws them ----------
+  for (const R of roads) for (const j of R.junctions) {
+    const q = R.shadowBy[j.i];
+    if (q < 0) continue;
+    j.shadowed = true;
+    const Q = roads[q], p = Q.project(R.x[j.i], R.z[j.i], null);
+    let best = null;
+    for (const qj of Q.junctions) if (qj.signal && (!best || Math.abs(qj.s - p.s) < Math.abs(best.s - p.s))) best = qj;
+    if (best && Math.abs(best.s - p.s) < 40) j.phaseS = best.phaseS ?? best.s;
+  }
+
+  // --- the 國10 deck over the corridor is the freeway itself where a freeway road runs there --
+  for (const R of roads) for (const o of R.overhead) {
+    for (let k = 0; k < o.pts.length; k++) {
+      const [px, pz] = o.pts[k];
+      const near = nearSamples(px, pz, 30, (r, i) => (r.full && r.kind[i] === 2) || r.strip?.kind === 'mainline');
+      for (const [qi, [i]] of near) {
+        const Q = roads[qi], { u, f } = locate(Q, px, pz, i);
+        if (Math.abs(o.Yt[k] - f.y) < 4 && u >= f.left - o.width / 2 - 2 && u <= f.outer + o.width / 2 + 2) { o.hide[k] = 1; break; }
+      }
+    }
+  }
+
+  // --- piers never stand on a lower road's carriageway -------------------------------------
+  function onLowerRoad(px, pz, py) {
+    const near = nearSamples(px, pz, 40, (r, i) => r.y[i] < py - 2.5);
+    for (const [ri, [i]] of near) {
+      const r = roads[ri], { s, u, f } = locate(r, px, pz, i);
+      if (s < -1 || s > r.length + 1 || f.y >= py - 2.5) continue;
+      if (u >= f.left - f.sidewalk - 1.2 && u <= f.outer + f.sidewalk + 1.2) return true;
+    }
+    return false;
+  }
+
+  // Roads whose carriageway contains (x, z) at about height y: [{ road, s, u, f }], nearest first.
+  function roadsAt(x, z, y, { margin = 0, exclude = null, dy = 1.5 } = {}) {
+    const out = [];
+    for (const [ri, [i]] of nearSamples(x, z, 40)) {
+      const r = roads[ri];
+      if (r === exclude) continue;
+      const { s, u, f } = locate(r, x, z, i);
+      if (s < -0.5 || s > r.length + 0.5) continue;
+      const [a, b] = extent(f);
+      if (u < a + margin || u > b - margin) continue;
+      if (f.island > 0.6 && !f.box && Math.abs(u) < f.island / 2 + margin) continue;   // on the planted median island
+      if (y !== null && Math.abs(r.heightAt(Math.max(0, Math.min(r.length, s)), u) - y) > dy) continue;
+      out.push({ road: r, s, u, f, d: Math.abs(u) });
+    }
+    return out.sort((p, q) => p.road.idx - q.road.idx || p.d - q.d);
+  }
+
+  return { roads, routes: roads.filter(r => r.full), byId: Object.fromEntries(roads.map(r => [r.id, r])), nearSamples, clearance, owns, ownerAt, onLowerRoad, roadsAt };
+}

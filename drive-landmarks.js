@@ -126,7 +126,7 @@ function flagTexture(THREE) {
 }
 
 export function createLandmarkBuilder(THREE, route, mats) {
-  const L = route.landmarks;
+  const L = route.landmarks.filter(l => !l.foreign);   // drive-network.js: drawn by the route passing closest
   const unit = new THREE.BoxGeometry(1, 1, 1); unit.translate(0, 0.5, 0);
   const cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 10); cyl.translate(0, 0.5, 0);
   const crown = new THREE.IcosahedronGeometry(1, 0);
