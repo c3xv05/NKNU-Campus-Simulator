@@ -91,8 +91,11 @@ await page.waitForTimeout(700);
 assert((await page.locator('#toast').innerText()).includes('闖紅燈'),'no red-light warning');
 // turning back (autopilot) heads for Yanchao
 await drive('driveDebug.setAutopilot(true,true);driveDebug.turnBack()');
-assert(await drive('driveDebug.car.dir')===-1,'turn back failed');
+// (on the freeway the car moves onto 國道北上, which runs that way: drive-network.js)
+const tb=await drive('({dir:driveDebug.car.dir,nav:driveDebug.nav.id})');
+assert(tb.dir===-1||(tb.nav==='highway-north'&&tb.dir===1),'turn back failed '+JSON.stringify(tb));
 await drive('driveDebug.turnBack()');
+assert(await drive('driveDebug.route.id')==='highway'&&await drive('driveDebug.car.dir')===1,'second turn back');
 
 // 4. Reaching the Heping gate drives straight in; the car stays drivable there.
 await drive('driveDebug.setAutopilot(true,true);driveDebug.jumpTo(driveDebug.route.length-80)');
