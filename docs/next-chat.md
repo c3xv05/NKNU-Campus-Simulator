@@ -1,16 +1,19 @@
 # 新對話接續摘要
 
-## 2026-12-11（兩校區路程：四條路線同一張地圖、共用地形）
+## 2026-12-11（兩校區路程：四條路線同一張地圖、共用地形、交流道依 OSM）
 
-使用者要求匝道照實際位置重畫、可臨時下交流道改走平面道路；計畫分三步，本次完成第 1 步。
+使用者要求匝道照實際位置重畫、可臨時下交流道改走平面道路；計畫分三步，本次完成第 1、2 步。
 - **共用座標**：四條路線（含北上國道）改用同一個座標系，原點為燕巢校門（`FRAME_ORIGIN = (120.40432, 22.78178)`），不再各自以路線起點為原點。`campus-link.js` 的 `CAMPUSES` 偏移改為燕巢 `[-274.74, 524.84]`、和平 `[8511.08, -17377.57]`，四條路線共用，北上國道不再有獨立偏移。
 - **共用地形**：新增 `scripts/fetch-drive-terrain.py` → `routes/terrain.json`（Terrarium／SRTM z14，40 m 網格，只留路線 1 km 內，152 KB），取代上一筆的 `fetch-drive-elevation.py`／`drive-elevation.json`（已刪除）。
   - 執行端 `drive-terrain.js` 以雙三次內插取高；`build-drive-route.py` 以同一演算法（誤差約 1 mm）沿路取樣，做 30 m 豎曲線平滑與 12% 坡度上限。
   - 路側地形在人行道外 3 m 起，以 25 m 漸變接到網格（`groundAtU`）。路側建物、樹、地標也都改用這個高度。
   - 與上一版各路線各自取樣相比，路面平均差 1.2–1.5 m，最大 4.5–6 m。
-- **待辦**（已獲使用者同意的計畫）：
-  - 第 2 步：依 OSM `routes/source/interchanges-osm.json`（`scripts/fetch-drive-interchanges.py`）重畫燕巢、仁武、鼎金系統、高雄交流道的全部匝道。
-  - 第 3 步：路網化，在交流道或路口自動換路線；機車禁入國道匝道。
+- **第 2 步（交流道依 OSM）**：`scripts/fetch-drive-interchanges.py` → `routes/source/interchanges-osm.json` → `scripts/build-drive-interchanges.py` → `routes/interchanges.json`（91 段，其中 58 段匝道）。
+  - 四座交流道的匝道依 OSM 實際彎道畫出，雙向都有。高度由最小平方法求解：沿路線處固定為路線高度、接平面道路處固定為路面高度、橋梁依 layer 抬高、立體交叉至少錯開 5.4 m，且不低於地面。
+  - 原本的直線匝道示意與幽靈主線改由這些路段取代。
+  - `build-drive-route.py` 判斷國道高架時只看主線樣本，兩條國道的主線高度一致（差 < 0.3 m）。
+  - 細節見 `routes/README.md`「交流道依 OSM」。
+- **待辦**：第 3 步路網化（同一世界畫出所有路線與匝道、在交流道或路口自動換路線、機車禁入國道匝道、自動駕駛與小地圖跟著目前路線）。
 - **驗證**：`tests/drive-route.mjs`、`tests/drive-route-browser.mjs` 通過。
 
 ## 2026-12-11（歸燕食巢 4F 乙丙梯之間改隔為練舞室）

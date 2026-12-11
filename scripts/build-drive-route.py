@@ -1145,7 +1145,9 @@ def build(route_id):
     win = int(VIADUCT_WINDOW / STEP)
     viaduct = []
     for i in range(n):
-        known = [bridge[k] for k in range(max(0, i - win), min(n, i + win + 1)) if bridge[k] is not None]
+        # mainline samples only, so both freeway routes (one per carriageway side) agree on the deck
+        # where one of them is on its ramp (user 2026-12-11: one map)
+        known = [bridge[k] for k in range(max(0, i - win), min(n, i + win + 1)) if bridge[k] is not None and out_attr[k]['kind'] == 'freeway']
         viaduct.append(True if not known else sum(known) >= VIADUCT_SHARE * len(known))
     target = [0.0] * n
     for i, a in enumerate(out_attr):

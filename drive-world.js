@@ -96,11 +96,35 @@ function makeStraight({ x0, z0, dx, dz, length, kindName, lanes, height, groundH
   };
 }
 
+// Interchange strip (routes/interchanges.json, scripts/build-drive-interchanges.py): one OSM
+// motorway_link / motorway chain, one-way, along its real (corner-smoothed) line with solved heights.
+export function makePolyStrip(src) {
+  const n = src.x.length;
+  const x = Float64Array.from(src.x), z = Float64Array.from(src.z), y = Float32Array.from(src.y), groundY = Float32Array.from(src.groundY);
+  const s = new Float64Array(n), tx = new Float32Array(n), tz = new Float32Array(n);
+  for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1]);
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = x[b] - x[a], dz = z[b] - z[a], l = Math.hypot(dx, dz) || 1;
+    tx[i] = dx / l; tz[i] = dz / l;
+  }
+  const mainline = src.kind === 'mainline', laneW = mainline ? LANE.freeway : LANE.ramp;
+  const c = crossSection('ramp', src.lanes), W = src.lanes * laneW, cs = {};
+  Object.assign(c, { ownA: -W / 2, ownB: W / 2, outer: W / 2 + (mainline ? 2.0 : 1.6), laneW });
+  for (const k of Object.keys(c)) cs[k] = new Float32Array(n).fill(c[k]);
+  cs.left = new Float32Array(n).fill(-c.outer);
+  return {
+    id: src.id, name: src.name, kindName: src.kind, mainline, src,
+    n, s, x, z, y, groundY, tx, tz, cs, step: 4, kind: new Uint8Array(n).fill(mainline ? 2 : 1), lanes: new Float32Array(n).fill(src.lanes),
+    env: new Uint8Array(n), flags: flags(n), roadOffset: -0.004, underDeck: new Uint8Array(n),
+    point: (i, u) => [x[i] - tz[i] * u, z[i] + tx[i] * u],
+  };
+}
+
 // ---------------------------------------------------------------------------------------------
 // Route model: centre line, tangents, curvature, heights and blended cross-section per sample.
 // u is the lateral offset (positive = right of the driving direction).
 // ---------------------------------------------------------------------------------------------
-export function createRoute(data, { terrain = null } = {}) {
+export function createRoute(data, { terrain = null, interchanges = null } = {}) {
   const S = data.samples, n = S.x.length, step = data.step;
   const x = Float64Array.from(S.x), z = Float64Array.from(S.z);
   const y = S.y ? Float32Array.from(S.y) : new Float32Array(n);
@@ -212,7 +236,7 @@ export function createRoute(data, { terrain = null } = {}) {
         if (exit) mark(fl.noRailR, raw.s - 10, raw.s + 170); else mark(fl.noRailR, raw.s - 170, raw.s + 10);
         const [dx, dz] = legDirection(tx[i], tz[i], exit ? Math.max(6, rel) : Math.min(-6 + 180, Math.abs(rel)) * Math.sign(rel || 1));
         j.legsGeo.push({ rel, exit, dx, dz });
-        for (let t = 0; t < 330; t += 8) addPoint(x[i] + dx * t, z[i] + dz * t, 8);
+        if (!interchanges) for (let t = 0; t < 330; t += 8) addPoint(x[i] + dx * t, z[i] + dz * t, 8);
       }
     }
     junctions.push(j);
@@ -221,12 +245,21 @@ export function createRoute(data, { terrain = null } = {}) {
 
   // --- ghost mainlines: the inner guardrail of our ramp stops in the gore -------------------
   const gore = data.gore || 300;
+  // With the OSM interchanges (routes/interchanges.json) the real mainlines and ramps replace the
+  // ghost mainlines and the straight ramp stubs; the gore marks stay.
   const ghosts = (data.ghosts || []).map(g => {
     if (g.mode === 'continue') mark(fl.noRailL, g.s - 20, g.s + gore); else mark(fl.noRailL, g.s - gore, g.s + 20);
     const sign = g.mode === 'continue' ? 1 : -1;
-    for (let t = 0; t < g.length; t += 10) addPoint(g.x + g.tx * t * sign, g.z + g.tz * t * sign, crossSection('freeway', g.lanes).outer + 2);
+    if (!interchanges) for (let t = 0; t < g.length; t += 10) addPoint(g.x + g.tx * t * sign, g.z + g.tz * t * sign, crossSection('freeway', g.lanes).outer + 2);
     return g;
-  });
+  }).filter(() => !interchanges);
+  // interchange strips near this route (others are never seen from it)
+  const strips = [];
+  for (const raw of interchanges ? interchanges.strips : []) {
+    const st = makePolyStrip(raw);
+    for (let k = 0; k < st.n; k += 3) addPoint(st.x[k], st.z[k], st.cs.outer[k] + 1.5);
+    strips.push(st);
+  }
 
   // --- 機車專用道 beside urban overpasses (route.json scooterPaths): u is signed in the route
   // frame, `open` = transition progress from the outer lane (0) to the separate path (1).
@@ -267,7 +300,14 @@ export function createRoute(data, { terrain = null } = {}) {
       const tl = Math.hypot(tx[i], tz[i]) || 1, u = ((px - x[i]) * -tz[i] + (pz - z[i]) * tx[i]) / tl;
       if (Math.abs(u) < half + 2 + Math.max(cs.outer[i], -cs.left[i])) for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 2); j++) underDeck[j] = 1;
     }
-    return { ...o, L, R, Yt };
+    // inside an interchange box the OSM mainline strips draw the deck themselves
+    const hide = new Uint8Array(m);
+    for (let k = 0; k < m; k++) for (const st of strips) {
+      if (!st.mainline) continue;
+      for (let q = 0; q < st.n; q += 2) if (Math.abs(st.x[q] - P[k][0]) < 25 && Math.abs(st.z[q] - P[k][1]) < 25) { hide[k] = 1; break; }
+      if (hide[k]) break;
+    }
+    return { ...o, L, R, Yt, hide };
   });
   // Surface height at (dist, u): the ground-level scooter lane where u lies on it, else the road.
   function heightAt(dist, u) {
@@ -337,7 +377,7 @@ export function createRoute(data, { terrain = null } = {}) {
     const [px, pz] = point(i, u);
     return g0 + (terrain.heightAt(px, pz) - g0) * tt;
   }
-  const out = { data, n, step, length: s[n - 1], x, z, y, groundY, s, tx, tz, curv, kind, lanes, cs, env: S.env, flags: fl, junctions, signals, ghosts, scooterPaths, overhead, underDeck, scooterAt, heightAt, clearance, indexAt, point, groundAtU, terrain, clampU, frame, project };
+  const out = { data, n, step, length: s[n - 1], x, z, y, groundY, s, tx, tz, curv, kind, lanes, cs, env: S.env, flags: fl, junctions, signals, ghosts, strips, scooterPaths, overhead, underDeck, scooterAt, heightAt, clearance, indexAt, point, groundAtU, terrain, clampU, frame, project };
   // Landmarks (OSM footprints / points; drive-landmarks.js): procedural scenery keeps out of them.
   const lm = indexLandmarks(out);
   out.landmarks = lm.list; out.landmarkHit = (x, z, pad = 0, except = null) => lm.hit(x, z, pad, except) || (except === null && lm.viewHit(x, z, pad)) || null;
@@ -673,7 +713,7 @@ function buildOverhead(B, r, o, c0, c1, ox, oz, inst) {
   const side = (Bq, e0, e1, yb0, yb1, yt0, yt1, nx, nz) => quad(Bq, [e0[0], yb0, e0[1]], [e1[0], yb1, e1[1]], [e1[0], yt1, e1[1]], [e0[0], yt0, e0[1]], nx, 0, nz);
   for (let k = 0; k < P.length - 1; k++) {
     const i = P[k][2];
-    if (i < c0 || i >= c1) continue;
+    if (i < c0 || i >= c1 || (o.hide && (o.hide[k] || o.hide[k + 1]))) continue;
     const y0 = Yt[k], y1 = Yt[k + 1];
     const l0 = L[k], l1 = L[k + 1], r0 = R[k], r1 = R[k + 1];
     let dx = P[k + 1][0] - P[k][0], dz = P[k + 1][1] - P[k][1];
@@ -763,6 +803,59 @@ export function createChunkBuilder(THREE, route, mats) {
     }
   }
 
+  // --- interchange strips: masked once against our route, split into pieces per chunk ---------
+  const stripPieces = new Map();
+  for (const st of route.strips) {
+    for (let a = 0; a < st.n - 1; a += 25) {
+      const b = Math.min(st.n - 1, a + 25), m = (a + b) >> 1;
+      const p = route.project(st.x[m], st.z[m], null);
+      if (Math.abs(p.u) > 900) continue;
+      const ci = Math.floor(route.indexAt(Math.max(0, Math.min(route.length, p.s))) / CHUNK_SAMPLES);
+      if (!stripPieces.has(ci)) stripPieces.set(ci, []);
+      stripPieces.get(ci).push({ st, a, b });
+      if (Math.abs(p.u) < 120) maskStripAgainstRoute(st, a, b, p.s);
+    }
+  }
+  // piers never stand on a lower strip's carriageway
+  const SH = 20, stripHash = new Map();
+  for (const st of route.strips) for (let i = 0; i < st.n; i += 2) {
+    const k = Math.floor(st.x[i] / SH) * 73856093 ^ Math.floor(st.z[i] / SH) * 19349663;
+    if (!stripHash.has(k)) stripHash.set(k, []);
+    stripHash.get(k).push([st.x[i], st.z[i], st.y[i], st.cs.outer[i] + 1.0]);
+  }
+  function onLowerStrip(px, pz, py) {
+    const cx = Math.floor(px / SH), cz = Math.floor(pz / SH);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      for (const [qx, qz, qy, half] of stripHash.get((cx + a) * 73856093 ^ (cz + b) * 19349663) || []) {
+        if (qy < py - 2.5 && Math.hypot(px - qx, pz - qz) < half + 1.2) return true;
+      }
+    }
+    return false;
+  }
+  // Hide a strip (OSM mainline / ramp) wherever it runs on our own road at the same level; no pier
+  // of it stands on our carriageway.
+  function maskStripAgainstRoute(strip, a0 = 0, b0 = strip.n - 1, hint = null) {
+    for (let i = a0; i <= b0; i++) {
+      const [cx, cz] = strip.point(i, 0);
+      const p = route.project(cx, cz, hint);
+      const f = route.frame(Math.max(0, Math.min(route.length, p.s)));
+      const sy = strip.y[i];
+      const dy = Math.abs(sy - f.y);
+      const stripHalf = Math.max(Math.abs(strip.cs.left[i]), strip.cs.outer[i]);
+      if (sy >= f.y - 1.0 && p.u >= f.left - stripHalf - 2.5 && p.u <= f.outer + stripHalf + 2.5) strip.flags.noPier[i] = 1;
+      if (dy < 3.0 && Math.abs(p.u) < stripHalf + Math.max(Math.abs(f.left), f.outer) + 4) {
+        if (p.u >= f.left - stripHalf * 0.5 && p.u <= f.outer + stripHalf * 0.5) strip.flags.noMedian[i] = 1;
+        if (p.u >= f.left - 1.8 && p.u <= f.outer + 1.8) strip.flags.skipSurface[i] = 1;
+        const [lx, lz] = strip.point(i, strip.cs.left[i]);
+        const pl = route.project(lx, lz, p.s);
+        if (pl.u >= f.left - 1.2 && pl.u <= f.outer + 1.2) strip.flags.noRailL[i] = 1;
+        const [rx, rz] = strip.point(i, strip.cs.outer[i]);
+        const pr = route.project(rx, rz, p.s);
+        if (pr.u >= f.left - 1.2 && pr.u <= f.outer + 1.2) strip.flags.noRailR[i] = 1;
+      }
+    }
+  }
+
   return function buildChunk(c) {
     const i0 = c * CHUNK_SAMPLES, i1 = Math.min(route.n - 1, i0 + CHUNK_SAMPLES);
     if (i0 >= route.n - 1) return null;
@@ -795,6 +888,7 @@ export function createChunkBuilder(THREE, route, mats) {
 
     // --- pier avoidance against lower ghost mainlines (e.g. Dingjin flyover over 國1/國10)
     const avoidMainPier = (px, pz, py) => {
+      if (onLowerStrip(px, pz, py)) return true;
       for (const g of route.ghosts) {
         if (py <= g.y + 1.5) continue;
         const sgn = g.mode === 'continue' ? 1 : -1;
@@ -806,33 +900,6 @@ export function createChunkBuilder(THREE, route, mats) {
       }
       return false;
     };
-
-    // --- mask a ghost mainline or interchange stub wherever it overlaps our main route
-    function maskStripAgainstRoute(strip) {
-      for (let i = 0; i < strip.n; i++) {
-        const [cx, cz] = strip.point(i, 0);
-        const p = route.project(cx, cz, null);
-        const f = route.frame(p.s);
-        const sy = strip.y[i];
-        const dy = Math.abs(sy - f.y);
-        const stripHalf = Math.max(Math.abs(strip.cs.left[i]), strip.cs.outer[i]);
-        // Never drop a strip pier onto or through the main carriageway
-        if (sy >= f.y - 1.0 && p.u >= f.left - stripHalf - 2.5 && p.u <= f.outer + stripHalf + 2.5) {
-          strip.flags.noPier[i] = 1;
-        }
-        // When near the same level as our route, suppress overlapping rails, median, lamp poles and asphalt
-        if (dy < 3.0 && Math.abs(p.u) < stripHalf + Math.max(Math.abs(f.left), f.outer) + 4) {
-          if (p.u >= f.left - stripHalf * 0.5 && p.u <= f.outer + stripHalf * 0.5) strip.flags.noMedian[i] = 1;
-          if (p.u >= f.left - 1.8 && p.u <= f.outer + 1.8) strip.flags.skipSurface[i] = 1;
-          const [lx, lz] = strip.point(i, strip.cs.left[i]);
-          const pl = route.project(lx, lz, p.s);
-          if (pl.u >= f.left - 1.2 && pl.u <= f.outer + 1.2) strip.flags.noRailL[i] = 1;
-          const [rx, rz] = strip.point(i, strip.cs.outer[i]);
-          const pr = route.project(rx, rz, p.s);
-          if (pr.u >= f.left - 1.2 && pr.u <= f.outer + 1.2) strip.flags.noRailR[i] = 1;
-        }
-      }
-    }
 
     // --- our road --------------------------------------------------------------------------
     buildRoadBody(B, route, i0, i1, ox, oz, inst, { avoidPier: avoidMainPier });
@@ -857,11 +924,17 @@ export function createChunkBuilder(THREE, route, mats) {
       }
     }
 
+    // --- OSM interchange strips (ramps and mainlines) assigned to this chunk ---------------
+    for (const pc of stripPieces.get(c) || []) {
+      buildRoadBody(B, pc.st, pc.a, pc.b, ox, oz, inst, { under: true, avoidPier: avoidMainPier });
+    }
+
     // --- junctions ---------------------------------------------------------------------------
     for (const j of route.junctions) {
       if (j.s < route.s[i0] || j.s >= route.s[i1]) continue;
       const jy = route.y[j.i], jgy = route.groundY[j.i];
       if (j.kind === 'interchange') {
+        if (route.strips.length) continue;   // drawn from OSM (routes/interchanges.json)
         for (const leg of j.legsGeo) {
           const base = route.frame(j.s);
           const [sx, sz] = route.point(j.i, base.outer - 2.2);

@@ -100,7 +100,7 @@
 
 ## 已知限制／待辦
 
-- 橫向道路沒有車流，也不會轉彎進出；號誌只管本路，橫向道路的燈號與左轉保護時相未做。延續主線與他處匝道是固定長度的直線示意，非實際線形；高架高度、橋墩位置為示意。
+- 橫向道路沒有車流，也不會轉彎進出；號誌只管本路，橫向道路的燈號與左轉保護時相未做。四座交流道的匝道與附近主線依 OSM 線形繪製（見「交流道依 OSM」）；高架高度、橋墩位置為示意。
 - 一般沿路建築仍為程序化示意（只有地標用 OSM 位置／輪廓）。地標模型依種類通用，非實際外觀；樹德科大、巨蛋等離路線較遠的地點不在範圍內。
 - 路程與校區之間仍是換頁：抵達時位置、方向與車速連續，但路上的程序化街景與校園模型不同。大門線、抵達位置為模型近似。
 - 平面道路「國10下」：分隔帶畫成植栽帶，實際的停車場、市場與交流道匝道未做；側車道車道數多為規則值。
@@ -128,6 +128,31 @@
 - **路面高度**：路面地面高度 = 網格高度，加沿路 30 m 高斯縱坡（`ROAD_VCURVE`）與 12% 坡度上限（`ROAD_MAX_GRADE`）。
 - **路邊地形**：從車道、人行道外 3 m 起，在 25 m 內漸變到網格高度（`groundAtU`）。路邊建築、樹與地標也放在這個高度上。
 
+## 交流道依 OSM（2026-12-11）
+
+使用者指出匝道位置不對、會從地面下穿出來。第二步改以 OSM 重畫燕巢、仁武、鼎金系統、高雄四座交流道：
+- **資料**：`scripts/fetch-drive-interchanges.py` 分塊讀 OSM `/api/0.6/map`，寫出 `routes/source/interchanges-osm.json`（各交流道框內所有 highway way）。
+- **建置**：`scripts/build-drive-interchanges.py` → `routes/interchanges.json`。
+  - 把 `motorway_link`／`motorway` 在分岔點之間串成一段段單向路段（strip），轉角略為平滑，每 4 m 取樣，座標用共用座標。
+  - 排除 `proposed` 等非實際道路，避免把匝道誤切。
+- **高度**（模型近似）：各交流道所有路段的高度一起以最小平方法求解。
+  - 沿國道路線（或其匝道）行駛的部分，固定為該路線的路面高度。
+  - 接平面道路的一端，固定為該路的高度；若該路不是路線，則為地面 + 0.5 m。
+  - OSM 橋梁依 `layer` 抬高，其餘貼地面路堤，最後以豎曲線連接。
+  - 平面上中心線真正相交的兩段，至少錯開 5.4 m（`SEPARATION`）；離開路線的路段永遠不低於地面。
+  - 目前最大坡度約 10%，在鼎金往大中一路的落地段。
+- **兩條國道對齊**：`build-drive-route.py` 判斷國道高架時只看主線樣本（不含匝道）。`highway` 與 `highway-north` 在主線上的高度差從最多 6 m 降到 0.3 m 內。
+- **執行端**：`drive.js` 載入 `routes/interchanges.json`，`drive-world.js` 的 `makePolyStrip` 依真實線形畫路面、護欄、橋面、橋墩。
+  - 與目前路線重疊、同高的部分會遮掉，不重畫。
+  - 橋墩不落在下方路段的車道上。
+  - 原本 320 m 直線匝道示意與 700 m 幽靈主線不再使用（`route.json` 的 `ghosts` 仍保留給沒有交流道資料時用）。
+  - 國10下路線在交流道框內，改由 OSM 主線路段畫橋面，取代 `overhead`。
+- **測試**（`tests/drive-route.mjs`）：
+  - 四座交流道各至少 4 段匝道，仁武出口接澄觀路二段。
+  - 不低於地面（路線上的部分除外）、各段在分岔點高度連續、坡度 < 11%。
+  - 兩條國道主線高度一致。
+- **尚未完成（第三步）**：匝道目前只能看、不能開進去；路網化與換路線待做。
+
 ## 開發
 
 ```sh
@@ -138,7 +163,9 @@ python scripts/fetch-drive-side-ways.py          # 只在要更新快慢車道�
 python scripts/fetch-drive-route-source.py surface-n10   # 只在要更新國10下路線來源時
 python scripts/fetch-drive-terrain.py            # 只在要更新共用地形網格（routes/terrain.json）時
 python scripts/fetch-drive-landmarks.py highway surface --add surface-n10   # 只補新路線的地標
+python scripts/fetch-drive-interchanges.py --cache /tmp/ix-tiles.json   # 只在要更新交流道 OSM 來源時
 python scripts/build-drive-route.py highway highway-north surface surface-n10
+python scripts/build-drive-interchanges.py       # 路線重建後再跑（匝道高度接路線）
 node tests/drive-route.mjs
 THREE_MODULE_PATH=<three@0.160.1/build/three.module.js> NODE_PATH=$(npm root -g) node tests/drive-route-browser.mjs   # 檔案由 tests/serve-repo.mjs 直接供應，不需靜態伺服器
 ```

@@ -88,7 +88,7 @@ if (!routeInfo.file) {
 }
 
 setLoadProgress(25, '讀取路線資料…');
-const [routeRes, terrainRes] = await Promise.all([fetch(routeInfo.file), fetch('./routes/terrain.json')]);
+const [routeRes, terrainRes, ixRes] = await Promise.all([fetch(routeInfo.file), fetch('./routes/terrain.json'), fetch('./routes/interchanges.json')]);
 if (!routeRes.ok) {
   $('loadBox')?.classList.add('error');
   setLoadProgress(100, '載入失敗');
@@ -99,7 +99,8 @@ setLoadProgress(65, '建立路線…');
 const data = await routeRes.json();
 // shared ground of every drive route (drive-terrain.js); without it the ground beside the road stays level
 const terrain = terrainRes.ok ? createTerrain(await terrainRes.json()) : null;
-const route = createRoute(data, { terrain });
+const interchanges = ixRes.ok ? await ixRes.json() : null;   // OSM ramps and mainlines (build-drive-interchanges.py)
+const route = createRoute(data, { terrain, interchanges });
 setLoadProgress(100, '載入完成');
 if ($('loadBox')) $('loadBox').hidden = true;
 
