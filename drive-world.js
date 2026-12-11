@@ -955,7 +955,7 @@ export function createChunkBuilder(THREE, route, mats) {
     const bld = new Builder(), fac = new Builder(), roofs = new Builder(), arcade = new Builder(), fieldB = new Builder();
     const trunks = [], crowns = [], crownsDark = [];
     const placeTree = (px, pz, scale, gy = 0) => {
-      trunks.push([px - ox, gy, pz - oz, 0, scale, 2.2 * scale, scale]);
+      trunks.push([px - ox, gy - 0.6, pz - oz, 0, scale, 2.2 * scale + 0.6, scale]);
       (rand() < 0.5 ? crowns : crownsDark).push([px - ox, gy + 2.2 * scale + 1.6 * scale, pz - oz, rand() * 6, 2.3 * scale, 2.0 * scale, 2.3 * scale]);
     };
     for (const side of [1, -1]) {
@@ -980,7 +980,7 @@ export function createChunkBuilder(THREE, route, mats) {
               const col = FACADE_COLOURS[Math.floor(rand() * FACADE_COLOURS.length)];
               box(bld, px - ox, pz - oz, gy + 3.4, w, d, h - 3.4, ax, az, col, [3, 3.2], roofs);
               const [qx, qz] = route.point(i, u + side * (env === 2 ? 1.6 : 0));
-              box(arcade, qx - ox, qz - oz, gy, w * 0.98, d - (env === 2 ? 3.2 : 0), 3.4, ax, az, [1, 1, 1]);
+              box(arcade, qx - ox, qz - oz, gy - 2.5, w * 0.98, d - (env === 2 ? 3.2 : 0), 5.9, ax, az, [1, 1, 1]);
             }
           } else if (rand() < 0.6) {
             const [px, pz] = route.point(i, side * (edge + 3 + rand() * 6));
@@ -1004,7 +1004,7 @@ export function createChunkBuilder(THREE, route, mats) {
           const [px, pz] = route.point(i, side * (near + 25 + rand() * 120 + d / 2));
           if (route.clearance(px, pz) > Math.max(w, d) / 2 + 4 && !route.landmarkHit(px, pz, Math.max(w, d) / 2 + 3)) {
             const col = big ? [0.78 + rand() * 0.1, 0.80 + rand() * 0.08, 0.80 + rand() * 0.08] : FACADE_COLOURS[Math.floor(rand() * FACADE_COLOURS.length)];
-            box(big ? fac : bld, px - ox, pz - oz, gy2, w, d, h, route.tx[i], route.tz[i], col, big ? [4, 8] : [3, 3.2], roofs);
+            box(big ? fac : bld, px - ox, pz - oz, gy2 - 2.5, w, d, h + 2.5, route.tx[i], route.tz[i], col, big ? [4, 8] : [3, 3.2], roofs);
           }
         } else if (env2 === 0 && r < 0.8) {
           const [px, pz] = route.point(i, side * (near + 10 + rand() * 60));
@@ -1085,7 +1085,7 @@ export function createChunkBuilder(THREE, route, mats) {
       const halfSpan = Math.max(f.outer, -f.left) + 2.2;
       for (const sgn of [-1, 1]) {
         const pillar = new THREE.Mesh(unitBox, mats.gateStone);
-        pillar.scale.set(1.6, 5.4, 1.8); pillar.position.set(sgn * halfSpan, 0, 0); gate.add(pillar);
+        pillar.scale.set(1.6, 6.9, 1.8); pillar.position.set(sgn * halfSpan, -1.5, 0); gate.add(pillar);
         const cap = new THREE.Mesh(unitBox, mats.gateAccent);
         cap.scale.set(1.9, 0.35, 2.1); cap.position.set(sgn * halfSpan, 5.4, 0); gate.add(cap);
       }
@@ -1097,7 +1097,7 @@ export function createChunkBuilder(THREE, route, mats) {
         p.position.set(0, 6.12, side * 0.62); if (side < 0) p.rotation.y = Math.PI; gate.add(p);
       }
       const booth = new THREE.Mesh(unitBox, mats.gateStone);
-      booth.scale.set(2.4, 2.8, 3.2); booth.position.set(halfSpan + 2.4, 0, -0.5); gate.add(booth);
+      booth.scale.set(2.4, 4.3, 3.2); booth.position.set(halfSpan + 2.4, -1.5, -0.5); gate.add(booth);
       const roof = new THREE.Mesh(unitBox, mats.gateAccent);
       roof.scale.set(2.8, 0.25, 3.6); roof.position.set(halfSpan + 2.4, 2.8, -0.5); gate.add(roof);
       group.add(gate);

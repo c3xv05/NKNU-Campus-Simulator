@@ -1067,13 +1067,61 @@ def build(route_id):
         samples['island'] = [round(a['median'] if a.get('median') is not None else (MEDIAN.get(route_id, {}).get(a['name']) or 0.0), 2)
                              for a in out_attr]
 
-    # --- terrain elevation (Yanchao foothills ~36 m sloping smoothly down to Kaohsiung plain 0 m) ---
-    ground_y = []
-    for x, z in out:
-        lat = lat0 - math.degrees(z / R)
-        t = max(0.0, min(1.0, (lat - 22.725) / (22.785 - 22.725)))
-        # Smoothstep foothills profile (max grade ~0.7%)
-        ground_y.append(36.0 * t * t * (3.0 - 2.0 * t))
+    # --- terrain elevation from Mapzen Terrarium / USGS SRTM DEM (routes/source/drive-elevation.json) ---
+    # Real elevation (~92 m at Yanchao gate, descending steeply along 校區聯絡道 to ~55 m at 深中路,
+    # rolling down 橫山路 to ~30 m, then across the Kaohsiung plain ~6-15 m to Heping campus).
+    # South of 橫山 (lat < 22.76), positive DSM spikes (tall buildings / overpasses) are suppressed
+    # with a 25th-percentile lower envelope before Gaussian vertical-curve smoothing.
+    elev_path = ROOT / 'routes/source/drive-elevation.json'
+    if elev_path.exists():
+        elev_routes = json.loads(elev_path.read_text()).get('routes', {})
+    else:
+        elev_routes = {}
+    if route_id in elev_routes:
+        dpts = [(project(lo, la, lon0, lat0), e) for lo, la, e in elev_routes[route_id]]
+        raw_gy, cur = [], 0
+        for x, z in out:
+            best, bk, bf = 1e18, cur, 0.0
+            for k in range(max(0, cur - 5), min(len(dpts) - 1, cur + 40)):
+                (ax, az), _ = dpts[k]
+                (bx, bz), _ = dpts[k + 1]
+                dx, dz = bx - ax, bz - az
+                L = dx * dx + dz * dz or 1.0
+                f = max(0.0, min(1.0, ((x - ax) * dx + (z - az) * dz) / L))
+                dd = (ax + dx * f - x) ** 2 + (az + dz * f - z) ** 2
+                if dd < best:
+                    best, bk, bf = dd, k, f
+            cur = bk
+            raw_gy.append(dpts[bk][1] + (dpts[bk + 1][1] - dpts[bk][1]) * bf)
+        lats = [lat0 - math.degrees(z / R) for _, z in out]
+        W = int(200 / STEP)
+        despiked = list(raw_gy)
+        for i in range(n):
+            t = max(0.0, min(1.0, (22.760 - lats[i]) / 0.015))
+            if t <= 0:
+                continue
+            w = sorted(raw_gy[max(0, i - W):min(n, i + W + 1)])
+            low = w[int(0.25 * (len(w) - 1))]
+            if raw_gy[i] > low:
+                despiked[i] = raw_gy[i] + (low - raw_gy[i]) * t
+        ground_y = list(despiked)
+        for i in range(1, n - 1):
+            sg = 70.0 if lats[i] > 22.75 else 120.0
+            k = min(int(3 * sg / STEP), i, n - 1 - i)
+            if k <= 0:
+                continue
+            sv = sw = 0.0
+            for j in range(i - k, i + k + 1):
+                w = math.exp(-0.5 * ((j - i) * STEP / sg) ** 2)
+                sv += despiked[j] * w; sw += w
+            ground_y[i] = sv / sw
+        ground_y = blend(ground_y, 4)
+    else:
+        ground_y = []
+        for x, z in out:
+            lat = lat0 - math.degrees(z / R)
+            t = max(0.0, min(1.0, (lat - 22.725) / (22.785 - 22.725)))
+            ground_y.append(36.0 * t * t * (3.0 - 2.0 * t))
     samples['groundY'] = [round(v, 3) for v in ground_y]
 
     # --- vertical clearance profile above ground (viaducts & bridges) ----------------------
@@ -1168,10 +1216,16 @@ def build(route_id):
             # junction left without one; drop it here too so its signal does not suppress the next one
             if kind == 'urban' and all(abs(math.sin(math.radians(r))) < 0.42 for r in legs):
                 continue
+            # User 2026-12-11: Yanchao's campus access road (校區聯絡道 / 燕巢校區入口) has no
+            # intermediate public cross streets between the campus gate and turning onto 深中路.
+            is_turn = st['maneuver']['location'] == x['location'] and st['maneuver']['type'] in ('turn', 'end of road')
+            road_label = out_attr[best]['name'] or DEPART_NAME.get(route_id, '校區聯絡道')
+            if kind == 'urban' and road_label in ('校區聯絡道', '燕巢校區入口') and not is_turn:
+                continue
             if kind == 'urban':
                 if any(abs(s[best] - j['s']) < 14 for j in junctions):
                     continue
-                junctions.append({'s': round(s[best], 1), 'kind': 'urban', 'legs': legs, 'turn': st['maneuver']['location'] == x['location'] and st['maneuver']['type'] in ('turn', 'end of road'), 'size': len(x['bearings'])})
+                junctions.append({'s': round(s[best], 1), 'kind': 'urban', 'legs': legs, 'turn': is_turn, 'size': len(x['bearings'])})
             elif kind == 'freeway' and min((abs(s[best] - s[t]) for t in transitions), default=1e9) > 120:
                 junctions.append({'s': round(s[best], 1), 'kind': 'interchange', 'legs': legs, 'size': len(x['bearings'])})
     junctions.sort(key=lambda j: j['s'])
@@ -1272,7 +1326,7 @@ def build(route_id):
         'junctions': junctions,
         'ghosts': ghosts,
         'gore': GORE,
-        'elevation': 'MODEL APPROXIMATION: foothills groundY 0..36 m + freeway viaducts %s where OSM tags most of +-%g m as bridge (else on the ground), ramp/bridge peaks %s, max grade %.1f%%' % (ELEVATION.get(route_id), VIADUCT_WINDOW, ELEVATION_PEAK.get(route_id), GRADE * 100),
+        'elevation': 'Mapzen Terrarium / USGS SRTM DEM (routes/source/drive-elevation.json, smoothed) + freeway viaducts %s where OSM tags most of +-%g m as bridge (else on the ground), ramp/bridge peaks %s, max ramp grade %.1f%%' % (ELEVATION.get(route_id), VIADUCT_WINDOW, ELEVATION_PEAK.get(route_id), GRADE * 100),
         'campusLinks': campus_links(route_id, out, lon0, lat0),
         'landmarks': build_landmarks(route_id, out, s, lon0, lat0),
         'scooterPaths': scooter_paths(route_id, out, s, lanes, out_attr, elev, lon0, lat0),

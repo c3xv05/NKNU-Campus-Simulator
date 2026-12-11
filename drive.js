@@ -173,7 +173,7 @@ const hills = (() => {
   for (let k = 0; k <= seg; k++) {
     const a = (k / seg) * Math.PI * 2, east = Math.max(0, Math.cos(a));
     const h = 60 + east * 260 + Math.sin(k * 1.7) * 30 + Math.sin(k * 0.53) * 45;
-    pos.push(Math.cos(a) * R, -5, Math.sin(a) * R, Math.cos(a) * R, h, Math.sin(a) * R);
+    pos.push(Math.cos(a) * R, -25, Math.sin(a) * R, Math.cos(a) * R, h, Math.sin(a) * R);
     if (k < seg) idx.push(2 * k, 2 * k + 1, 2 * k + 3, 2 * k, 2 * k + 3, 2 * k + 2);
   }
   const g = new THREE.BufferGeometry();
@@ -1008,7 +1008,7 @@ function render(realDt) {
   groundMat.color.lerp(groundColours[f.env], Math.min(1, realDt * 0.6));
   // Far backdrop plane stays well below per-chunk sloping terrain so it never slices hillside roads.
   ground.position.set(Math.round(car.mesh.position.x / 50) * 50, Math.min(-10, f.groundY - 12), Math.round(car.mesh.position.z / 50) * 50);
-  hills.position.set(car.mesh.position.x, f.groundY, car.mesh.position.z);
+  hills.position.set(car.mesh.position.x, 0, car.mesh.position.z);
 
   // Smooth auto-recenter after releasing drag-to-look
   if (!look.dragging && (Math.abs(look.yaw) > 1e-3 || Math.abs(look.pitch) > 1e-3) && now() - look.releasedAt > 1200) {
@@ -1105,6 +1105,13 @@ function updateHud(f) {
   announceLandmarks();
   const kmh = Math.round(Math.abs(car.v) * 3.6);
   $('speedValue').textContent = kmh;
+  const altEl = $('altitude');
+  if (altEl) {
+    const alt = Math.round(route.heightAt(clampS(car.s), car.u));
+    const pct = Math.round(f.grade * car.dir * 100);
+    const arrow = pct >= 2 ? ` ↗${pct}%` : pct <= -2 ? ` ↘${Math.abs(pct)}%` : '';
+    altEl.textContent = `海拔 ${alt} m${arrow}`;
+  }
   $('limit').textContent = f.limit;
   $('limit').title = data.samples.limitOsm && data.samples.limitOsm[f.i] ? '速限（OpenStreetMap 標記）' : '速限（無標記路段：法定預設或模型值）';
   $('limit').classList.toggle('over', kmh > f.limit + 5);
