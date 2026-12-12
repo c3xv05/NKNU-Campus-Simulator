@@ -23,6 +23,7 @@ import { createBasemap } from './drive-basemap.js';
 import { createDayNight } from './day-night.js';
 import { createAmbientAudio } from './ambient-audio.js';
 import { createCockpit, driverEyeHeight } from './drive-cockpit.js';
+import { mountDriveSettings, mountSteeringWheel } from './drive-controls.js';
 import { mountStats } from './dev-stats.js';
 import { mountAdaptiveQuality } from './adaptive-quality.js';
 
@@ -873,6 +874,10 @@ if ($('audioButton')) $('audioButton').onclick = toggleAudio;
 if ($('laneButton')) $('laneButton').onclick = () => { if (started && !car.passenger) toggleLaneKeep(); };
 try { if (sessionStorage.getItem('nknu-drive-lanekeep') === '0') car.laneKeep = false; } catch {}
 if ($('exitButton')) $('exitButton').onclick = exitToCampus;
+const hudToolsEl = document.querySelector('#hud .hud-tools') || $('hud');
+const driveSettings = mountDriveSettings(hudToolsEl);
+const steeringWheel = mountSteeringWheel({ showPedals: false });
+const useHighwayWheel = () => started && !car.done && !car.passenger && !car.spec?.scooter && !car.autopilot && driveSettings.getSettings().highway === 'wheel';
 $('minimap').onclick = () => toggleMinimapMode();
 if ($('mapModeBtn')) $('mapModeBtn').onclick = () => toggleMinimapMode();
 if ($('mapHeadingBtn')) $('mapHeadingBtn').onclick = () => toggleMinimapHeading();
@@ -977,8 +982,11 @@ function checkPassengerPA() {
 }
 
 function step(realDt) {
+  const wheelMode = useHighwayWheel();
+  steeringWheel.setVisible(wheelMode);
   const gas = !car.passenger && (keys.KeyW || keys.ArrowUp || touch.gas), brake = !car.passenger && (keys.KeyS || keys.ArrowDown || touch.brake);
-  const steer = car.passenger ? 0 : ((keys.KeyD || keys.ArrowRight || touch.right ? 1 : 0) - (keys.KeyA || keys.ArrowLeft || touch.left ? 1 : 0));
+  const keySteer = car.passenger ? 0 : ((keys.KeyD || keys.ArrowRight || touch.right ? 1 : 0) - (keys.KeyA || keys.ArrowLeft || touch.left ? 1 : 0));
+  const steer = wheelMode ? steeringWheel.step(realDt, keySteer).steer : keySteer;
   const mult = car.autopilot ? car.mult : 1, totalDt = realDt * mult;
   car.realTime += realDt;
   if (now() - lastSaveAt > 1200) { lastSaveAt = now(); saveProgress(); }
@@ -1031,11 +1039,14 @@ function step(realDt) {
   if (throttle > 0.05) car.v = Math.min(cap, car.v + car.spec.accel * throttle * realDt);
   else if (throttle < -0.05) car.v = car.v > 0.4 ? Math.max(0, car.v + 18 * throttle * realDt) : Math.max(-5.5, car.v + 7.5 * throttle * realDt);
   else car.v -= Math.sign(car.v) * Math.min(Math.abs(car.v), (Math.abs(car.v) > 8 ? 1.2 : 5.5) * realDt);
-  if (Math.abs(car.v) > 0.15) {
-    const turnRate = 1.95 * Math.min(1, Math.abs(car.v) / 3.2) * Math.min(1, 14 / Math.abs(car.v));
-    car.heading -= steer * turnRate * Math.sign(car.v) * realDt;
+  const absV = Math.abs(car.v);
+  car.steerSmooth = car.steerSmooth ?? 0;
+  car.steerSmooth += (steer - car.steerSmooth) * Math.min(1, realDt * (absV > 12 ? 8 : 12));
+  if (absV > 0.15) {
+    const turnRate = 1.95 * Math.min(1, absV / 3.2) * Math.min(1, 14 / absV);
+    car.heading -= car.steerSmooth * turnRate * Math.sign(car.v) * realDt;
   }
-  if (!steer) keepLane(realDt);
+  if (Math.abs(steer) < 0.01) keepLane(realDt);
   blockByTraffic(realDt);
   const nx = car.x - Math.sin(car.heading) * car.v * realDt, nz = car.z - Math.cos(car.heading) * car.v * realDt;
   const xBefore = car.x, zBefore = car.z;
@@ -1196,7 +1207,8 @@ function render(realDt) {
   if (Math.hypot(car.x - world.ox, car.z - world.oz) > 800) { rebase(car.x, car.z); placeMesh(car.mesh, car.s, car.u, car.heading, car.dir); }
   const ud = car.mesh.userData, mult = car.autopilot ? car.mult : 1;
   if (ud.spinMeshes) for (const w of ud.spinMeshes) w.rotation.x -= (car.v * realDt * mult) / ud.wheelR;
-  const steer = (keys.KeyD || keys.ArrowRight || touch.right ? 1 : 0) - (keys.KeyA || keys.ArrowLeft || touch.left ? 1 : 0);
+  const keySteer = (keys.KeyD || keys.ArrowRight || touch.right ? 1 : 0) - (keys.KeyA || keys.ArrowLeft || touch.left ? 1 : 0);
+  const steer = useHighwayWheel() ? steeringWheel.getSteer() : (car.steerSmooth ?? keySteer);
   const autoSteer = Math.max(-0.42, Math.min(0.42, -f.curv * car.dir * 38));
   car.steer += ((car.autopilot ? autoSteer : -steer * 0.42) - car.steer) * Math.min(1, realDt * 10);
   if (car.spec.scooter) {
@@ -1287,7 +1299,7 @@ function render(realDt) {
     const back = chaseBack * Math.cos(Math.max(0, look.pitch) * 0.7);
     const want = car.mesh.position.clone().addScaledVector(orbitFwd, -back).add(new THREE.Vector3(0, up, 0));
     if (!camReady || look.dragging) { camPos.copy(want); camReady = true; }
-    else camPos.lerp(want, 1 - Math.exp(-realDt * 5));
+    else camPos.lerp(want, 1 - Math.exp(-realDt * THREE.MathUtils.lerp(5, 8, Math.min(1, Math.abs(car.v) / 28))));
     camera.position.copy(camPos);
     camLook.copy(car.mesh.position).addScaledVector(fwd, look.yaw ? 1.5 : 6).add(new THREE.Vector3(0, car.spec.bus ? 2.0 : 1.2, 0));
   }
