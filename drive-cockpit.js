@@ -244,6 +244,64 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     return roundedRect(w, h, Math.min(w, h) * 0.22);
   }
 
+  // Lofted body across x (user 2026-12-12: no boxy handlebar covers). Each section is a
+  // superellipse in (z, y); `at(t)` gives { zB, zF, yT, yB } for t in [-1, 1] (left to right).
+  // Sections shrink to rounded tips at both ends. `dark(c, s)` returns the vertex shade for the
+  // section angle (cos, sin) so the underside / rider side can be darker than the paint.
+  function loft(at, { halfX, n = 2.5, nx = 40, nTheta = 36, dark = null }, mat) {
+    const pos = [], col = [], idx = [], e = 2 / n;
+    const ring = [];
+    for (let i = 0; i <= nx; i++) {
+      const t = -1 + (2 * i) / nx, at_ = at(t);
+      const tip = Math.abs(t) < 0.82 ? 1 : Math.sqrt(Math.max(0.0004, 1 - ((Math.abs(t) - 0.82) / 0.18) ** 2));
+      const zc = (at_.zB + at_.zF) / 2, a = (at_.zB - at_.zF) / 2 * tip, yc = (at_.yT + at_.yB) / 2, b = (at_.yT - at_.yB) / 2 * tip;
+      ring.push([t * halfX, yc, zc]);
+      for (let j = 0; j < nTheta; j++) {
+        const th = (2 * Math.PI * j) / nTheta, c = Math.cos(th), sn = Math.sin(th);
+        pos.push(t * halfX, yc + b * Math.sign(sn) * Math.abs(sn) ** e, zc + a * Math.sign(c) * Math.abs(c) ** e);
+        const shade = dark ? dark(c, sn) : 1;
+        col.push(shade, shade, shade);
+      }
+    }
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nTheta; j++) {
+      const a = i * nTheta + j, b = (i + 1) * nTheta + j, c = i * nTheta + (j + 1) % nTheta, d = (i + 1) * nTheta + (j + 1) % nTheta;
+      idx.push(a, b, c, b, d, c);
+    }
+    for (const [i, flip] of [[0, true], [nx, false]]) {   // end caps
+      const centre = pos.length / 3;
+      pos.push(...ring[i]); col.push(1, 1, 1);
+      for (let j = 0; j < nTheta; j++) {
+        const a = i * nTheta + j, c = i * nTheta + (j + 1) % nTheta;
+        if (flip) idx.push(centre, a, c); else idx.push(centre, c, a);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const m = mat.clone(); m.vertexColors = true;
+    return new THREE.Mesh(geo, m);
+  }
+  // Blend centre → wing section with an easing exponent (higher = flatter crown, sharper drop).
+  function blend(C, W, k) { return t => { const f = Math.abs(t) ** k; const o = {}; for (const key in C) o[key] = C[key] + (W[key] - C[key]) * f; return o; }; }
+  // Height of a loft's top surface at depth z on its centre section (to seat displays on it).
+  function crownY(q, n, z) {
+    const zc = (q.zB + q.zF) / 2, a = (q.zB - q.zF) / 2, yc = (q.yT + q.yB) / 2, b = (q.yT - q.yB) / 2;
+    const c = Math.min(1, Math.abs(z - zc) / a);
+    return yc + b * (1 - c ** n) ** (1 / n);
+  }
+  // A curve along the loft surface at a fixed section angle (for trim lines).
+  function loftLine(at, halfX, n, th, t0, t1, r, mat, lift = 0.002) {
+    const e = 2 / n, c = Math.cos(th), sn = Math.sin(th), pts = [];
+    for (let k = 0; k <= 16; k++) {
+      const t = t0 + (t1 - t0) * k / 16, q = at(t);
+      const zc = (q.zB + q.zF) / 2, a = (q.zB - q.zF) / 2 + lift, yc = (q.yT + q.yB) / 2, b = (q.yT - q.yB) / 2 + lift;
+      pts.push([t * halfX, yc + b * Math.sign(sn) * Math.abs(sn) ** e, zc + a * Math.sign(c) * Math.abs(c) ** e]);
+    }
+    return tube(pts, r, mat, false, 48);
+  }
+
   // ============================================================================================
   // Scooter cockpits (user 2026-12-12: four styles to choose from). Shared: front shield edge,
   // bars turning with the steering, grips, levers, switch pods and two live mirrors on stalks.
@@ -255,52 +313,63 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     const body = retro ? matCream : matPaint;
 
     // Front shield top / leg shield edge (fixed to the frame), visible at the bottom.
-    cabin.add(profile([[-0.20, -0.60], [-0.30, -0.47], [-0.42, -0.42], [-0.56, -0.44], [-0.62, -0.60]], retro ? 0.50 : 0.46, 0, body));
-    cabin.add(profile([[-0.19, -0.62], [-0.20, -0.595], [-0.30, -0.465], [-0.42, -0.415], [-0.43, -0.44], [-0.31, -0.49], [-0.21, -0.62]], 0.40, 0, sporty ? matCarbon : retro ? matChrome : matDash, false));
+    // Leg shield: rounded hump, narrower and lower toward the sides; rider-facing inner panel darker.
+    const shieldAt = blend({ zB: -0.20, zF: -0.62, yT: -0.42, yB: -0.85 }, { zB: -0.27, zF: -0.56, yT: -0.53, yB: -0.85 }, 2.2);
+    cabin.add(loft(shieldAt, { halfX: retro ? 0.29 : 0.27, n: sporty ? 1.8 : 2.4, dark: retro ? null : (c, sn) => (c > 0.35 && sn < 0.75 ? 0.22 : 1) }, body));
 
     // Handlebar cover and instruments per style.
     if (style === 'ev') {
-      barPivot.add(profile([[0.05, -0.06], [0.0, 0.01], [-0.08, 0.045], [-0.17, 0.03], [-0.20, -0.04], [-0.10, -0.07]], 0.36, 0, body));
-      barPivot.add(profile([[0.06, -0.06], [-0.10, -0.075], [-0.20, -0.045], [-0.19, -0.11], [0.04, -0.11]], 0.50, 0, matDash));
-      const lens = slab(0.18, 0.025, 0.02, 0.012, new THREE.MeshBasicMaterial({ color: 0xe9eef2 }), 0.002);
-      lens.position.set(0, 0.035, -0.175); lens.rotation.x = -0.5; barPivot.add(lens);
-      const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.075, 0.018, 40), matBlackGloss);
-      bezel.rotation.x = Math.PI / 2 - 0.75; bezel.position.set(0, 0.03, -0.035); barPivot.add(bezel);
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.064, 40), matCluster);
-      disc.rotation.x = -0.75; disc.position.set(0, 0.0368, -0.0285); barPivot.add(disc);
+      // Smooth bow-shaped cover: full crown in the middle, slim wings running out to the grips.
+      const C = { zB: 0.02, zF: -0.21, yT: 0.03, yB: -0.105 };
+      const at = blend(C, { zB: 0.075, zF: 0.0, yT: -0.042, yB: -0.10 }, 1.7);
+      barPivot.add(loft(at, { halfX: 0.26, n: 2.6, dark: (c, sn) => (sn < -0.2 ? 0.2 : 1) }, body));
+      // round TFT standing on the rear slope of the cover
+      const tft = new THREE.Group(); tft.position.set(0, crownY(C, 2.6, -0.03) + 0.03, -0.03); tft.rotation.x = -0.75;
+      const bezelGeo = new THREE.CylinderGeometry(0.072, 0.075, 0.03, 40); bezelGeo.rotateX(Math.PI / 2); bezelGeo.translate(0, 0, -0.015);
+      tft.add(new THREE.Mesh(bezelGeo, matBlackGloss));
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.064, 40), matCluster); disc.position.z = 0.0015; tft.add(disc);
+      barPivot.add(tft);
     } else if (classic) {
       // Boxy painted cover with a chrome strip; rectangular panel with two needle dials + LCD.
-      barPivot.add(profile([[0.05, -0.06], [0.02, 0.0], [-0.06, 0.03], [-0.17, 0.035], [-0.21, -0.02], [-0.10, -0.07]], 0.42, 0, body));
-      barPivot.add(profile([[0.06, -0.06], [-0.10, -0.075], [-0.21, -0.03], [-0.20, -0.11], [0.04, -0.11]], 0.52, 0, matDash));
-      const strip = box(0.36, 0.006, 0.006, matChrome); strip.position.set(0, 0.034, -0.17); barPivot.add(strip);
-      const panel = new THREE.Group(); panel.position.set(0, 0.03, -0.045); panel.rotation.x = -0.78;
-      const housing = slab(0.232, 0.122, 0.03, 0.02, matDash, 0.005); panel.add(housing);
-      const face = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.105), matCluster); face.position.z = 0.0055; panel.add(face);
-      const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.214, 0.109), matGlass); glass.position.z = 0.0065; panel.add(glass);
-      const trimRing = new THREE.Mesh(new THREE.TorusGeometry(0.0475, 0.0018, 8, 40), matChrome); trimRing.position.set(-0.05, 0.0, 0.006); panel.add(trimRing);
+      // Rounded cover with a broad flat crown for the panel; chrome line along its front edge.
+      const C = { zB: 0.02, zF: -0.22, yT: 0.028, yB: -0.11 };
+      const at = blend(C, { zB: 0.078, zF: -0.012, yT: -0.036, yB: -0.10 }, 2.6);
+      barPivot.add(loft(at, { halfX: 0.27, n: 3.0, dark: (c, sn) => (sn < -0.15 ? 0.2 : 1) }, body));
+      barPivot.add(loftLine(at, 0.27, 3.0, Math.PI * 0.72, -0.78, 0.78, 0.0035, matChrome));
+      const panel = new THREE.Group(); panel.position.set(0, crownY(C, 3.0, -0.04) + 0.035, -0.04); panel.rotation.x = -0.78;
+      const housing = slab(0.226, 0.118, 0.012, 0.03, matDash, 0.006); panel.add(housing);
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.105), matCluster); face.position.z = 0.0075; panel.add(face);
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.214, 0.109), matGlass); glass.position.z = 0.0085; panel.add(glass);
+      const trimRing = new THREE.Mesh(new THREE.TorusGeometry(0.0475, 0.0018, 8, 40), matChrome); trimRing.position.set(-0.05, 0.0, 0.008); panel.add(trimRing);
       barPivot.add(panel);
     } else if (sporty) {
       // Sharp-edged cover, red accent, short smoked screen, wide negative LCD.
-      barPivot.add(profile([[0.06, -0.06], [0.02, 0.005], [-0.06, 0.05], [-0.20, 0.07], [-0.24, 0.0], [-0.12, -0.08]], 0.40, 0, body, false));
-      barPivot.add(profile([[0.06, -0.06], [-0.12, -0.08], [-0.22, -0.03], [-0.21, -0.12], [0.04, -0.12]], 0.52, 0, matCarbon, false));
-      for (const sgn of [-1, 1]) {
-        const accent = beam([sgn * 0.06, 0.052, -0.08], [sgn * 0.17, 0.035, -0.18], 0.012, 0.006, matRed);
-        barPivot.add(accent);
-      }
+      // Sharp, faceted cover: pointed nose, wings swept back, red accent lines along the flanks.
+      const C = { zB: 0.03, zF: -0.27, yT: 0.04, yB: -0.10 };
+      const at = blend(C, { zB: 0.082, zF: 0.012, yT: -0.032, yB: -0.10 }, 1.15);
+      const faceted = body.clone(); faceted.flatShading = true;
+      barPivot.add(loft(at, { halfX: 0.27, n: 1.6, nTheta: 16, nx: 22, dark: (c, sn) => (sn < -0.1 ? 0.16 : 1) }, faceted));
+      for (const [t0, t1] of [[-0.75, -0.2], [0.2, 0.75]]) barPivot.add(loftLine(at, 0.27, 1.6, Math.PI * 0.68, t0, t1, 0.004, matRed, 0.003));
       const ws = new THREE.Mesh(shapeGeo((() => { const sh = new THREE.Shape(); sh.moveTo(-0.15, -0.07); sh.lineTo(0.15, -0.07); sh.lineTo(0.10, 0.07); sh.lineTo(-0.10, 0.07); sh.closePath(); return sh; })(), 0.30, 0.14),
         new THREE.MeshPhongMaterial({ color: 0x1d262b, transparent: true, opacity: 0.45, shininess: 100, specular: 0x777777, depthWrite: false, side: THREE.DoubleSide }));
       ws.position.set(0, 0.13, -0.20); ws.rotation.x = 0.45; ws.renderOrder = 2; barPivot.add(ws);
-      const panel = new THREE.Group(); panel.position.set(0, 0.066, -0.05); panel.rotation.x = -0.8;
+      const panel = new THREE.Group(); panel.position.set(0, crownY(C, 1.6, -0.04) + 0.03, -0.04); panel.rotation.x = -0.8;
       const housing = slab(0.215, 0.095, 0.03, 0.008, matBlackGloss, 0.004); panel.add(housing);
       const face = new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.079), matCluster); face.position.z = 0.0045; panel.add(face);
       barPivot.add(panel);
     } else {
       // Retro: rounded cream headset with an exposed chrome bar and a chrome-ringed round dial.
-      barPivot.add(profile([[0.04, -0.07], [0.0, 0.0], [-0.08, 0.04], [-0.16, 0.03], [-0.19, -0.03], [-0.10, -0.08]], 0.30, 0, body));
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.006, 10, 48), matChrome);
-      ring.rotation.x = -0.75; ring.position.set(0, 0.034, -0.04); barPivot.add(ring);
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.056, 48), matCluster);
-      disc.rotation.x = -0.75; disc.position.set(0, 0.0345, -0.039); barPivot.add(disc);
+      // Compact round headset in body colour; the chrome bar runs out of it to the grips.
+      const C = { zB: 0.03, zF: -0.20, yT: 0.04, yB: -0.11 };
+      const at = blend(C, { zB: 0.05, zF: -0.07, yT: -0.03, yB: -0.10 }, 2.0);
+      barPivot.add(loft(at, { halfX: 0.17, n: 2.0 }, body));
+      // round dial set into the top of the headset, ringed in chrome
+      const dialG = new THREE.Group(); dialG.position.set(0, crownY(C, 2.0, -0.05) + 0.008, -0.05); dialG.rotation.x = -1.0;
+      const cupGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.02, 48); cupGeo.rotateX(Math.PI / 2); cupGeo.translate(0, 0, -0.01);
+      dialG.add(new THREE.Mesh(cupGeo, matCream));
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.006, 10, 48), matChrome); ring.position.z = 0.002; dialG.add(ring);
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.056, 48), matCluster); disc.position.z = 0.0015; dialG.add(disc);
+      barPivot.add(dialG);
       barPivot.add(tube([[-0.33, -0.07, 0.05], [-0.15, -0.075, 0.0], [0.15, -0.075, 0.0], [0.33, -0.07, 0.05]], 0.011, matChrome, false, 24));
     }
 
@@ -318,8 +387,10 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
         const endGeo = new THREE.CylinderGeometry(0.019, 0.019, 0.025, 14); endGeo.rotateZ(Math.PI / 2);
         const end = new THREE.Mesh(endGeo, matChrome); end.position.set(sgn * 0.42, -0.068, 0.08); end.rotation.y = sgn * -0.28; barPivot.add(end);
       }
-      const pod = slab(0.05, 0.04, 0.04, 0.01, retro ? matChrome : matDash, 0.004);
-      pod.position.set(sgn * 0.265, -0.062, 0.05); pod.rotation.y = sgn * -0.28; barPivot.add(pod);
+      // rounded switch housing around the bar, inboard of the grip
+      const podGeo = new THREE.CapsuleGeometry(0.021, 0.022, 6, 16); podGeo.rotateZ(Math.PI / 2); podGeo.scale(1, 1, 1.15);
+      const pod = new THREE.Mesh(podGeo, retro ? matChrome : matDash);
+      pod.position.set(sgn * 0.262, -0.064, 0.048); pod.rotation.y = sgn * -0.28; barPivot.add(pod);
       barPivot.add(tube([[sgn * 0.27, -0.06, 0.0], [sgn * 0.34, -0.058, 0.002], [sgn * 0.40, -0.06, 0.03]], 0.006, leverMat, false, 8));
       const top = sporty ? [sgn * 0.31, 0.10, -0.02] : [sgn * 0.28, 0.11, -0.05];
       barPivot.add(tube([[sgn * 0.20, -0.04, -0.02], [sgn * 0.25, 0.04, -0.04], top], retro ? 0.0055 : 0.006, stalkMat, false, 10));
