@@ -813,3 +813,7 @@ floor_spaces 在每個空間遮罩做小閉運算（走廊5格、其他3格，0.
 - 同名道路在普通節點相接時互相裁切標線：pavement.js 的 MARKING_CONTINUATIONS，clip() 可傳入排除陣列。
 - 密集取點道路的雙實線判斷改用 10 m 窗口曲率，並清除短段（road-renderer.js 的 smoothSolidFlags），只套用在 SMOOTH_ENVELOPE 道路。
 - tests/road-markings.mjs 守住網格完整性與接縫連續。
+
+## 2026-12-12：詠霽路路口轉角的路邊白線沿圓弧延續
+
+見 docs/next-chat.md 同日（續）條目。scripts/build-yongji-corner-lines.py → data/junction-edge-lines.js（瀝青邊界往內 0.32 m）；road-renderer.js 在路口範圍內以這些線取代直線邊線，只補沒被實際畫出邊線覆蓋的部分。
