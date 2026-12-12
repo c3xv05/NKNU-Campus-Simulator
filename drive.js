@@ -585,14 +585,23 @@ function setRoad(r, s, u, dir, quiet = false) {
 // Another road whose carriageway holds (x, z) at height y, entered in a direction it allows.
 // off: the car has left its own road; otherwise (a strip running on a route) only the road that
 // draws this stretch. Roads drawn by ours, or drawing ours here, are the same carriageway.
-function findTransfer(x, z, y, off, fi, margin = off ? 0.3 : 1.5) {
+function findTransfer(x, z, y, off, fi, margin = off ? 0.3 : 1.5, side = 0) {
   const sg = Math.sign(car.v) || 1, fx = -Math.sin(car.heading) * sg, fz = -Math.cos(car.heading) * sg;
   const options = [];
   let blocked = null;
   for (const c of net.roadsAt(x, z, y, { margin, exclude: route, dy: 1.2 })) {
     // a ramp drawn by our road here is still taken (that is how it leaves); a twin route is not
-    if (off && ((c.road.full && c.road.shadowBy[c.f.i] === route.idx) || route.shadowBy[fi] === c.road.idx)) continue;
+    // (two routes both drawn here by a third one are twins too, e.g. every route at the Yanchao gate)
+    if (off && ((c.road.full && (c.road.shadowBy[c.f.i] === route.idx || (route.shadowBy[fi] >= 0 && c.road.shadowBy[c.f.i] === route.shadowBy[fi]))) || route.shadowBy[fi] === c.road.idx)) continue;
     if (!off && c.road.idx !== route.shadowBy[fi]) continue;
+    // over a kerb (side -1 / +1 across our u): only a ramp moving away across that kerb is taken, not
+    // one leaving the other way where it is wide enough to reach this edge (its start covering a
+    // lane next to a median)
+    if (side && !c.road.full) {
+      const at = s => { const g = c.road.frame(Math.max(0, Math.min(c.road.length, s))); return route.project(g.x, g.z, car.s).u; };
+      const ahead = c.s + 30 * (c.f.tx * -Math.sin(car.heading) + c.f.tz * -Math.cos(car.heading) >= 0 ? 1 : -1) * (Math.sign(car.v) || 1);
+      if ((at(ahead) - at(c.s)) * side < 0) continue;
+    }
     const dir = c.f.tx * fx + c.f.tz * fz >= 0 ? 1 : -1;
     if (c.f.opp < 0.5 && dir < 0) continue;
     if (!usable(c.road)) { blocked = c; continue; }
@@ -606,6 +615,22 @@ function findTransfer(x, z, y, off, fi, margin = off ? 0.3 : 1.5) {
     toast('⛔ 機車不得行駛國道及交流道匝道', 2600); car.noScooterAt = now(); car.noScooterWarns++;
   }
   return options[0] || null;
+}
+// Manual driving on a route: a ramp that leaves it from inside its lanes (drawn by the route there,
+// e.g. the 仁武 entrances from 國10下, user 2026-12-12) is taken once the driver steers along it,
+// i.e. the car is clearly nearer the ramp's centre line than any lane centre of the road; a car
+// keeping its lane drives on past it.
+function rampAhead(x, z, p, f) {
+  if (!route.full || car.v <= 0) return null;
+  const lanes = laneCentres(f, car.dir);
+  const dLane = Math.min(...lanes.map(u => Math.abs(u - p.u)));
+  const sg = Math.sign(car.v) || 1, fx = -Math.sin(car.heading) * sg, fz = -Math.cos(car.heading) * sg;
+  for (const c of net.roadsAt(x, z, route.heightAt(clampS(car.s), car.u), { margin: 0, exclude: route, dy: 1.2 })) {
+    if (c.road.full || c.road.shadowBy[c.f.i] !== route.idx || c.s > c.road.length * 0.5) continue;
+    if (c.f.tx * fx + c.f.tz * fz < 0.9 || !usable(c.road)) continue;   // its own way, cars only
+    if (Math.abs(c.u) + 0.6 < dLane) return { ...c, dir: 1 };
+  }
+  return null;
 }
 // After turning back on a route, follow the route that runs this way here, if there is one
 // (e.g. 國道 → 國道北上), so the autopilot takes that direction's own ramps.
@@ -625,7 +650,11 @@ function preferNatural() {
 function stripTransfer() {
   if (route.full) return false;
   const fi = route.indexAt(clampS(car.s));
-  if (route.shadowBy[fi] >= 0) {
+  // where a ramp leaves a road (its first half) it overlaps that road's lanes: a car driving on
+  // along the ramp stays on it (user 2026-12-12: change to the freeway from 國10下); only the
+  // merge end, or a car backing out, goes back onto the road it overlaps
+  const diverging = car.s < route.length * 0.5 && car.dir * (Math.sign(car.v) || 1) > 0;
+  if (route.shadowBy[fi] >= 0 && !diverging) {
     const tr = findTransfer(car.x, car.z, route.heightAt(clampS(car.s), car.u), false, fi);
     if (tr) { setRoad(tr.road, tr.s, tr.u, tr.dir); return true; }
   }
@@ -1015,9 +1044,14 @@ function step(realDt) {
   let [lo, hi] = roadBounds(f, car.u, p.s);
   // leaving our road onto another one (or a strip reaching the route that draws it): change roads
   const offRoad = p.u < lo || p.u > hi || p.s < -0.5 || p.s > route.length + 0.5;
-  if (offRoad || (!route.full && route.shadowBy[f.i] >= 0)) {
+  const diverging = !route.full && p.s < route.length * 0.5 && car.dir * (Math.sign(car.v) || 1) > 0;   // leaving a road along a ramp (stripTransfer)
+  const ramp = !offRoad && rampAhead(nx, nz, p, f);
+  if (ramp) {
+    setRoad(ramp.road, ramp.s, ramp.u, ramp.dir);
+    p = { s: car.s, u: car.u }; f = route.frame(clampS(p.s)); [lo, hi] = roadBounds(f, car.u, p.s);
+  } else if (offRoad || (!route.full && route.shadowBy[f.i] >= 0 && !diverging)) {
     const atEnd = !route.full && p.s > route.length + 0.5;
-    const tr = findTransfer(nx, nz, route.heightAt(clampS(car.s), car.u), offRoad, f.i, atEnd ? -4.5 : undefined);
+    const tr = findTransfer(nx, nz, route.heightAt(clampS(car.s), car.u), offRoad, f.i, atEnd ? -4.5 : undefined, p.u < lo ? -1 : p.u > hi ? 1 : 0);
     if (tr) {
       setRoad(tr.road, tr.s, tr.u, tr.dir);
       p = { s: car.s, u: car.u }; f = route.frame(clampS(p.s)); [lo, hi] = roadBounds(f, car.u, p.s);
@@ -1083,18 +1117,24 @@ function step(realDt) {
 function keepLane(dt) {
   if (!car.laneKeep || car.v < 2) return;
   // not at the gate approaches / road ends (the campus link and road transfers steer there)
-  if (car.s < 40 || car.s > route.length - 40) return;
+  if (route.full && (car.s < 40 || car.s > route.length - 40)) return;   // (ramps: from their start, to line up with the ramp)
   const f = route.frame(clampS(car.s));
   if (car.u < f.left - 0.5 || car.u > f.outer + 0.5) return;   // off the carriageway: leave it to the driver
   const along = -Math.sin(car.heading) * f.tx - Math.cos(car.heading) * f.tz;
   if (along * car.dir < 0.6) return;   // turning across the road or reversing: hands off
-  const lanes = laneCentres(f, car.dir);
-  if (car.spec.scooter) {
-    const sp = route.scooterAt(clampS(car.s), car.dir);
-    if (sp && sp.open > 0.98) lanes.push(sp.u); else lanes.push(lanes[lanes.length - 1] + car.dir * 0.8);
-  }
-  const target = lanes.reduce((b, u) => Math.abs(u - car.u) < Math.abs(b - car.u) ? u : b, lanes[0]);
-  const L = Math.max(8, car.v * 1.1), g = route.frame(clampS(car.s + car.dir * L)), uc = route.clampU(g.i, target);
+  const lanesAt = (fr, s) => {
+    const out = laneCentres(fr, car.dir);
+    if (car.spec.scooter) {
+      const sp = route.scooterAt(clampS(s), car.dir);
+      if (sp && sp.open > 0.98) out.push(sp.u); else out.push(out[out.length - 1] + car.dir * 0.8);
+    }
+    return out;
+  };
+  const lanes = lanesAt(f, car.s);
+  const k = lanes.reduce((b, u, i) => Math.abs(u - car.u) < Math.abs(lanes[b] - car.u) ? i : b, 0);
+  // aim at the same lane where it is L ahead (lanes shift where the road widens or narrows)
+  const L = Math.max(8, car.v * 1.1), sL = clampS(car.s + car.dir * L), g = route.frame(sL), ahead = lanesAt(g, sL);
+  const uc = route.clampU(g.i, ahead[Math.min(k, ahead.length - 1)]);
   const px = g.x - g.tz * uc, pz = g.z + g.tx * uc;
   const want = Math.atan2(-(px - car.x), -(pz - car.z));
   car.heading += Math.atan2(Math.sin(want - car.heading), Math.cos(want - car.heading)) * Math.min(1, dt * 2.6);

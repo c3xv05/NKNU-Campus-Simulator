@@ -196,6 +196,30 @@
   - 資料衍生自 OpenStreetMap（ODbL 1.0），標示「© OpenStreetMap contributors · Overture Maps」。
 - **校門回彈**：車輛要先離開某校門線 1.5 m 以上，之後才會從該校門駛回校園（`checkGates` 的 `gateClear`）。斜著駛出校門時，不會在半秒內被彈回校園；剛出門就折返仍可回去。
 
+## 國10下臨時改上國道、兩條國道共用路面（2026-12-12）
+
+使用者：開到國10下時要能臨時改走高速公路；國道出現車道疊在一起、道路割裂。
+- **從國10下上匝道**（`drive.js`）：匝道起點會疊在原道路的車道上。
+  - 車在匝道前半段順著匝道開（`diverging`）時，不再被拉回原道路；只有匯入端或倒車時才回到畫這一段的道路。
+  - 車道維持在匝道上也會作用，從匝道起點就開始。
+  - 仁武兩個入口匝道都從車道往中央分隔島爬上國10高架，所以兩個方向都是靠左（A）：往和平方向上國10南下（導航改為國道），往燕巢方向上國10北上（導航改為國道北上）。
+  - 在道路範圍內，車明顯比較靠近匝道中心線（比最近的車道中心近 0.6 m 以上）時就上匝道（`rampAhead`）；壓到路緣時，只接往該側離開的匝道（`findTransfer` 的 `side`）。車道維持跟著車道走的車會直行通過。
+  - 車道維持改為瞄準前方同一車道在該處的中心。之前瞄準目前位置的車道中心，道路往外加寬時會落後約 1.3 m，壓到內側路緣。
+- **兩條國道共用路面**（`scripts/build-drive-route.py` `twin_snap`／`twin_heights`）：
+  - 原因：`highway-north` 的 OSRM 線走另一側車道，平滑後與 `highway` 的中心線相差 0–20 m，兩條都畫整條雙向路面。`drive-network.js` 的遮蔽只認中心差 2.5 m 內的路段，所以路面一下重疊、一下割裂。
+  - 做法：`highway-north` 與 `highway` 是同一條路、反向、相距 20 m 內（`TWIN_MAX`）時，中心線移到 `highway` 的中心線上，路面與地面高度也跟著取 `highway` 的值，前後各 80 m 漸變（`TWIN_FADE`）。
+    - 「同一條路」的判斷：同名，或兩者都是市區道路且相距 8 m 內（路口附近路名切換點不同）。燕巢校區入口／校區聯絡道視為同一條（`TWIN_ALIAS`）。
+    - 匝道不移，各交流道的匝道仍是各自的。
+  - 兩端校門點不變（`TWIN_END` 20 m 漸變）。
+  - 結果：重疊未遮蔽的取樣從 461 降到 55。剩下的在交流道（匝道與另一方向主線本來就相鄰）。
+  - `highway` 必須先建，`highway-north` 再建（它讀 `routes/highway/route.json`）。
+  - 匝道兩旁不移：`highway-north` 自己的匝道，以及 `highway` 走匝道時旁邊那段，漸變都放在已移的一側；匝道兩端依路線高度求解，因此不受影響。
+- **交流道高度**（`scripts/build-drive-interchanges.py`，路線重建後重跑）：
+  - 錨點取路線高度時，改在兩個 4 m 樣本之間內插（`route_y`），不再取最近樣本。路線樣本前後移動 1–2 m 時，坡上的錨點不會跳 5–10 cm。
+  - 匝道終點接模型外道路、但離某條路線的錨點 30 m 內時（例如燕巢交流道接嘉保路旁），高度不超過以 `MAX_GRADE` 從該錨點算起的範圍，輸出時的離地下限也從它漸變（`beside_route`）。
+- **換路的雙胞胎**：兩條路線在同一處都由第三條路畫時（例如燕巢校門口四條路線都由國道畫），駛出路緣時不會換到另一條（`findTransfer`）。之前機車在校門口斜著駛出時，可能被換到平面道路（德民新橋），導航跟著改掉。
+- **測試**：`tests/drive-route-browser.mjs` 新增以真實按鍵（車道維持開著）測試國10下經過仁武：直行留在國10下；靠左則依序為 surface-n10 → 匝道 → highway，導航改為國道。
+
 ## 駕駛座視角改為現代寫實（2026-12-12）
 
 使用者要求第一視角開車畫面更現代、更真實。`drive-cockpit.js` 重寫（零件皆為無品牌的通用模型近似）：
@@ -237,7 +261,7 @@ python scripts/fetch-drive-route-source.py surface-n10   # 只在要更新國10�
 python scripts/fetch-drive-terrain.py            # 只在要更新共用地形網格（routes/terrain.json）時
 python scripts/fetch-drive-landmarks.py highway surface --add surface-n10   # 只補新路線的地標
 python scripts/fetch-drive-interchanges.py --cache /tmp/ix-tiles.json   # 只在要更新交流道 OSM 來源時
-python scripts/build-drive-route.py highway highway-north surface surface-n10
+python scripts/build-drive-route.py highway highway-north surface surface-n10   # highway 要在 highway-north 之前（twin_snap）
 python scripts/build-drive-interchanges.py       # 路線重建後再跑（匝道高度接路線）
 node tests/drive-route.mjs
 THREE_MODULE_PATH=<three@0.160.1/build/three.module.js> NODE_PATH=$(npm root -g) node tests/drive-route-browser.mjs   # 檔案由 tests/serve-repo.mjs 直接供應，不需靜態伺服器

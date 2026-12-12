@@ -89,6 +89,17 @@ def nearest_route(routes, px, pz, kinds=None):
     return out
 
 
+def route_y(r, i, px, pz, key='y'):
+    """Road height of route r at the point's projection, between its samples (not the nearest one's)."""
+    a = (px - r['x'][i]) * r['tx'][i] + (pz - r['z'][i]) * r['tz'][i]
+    j = i + 1 if a >= 0 else i - 1
+    if j < 0 or j >= len(r[key]):
+        return float(r[key][i])
+    d = math.hypot(r['x'][j] - r['x'][i], r['z'][j] - r['z'][i]) or 1.0
+    t = min(1.0, abs(a) / d)
+    return float(r[key][i] + (r[key][j] - r[key][i]) * t)
+
+
 def chaikin(P, keep_ends=True, rounds=2):
     for _ in range(rounds):
         if len(P) < 3:
@@ -255,7 +266,7 @@ def build():
             par = abs(tangent[k][0] * r['tx'][i] + tangent[k][1] * r['tz'][i])
             raised = r['y'][i] - r['gy'][i] > 3.0
             if dist < r['half'][i] + 0.5 and par > 0.94 and (raised == bool(bridge[k]) or not is_link[k]):
-                target[k] = r['y'][i]; wt[k] = W_ANCHOR; anchored[k] = rid
+                target[k] = route_y(r, i, V[k]['x'], V[k]['z']); wt[k] = W_ANCHOR; anchored[k] = rid
                 break
     # mainline beside a freeway route (merge / diverge areas): the route's viaduct clearance
     for k in range(nV):
@@ -269,6 +280,7 @@ def build():
                 break
     # anchors: ramp ends on surface roads
     surface_end = {}
+    beside_route = set()
     for c in chains:
         for nd in (c['nodes'][0], c['nodes'][-1]):
             k = vid[nd]
@@ -277,9 +289,19 @@ def build():
             best = min(nearest_route(routes, V[k]['x'], V[k]['z'], kinds=['urban']), key=lambda q: q[2] - routes[q[0]]['half'][q[1]])
             rid, i, dist, u = best
             if dist < routes[rid]['half'][i] + 4:
-                target[k] = routes[rid]['y'][i]; anchored[k] = rid
+                target[k] = route_y(routes[rid], i, V[k]['x'], V[k]['z']); anchored[k] = rid
             else:
                 target[k] = ground[k] + AT_GRADE
+                # just off a route (a side road beside it): no steeper than MAX_GRADE from the
+                # nearest vertex pinned to a route on a strip meeting at this node
+                near = [(math.hypot(V[q]['x'] - V[k]['x'], V[q]['z'] - V[k]['z']), q)
+                        for c2 in chains if nd in (c2['nodes'][0], c2['nodes'][-1]) for _, q in c2['solve'] if q in anchored]
+                if near:
+                    d, q = min(near)
+                    if d < 30.0:
+                        lim = MAX_GRADE * d
+                        target[k] = min(max(target[k], target[q] - lim), target[q] + lim)
+                        beside_route.add(k)   # the output floor eases in from it as from a route
             wt[k] = W_ANCHOR
             surface_end[nd] = sorted(surface_at[nd])
 
@@ -487,7 +509,7 @@ def build():
         G = [terrain_height(px, pz) for px, pz in zip(X, Z)]
         # never below the ground grid away from the routes; eased in over FLOOR_EASE m from a
         # sample that follows a route (whose smoothed road ground may lie below the grid)
-        at = [t for t, k in sv if k in anchored]
+        at = [t for t, k in sv if k in anchored or k in beside_route]
         far = np.array([min([abs(tt - a) for a in at] + [1e9]) for tt in T])
         f = np.clip(far / FLOOR_EASE, 0, 1)
         Y = Y + f * np.maximum(0, np.array(G) + AT_GRADE - 0.1 - Y)
