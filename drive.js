@@ -114,7 +114,7 @@ const campuses = campusRes.ok ? (await campusRes.json()).campuses : [];
 for (const d of routeDataList) addCampusLandmarks(d, campuses);
 // base map of the 2D maps: Kaohsiung roads, rail, water, districts (fetch-drive-basemap.py, Overture/OSM)
 const basemap = basemapRes.ok ? createBasemap(await basemapRes.json()) : null;
-const net = createNetwork({ routes: ROUTE_ORDER.map((id, k) => ({ id, data: routeDataList[k], info: ROUTES[id] })), interchanges, terrain });
+const net = createNetwork({ routes: ROUTE_ORDER.map((id, k) => ({ id, data: routeDataList[k], info: ROUTES[id] })), interchanges, terrain, singleRoute: true });
 // route: the road the car is on (a route or an interchange strip); nav: the route being followed
 let route = net.byId[routeId], data = route.data, nav = route;
 setLoadProgress(100, '載入完成');
@@ -247,12 +247,11 @@ const rainSystem = (() => {
 const cloudyTint = new THREE.Color(0x8e9699), rainTint = new THREE.Color(0x525c64);
 
 function placeChunk(g) { g.position.set(g.userData.ox - world.ox, 0, g.userData.oz - world.oz); g.updateMatrixWorld(true); }
-// Every road of the network streams the chunks (400 m) whose middle is near the car: up to 1.5 km
-// ahead, 0.7 km behind; the nearest are built first.
+// Stream only the active main route and its switchable interchange ramps (Plan B: single-route rendering).
 function updateChunks() {
   const hx = -Math.sin(car.heading) * (car.v < 0 ? -1 : 1), hz = -Math.cos(car.heading) * (car.v < 0 ? -1 : 1);
   const want = new Map();
-  for (const r of net.roads) chunkCentres[r.idx].forEach(([x, z], c) => {
+  for (const r of net.activeRoadsFor(route, nav, car.s)) chunkCentres[r.idx].forEach(([x, z], c) => {
     const dx = x - car.x, dz = z - car.z, d = Math.hypot(dx, dz);
     if (d < (dx * hx + dz * hz > 0 ? 1500 : 700)) want.set(r.idx + ':' + c, [d, r, c]);
   });
@@ -583,14 +582,34 @@ function setRoad(r, s, u, dir, quiet = false) {
   if (changedNav) toast(`改走${routeInfo.short} · 前往${CAMPUSES[destFor(dir)].label}`, 2400);
   else if (!r.full) toast(`駛入 ${r.data.names[0].name}`, 1800);
 }
+// Roads eligible for transfer from the current road in singleRoute mode.
+function activeTransferSet() {
+  if (!net.singleRoute) return null;
+  if (route.full) return new Set(route.attachedRamps || []);
+  const s = new Set();
+  for (const h of route.fromHits || []) s.add(h.route);
+  for (const h of route.toHits || []) s.add(h.route);
+  return s;
+}
+// Switchable ramp leaving `r` near `s` in travel direction `dir` (cars/buses only).
+function nearbyExitRamp(r, s, dir) {
+  if (!r || !r.full || !r.exitRamps || !r.exitRamps.length) return null;
+  for (const e of r.exitRamps) {
+    if (e.dir !== dir || !usable(e.ramp)) continue;
+    const lo = Math.min(e.s, e.sEnd) - 35, hi = Math.max(e.s, e.sEnd) + 35;
+    if (s >= lo && s <= hi) return e;
+  }
+  return null;
+}
 // Another road whose carriageway holds (x, z) at height y, entered in a direction it allows.
 // off: the car has left its own road; otherwise (a strip running on a route) only the road that
 // draws this stretch. Roads drawn by ours, or drawing ours here, are the same carriageway.
-function findTransfer(x, z, y, off, fi, margin = off ? 0.3 : 1.5, side = 0) {
+function findTransfer(x, z, y, off, fi, margin = off ? -0.8 : 1.5, side = 0) {
   const sg = Math.sign(car.v) || 1, fx = -Math.sin(car.heading) * sg, fz = -Math.cos(car.heading) * sg;
   const options = [];
   let blocked = null;
-  for (const c of net.roadsAt(x, z, y, { margin, exclude: route, dy: 1.2 })) {
+  const allow = activeTransferSet();
+  for (const c of net.roadsAt(x, z, y, { margin, exclude: route, dy: 1.5, allow })) {
     // a ramp drawn by our road here is still taken (that is how it leaves); a twin route is not
     // (two routes both drawn here by a third one are twins too, e.g. every route at the Yanchao gate)
     if (off && ((c.road.full && (c.road.shadowBy[c.f.i] === route.idx || (route.shadowBy[fi] >= 0 && c.road.shadowBy[c.f.i] === route.shadowBy[fi]))) || route.shadowBy[fi] === c.road.idx)) continue;
@@ -617,19 +636,22 @@ function findTransfer(x, z, y, off, fi, margin = off ? 0.3 : 1.5, side = 0) {
   }
   return options[0] || null;
 }
-// Manual driving on a route: a ramp that leaves it from inside its lanes (drawn by the route there,
-// e.g. the 仁武 entrances from 國10下, user 2026-12-12) is taken once the driver steers along it,
-// i.e. the car is clearly nearer the ramp's centre line than any lane centre of the road; a car
-// keeping its lane drives on past it.
-function rampAhead(x, z, p, f) {
+// Manual driving on a route: a ramp that leaves it from inside its lanes (e.g. 仁武 exits/entrances)
+// is taken smoothly once the driver steers toward it or moves nearer the ramp's centre line than any
+// lane centre of the road; a car keeping its lane drives on past it.
+function rampAhead(x, z, p, f, steer = 0) {
   if (!route.full || car.v <= 0) return null;
   const lanes = laneCentres(f, car.dir);
   const dLane = Math.min(...lanes.map(u => Math.abs(u - p.u)));
   const sg = Math.sign(car.v) || 1, fx = -Math.sin(car.heading) * sg, fz = -Math.cos(car.heading) * sg;
-  for (const c of net.roadsAt(x, z, route.heightAt(clampS(car.s), car.u), { margin: 0, exclude: route, dy: 1.2 })) {
-    if (c.road.full || c.road.shadowBy[c.f.i] !== route.idx || c.s > c.road.length * 0.5) continue;
-    if (c.f.tx * fx + c.f.tz * fz < 0.9 || !usable(c.road)) continue;   // its own way, cars only
-    if (Math.abs(c.u) + 0.6 < dLane) return { ...c, dir: 1 };
+  const allow = activeTransferSet();
+  const nearEx = nearbyExitRamp(route, p.s, car.dir);
+  for (const c of net.roadsAt(x, z, route.heightAt(clampS(car.s), car.u), { margin: -1.2, exclude: route, dy: 1.5, allow })) {
+    if (c.road.full || c.s > c.road.length * 0.55) continue;
+    if (!net.singleRoute && c.road.shadowBy[c.f.i] !== route.idx) continue;
+    if (c.f.tx * fx + c.f.tz * fz < 0.72 || !usable(c.road)) continue;   // its own way, cars/buses only
+    const steeringToRamp = !!(nearEx && nearEx.ramp === c.road && steer && steer === nearEx.side);
+    if (Math.abs(c.u) + 0.5 < dLane || (steeringToRamp && Math.abs(c.u) < 4.5 && c.s > 2)) return { ...c, dir: 1 };
   }
   return null;
 }
@@ -921,7 +943,23 @@ function roadBounds(f, u, s = null) {
     if (au > (roadEdge + band.a) / 2) return sg > 0 ? [band.a, band.b] : [-band.b, -band.a];
     return [lo, hi];
   }
-  return roadBoundsPlain(f, u, m);
+  let [lo, hi] = roadBoundsPlain(f, u, m);
+  // Relax the road edge / median boundary on the side of an active switchable ramp (Plan B)
+  // so the driver can steer smoothly onto the ramp without fighting a kerb wall.
+  if (s !== null && !car.autopilot && route.full) {
+    const ex = nearbyExitRamp(route, s, car.dir);
+    if (ex) {
+      const uDir = ex.side * car.dir;   // +1 = +u side, -1 = -u side
+      if (uDir > 0) hi = Math.max(hi, f.outer + 14);
+      else lo = Math.min(lo, f.left - 14);
+      // If leaving across a planted median (e.g. 國10下 → 仁武入口), open the median side too
+      if (f.island > 0.6) {
+        if (car.dir > 0 && ex.side < 0) lo = Math.min(lo, -2);
+        if (car.dir < 0 && ex.side < 0) hi = Math.max(hi, 2);
+      }
+    }
+  }
+  return [lo, hi];
 }
 function roadBoundsPlain(f, u, m) {
   const [lo, hi] = roadBoundsBase(f, u, m), sp = separator(f);
@@ -1040,10 +1078,12 @@ function step(realDt) {
   else if (throttle < -0.05) car.v = car.v > 0.4 ? Math.max(0, car.v + 18 * throttle * realDt) : Math.max(-5.5, car.v + 7.5 * throttle * realDt);
   else car.v -= Math.sign(car.v) * Math.min(Math.abs(car.v), (Math.abs(car.v) > 8 ? 1.2 : 5.5) * realDt);
   const absV = Math.abs(car.v);
+  const nearEx = route.full ? nearbyExitRamp(route, car.s, car.dir) : null;
+  if (Math.abs(steer) >= 0.01) car.lastSteerAt = now();
   car.steerSmooth = car.steerSmooth ?? 0;
   car.steerSmooth += (steer - car.steerSmooth) * Math.min(1, realDt * (absV > 12 ? 8 : 12));
   if (absV > 0.15) {
-    const turnRate = 1.95 * Math.min(1, absV / 3.2) * Math.min(1, 14 / absV);
+    const turnRate = 1.95 * Math.min(1, absV / 3.2) * Math.min(1, (nearEx ? 22 : 14) / absV);
     car.heading -= car.steerSmooth * turnRate * Math.sign(car.v) * realDt;
   }
   if (Math.abs(steer) < 0.01) keepLane(realDt);
@@ -1053,16 +1093,19 @@ function step(realDt) {
   let p = route.project(nx, nz, car.s);
   let f = route.frame(clampS(p.s));
   let [lo, hi] = roadBounds(f, car.u, p.s);
+  const [baseLo, baseHi] = roadBoundsPlain(f, car.u, car.spec.scooter ? 0.5 : 1.0);
   // leaving our road onto another one (or a strip reaching the route that draws it): change roads
   const offRoad = p.u < lo || p.u > hi || p.s < -0.5 || p.s > route.length + 0.5;
+  const overEdge = p.u < baseLo || p.u > baseHi;
   const diverging = !route.full && p.s < route.length * 0.5 && car.dir * (Math.sign(car.v) || 1) > 0;   // leaving a road along a ramp (stripTransfer)
-  const ramp = !offRoad && rampAhead(nx, nz, p, f);
+  const ramp = !offRoad && rampAhead(nx, nz, p, f, steer);
   if (ramp) {
     setRoad(ramp.road, ramp.s, ramp.u, ramp.dir);
     p = { s: car.s, u: car.u }; f = route.frame(clampS(p.s)); [lo, hi] = roadBounds(f, car.u, p.s);
-  } else if (offRoad || (!route.full && route.shadowBy[f.i] >= 0 && !diverging)) {
+  } else if (offRoad || (nearEx && overEdge) || (!route.full && route.shadowBy[f.i] >= 0 && !diverging)) {
     const atEnd = !route.full && p.s > route.length + 0.5;
-    const tr = findTransfer(nx, nz, route.heightAt(clampS(car.s), car.u), offRoad, f.i, atEnd ? -4.5 : undefined, p.u < lo ? -1 : p.u > hi ? 1 : 0);
+    const edgeSide = p.u < baseLo ? -1 : p.u > baseHi ? 1 : 0;
+    const tr = findTransfer(nx, nz, route.heightAt(clampS(car.s), car.u), offRoad || overEdge, f.i, atEnd ? -4.5 : (nearEx ? -1.5 : undefined), edgeSide);
     if (tr) {
       setRoad(tr.road, tr.s, tr.u, tr.dir);
       p = { s: car.s, u: car.u }; f = route.frame(clampS(p.s)); [lo, hi] = roadBounds(f, car.u, p.s);
@@ -1129,6 +1172,8 @@ function keepLane(dt) {
   if (!car.laneKeep || car.v < 2) return;
   // not at the gate approaches / road ends (the campus link and road transfers steer there)
   if (route.full && (car.s < 40 || car.s > route.length - 40)) return;   // (ramps: from their start, to line up with the ramp)
+  // after steering near a switchable interchange ramp, pause lane-keeping briefly so it never yanks back
+  if (route.full && nearbyExitRamp(route, car.s, car.dir) && now() - (car.lastSteerAt || 0) < 1200) return;
   const f = route.frame(clampS(car.s));
   if (car.u < f.left - 0.5 || car.u > f.outer + 0.5) return;   // off the carriageway: leave it to the driver
   const along = -Math.sin(car.heading) * f.tx - Math.cos(car.heading) * f.tz;
@@ -1420,11 +1465,24 @@ function updateHud(f) {
   $('turnButton').title = oneWay ? '單向匝道無法折返' : '自動駕駛時折返（B）';
   const j = nextSignal(CAR.s + CAR.dir * car.spec.len / 2, CAR.dir), hint = $('signalHint');
   const dj = j ? (stopLine(j, CAR.dir) - (CAR.s + CAR.dir * car.spec.len / 2)) * CAR.dir : Infinity;
-  hint.hidden = !(dj < 220);
-  if (!hint.hidden) {
+  if (dj < 220) {
+    hint.hidden = false;
     const ph = signalPhase(j, car.simTime), label = { red: '紅燈', yellow: '黃燈', green: '綠燈' }[ph.state];
     hint.className = 'hud-signal ' + ph.state;
     hint.textContent = `路口 ${Math.max(0, Math.round(dj))} m · ${label} ${Math.ceil(ph.left)} s`;
+  } else if (curRoad().full && !CAR.autopilot && !CAR.spec.scooter && curRoad().exitRamps?.length) {
+    const ex = curRoad().exitRamps.find(e => e.dir === CAR.dir && usable(e.ramp) && (e.s - CAR.s) * CAR.dir > -30 && (e.s - CAR.s) * CAR.dir < 500);
+    if (ex) {
+      const d = Math.max(0, Math.round((ex.s - CAR.s) * CAR.dir));
+      const arrow = ex.side > 0 ? '↗' : '↖', key = ex.side > 0 ? '靠右 D' : '靠左 A';
+      hint.hidden = false;
+      hint.className = 'hud-signal green';
+      hint.textContent = `${arrow} ${ex.interchange || '交流道'} ${d > 0 ? d + ' m · ' : ''}${key}可改走${ex.targetRoute.info.short}`;
+    } else {
+      hint.hidden = true;
+    }
+  } else {
+    hint.hidden = true;
   }
 }
 const formatDistance = d => d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d / 10) * 10 + ' m';
