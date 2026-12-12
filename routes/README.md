@@ -177,9 +177,29 @@
   - `tests/drive-route.mjs`：路網建立、國道主線只畫一次、仁武出口／入口匝道兩端各由國10與澄觀路畫、國10下橋面隱藏、匝道禁機車。
   - `tests/drive-route-browser.mjs`：國10 → 仁武出口匝道 → 澄觀路（導航改為國10下）、澄觀路 → 仁武入口匝道 → 國10 北上（導航改為國道北上）、機車在匝道口被擋。
 
+## 手動車道維持、經過的大學、高雄底圖（2026-12-12）
+
+使用者：手動駕駛容易歪掉撞牆；展開地圖只看得到路線、不知道在高雄哪裡；經過的高科大、樹德科大依建物形狀蓋雛形。
+- **車道維持**（`drive.js` `keepLane`）：手動駕駛、時速 7 km 以上、沒按方向鍵時，車頭朝前方 max(8 m, 1.1 秒) 處最近車道中心修正（機車另含機車道）。按方向鍵就完全照玩家操作，可正常換車道、轉進匝道。`L` 鍵或 HUD「🛣 車道維持」切換（sessionStorage `nknu-drive-lanekeep`），預設開啟。
+- **經過的大學**：`scripts/fetch-drive-campuses.py`（OSM `/api/0.6/map`）→ `routes/campuses.json`。
+  - 校地輪廓來自 OSM 大學 relation／way。建物是中心落在校地內、面積 ≥ 20 m² 的 building way。
+  - 樓層數取 OSM `building:levels`，沒有就依面積估算（模型近似）。
+  - 執行時由 `addCampusLandmarks` 加入每條 1.4 km 內經過的路線的地標（university），再由最近的路線畫（`drive-landmarks.js` `footprintCampus`）。
+  - 每棟依各自地形高度擠出（莫蘭迪色），並加上沿坡分段的圍牆、建物名牌與校名門柱；路側景物會避開校地。
+  - 樹德科大（國10／台22 橫山路旁）在 OSM 只有 10 棟。高科大建工校區（國1 旁約 570 m；平面路線約 1.3 km，太遠不畫）有 25 棟。
+  - 立面、屋頂、未標樓層的高度都是近似。
+- **高雄底圖**：`scripts/fetch-drive-basemap.py`（Overture Maps 2026-11-18.0 GeoParquet，S3 匿名讀取，需 pyarrow）→ `routes/basemap.json`（約 0.4 MB）。
+  - 內容：120.24–120.46°E、22.58–22.82°N 的道路（國道、快速、省道、主要、次要、三級路）、鐵路、河川水域、高雄／屏東陸地（背景為海）、26 個行政區界與名稱、路名標籤。
+  - 只用在 2D 地圖（`drive-basemap.js`），不建 3D。
+  - 展開地圖可拖曳、滾輪／雙指／按鈕縮放；「📍」以車為中心跟隨，「全程」回到整條路線，並有比例尺與資料標示。
+  - 「附近」小地圖也畫底圖；行政區名稱改用行政區界判斷（`districtAt`）。
+  - 資料衍生自 OpenStreetMap（ODbL 1.0），標示「© OpenStreetMap contributors · Overture Maps」。
+
 ## 開發
 
 ```sh
+python scripts/fetch-drive-campuses.py           # 經過的大學（OSM 校地與建物）
+python scripts/fetch-drive-basemap.py            # 2D 地圖底圖（Overture，需 pyarrow）
 python scripts/fetch-drive-landmarks.py          # 只在要更新地標來源時（OSM API，可續傳）
 python scripts/fetch-drive-way-tags.py           # 只在要更新 OSM way 標籤（單向／車道／橋）時
 python scripts/fetch-drive-scooter-paths.py      # 只在要更新機車專用道（SCOOTER_PATHS）的 OSM 線形時

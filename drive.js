@@ -19,6 +19,7 @@ import { CAMPUSES, DRIVE_HANDOFF, DRIVE_PROGRESS, CAMPUS_ARRIVAL, PROGRESS_MAX_A
 import { createScooter, SCOOTER_OUTER_SCALE } from './scooter.js';
 import { createAvatar } from './avatar.js';
 import { MAJOR_KINDS, addCampusLandmarks } from './drive-landmarks.js';
+import { createBasemap } from './drive-basemap.js';
 import { createDayNight } from './day-night.js';
 import { createAmbientAudio } from './ambient-audio.js';
 import { createCockpit } from './drive-cockpit.js';
@@ -95,7 +96,7 @@ if (!routeInfo.file) {
 }
 
 setLoadProgress(25, '讀取路線資料…');
-const [routeResList, terrainRes, ixRes, campusRes] = await Promise.all([Promise.all(ROUTE_ORDER.map(id => fetch(ROUTES[id].file))), fetch('./routes/terrain.json'), fetch('./routes/interchanges.json'), fetch('./routes/campuses.json')]);
+const [routeResList, terrainRes, ixRes, campusRes, basemapRes] = await Promise.all([Promise.all(ROUTE_ORDER.map(id => fetch(ROUTES[id].file))), fetch('./routes/terrain.json'), fetch('./routes/interchanges.json'), fetch('./routes/campuses.json'), fetch('./routes/basemap.json')]);
 if (routeResList.some(r => !r.ok)) {
   $('loadBox')?.classList.add('error');
   setLoadProgress(100, '載入失敗');
@@ -110,6 +111,8 @@ const interchanges = ixRes.ok ? await ixRes.json() : null;   // OSM ramps and ma
 // campuses passed on the way (高科大建工, 樹德科大): OSM building footprints (fetch-drive-campuses.py)
 const campuses = campusRes.ok ? (await campusRes.json()).campuses : [];
 for (const d of routeDataList) addCampusLandmarks(d, campuses);
+// base map of the 2D maps: Kaohsiung roads, rail, water, districts (fetch-drive-basemap.py, Overture/OSM)
+const basemap = basemapRes.ok ? createBasemap(await basemapRes.json()) : null;
 const net = createNetwork({ routes: ROUTE_ORDER.map((id, k) => ({ id, data: routeDataList[k], info: ROUTES[id] })), interchanges, terrain });
 // route: the road the car is on (a route or an interchange strip); nav: the route being followed
 let route = net.byId[routeId], data = route.data, nav = route;
@@ -1361,6 +1364,7 @@ const toLonLat = (x, z) => [ORIGIN_LL[0] + x / (111320 * COS_LAT), ORIGIN_LL[1] 
 const fromLonLat = (lon, lat) => [(lon - ORIGIN_LL[0]) * 111320 * COS_LAT, (ORIGIN_LL[1] - lat) * 110940];
 
 function districtAt(x, z) {
+  const known = basemap && basemap.districtAt(x, z); if (known) return known;
   const [lon, lat] = toLonLat(x, z);
   if (lat >= 22.748) return '燕巢區';
   if (lat >= 22.718) return lon >= 120.343 ? '大社區' : '楠梓區';
@@ -1461,8 +1465,50 @@ function toggleMinimapHeading() {
   minimap.at = 0;
   refreshMapButtons();
 }
+// The expanded map: drag to pan, wheel / pinch / buttons to zoom (scale in px per metre).
+const bigView = { scale: 0, cx: 0, cz: 0, follow: false, fit: null };
+function bigZoom(k, px = null, py = null) {
+  const cv = $('bigMap'); if (!cv || !bigView.fit) return;
+  if (!bigView.scale) Object.assign(bigView, bigView.fit);
+  const r = cv.getBoundingClientRect(), W = r.width, H = r.height;
+  const ns = Math.max(bigView.fit.scale * 0.3, Math.min(1.6, bigView.scale * k));
+  if (px !== null && !bigView.follow) {   // keep the point under the cursor fixed
+    const wx = bigView.cx + (px - W / 2) / bigView.scale, wz = bigView.cz + (py - H / 2) / bigView.scale;
+    bigView.cx = wx - (px - W / 2) / ns; bigView.cz = wz - (py - H / 2) / ns;
+  }
+  bigView.scale = ns; drawBigMap();
+}
+function bigPan(dx, dy) {
+  if (!bigView.fit) return;
+  if (!bigView.scale) Object.assign(bigView, bigView.fit);
+  if (bigView.follow) { const c = navView(); bigView.cx = c.x; bigView.cz = c.z; bigView.follow = false; }
+  bigView.cx -= dx / bigView.scale; bigView.cz -= dy / bigView.scale; drawBigMap(); refreshBigButtons();
+}
+function bigCentre() { if (!bigView.scale && bigView.fit) Object.assign(bigView, bigView.fit); bigView.follow = true; bigView.scale = Math.max(bigView.scale, 0.12); drawBigMap(); refreshBigButtons(); }
+function bigFit() { bigView.scale = 0; bigView.follow = false; drawBigMap(); refreshBigButtons(); }
+function refreshBigButtons() { if ($('mapFollowBtn')) $('mapFollowBtn').setAttribute('aria-pressed', String(bigView.follow)); }
+(() => {
+  const cv = $('bigMap'); if (!cv) return;
+  const pts = new Map(); let pinch = 0;
+  cv.addEventListener('wheel', e => { e.preventDefault(); const r = cv.getBoundingClientRect(); bigZoom(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; });
+  cv.addEventListener('pointermove', e => {
+    const p = pts.get(e.pointerId); if (!p) return;
+    if (pts.size === 1) bigPan(e.clientX - p[0], e.clientY - p[1]);
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 2) {
+      const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (pinch) bigZoom(d / pinch); pinch = d;
+    }
+  });
+  const up = e => { pts.delete(e.pointerId); pinch = 0; };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('dblclick', e => { const r = cv.getBoundingClientRect(); bigZoom(2, e.clientX - r.left, e.clientY - r.top); });
+  for (const [id, fn] of [['mapZoomIn', () => bigZoom(1.6)], ['mapZoomOut', () => bigZoom(1 / 1.6)], ['mapFollowBtn', bigCentre], ['mapFitBtn', bigFit]]) if ($(id)) $(id).onclick = fn;
+})();
 function openMapModal() {
   const m = $('mapModal'); if (!m) return;
+  bigView.scale = 0; bigView.follow = false; refreshBigButtons();
   minimap.modalOpen = true;
   m.hidden = false;
   minimap.modalAt = 0;
@@ -1488,23 +1534,26 @@ function drawOverviewTo(ctx, W, H, opts = {}) {
   const car = navView(), route = nav, clampS = s => Math.max(0, Math.min(route.length, s));
   const compact = !!opts.compact, detailed = !!opts.detailed;
   const pad = detailed ? 32 : compact ? 14 : 20;
-  const scale = Math.min((W - 2 * pad) / Math.max(1, routeBox.x1 - routeBox.x0), (H - 2 * pad) / Math.max(1, routeBox.z1 - routeBox.z0));
-  const cx = (routeBox.x0 + routeBox.x1) / 2, cz = (routeBox.z0 + routeBox.z1) / 2;
+  let scale = Math.min((W - 2 * pad) / Math.max(1, routeBox.x1 - routeBox.x0), (H - 2 * pad) / Math.max(1, routeBox.z1 - routeBox.z0));
+  let cx = (routeBox.x0 + routeBox.x1) / 2, cz = (routeBox.z0 + routeBox.z1) / 2;
+  const view = opts.view;   // the expanded map's own pan / zoom (bigView)
+  if (view) { view.fit = { scale: scale * 0.82, cx, cz }; ({ scale, cx, cz } = view.scale ? view : view.fit); if (view.follow) { const c = navView(); cx = c.x; cz = c.z; } }
   const P = (x, z) => [W / 2 + (x - cx) * scale, H / 2 + (z - cz) * scale];
 
   ctx.fillStyle = '#49544f';
   ctx.fillRect(0, 0, W, H);
+  if (basemap) ctx.drawImage(basemapLayer(W, H, scale, cx, cz, detailed), 0, 0, W, H);
   // Subtle coordinate grid
   ctx.strokeStyle = '#ffffff0d'; ctx.lineWidth = 1;
   const stepPx = detailed ? 56 : 36;
   for (let gx = stepPx; gx < W; gx += stepPx) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); }
   for (let gy = stepPx; gy < H; gy += stepPx) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }
 
-  // District watermark labels
+  // District watermark labels (the base map draws its own)
   ctx.font = `700 ${detailed ? 12 : compact ? 9 : 10}px "PingFang TC","Noto Sans TC",sans-serif`;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillStyle = '#d9d2c544';
-  for (const d of DISTRICT_ANCHORS) {
+  if (!basemap) for (const d of DISTRICT_ANCHORS) {
     const [dx, dy] = P(d.x, d.z);
     if (dx > 14 && dx < W - 14 && dy > 16 && dy < H - 14) ctx.fillText(d.name, dx, dy);
   }
@@ -1525,6 +1574,13 @@ function drawOverviewTo(ctx, W, H, opts = {}) {
   if (detailed) {
     for (const l of route.landmarks) {
       if (!MAJOR_KINDS.has(l.kind)) continue;
+      if (l.buildings) {   // campuses passed on the way (OSM outline and building footprints)
+        ctx.fillStyle = '#c9b8a666'; ctx.beginPath(); l.poly.forEach(([x, z], k) => ctx[k ? 'lineTo' : 'moveTo'](...P(x, z))); ctx.closePath(); ctx.fill();
+        if (scale > 0.25) { ctx.fillStyle = '#e8dccdcc'; for (const b of l.buildings) { ctx.beginPath(); b.poly.forEach(([x, z], k) => ctx[k ? 'lineTo' : 'moveTo'](...P(x, z))); ctx.closePath(); ctx.fill(); } }
+        const [cx2, cy2] = P(...l.centre); ctx.font = '700 11px "PingFang TC","Noto Sans TC",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        if (cx2 > 30 && cx2 < W - 30 && cy2 > 20 && cy2 < H - 20) drawOutlinedText(ctx, l.label || l.name, cx2, cy2, '#f0e2d0', '#26302c', 3);
+        continue;
+      }
       const [lx, ly] = P(...(l.at || [route.x[route.indexAt(l.s)], route.z[route.indexAt(l.s)]]));
       ctx.fillStyle = (LANDMARK_COLOR[l.kind] || '#d9d2c5') + 'bb';
       ctx.beginPath(); ctx.arc(lx, ly, 2.4, 0, Math.PI * 2); ctx.fill();
@@ -1589,7 +1645,30 @@ function drawOverviewTo(ctx, W, H, opts = {}) {
   drawOutlinedText(ctx, 'N ↑', 6, 5, '#f4f1ea', '#26302c', 2.5);
   ctx.textAlign = 'right';
   drawOutlinedText(ctx, `${(route.length / 1000).toFixed(1)} km`, W - 6, 5, '#e8cfc2', '#26302c', 2.5);
+  if (detailed) {   // scale bar and data credit
+    const m = [100, 200, 500, 1000, 2000, 5000].find(v => v * scale > 60) || 5000, bw = m * scale;
+    ctx.strokeStyle = '#f4f1ea'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(10, H - 22); ctx.lineTo(10, H - 18); ctx.lineTo(10 + bw, H - 18); ctx.lineTo(10 + bw, H - 22); ctx.stroke();
+    ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.font = '700 10px sans-serif';
+    drawOutlinedText(ctx, m >= 1000 ? `${m / 1000} km` : `${m} m`, 14 + bw, H - 13, '#f4f1ea', '#26302c', 2.5);
+    if (basemap) { ctx.textAlign = 'right'; ctx.font = '9px sans-serif'; drawOutlinedText(ctx, '© OpenStreetMap contributors · Overture Maps', W - 6, H - 4, '#d9d2c5', '#26302c', 2); }
+  }
   ctx.textAlign = 'left';
+}
+
+// Base map layer cached per view (drawn again only when the view or size changes).
+const baseCache = { key: '', cv: document.createElement('canvas') };
+function basemapLayer(W, H, scale, cx, cz, detailed) {
+  const dpr = Math.min(devicePixelRatio || 1, 2), key = [W, H, scale.toFixed(5), cx.toFixed(1), cz.toFixed(1), detailed, dpr].join();
+  const c = detailed ? baseCache : (baseCache.small ||= { key: '', cv: document.createElement('canvas') });
+  if (c.key === key) return c.cv;
+  c.key = key; c.cv.width = Math.round(W * dpr); c.cv.height = Math.round(H * dpr);
+  const ctx = c.cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const P = (x, z) => [W / 2 + (x - cx) * scale, H / 2 + (z - cz) * scale];
+  const box = [cx - W / 2 / scale, cx + W / 2 / scale, cz - H / 2 / scale, cz + H / 2 / scale];
+  basemap.draw(ctx, P, box, scale, { wide: detailed });
+  const placed = [[W - 64, 20, 60, 160]], fits = (bx, by, bw, bh) => bx > 4 && bx + bw < W - 4 && by > 18 && by + bh < H - 18 && placed.every(([ox, oy, ow, oh]) => bx > ox + ow + 4 || bx + bw + 4 < ox || by > oy + oh + 2 || by + bh + 2 < oy);
+  basemap.labels(ctx, P, box, scale, W, H, detailed ? fits : () => false, placed);
+  return c.cv;
 }
 
 function drawNearbyTo(ctx, W, H, compact) {
@@ -1604,6 +1683,8 @@ function drawNearbyTo(ctx, W, H, compact) {
 
   ctx.fillStyle = '#49544f';
   ctx.fillRect(0, 0, W, H);
+
+  if (basemap) { const r = span * 0.75; basemap.draw(ctx, P, [car.x - r, car.x + r, car.z - r, car.z + r], scale); }
 
   // Subtle distance ring (300 m)
   ctx.strokeStyle = '#ffffff12'; ctx.lineWidth = 1;
@@ -1747,7 +1828,7 @@ function drawBigMap() {
   }
   const ctx = cv.getContext('2d');
   ctx.save(); ctx.scale(dpr, dpr);
-  drawOverviewTo(ctx, cssW, cssH, { detailed: true });
+  drawOverviewTo(ctx, cssW, cssH, { detailed: true, view: bigView });
   ctx.restore();
 
   const f = curRoad().frame(Math.max(0, Math.min(curRoad().length, CAR.s)));

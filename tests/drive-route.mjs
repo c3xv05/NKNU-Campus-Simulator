@@ -270,4 +270,20 @@ for(const r of net.roads)for(let i=0;i<r.n;i+=7)if(r.shadow[i])assert(!net.roads
 const ov=net.byId['surface-n10'].overhead;assert(ov.reduce((a,o)=>a+o.hide.reduce((x,y)=>x+y,0),0)>ov.reduce((a,o)=>a+o.pts.length,0)*0.8,'國10 deck drawn twice');
 // scooters: ramps and freeway mainlines are cars-only roads
 assert(net.roads.filter(r=>!r.full).every(r=>!r.allows.includes('scooter')),'scooter allowed on a ramp');
+// campuses passed (user 2026-12-12): OSM footprints become landmarks of routes passing within 1.4 km
+{
+  const {addCampusLandmarks}=await import('../drive-landmarks.js');
+  const {createBasemap}=await import('../drive-basemap.js');
+  const cs=JSON.parse(readFileSync(new URL('../routes/campuses.json',import.meta.url),'utf8')).campuses;
+  const stu=cs.find(c=>c.id==='stu'),nk=cs.find(c=>c.id==='nkust-jiangong');
+  assert(stu&&stu.buildings.length>=8&&nk&&nk.buildings.length>=20,'campus footprints missing');
+  assert([...stu.buildings,...nk.buildings].every(b=>b.poly.length>=3&&b.levels>=1&&b.levels<=20),'bad campus building');
+  const d=JSON.parse(readFileSync(new URL('../routes/highway/route.json',import.meta.url),'utf8'));
+  assert(addCampusLandmarks(d,cs)===2,'highway should pass both campuses');
+  const l=d.landmarks.find(l=>l.id==='campus:stu');assert(l.dist<50&&l.kind==='university','樹德 landmark '+l.dist);
+  // 2D base map: districts from Overture/OSM division areas
+  const bm=createBasemap(JSON.parse(readFileSync(new URL('../routes/basemap.json',import.meta.url),'utf8')));
+  assert(bm.districtAt(0,0)==='燕巢區','gate district '+bm.districtAt(0,0));
+  assert(bm.districtAt(route.x[route.n-1],route.z[route.n-1])==='苓雅區','Heping district '+bm.districtAt(route.x[route.n-1],route.z[route.n-1]));
+}
 console.log('drive-route: ok highway',Math.round(route.length),'m; highway-north',Math.round(nr.length),'m; surface',Math.round(sr.length),'m',sr.signals.length,'signals; surface-n10',Math.round(n10.length),'m',n10.signals.length,'signals');

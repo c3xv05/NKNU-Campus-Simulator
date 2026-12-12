@@ -24,7 +24,8 @@
  <div class="map-modal-card">
   <div class="map-modal-head"><strong id="mapModalTitle">完整路線圖</strong><button id="mapCloseBtn" type="button" class="secondary">關閉</button></div>
   <div class="map-modal-body">
-   <canvas id="bigMap" width="460" height="460"></canvas>
+   <div class="big-map-wrap"><canvas id="bigMap" width="460" height="460" aria-label="路線與高雄地圖（拖曳移動、滾輪或雙指縮放）"></canvas>
+    <div class="map-tools"><button id="mapZoomIn" type="button" class="secondary" title="放大">＋</button><button id="mapZoomOut" type="button" class="secondary" title="縮小">－</button><button id="mapFollowBtn" type="button" class="secondary" title="以車輛為中心並跟隨" aria-pressed="false">📍</button><button id="mapFitBtn" type="button" class="secondary" title="顯示全程">全程</button></div></div>
    <div id="mapMilestones"></div>
   </div>
  </div>
