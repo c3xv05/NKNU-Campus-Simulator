@@ -14,7 +14,9 @@ for a in c['places']+c['buildings']:
 walk_text=(root/'data/sidewalk-plan.js').read_text();walk=json.loads(walk_text.split('=',1)[1].rstrip(';\n'));walk_shape=unary_union([Polygon(r[0],r[1:]) for r in walk['regions']]);original=shape
 # Close only the narrow gaps beside a real kerb; the walkway remains unchanged.
 apron=Polygon(c['entranceApron']['ring'],c['entranceApron']['holes']);kerb_source=shape.union(apron)
-near_kerb=kerb_source.buffer(.4,quad_segs=16).intersection(walk_shape.boundary.buffer(.41,quad_segs=16)).difference(apron);# S06 planter strip (facilities/s06-planter): grass between the asphalt edge and the set-back walkway, never kerb infill.
+near_kerb=kerb_source.buffer(.4,quad_segs=16).intersection(walk_shape.boundary.buffer(.41,quad_segs=16)).difference(apron);# Only gaps between the kerb and the walkway (closing of both), never a lip sticking out past a walkway tip into
+# the grass (user 2026-12-11: S21 corner stub, teardrop island east side).
+both=kerb_source.union(walk_shape);near_kerb=near_kerb.intersection(both.buffer(.45,quad_segs=16).buffer(-.45,quad_segs=16));# S06 planter strip (facilities/s06-planter): grass between the asphalt edge and the set-back walkway, never kerb infill.
 js_planter="""import fs from 'node:fs';import{createRoadNetwork}from'./roads.js';import{sidewalkSections}from'./site-physics.js';const c=JSON.parse(fs.readFileSync('data/campus.json')),n=createRoadNetwork(c.roads,()=>0,JSON.parse(fs.readFileSync('data/road-tags.json')),{apron:c.entranceApron,pavedAreas:c.pavedAreas,junctionFillets:c.junctionFillets});process.stdout.write(JSON.stringify(sidewalkSections(c,n,'planter').map(s=>s.points)));"""
 planter_shape=unary_union([Polygon(p).buffer(0) for p in json.loads(subprocess.check_output(['node','--input-type=module','-e',js_planter],cwd=root)) if Polygon(p).area>1e-7]) if c.get('sidewalkRoadIds') else Polygon()
 shape=shape.union(near_kerb).difference(walk_shape).difference(planter_shape).difference(Polygon(c['flowerbed']['ring']))

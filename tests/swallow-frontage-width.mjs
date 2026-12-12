@@ -20,8 +20,13 @@ const length = line => line.reduce((s, p, i) => i ? s + Math.hypot(p[0] - line[i
 for (const r of [s06, s07]) assert(r.beforeSwallowWidening?.line && r.swallowWidening, 'widening record missing');
 assert.deepEqual(s06.line.at(-1), s07.line[0]);
 const s21 = s06.beforeSwallowWidening.line.length - 2;
-assert.deepEqual(s06.line.slice(0, s21 + 1), s06.beforeSwallowWidening.line.slice(0, s21 + 1), 'S06 may only move its last segment (after the S21 node)');
+// 2026-12-11 (scripts/smooth-s06-centerline.py): corners rounded; the pre-smoothing line is kept and the S21 node is fixed.
+const pre06 = s06.beforeS06Smoothing?.line || s06.line, pre07 = s07.beforeS06Smoothing?.line || s07.line;
+assert.deepEqual(pre06.slice(0, s21 + 1), s06.beforeSwallowWidening.line.slice(0, s21 + 1), 'S06 may only move its last segment (after the S21 node)');
+assert(s06.line.some(p => p[0] === -217.2 && p[1] === -68.7), 'S21 node moved');
+assert.deepEqual(s06.line[0], pre06[0]);assert.deepEqual(s06.line.at(-1), pre06.at(-1));
 assert.deepEqual(s07.line.at(-1), s07.beforeSwallowWidening.line.at(-1));
+assert.deepEqual(s07.line.at(-1), pre07.at(-1));
 assert.deepEqual(s07.preservedLine, s07.line);
 // The S22 branch node and every other road end stay put.
 const node = [-254.5, -29.5];
@@ -60,7 +65,8 @@ const oldNode = s06.beforeSwallowWidening.line.at(-1);
     return (lo + hi) / 2;
   };
   assert(Math.abs(shiftAt(0)) < 1e-3, 'S21 node moved');
-  for (const d of [12, 18, 24]) assert(Math.abs(shiftAt(d) - 3.8) < .1, `S06 centre shift at ${d} m: ${shiftAt(d).toFixed(2)}`);
+  // .15: the 2026-12-11 corner smoothing (scripts/smooth-s06-centerline.py) bends the line up to ~0.12 m.
+  for (const d of [12, 18, 24]) assert(Math.abs(shiftAt(d) - 3.8) < .15, `S06 centre shift at ${d} m: ${shiftAt(d).toFixed(2)}`);
   for (let d = 6; d <= l - 5; d += 2) {
     const s = shiftAt(d), x = a[0] + dx * d / l, z = a[1] + dz * d / l;
     for (const side of [1, -1]) {
@@ -139,7 +145,11 @@ const grid = roadMarkings.yellowGrids.find(g => g.id === 'yongji-swallow');
   for (const s of [-hw, hw]) for (const f of [-grid.length / 2, grid.length / 2]) {
     const q = at(s, f);
     assert(network.onMotorRoad(...q), 'grid corner off the asphalt');
-    assert(segDist(...q, s06.line) > .1 && segDist(...q, s06.line) < 5.25 && ((q[0] - p.x) * out[0] + (q[1] - p.z) * out[1]) < 0, 'grid must stay in the canteen-side lane');
+    // Side of the nearest centre-line segment (the line curves here since the 2026-12-11 smoothing).
+    let near = null, nd = Infinity;
+    for (let j = 1; j < s06.line.length; j++) { const [ax, az] = s06.line[j - 1], [bx, bz] = s06.line[j], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((q[0] - ax) * dx + (q[1] - az) * dz) / (dx * dx + dz * dz))), d = Math.hypot(q[0] - ax - dx * t, q[1] - az - dz * t); if (d < nd) { nd = d; near = [ax, az, dx, dz]; } }
+    const canteenSide = Math.sign((q[0] - near[0]) * -near[3] + (q[1] - near[1]) * near[2]) === Math.sign(grid.offset);  // at(): +offset along (-dz, dx)
+    assert(segDist(...q, s06.line) > .1 && segDist(...q, s06.line) < 5.25 && canteenSide, 'grid must stay in the canteen-side lane');
   }
 }
 // The S06 and S07 sidewalks join without a grass slot at the node (swallow-front-sidewalk-join).

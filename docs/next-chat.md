@@ -35,6 +35,56 @@
 - **待辦**：橫向道路仍不能轉入；模型外的匝道終點道路未建。
 - **驗證**：`tests/drive-route.mjs`、`tests/drive-route-browser.mjs` 通過。
 
+## 2026-12-12（S06 標線跟著新線形修正、歸燕門口禁停網格補完整）
+
+使用者要求：S06 標線也要跟著修，有些標線斷了；歸燕門口禁止停車標線不完整。
+- **原因**：標線會被「其他道路」的裁切包絡切掉（避免畫進別條路）。S06 與 S07 是同一條詠霽路，在食巢門口的普通節點相接，兩者互相把對方當別條路，所以：
+  - 黃色禁停網格 `yongji-swallow` 靠節點那頭被 S07 包絡切掉一角；
+  - 中線與東側白邊線在接縫處斷開數公尺。
+  （合併 #194 之前就已經如此。）
+- **修正**：`pavement.js` 新增 `MARKING_CONTINUATIONS`（S06⇄S07），`clip()` 的排除參數可接受陣列。`road-renderer.js` 的中線、邊線與黃網格對延續道路不裁切。兩路在節點同寬 10.5 m，所以線條直接接上。
+- **中線實線／虛線**：S06 加密到約 1 m 一段後，原本「每段轉角 > 0.035 rad 就畫雙實線」的判斷在同一段弧上會反覆跳動，形成短截實線與虛線交錯。改為只對 `SMOOTH_ENVELOPE` 道路：
+  - 以 10 m 窗口曲率判斷，半徑 < 65 m 視為彎道；路口接近段與斑馬線前後 15 m 仍是雙實線；
+  - 短於 12 m 的實線段（非路口）改回虛線，夾在兩段實線間、短於 20 m 的虛線段補成實線。
+  - 結果：S21 前的彎道到路口為一整段雙實線；南段只有半徑約 62 m 的彎道（約 141–156 m）是雙實線。
+  - 其他道路的判斷不變。
+- **測試**：`tests/road-markings.mjs` 新增檢查：黃網格未被裁切且完全在瀝青內，S06 中線可延伸到 S07 接縫。
+- 遠景空拍下西側白邊線看似斷續，只是細線取樣問題；近看完整，標線離路面高度 ≥3 mm。
+- 尚待確認：S22 以西 S07 剩下的 6–17° 折角是否也要同樣平順。
+
+## 2026-12-11（S06 人行道鋸齒／道路圓弧、水滴形安全島圓順與墊高）
+
+使用者要求：S06 人行道有缺角／鋸齒；道路一律以圓弧過渡、不出現稜角；霽遠樓下方與歸燕之間的水滴形安全島（S07／S20／S22）再圓一點但不改整體形狀；安全島因斜坡太斜，靠歸燕那頭墊高讓整體平衡，高低差不超過一般人膝蓋。
+- **S06 瀝青／人行道鋸齒**：原因是 `pavement.js` 裁切包絡在每個中心線頂點加的 16 邊形（外接半徑多 1.9%）與逐段矩形，在密集取點的彎道上形成 3–15 cm、間距約 1–2 m 的鋸齒，人行道內緣被它裁切後也跟著鋸齒。新增 `SMOOTH_ENVELOPE`（目前只有 S06 `293423729`）：只用頂點法線的連續帶狀包絡，路端仍保留圓頭。其他道路不變。
+- **S06 中心線圓弧**（新 `scripts/smooth-s06-centerline.py`，冪等，原線存 `beforeS06Smoothing`）：
+  - 先把長直段（最長 40 m）加密到 ≤1 m，再在兩個窗口內只沿法線移動做最小平方平順：
+    - 396000113 步道節點的 19° 折角改為約 46 m 半徑圓弧；步道端點跟著移動。
+    - S21 節點附近 9–14° 鋸齒，以及 S06→S07（同為詠霽路）在共用節點的 11° 折角，平順到 S22 岔口節點；最小半徑約 15 m。
+  - S05 起點、S21 節點、S06×S07 節點、S22 節點位置不動。
+  - 食巢前中心線往食巢側的位移仍約 3.72–3.92 m（目標 3.8 m）。中心線最大位移約 0.73 m（在 19° 折角處）。
+  - 同一支腳本只重建 S21 路口兩塊轉角瀝青（`junction-fillet-s21-*`，規則同 build-junction-fillets）。
+  - S07 在 S22 節點之後仍有 6–17° 折角，**本次未處理**。
+- **S06 花圃漸變**：`facilities/s06-planter` taper 10→16 m，改用 smootherstep，人行道離開路緣處不再有折角。
+- **路緣補瀝青**（`build-motor-pavement-plan.py`）：near-kerb 補縫只取「瀝青與人行道之間的縫」（兩者聯集的 0.45 m closing）。人行道尖端不會再伸出一小塊瀝青到草地（例如 S21 南角那塊）。
+- **水滴形安全島**（`scripts/build-jiyuan-transition.py`、`facilities/jiyuan-access/layout.json` `islandSmoothing`）：
+  - 凸角 3 m opening（取代北端 2 m），與 S20 人行道接合處 2 m closing，再沿外框做 1.2 m 高斯平順；外形約同（162.9 m²，原約 165 m²）。
+  - 只避開車道本體，不受鋸齒包絡影響。
+  - 削去處在 S07 路口（z<-12）與 S20 側（x<-263.5）的補瀝青，東側鄰草地者維持草地。
+  - 同步更新 campus.json、campus-plazas layout.json，以及 site-layout.js 裡同一筆資料。
+- **安全島墊高**（`islandRaise`，生成 `data/sidewalk-raises.js`；`sidewalk-surface.js` `sidewalkRaiseAt` 同時套用於顯示頂點與行走高度）：
+  - 原步道高度 ≤51.0 m 處加高 0.30 m，以 smoothstep 漸變到 52.6 m 處為 0。安全島原本西南高（約 53.1 m）、東北低（約 50.4 m）。
+  - 最低處邊緣離路面最多 0.45 m（含原 15 cm 路緣）。與 S20 人行道接合處（約 53 m）不變。
+  - 墊高後東西向坡降約少 15%。受膝蓋高度限制，無法完全拉平。
+- **重建方式**：依序執行 smooth-s06-centerline → build-jiyuan-transition → `REBUILD_WINDOW=<S06+S07 至 S22 外擴 16 m，加安全島框>` 的 build-pedestrian-patches／build-sidewalk-plan／build-motor-pavement-plan。窗口外只有 generator 既有的毫米級碎片差（≤0.01 m²）。
+- **測試**：
+  - `sidewalk-level`：扣除墊高，並檢查邊緣 ≤0.45 m。
+  - `swallow-frontage-width`：允許平順位移，中心線位移容差 0.15 m，禁停網格改以最近中心線段判斷在哪一側。
+  - `junction-location`：安全島補瀝青區。
+  - `frontage-alignment`：S06 花圃視為路緣草帶。
+  - `campus-realism`：道路斷差改取遊戲實際使用的 shared grade grid 路面。S06／S21 路口內未網格化的重疊路面有既有 7–8 cm 斷差，main 上也有，遊戲畫面不使用它。
+  - 其餘 Node 測試僅既有失敗：jiyuan-interior、photo-buildings、zones。
+  - 已用遊戲畫面空拍與地面視角對照 main。
+
 ## 2026-12-11（歸燕食巢 4F 乙丙梯之間改隔為練舞室）
 
 依使用者指示（`scripts/build-swallow-interior.py`、`buildings/swallow-restaurant/interior.json`）：
