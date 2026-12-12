@@ -19,7 +19,6 @@ import {mountViewControls,loadFollow,easeAngle} from './view-controls.js';
 import {ringDistance} from './planar.js';
 import {buildVehicleMesh,SCHOOL_BUS} from './vehicles/garage-cars.js';
 import {createCockpit} from './drive-cockpit.js';
-import {mountSteeringWheel} from './steering-wheel.js';
 import {CAMPUS_ARRIVAL,ROUTES,routeAllows,gateSide,withinGate,departCampus,readFresh,saveTimePref,readTimePref,saveAudioPref,readAudioPref,formatTripSummary} from './campus-link.js';
 import {mountShuttleUI} from './shuttle-ui.js';
 
@@ -185,9 +184,8 @@ async function start(){
  window.addEventListener('campus-developer-dialog',()=>stop());
 
  let carCockpit=null;
- const steeringWheel=mountSteeringWheel();
  function disposeCarCockpit(){if(!carCockpit)return;scene.remove(carCockpit.group);carCockpit.dispose();carCockpit=null;}
- const stop=()=>{keys.clear();stick.x=stick.y=0;speed=0;$('knob').style.transform='';steeringWheel.reset();};
+ const stop=()=>{keys.clear();stick.x=stick.y=0;speed=0;$('knob').style.transform='';};
  const updateProgress=()=>{$('progress').textContent=`已探索 ${visits.size} / ${data.buildings.length} 個地標`;};updateProgress();
 
  // First-person & indoor auto-switch
@@ -262,14 +260,13 @@ async function start(){
   driving=true;carMotion.speed=0;carMotion.heading=vcar.yaw;player.position.set(vcar.x,0,vcar.z);yaw=vcar.yaw;
   carCockpit=createCockpit(THREE,vcar.spec,vcar.color??vcar.spec.paint??vcar.spec.colors?.[0]??0x5c6f78);
   scene.add(carCockpit.group);
-  steeringWheel.setVisible(true);
   stop();
   $('ride').textContent='🚗 下車步行';$('ride').setAttribute('aria-pressed','true');
-  showToast(`已上車駕駛：${vcar.spec.label}（方向盤／A・D 轉向 · V 切換車內視角 · E 下車）`,3200);
+  showToast(`已上車駕駛：${vcar.spec.label}（W/S 加減速 · A/D 轉向 · V 切換車內視角 · E 下車）`,3200);
  }
  function exitCar(){
   if(!driving)return;driving=false;carMotion.speed=0;gate.open=false;
-  vcar.mesh.visible=true;disposeCarCockpit();steeringWheel.setVisible(false);stop();
+  vcar.mesh.visible=true;disposeCarCockpit();stop();
   vcar.mesh.userData.headMat&&(vcar.mesh.userData.headMat.emissiveIntensity=.4);
   const lx=-Math.cos(vcar.yaw),lz=Math.sin(vcar.yaw),fx=-Math.sin(vcar.yaw),fz=-Math.cos(vcar.yaw),d=vcar.spec.len/2+.9;
   for(const [ox,oz] of [[lx*2.4,lz*2.4],[-lx*2.4,-lz*2.4],[-fx*d,-fz*d],[fx*d,fz*d]]){
@@ -458,11 +455,8 @@ async function start(){
     if(keys.has('KeyQ')||keys.has('KeyE'))setAerialHeight(aerialHeight+((keys.has('KeyE')?1:0)-(keys.has('KeyQ')?1:0))*35*dt);
     speed=0;
    }else if(driving){
-    const keySteer=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0);
-    const sw=steeringWheel.step(dt,keySteer);
-    const carThrottle=THREE.MathUtils.clamp((keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0)+sw.throttle,-1,1);
     const prevHeading=carMotion.heading;
-    stepCar(dt,carThrottle,sw.steer);speed=carMotion.speed;
+    stepCar(dt,THREE.MathUtils.clamp(forward,-1,1),THREE.MathUtils.clamp(side+(keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0),-1,1));speed=carMotion.speed;
     if(firstPerson())yaw+=carMotion.heading-prevHeading;
    }else if(riding){
     speed=THREE.MathUtils.clamp(speed+forward*dt*5,-3,10);if(Math.abs(forward)<.05)speed*=Math.exp(-dt*2);player.rotation.y-=side*dt*1.4*Math.min(1,Math.abs(speed)/2);
@@ -486,7 +480,6 @@ async function start(){
    }
    updateIndoorView();updateGate();
    actionPad.setMode(aerial?'aerial':driving?'drive':riding?'ride':'walk');actionPad.setSpeed((driving?carMotion.speed:speed)*3.6);actionPad.setAction(nearCar()?'上車':null);
-   steeringWheel.setVisible(!aerial&&driving);
    if(!aerial){
     const near=data.buildings.find(b=>ringDistance(player.position.x,player.position.z,b.ring)<12);
     if(near&&!visits.has(near.id)){visits.add(near.id);try{localStorage.setItem('nknu-heping-visited-v1',JSON.stringify([...visits]));}catch{}updateProgress();}

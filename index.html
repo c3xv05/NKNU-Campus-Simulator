@@ -71,7 +71,6 @@ import {createScooter} from './scooter.js';
 import {createGarageCars} from './vehicles/garage-cars.js';
 import {createLakeGarage,LAKE_GARAGE_CUT} from './vehicles/lake-garage.js';
 import {createCockpit} from './drive-cockpit.js';
-import {mountSteeringWheel} from './steering-wheel.js';
 import {createAvatar} from './avatar.js';
 import {addSiteDetails} from './site-details.js';
 import {addBuildings,loadBuildingProfiles} from './buildings/renderer.js';
@@ -360,7 +359,6 @@ function arriveFromDrive(){const a=campusArrival;if(!a)return false;sessionStora
  enterCar(car);motion.speed=Math.max(0,a.speed||0);showToast('已駛入燕巢校區：'+car.label+(sum?' · '+sum:''),sum?5200:2600);return true;}
 function showToast(text,ms=2200){const toast=document.getElementById('travelToast');toast.textContent=text;toast.classList.add('visible');toastUntil=performance.now()+ms;}
 let carCockpit=null;
-const steeringWheel=mountSteeringWheel();
 function disposeCarCockpit(){if(!carCockpit)return;scene.remove(carCockpit.group);carCockpit.dispose();carCockpit=null;}
 function enterCar(car){
  if(!car||aerial.enabled||!active)return;
@@ -371,15 +369,14 @@ function enterCar(car){
  player.position.set(car.x,car.y,car.z);player.rotation.y=car.yaw;
  carCockpit=createCockpit(THREE,car.spec,car.color??car.spec.paint??car.spec.colors?.[0]??0x5c6f78);
  scene.add(carCockpit.group);
- steeringWheel.setVisible(true);
  document.getElementById('rideToggle').textContent='🚗 下車步行';document.getElementById('rideToggle').setAttribute('aria-pressed','true');
  document.getElementById('speed').hidden=false;updateInstructions();
- showToast('已上車駕駛：'+car.label+'（方向盤／A・D 轉向 · V 切換車內視角 · E/R 下車）',3400);
+ showToast('已上車駕駛：'+car.label+'（W/S 加減速 · A/D 轉向 · V 切換車內視角 · E/R 下車）',3200);
 }
 function exitCar(){
  if(!drivingCar)return;
  const car=drivingCar;car.mesh.userData.headMat.emissiveIntensity=.4;car.mesh.rotation.x=0;car.mesh.visible=true;
- disposeCarCockpit();steeringWheel.setVisible(false);
+ disposeCarCockpit();
  drivingCar=null;motion.speed=0;clearInput();
  const lx=-Math.cos(car.yaw),lz=Math.sin(car.yaw),bx=Math.sin(car.yaw),bz=Math.cos(car.yaw);
  const candidates=[[lx*2.05,lz*2.05],[lx*2.45,lz*2.45],[-lx*2.05,-lz*2.05],[bx*3.1,bz*3.1],[-bx*3.1,-bz*3.1]];
@@ -509,7 +506,6 @@ function clearInput() {
   keys = {};
   motion.speed=0;
   resetStick();
-  steeringWheel.reset();
   heldPointers.clear();
   lookPointer = null;
   document.querySelectorAll('#touch .held').forEach(button => button.classList.remove('held'));
@@ -573,8 +569,8 @@ function updateInstructions() {
   syncViewLock();
   if(aerial.enabled){document.getElementById('status').textContent='空中觀察 · 平移、拖曳環看與調整高度 · 返回原位可繼續探索';return;}
   document.getElementById('status').textContent = mobile.matches
-    ? (drivingCar?'旋轉左下方向盤轉向 · 右下油門／煞車 · 小地圖下方切換車內視角':motion.riding?'搖桿前後加減速、左右轉向 · 右手看四周':'左手搖桿 · 右手滑動視角 · 小地圖下方切換人稱與視角')
-    : (drivingCar?'W/S 油門煞車 · 拖曳方向盤或 A/D 轉向 · V 切換車內視角 · E/R 下車':motion.riding?'W/S 加減速 · A/D 轉向 · 空白鍵跳躍 · 拖曳視角 · R 下車 · 1–5 傳送':(view.follow&&!firstPerson()?'W/S 前後 · A/D 轉向':'WASD 移動')+' · 空白鍵跳躍 · 拖曳視角 · V 第一／第三人稱 · C 跟隨／自訂視角 · E 互動 · M 地圖 · F 找教室 · R 騎車 · 1–5 傳送');
+    ? (drivingCar||motion.riding?'搖桿前後加減速、左右轉向 · 右手看四周':'左手搖桿 · 右手滑動視角 · 小地圖下方切換人稱與視角')
+    : (drivingCar?'W/S 加減速 · A/D 轉向 · V 切換車內視角 · E/R 下車':motion.riding?'W/S 加減速 · A/D 轉向 · 空白鍵跳躍 · 拖曳視角 · R 下車 · 1–5 傳送':(view.follow&&!firstPerson()?'W/S 前後 · A/D 轉向':'WASD 移動')+' · 空白鍵跳躍 · 拖曳視角 · V 第一／第三人稱 · C 跟隨／自訂視角 · E 互動 · M 地圖 · F 找教室 · R 騎車 · 1–5 傳送');
 }
 updateInstructions();
 mobile.addEventListener('change', updateInstructions);
@@ -856,13 +852,10 @@ function frame(now){
    aerial.center.z=THREE.MathUtils.clamp(aerial.center.z+dir.z*35*dt,bounds.north,bounds.south);
    if(keys.KeyQ||keys.KeyE)setAerialHeight(aerial.height+((keys.KeyE?1:0)-(keys.KeyQ?1:0))*35*dt);
   }else if(drivingCar){
-   const keySteer=ride?0:(pressed('KeyD')||pressed('ArrowRight')?1:0)-(pressed('KeyA')||pressed('ArrowLeft')?1:0);
-   const sw=steeringWheel.step(dt,keySteer);
-   const carThrottle=ride?0:THREE.MathUtils.clamp((pressed('KeyW')||pressed('ArrowUp')?1:0)-(pressed('KeyS')||pressed('ArrowDown')?1:0)+sw.throttle,-1,1);
    const indoor=lakeGarage.inside(player.position.x,player.position.z,player.position.y)||planSurfaces(campus,terrain).some(s=>s.contains(player.position.x,player.position.z));
    const onRoad=roadNetwork.onMotorRoad(player.position.x,player.position.z);
    const prevHeading=motion.heading;
-   const move=garageCars.stepCar(motion,dt,carThrottle,sw.steer,drivingCar,onRoad,indoor);
+   const move=garageCars.stepCar(motion,dt,THREE.MathUtils.clamp(f,-1,1),THREE.MathUtils.clamp(side,-1,1),drivingCar,onRoad,indoor);
    if(firstPerson())yaw+=motion.heading-prevHeading;
    if(Math.hypot(move.dx,move.dz)>0)movePlayer(move.dx,move.dz,.95);
    player.rotation.y=motion.heading;
@@ -898,7 +891,6 @@ function frame(now){
   near=places.reduce((best,p)=>{const d=distanceToRing(player.position.x,player.position.z,p.ring);return d<19&&(!best||d<best.d)?{...p,d}:best;},null);
   nearLake=lakeGarage.inside(player.position.x,player.position.z,player.position.y)?null:campus.water.find(lake=>distanceToRing(player.position.x,player.position.z,lake.ring)<8)||null;
   actionPad.setMode(aerial.enabled?'aerial':drivingCar?'drive':motion.riding?'ride':'walk');actionPad.setSpeed(motion.speed*3.6);
-  steeringWheel.setVisible(!aerial.enabled&&!!drivingCar);
   actionPad.setAction(aerial.enabled?null:lakeGarage.nearKeypad(player.position)?'密碼':(!motion.riding&&!drivingCar&&lakeGarage.nearClue(player.position))?'閱讀':nearCar?(lakeGarage.canDrive(nearCar)?'上車':null):near&&!drivingCar?'查看':null);
   if(now>interactMsgUntil){const action=mobile.matches?'點右下角亮起的按鈕':'按 E';
    if(lakeGarage.nearKeypad(player.position)){info.innerHTML=`<strong>抽水站</strong> · 鐵門深鎖，${action} 輸入門禁密碼`;info.classList.remove('idle');}
