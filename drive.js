@@ -1113,6 +1113,10 @@ function checkGates() {
     if (!near) continue;
     const [cx, cz] = toCampus(campus, car.x, car.z, routeId);
     const side = gateSide(campus, cx, cz);
+    // only after having been clear of this gate line once: a car that leaves the gate at an angle
+    // is not bounced straight back in (turning back right after leaving still works)
+    if (side.out > 1.5) (car.gateClear ||= {})[campus] = true;
+    if (!car.gateClear?.[campus]) continue;
     if (side.out < 0.3 && side.along > -0.2 && side.along < 1.2) { enterCampus(campus, cx, cz, side.out); return; }
   }
 }

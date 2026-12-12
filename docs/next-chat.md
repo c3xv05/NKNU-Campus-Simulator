@@ -8,6 +8,7 @@
   - 資料流程：`scripts/fetch-drive-campuses.py` → `routes/campuses.json`。
 - **展開地圖**：底圖為高雄主要道路、鐵路、河川、海岸、行政區界與路名（Overture／OSM，`scripts/fetch-drive-basemap.py` → `routes/basemap.json`，`drive-basemap.js`）。
   - 可拖曳、縮放、以車為中心跟隨；「附近」小地圖也有底圖。
+- **校門**：車輛須先離開校門線 1.5 m 以上，之後才會從該校門駛回校園。這修正了斜著駛出時被立刻彈回校園的問題，也是瀏覽器測試偶發失敗的原因。
 - 細節見 `routes/README.md`「手動車道維持、經過的大學、高雄底圖」。
 - **驗證**：`tests/drive-route.mjs`、`tests/drive-route-browser.mjs`。
 

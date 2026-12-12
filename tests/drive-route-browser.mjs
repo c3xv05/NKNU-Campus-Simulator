@@ -190,8 +190,9 @@ assert(order[0]==='departN10Button'&&await page.locator('#departN10Button').isEn
 await page.locator('#departN10Button').click();await page.waitForTimeout(200);
 assert((await drive('window.__drive.state()')).gateRoute==='surface-n10','n10 gate');
 await Promise.all([page.waitForURL(/drive\.html\?route=surface-n10/),drive('window.__drive.moveTo(-272,530)')]);
-await page.waitForFunction('window.driveDebug&&driveDebug.car.spec',null,{timeout:60000});await page.waitForTimeout(600);
-const n10=await drive('({id:driveDebug.car.spec.id,dir:driveDebug.car.dir,s:driveDebug.car.s,len:driveDebug.route.length})');
+// read the start at once and move on: the test's scooter leaves the gate nearly across the road and
+// would roll back over the gate line (back into campus) within about half a second
+const n10=await (await page.waitForFunction('window.driveDebug&&driveDebug.car.spec&&({id:driveDebug.car.spec.id,dir:driveDebug.car.dir,s:driveDebug.car.s,len:driveDebug.route.length})',null,{timeout:60000})).jsonValue();
 assert(n10.id==='scooter'&&n10.dir===1&&n10.s<12&&n10.len>23500&&n10.len<24800,'n10 start '+JSON.stringify(n10));
 await drive('driveDebug.jumpTo(13600);driveDebug.setAutopilot(true,true);driveDebug.setMultiplier(1)');await page.waitForTimeout(3000);
 const uv=await drive('(()=>{const c=driveDebug.car,r=driveDebug.route,f=r.frame(c.s);let deck=0;for(const g of driveDebug.chunks.values())g.traverse(o=>{if(o.name==="viaduct-fascia")deck++;});return {name:f.name.name,island:f.island,u:c.u,ownA:f.ownA,outer:f.outer,under:r.underDeck[r.indexAt(c.s)],deck,lane:c.lane,lanes:Math.round(f.lanes)};})()');
