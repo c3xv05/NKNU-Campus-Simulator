@@ -626,7 +626,11 @@ function preferNatural() {
 function stripTransfer() {
   if (route.full) return false;
   const fi = route.indexAt(clampS(car.s));
-  if (route.shadowBy[fi] >= 0) {
+  // where a ramp leaves a road (its first half) it overlaps that road's lanes: a car driving on
+  // along the ramp stays on it (user 2026-12-12: change to the freeway from 國10下); only the
+  // merge end, or a car backing out, goes back onto the road it overlaps
+  const diverging = car.s < route.length * 0.5 && car.dir * (Math.sign(car.v) || 1) > 0;
+  if (route.shadowBy[fi] >= 0 && !diverging) {
     const tr = findTransfer(car.x, car.z, route.heightAt(clampS(car.s), car.u), false, fi);
     if (tr) { setRoad(tr.road, tr.s, tr.u, tr.dir); return true; }
   }
@@ -1008,7 +1012,8 @@ function step(realDt) {
   let [lo, hi] = roadBounds(f, car.u, p.s);
   // leaving our road onto another one (or a strip reaching the route that draws it): change roads
   const offRoad = p.u < lo || p.u > hi || p.s < -0.5 || p.s > route.length + 0.5;
-  if (offRoad || (!route.full && route.shadowBy[f.i] >= 0)) {
+  const diverging = !route.full && p.s < route.length * 0.5 && car.dir * (Math.sign(car.v) || 1) > 0;   // leaving a road along a ramp (stripTransfer)
+  if (offRoad || (!route.full && route.shadowBy[f.i] >= 0 && !diverging)) {
     const atEnd = !route.full && p.s > route.length + 0.5;
     const tr = findTransfer(nx, nz, route.heightAt(clampS(car.s), car.u), offRoad, f.i, atEnd ? -4.5 : undefined);
     if (tr) {
@@ -1076,7 +1081,7 @@ function step(realDt) {
 function keepLane(dt) {
   if (!car.laneKeep || car.v < 2) return;
   // not at the gate approaches / road ends (the campus link and road transfers steer there)
-  if (car.s < 40 || car.s > route.length - 40) return;
+  if (route.full && (car.s < 40 || car.s > route.length - 40)) return;   // (ramps: from their start, to line up with the ramp)
   const f = route.frame(clampS(car.s));
   if (car.u < f.left - 0.5 || car.u > f.outer + 0.5) return;   // off the carriageway: leave it to the driver
   const along = -Math.sin(car.heading) * f.tx - Math.cos(car.heading) * f.tz;

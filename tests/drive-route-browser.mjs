@@ -236,6 +236,27 @@ const off=await rideStrip(model,'highway',155021905,30,150);
 assert(off.roads[0].startsWith('ix:155021905')&&off.roads.at(-1)==='surface-n10'&&off.nav==='surface-n10'&&off.dir===1&&off.url.includes('route=surface-n10'),'國10 → 仁武 exit → 澄觀路 '+JSON.stringify(off));
 const on=await rideStrip(model,'surface-n10',155021908,3,150);
 assert(on.roads.includes('ix:155021908-275625586')&&on.roads.at(-1)==='highway-north'&&on.nav==='highway-north'&&on.dir===1,'澄觀路 → 仁武 entrance → 國10 north '+JSON.stringify(on));
+// change route on the way (user 2026-12-12): driving 國10下 toward Heping with lane keeping on, the driver
+// steers right at 仁武 onto the entrance ramp (it starts inside the right lane) and ends on 國10 southbound
+{
+  await drive(`sessionStorage.setItem('nknu-drive-handoff',JSON.stringify({route:'surface-n10',vehicle:'${model}',from:'yanchao',at:Date.now()}))`);
+  await page.goto(base+'drive.html?route=surface-n10');
+  await page.waitForFunction('window.driveDebug&&driveDebug.car.spec',null,{timeout:60000});
+  await drive('(()=>{driveDebug.jumpTo(12380);driveDebug.setAutopilot(false,true);driveDebug.car.v=12;})()');
+  await page.keyboard.down('KeyW');
+  const seq=[];let steering=false;
+  for(let t=0;t<700;t++){
+    const st=await drive('(()=>({road:driveDebug.route.id,nav:driveDebug.nav.id,s:driveDebug.car.s}))()');
+    if(seq.at(-1)!==st.road)seq.push(st.road);
+    if(st.road==='surface-n10'&&st.s>12440&&st.s<12600&&!steering){await page.keyboard.down('KeyD');steering=true;}
+    if(steering&&st.road!=='surface-n10'){await page.keyboard.up('KeyD');steering=false;}
+    if(st.road.startsWith('highway'))break;
+    await page.waitForTimeout(80);
+  }
+  await page.keyboard.up('KeyW');await page.keyboard.up('KeyD');
+  const nav=await drive('driveDebug.nav.id');
+  assert(seq.join()==='surface-n10,ix:155021906-759519562,highway'&&nav==='highway','國10下 → 仁武 entrance (keys) → 國10 south '+seq.join(' → ')+' nav '+nav);
+}
 const sbx=await rideStrip('scooter','surface-n10',155021908,1,10);
 assert(sbx.roads.length===1&&sbx.roads[0]==='surface-n10'&&sbx.warns>0,'scooter entered a freeway ramp '+JSON.stringify(sbx));
 
