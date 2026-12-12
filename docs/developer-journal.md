@@ -1,5 +1,9 @@
 # 開發者紀錄與後續討論入口
 
+## 2026-12-12：駕駛座視角現代化
+
+駕駛艙全部改用圓角擠出、側剖面擠出與管狀幾何，材質加程序皮紋，取代原本方塊組合。後照鏡以 render target 即時顯示車後（每幀只更新一面以控制效能，Intel 筆電也能跑）。視角 FOV 在駕駛座時放寬到 68，以兼顧儀表與方向盤可見。細節見 routes/README.md。
+
 ## 2026-11-23：生科A／B與連接處依平面圖重繪
 
 圖面為向量PDF：用尺寸線（A 4357.5cm＝409.92pt、2638.5cm＝247.68pt；B 4267.5cm＝401.52pt）求得約9.40 pt／m，再直接讀線段座標。通廊、花瓣廣場、坡道階梯區、污水機房在圖上共用一條中心線，正好拿來對齊既有T支線接點，兩張圖以B端玻璃面（通廊寬度一致）拼接。圖面高程與模型地形不一致（S01低約6.4m），依使用者選擇平面照圖、高差線性放大，比例由執行期 `biologyTerraceScale` 依S01與1F計算。細節見 facilities/biology-link/README.md。
@@ -813,3 +817,12 @@ floor_spaces 在每個空間遮罩做小閉運算（走廊5格、其他3格，0.
 - 同名道路在普通節點相接時互相裁切標線：pavement.js 的 MARKING_CONTINUATIONS，clip() 可傳入排除陣列。
 - 密集取點道路的雙實線判斷改用 10 m 窗口曲率，並清除短段（road-renderer.js 的 smoothSolidFlags），只套用在 SMOOTH_ENVELOPE 道路。
 - tests/road-markings.mjs 守住網格完整性與接縫連續。
+
+## 2026-12-12：詠霽路路口轉角的路邊白線沿圓弧延續
+
+見 docs/next-chat.md 同日（續）條目。scripts/build-yongji-corner-lines.py → data/junction-edge-lines.js（瀝青邊界往內 0.32 m）；road-renderer.js 在路口範圍內以這些線取代直線邊線，只補沒被實際畫出邊線覆蓋的部分。
+歸燕旁 S07/S20/S22 複合路口：EXTRA_ZONES 一個 19.5 m 範圍，範圍內白線全部貼路緣（S07 漸縮與補角使路緣離道路邊線達 4 m）。
+
+## 2026-12-12：S07／S22 人行道尖角修圓
+
+使用者：還是有尖角，把轉角修一下。scripts/round-s22-wedge-tip.py 新增 junction fillet `yongji-s22-wedge-tip`：0.3 m 寬的人行道細條改成瀝青；fillet-17 的路緣弧到 S07 路緣之間改成切線連續的三次曲線；填補用肥的凸四邊形，再拆成扇形三角形。只從已提交的資料跑一次，再用 REBUILD_WINDOW=-252,-29.5,-242,-25 局部重建 sidewalk／motor plan，最後重跑 build-yongji-corner-lines.py。
