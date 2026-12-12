@@ -510,7 +510,7 @@ function start(h, developerTest = false) {
   if (!built) return;
   started = true;
   car.spec = built.spec; car.mesh = built.mesh; car.color = h.color; car.lean = 0; scene.add(car.mesh);
-  car.cockpit = createCockpit(THREE, car.spec, h.color ?? (car.spec.colors?.[0] || 0x5c6f78));
+  car.cockpit = createCockpit(THREE, car.spec, h.color ?? (car.spec.colors?.[0] || 0x5c6f78), { drawMap: (g, w, h) => drawNearbyTo(g, w, h, false) });
   scene.add(car.cockpit.group);
   car.developerTest = developerTest;
   car.passenger = !!(h.passenger || params.get('passenger') === '1');
@@ -1244,8 +1244,10 @@ function render(realDt) {
     camera.position.copy(camPos);
     camLook.copy(car.mesh.position).addScaledVector(fwd, look.yaw ? 1.5 : 6).add(new THREE.Vector3(0, car.spec.bus ? 2.0 : 1.2, 0));
   }
-  const wantNear = showCockpit ? 0.08 : 0.5;
-  if (camera.near !== wantNear) { camera.near = wantNear; camera.updateProjectionMatrix(); }
+  const wantNear = showCockpit ? 0.05 : 0.5;
+  // Driver's seat: a slightly wider view so the cluster and the top of the wheel both show.
+  const wantFov = showCockpit && !car.spec.scooter ? 68 : 60;
+  if (camera.near !== wantNear || camera.fov !== wantFov) { camera.near = wantNear; camera.fov = wantFov; camera.updateProjectionMatrix(); }
   if (car.cockpit) {
     car.cockpit.group.visible = showCockpit;
     if (showCockpit) {
@@ -1253,7 +1255,24 @@ function render(realDt) {
       car.cockpit.group.rotation.order = 'YXZ';
       car.cockpit.group.rotation.set(Math.atan(f.grade) * car.dir, car.heading, car.spec.scooter ? car.lean * 0.75 : 0);
       const gear = Math.abs(car.v) < 0.2 ? 'P' : car.v < 0 ? 'R' : 'D';
+      // Longitudinal / lateral acceleration (smoothed) for the cabin's body motion.
+      const cm = car.cabinMotion || (car.cabinMotion = { v: car.v, h: car.heading, accel: 0, lateral: 0 });
+      if (realDt > 0) {
+        const dh = Math.atan2(Math.sin(car.heading - cm.h), Math.cos(car.heading - cm.h));
+        const k = 1 - Math.exp(-realDt * 6);
+        cm.accel += (Math.max(-12, Math.min(12, (car.v - cm.v) / realDt)) - cm.accel) * k;
+        cm.lateral += (Math.max(-12, Math.min(12, car.v * dh / realDt)) - cm.lateral) * k;
+      }
+      cm.v = car.v; cm.h = car.heading;
+      const hr = dayNight.hour(), progress = ($('progressText')?.textContent || '').split(' · ');
       car.cockpit.update({
+        accel: cm.accel,
+        lateral: cm.lateral,
+        laneKeep: car.laneKeep,
+        clock: `${String(Math.floor(hr) % 24).padStart(2, '0')}:${String(Math.floor((hr % 1) * 60)).padStart(2, '0')}`,
+        next: $('nextSign')?.textContent || '',
+        remain: progress.slice(0, 2).join(' · '),
+        power: Math.min(1, 0.08 + Math.max(0, cm.accel) / (car.spec.accel || 8) + Math.abs(car.v) / (car.spec.topSpeed || 30) * 0.25),
         steer: car.steer,
         kmh: Math.abs(car.v) * 3.6,
         limit: f.limit || 0,
@@ -1270,6 +1289,8 @@ function render(realDt) {
   if (debugView.eye && debugView.target) { camera.position.set(debugView.eye[0] - world.ox, debugView.eye[1], debugView.eye[2] - world.oz); camLook.set(debugView.target[0] - world.ox, debugView.target[1], debugView.target[2] - world.oz); }
   if (debugView.top) { camera.position.copy(car.mesh.position).add(new THREE.Vector3(0.01, debugView.top, 0)); camLook.copy(car.mesh.position); }
   camera.lookAt(camLook);
+  // Live rear-view / side mirrors (one per frame, low resolution; skipped at the lowest quality).
+  if (showCockpit && car.cockpit) car.cockpit.renderMirrors(renderer, scene, { heading: car.heading, show: [car.mesh], enabled: renderer.getPixelRatio() > 0.76 });
   renderer.render(scene, camera);
   perfStats(); quality.tick(performance.now());
   updateHud(f);
