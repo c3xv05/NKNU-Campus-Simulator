@@ -688,6 +688,125 @@ def median_osm(route_id, points, attrs, lon0, lat0):
     return [v[i] if res[i] is not None else None for i in range(n)]
 
 
+# One map (user 2026-12-11): 國道北上 runs the same roads as 國道 the other way, but OSRM follows the
+# other carriageway, so its smoothed line lies 0-20 m beside 國道's and both drew a full two-way road
+# there (overlapping lanes, user 2026-12-12). Where the same named road (not a ramp) runs the other
+# way within TWIN_MAX m, the line is moved onto the twin's centre line and the heights follow it
+# (TWIN_FADE m transitions; both routes end on the same gate points, TWIN_END), so drive-network.js draws
+# that stretch once. Interchange ramps stay each route's own.
+TWIN = {'highway-north': 'highway'}
+TWIN_MAX = 20.0
+TWIN_FADE = 80.0
+TWIN_END = 20.0
+TWIN_ALIAS = {'燕巢校區入口': '校區聯絡道'}
+
+
+def twin_snap(route_id, points, attrs):
+    """Returns (points, attrs) with attrs['twin'] = the snap weight (0..1)."""
+    tid = TWIN.get(route_id)
+    if not tid:
+        return points, attrs
+    T = json.loads((ROOT / f'routes/{tid}/route.json').read_text())
+    tx_, tz_ = T['samples']['x'], T['samples']['z']
+    tname = [T['names'][k] for k in T['samples']['name']]
+    grid = {}
+    for i in range(len(tx_) - 1):
+        grid.setdefault((int(tx_[i] // 50), int(tz_[i] // 50)), []).append(i)
+    n = len(points)
+    hit = [None] * n
+    for j in range(n):
+        x, z = points[j]
+        a, b = points[max(0, j - 3)], points[min(n - 1, j + 3)]
+        dx, dz = b[0] - a[0], b[1] - a[1]
+        L = math.hypot(dx, dz) or 1.0
+        best = None
+        for gx in range(int(x // 50) - 1, int(x // 50) + 2):
+            for gz in range(int(z // 50) - 1, int(z // 50) + 2):
+                for i in grid.get((gx, gz), []):
+                    ex, ez = tx_[i + 1] - tx_[i], tz_[i + 1] - tz_[i]
+                    el = math.hypot(ex, ez) or 1.0
+                    t = max(0.0, min(1.0, ((x - tx_[i]) * ex + (z - tz_[i]) * ez) / el / el))
+                    px, pz = tx_[i] + ex * t, tz_[i] + ez * t
+                    d = math.hypot(x - px, z - pz)
+                    if best is None or d < best[0]:
+                        best = (d, i + t, px, pz, (dx * ex + dz * ez) / L / el, i)
+        if not best or best[0] > TWIN_MAX or best[4] > -0.9:
+            continue
+        tn = tname[best[5]]
+        if attrs[j]['kind'] == 'ramp' or tn['kind'] == 'ramp':
+            continue
+        # the same road: same name (the campus access road is named per direction), or two urban
+        # streets whose names change at slightly different points near a junction
+        same = TWIN_ALIAS.get(attrs[j]['name'], attrs[j]['name']) == TWIN_ALIAS.get(tn['name'], tn['name'])
+        if not same and not (attrs[j]['kind'] == tn['kind'] == 'urban' and best[0] < 8.0):
+            continue
+        hit[j] = best
+    # fade from the nearest snapped point over TWIN_FADE m (1 m samples)
+    arc = [0.0]
+    for i in range(1, n):
+        arc.append(arc[-1] + math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]))
+    last = [None] * n
+    k = None
+    for j in range(n):
+        if hit[j]:
+            k = j
+        last[j] = k
+    nxt = [None] * n
+    k = None
+    for j in range(n - 1, -1, -1):
+        if hit[j]:
+            k = j
+        nxt[j] = k
+    res, out_attr = [], []
+    for j in range(n):
+        cands = [k for k in (last[j], nxt[j]) if k is not None and abs(arc[k] - arc[j]) < TWIN_FADE]
+        if not cands:
+            res.append(points[j]); out_attr.append(dict(attrs[j], twin=0.0))
+            continue
+        k = min(cands, key=lambda k: abs(arc[k] - arc[j]))
+        t = 1.0 - abs(arc[k] - arc[j]) / TWIN_FADE
+        w = t * t * (3 - 2 * t)
+        e = max(0.0, min(1.0, min(arc[j], arc[-1] - arc[j]) / TWIN_END))
+        w *= e * e * (3 - 2 * e)
+        ox, oz = hit[k][2] - points[k][0], hit[k][3] - points[k][1]
+        res.append((points[j][0] + ox * w, points[j][1] + oz * w))
+        out_attr.append(dict(attrs[j], twin=w))
+    return res, out_attr
+
+
+def twin_heights(route_id, out, out_attr, samples):
+    """Where twin_snap moved the line onto the twin route, take the twin's road and ground heights."""
+    tid = TWIN.get(route_id)
+    if not tid:
+        return
+    T = json.loads((ROOT / f'routes/{tid}/route.json').read_text())
+    tx_, tz_, ty, tg = T['samples']['x'], T['samples']['z'], T['samples']['y'], T['samples']['groundY']
+    grid = {}
+    for i in range(len(tx_) - 1):
+        grid.setdefault((int(tx_[i] // 50), int(tz_[i] // 50)), []).append(i)
+    for j, (x, z) in enumerate(out):
+        w = out_attr[j].get('twin') or 0.0
+        if w <= 0:
+            continue
+        best = None
+        for gx in range(int(x // 50) - 1, int(x // 50) + 2):
+            for gz in range(int(z // 50) - 1, int(z // 50) + 2):
+                for i in grid.get((gx, gz), []):
+                    ex, ez = tx_[i + 1] - tx_[i], tz_[i + 1] - tz_[i]
+                    el = math.hypot(ex, ez) or 1.0
+                    t = max(0.0, min(1.0, ((x - tx_[i]) * ex + (z - tz_[i]) * ez) / el / el))
+                    d = math.hypot(x - tx_[i] - ex * t, z - tz_[i] - ez * t)
+                    if best is None or d < best[0]:
+                        best = (d, i, t)
+        if not best:
+            continue
+        _, i, t = best
+        y = ty[i] + (ty[i + 1] - ty[i]) * t
+        g = tg[i] + (tg[i + 1] - tg[i]) * t
+        samples['y'][j] = round(samples['y'][j] + (y - samples['y'][j]) * w, 3)
+        samples['groundY'][j] = round(samples['groundY'][j] + (g - samples['groundY'][j]) * w, 3)
+
+
 def align_carriageway(route_id, points, attrs):
     """Shift the 1 m smoothed line left onto the road centre where OSM is one-way (see above)."""
     oneway = oneway_names()
@@ -1058,6 +1177,7 @@ def build(route_id):
     med_osm = median_osm(route_id, sm, fine_attr, lon0, lat0)
     fine_attr = [dict(a, median=med_osm[i]) for i, a in enumerate(fine_attr)]
     sm, align_d = align_carriageway(route_id, sm, fine_attr)
+    sm, fine_attr = twin_snap(route_id, sm, fine_attr)
     out, out_attr = resample(sm, fine_attr, STEP)
 
     n = len(out)
@@ -1197,6 +1317,7 @@ def build(route_id):
     elev = blend(elev, 6)          # ~50 m vertical curves
     elev = [0.0 if target[i] == 0 and out_attr[i]['kind'] == 'urban' and v < 0.05 else max(0.0, v) for i, v in enumerate(elev)]
     samples['y'] = [round(ground_y[i] + elev[i], 3) for i in range(n)]
+    twin_heights(route_id, out, out_attr, samples)
 
     # --- junctions from OSRM intersections (real locations and leg bearings) --------------
     def bearing_at(i):
@@ -1284,7 +1405,7 @@ def build(route_id):
         ftx, ftz = tangent_at(far)
         gx, gz = out[far][0] + ftx * (s[i] - s[far]), out[far][1] + ftz * (s[i] - s[far])
         ghosts.append({'s': round(s[i], 1), 'mode': mode, 'x': round(gx, 2), 'z': round(gz, 2), 'tx': round(tx, 5), 'tz': round(tz, 5),
-                       'y': round(ground_y[i] + elev[i], 2), 'groundY': round(ground_y[i], 2), 'lanes': src['lanesFull'], 'length': GHOST_LENGTH, 'name': src['name']})
+                       'y': round(samples['y'][i], 2), 'groundY': round(samples['groundY'][i], 2), 'lanes': src['lanesFull'], 'length': GHOST_LENGTH, 'name': src['name']})
 
     # Sections (first sample of each new road name) for HUD and street signs.
     sections = []
