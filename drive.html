@@ -8,13 +8,13 @@
  <div class="hud-speed"><output id="speedValue">0</output><small>km/h</small><span id="altitude" title="目前海拔（Mapzen / USGS SRTM 地形高程）">海拔 — m</span><span id="limit" title="模型速限">—</span></div>
  <div class="hud-progress"><div id="progressBar"><span id="progressFill"></span></div><small id="progressText">—</small></div>
  <div class="hud-drive"><button id="autoButton" type="button" aria-pressed="false">🤖 自動駕駛：關</button><button id="turnButton" type="button" class="secondary" title="自動駕駛時折返（B）">↩ 折返</button></div>
- <div class="hud-tools"><button id="viewButton" type="button" class="secondary" title="切換視角（V）">📷 視角</button><button id="timeButton" type="button" class="secondary" title="切換日夜時間">🌗 即時</button><button id="weatherButton" type="button" class="secondary" title="切換天氣">☀ 晴天</button><button id="audioButton" type="button" class="secondary" title="開關音效">🔊 音效</button><button id="exitButton" type="button" class="secondary" title="結束路程返回校區">🏠 返回</button></div>
+ <div class="hud-tools"><button id="viewButton" type="button" class="secondary" title="切換視角（V）">📷 視角</button><button id="timeButton" type="button" class="secondary" title="切換日夜時間">🌗 即時</button><button id="weatherButton" type="button" class="secondary" title="切換天氣">☀ 晴天</button><button id="laneButton" type="button" class="secondary" title="手動駕駛時自動保持在車道內（L）">🛣 車道維持</button><button id="audioButton" type="button" class="secondary" title="開關音效">🔊 音效</button><button id="exitButton" type="button" class="secondary" title="結束路程返回校區">🏠 返回</button></div>
  <div class="hud-time" role="group" aria-label="時間倍數"><small>時間倍數（自動駕駛時可加速，手動為 1×）</small><div id="multipliers"></div></div>
  <div id="nextSign" class="hud-next"></div>
  <div id="signalHint" class="hud-signal" hidden></div>
 </header>
 <div id="paBanner" role="status" hidden></div>
-<div id="hint" hidden>W／S 油門・煞車（停下後倒車）· A／D 轉向 · C 自動駕駛（A／D 換車道、B 折返、1–5 倍數）· V 視角 · 拖曳環看 · M 地圖範圍</div>
+<div id="hint" hidden>W／S 油門・煞車（停下後倒車）· A／D 轉向 · C 自動駕駛（A／D 換車道、B 折返、1–5 倍數）· L 車道維持 · V 視角 · 拖曳環看 · M 地圖範圍</div>
 <div id="minimapBox" hidden>
  <div class="map-bar"><button id="mapModeBtn" type="button" title="切換全程／附近（M）">全程</button><button id="mapHeadingBtn" type="button" title="切換車頭朝上／北朝上" hidden>車頭</button><button id="mapExpandBtn" type="button" title="展開完整路線圖">展開</button></div>
  <canvas id="minimap" width="220" height="220" aria-label="目前位置小地圖（點擊切換全程／附近）"></canvas>

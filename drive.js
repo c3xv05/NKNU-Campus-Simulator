@@ -269,7 +269,7 @@ function rebase(x, z) {
 // projected onto the route each frame as s (along) / u (lateral, + = right). dir = +1 travelling
 // towards endCampus (increasing s), -1 towards startCampus.
 // ---------------------------------------------------------------------------------------------
-const car = { x: 0, z: 0, heading: 0, v: 0, s: 4, u: 0, dir: 1, lane: 0, steer: 0, spec: null, mesh: null, cockpit: null, autopilot: false, passenger: false, view: 'chase', mult: 5, simTime: 0, realTime: 0, done: false, redRuns: 0, maxKmh: 0, distance: 0, noScooterWarns: 0, overtakeAt: 0 };
+const car = { x: 0, z: 0, heading: 0, v: 0, s: 4, u: 0, dir: 1, lane: 0, steer: 0, spec: null, mesh: null, cockpit: null, autopilot: false, passenger: false, view: 'chase', mult: 5, simTime: 0, realTime: 0, done: false, redRuns: 0, maxKmh: 0, distance: 0, noScooterWarns: 0, overtakeAt: 0, laneKeep: true };
 const CAR = car;          // the real car where a function shadows `car` with its view along the route followed
 const curRoad = () => route;
 const keys = {};
@@ -697,6 +697,13 @@ function refreshHudTools() {
   if ($('timeButton')) $('timeButton').textContent = TIME_MODES[timeIdx].label;
   if ($('weatherButton')) $('weatherButton').textContent = (WEATHER_MODES.find(w => w.id === weather) || WEATHER_MODES[0]).label;
   if ($('audioButton')) $('audioButton').textContent = audio.state.enabled ? '🔊 音效' : '🔇 靜音';
+  if ($('laneButton')) { $('laneButton').textContent = car.laneKeep ? '🛣 車道維持' : '🛣 車道維持：關'; $('laneButton').setAttribute('aria-pressed', String(car.laneKeep)); }
+}
+function toggleLaneKeep() {
+  car.laneKeep = !car.laneKeep;
+  try { sessionStorage.setItem('nknu-drive-lanekeep', car.laneKeep ? '1' : '0'); } catch {}
+  refreshHudTools();
+  toast(car.laneKeep ? '🛣 車道維持：開（不轉向時自動沿車道行駛）' : '車道維持：關', 1800);
 }
 function toggleView() {
   const order = car.spec && car.spec.bus ? ['window', 'windowL', 'chase', 'driver'] : ['chase', 'driver'];
@@ -797,6 +804,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyC' && !car.passenger) setAutopilot(!car.autopilot);
   if (e.code === 'KeyB' && !car.passenger) turnBack();
   if (e.code === 'KeyV') toggleView();
+  if (e.code === 'KeyL') toggleLaneKeep();
   if (e.code === 'KeyM') toggleMinimapMode();
   if (!car.passenger && car.autopilot && (e.code === 'KeyA' || e.code === 'ArrowLeft' || e.code === 'KeyD' || e.code === 'ArrowRight')) {
     const f = route.frame(clampS(car.s)), lanes = laneCentres(f, car.dir);
@@ -820,6 +828,8 @@ if ($('viewButton')) $('viewButton').onclick = toggleView;
 if ($('timeButton')) $('timeButton').onclick = cycleTime;
 if ($('weatherButton')) $('weatherButton').onclick = cycleWeather;
 if ($('audioButton')) $('audioButton').onclick = toggleAudio;
+if ($('laneButton')) $('laneButton').onclick = () => { if (started && !car.passenger) toggleLaneKeep(); };
+try { if (sessionStorage.getItem('nknu-drive-lanekeep') === '0') car.laneKeep = false; } catch {}
 if ($('exitButton')) $('exitButton').onclick = exitToCampus;
 $('minimap').onclick = () => toggleMinimapMode();
 if ($('mapModeBtn')) $('mapModeBtn').onclick = () => toggleMinimapMode();
@@ -983,6 +993,7 @@ function step(realDt) {
     const turnRate = 1.95 * Math.min(1, Math.abs(car.v) / 3.2) * Math.min(1, 14 / Math.abs(car.v));
     car.heading -= steer * turnRate * Math.sign(car.v) * realDt;
   }
+  if (!steer) keepLane(realDt);
   blockByTraffic(realDt);
   const nx = car.x - Math.sin(car.heading) * car.v * realDt, nz = car.z - Math.cos(car.heading) * car.v * realDt;
   const xBefore = car.x, zBefore = car.z;
@@ -1051,6 +1062,26 @@ function step(realDt) {
   checkPassengerPA();
   stepTraffic(realDt);
   checkGates(sBefore);
+}
+
+// Lane keeping (user 2026-12-12, on by default, L): with no steering input the car follows the road
+// and settles into the lane it is in (the 機車專用道 for a scooter on one), so it never drifts into a
+// kerb or barrier. Steering always wins: holding A/D changes lanes or leaves the road onto a ramp.
+function keepLane(dt) {
+  if (!car.laneKeep || car.v < 2) return;
+  const f = route.frame(clampS(car.s));
+  const along = -Math.sin(car.heading) * f.tx - Math.cos(car.heading) * f.tz;
+  if (along * car.dir < 0.6) return;   // turning across the road or reversing: hands off
+  const lanes = laneCentres(f, car.dir);
+  if (car.spec.scooter) {
+    const sp = route.scooterAt(clampS(car.s), car.dir);
+    if (sp && sp.open > 0.98) lanes.push(sp.u); else lanes.push(lanes[lanes.length - 1] + car.dir * 0.8);
+  }
+  const target = lanes.reduce((b, u) => Math.abs(u - car.u) < Math.abs(b - car.u) ? u : b, lanes[0]);
+  const L = Math.max(8, car.v * 1.1), g = route.frame(clampS(car.s + car.dir * L)), uc = route.clampU(g.i, target);
+  const px = g.x - g.tz * uc, pz = g.z + g.tx * uc;
+  const want = Math.atan2(-(px - car.x), -(pz - car.z));
+  car.heading += Math.atan2(Math.sin(want - car.heading), Math.cos(want - car.heading)) * Math.min(1, dt * 2.6);
 }
 
 // Stay behind the vehicle ahead in the player's lane.
