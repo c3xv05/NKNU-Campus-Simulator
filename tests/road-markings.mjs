@@ -7,6 +7,8 @@ import {sidewalkPlan} from '../data/sidewalk-plan.js';
 import {roadMarkings} from '../data/road-markings.js';
 import {SIDEWALK_RISE,ROAD_SURFACE_LIFT} from '../sidewalk-layout.js';
 import {pavementIndex,routeSections,MARKING_CONTINUATIONS} from '../pavement.js';
+import {junctionEdgeLines} from '../data/junction-edge-lines.js';
+import {motorPavementPlan} from '../data/motor-pavement-plan.js';
 
 const read=p=>JSON.parse(fs.readFileSync(new URL('../'+p,import.meta.url)));
 const campus=read('data/campus.json');
@@ -81,6 +83,20 @@ assert(Array.isArray(heping.roadLines)&&heping.roadLines.length>=10,'Expected He
   assert(inside<.05,`yongji-swallow grid leaves the asphalt (${inside.toFixed(3)} m² outside)`);
   const end=S.at(-1),probe=[[end.x-.3,end.z-.3],[end.x+.3,end.z-.3],[end.x+.3,end.z+.3],[end.x-.3,end.z+.3]];
   assert(Math.abs(pv.clip(probe,ex).reduce((s,r)=>s+area(r),0)-.36)<.01,'S06 centre line must run to the S07 joint');
+}
+
+// 詠霽路 junction corners (user 2026-12-12): kerb-following edge lines exist at every motor junction of S06/S07,
+// lie on the asphalt and stay smooth (no hooks around kerb slivers).
+{
+  const inRing=(x,z,r)=>{let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const [xi,zi]=r[i],[xj,zj]=r[j];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)c=!c;}return c;};
+  const onAsphalt=(x,z)=>motorPavementPlan.regions.some(rg=>inRing(x,z,rg[0])&&!rg.slice(1).some(h=>inRing(x,z,h)));
+  for(const [x,z,r] of junctionEdgeLines.junctions)assert(junctionEdgeLines.lines.some(l=>l.some(p=>Math.hypot(p[0]-x,p[1]-z)<r)),`no corner line at junction ${x},${z}`);
+  let worst=0;
+  for(const l of junctionEdgeLines.lines){
+    for(const p of l)assert([[.1,0],[-.1,0],[0,.1],[0,-.1]].every(([dx,dz])=>onAsphalt(p[0]+dx,p[1]+dz)),`corner line point ${p} is off the asphalt`);
+    for(let i=2;i<l.length;i++){const a=Math.atan2(l[i-1][1]-l[i-2][1],l[i-1][0]-l[i-2][0]),b=Math.atan2(l[i][1]-l[i-1][1],l[i][0]-l[i-1][0]);let t=Math.abs(b-a);if(t>Math.PI)t=2*Math.PI-t;worst=Math.max(worst,t);}
+  }
+  assert(worst<.6,`corner line turns ${worst.toFixed(2)} rad between 0.5 m steps (hook)`);
 }
 console.log('PASS: orthophoto-verified road markings, smoothed entrance grades, flush crosswalk curb ramps & Heping roadLines',{
   crosswalks:roadMarkings.crosswalks.length,

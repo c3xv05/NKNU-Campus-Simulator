@@ -813,3 +813,12 @@ floor_spaces 在每個空間遮罩做小閉運算（走廊5格、其他3格，0.
 - 同名道路在普通節點相接時互相裁切標線：pavement.js 的 MARKING_CONTINUATIONS，clip() 可傳入排除陣列。
 - 密集取點道路的雙實線判斷改用 10 m 窗口曲率，並清除短段（road-renderer.js 的 smoothSolidFlags），只套用在 SMOOTH_ENVELOPE 道路。
 - tests/road-markings.mjs 守住網格完整性與接縫連續。
+
+## 2026-12-12：詠霽路路口轉角的路邊白線沿圓弧延續
+
+見 docs/next-chat.md 同日（續）條目。scripts/build-yongji-corner-lines.py → data/junction-edge-lines.js（瀝青邊界往內 0.32 m）；road-renderer.js 在路口範圍內以這些線取代直線邊線，只補沒被實際畫出邊線覆蓋的部分。
+歸燕旁 S07/S20/S22 複合路口：EXTRA_ZONES 一個 19.5 m 範圍，範圍內白線全部貼路緣（S07 漸縮與補角使路緣離道路邊線達 4 m）。
+
+## 2026-12-12：S07／S22 人行道尖角修圓
+
+使用者：還是有尖角，把轉角修一下。scripts/round-s22-wedge-tip.py 新增 junction fillet `yongji-s22-wedge-tip`：0.3 m 寬的人行道細條改成瀝青；fillet-17 的路緣弧到 S07 路緣之間改成切線連續的三次曲線；填補用肥的凸四邊形，再拆成扇形三角形。只從已提交的資料跑一次，再用 REBUILD_WINDOW=-252,-29.5,-242,-25 局部重建 sidewalk／motor plan，最後重跑 build-yongji-corner-lines.py。
