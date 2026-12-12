@@ -180,7 +180,7 @@
 ## 手動車道維持、經過的大學、高雄底圖（2026-12-12）
 
 使用者：手動駕駛容易歪掉撞牆；展開地圖只看得到路線、不知道在高雄哪裡；經過的高科大、樹德科大依建物形狀蓋雛形。
-- **車道維持**（`drive.js` `keepLane`）：手動駕駛、時速 7 km 以上、沒按方向鍵時，車頭朝前方 max(8 m, 1.1 秒) 處最近車道中心修正（機車另含機車道）。按方向鍵就完全照玩家操作，可正常換車道、轉進匝道。`L` 鍵或 HUD「🛣 車道維持」切換（sessionStorage `nknu-drive-lanekeep`），預設開啟。
+- **車道維持**（`drive.js` `keepLane`）：手動駕駛、時速 7 km 以上、在車道範圍內、距路段兩端 40 m 以上（校門口與匝道端點不介入）、沒按方向鍵時，車頭朝前方 max(8 m, 1.1 秒) 處最近車道中心修正（機車另含機車道）。按方向鍵就完全照玩家操作，可正常換車道、轉進匝道。`L` 鍵或 HUD「🛣 車道維持」切換（sessionStorage `nknu-drive-lanekeep`），預設開啟。
 - **經過的大學**：`scripts/fetch-drive-campuses.py`（OSM `/api/0.6/map`）→ `routes/campuses.json`。
   - 校地輪廓來自 OSM 大學 relation／way。建物是中心落在校地內、面積 ≥ 20 m² 的 building way。
   - 樓層數取 OSM `building:levels`，沒有就依面積估算（模型近似）。

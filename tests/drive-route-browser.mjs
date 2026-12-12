@@ -221,7 +221,7 @@ async function rideStrip(vehicle,startRoute,way,k0,steps){
   await page.goto(base+'drive.html?route='+startRoute);
   await page.waitForFunction('window.driveDebug&&driveDebug.car.spec',null,{timeout:60000});
   await drive(`(()=>{const d=driveDebug,r=d.net.roads.find(r=>!r.full&&r.strip.ways.includes(${way})),k=${k0},c=d.car,tr=d.route;
-    c.x=r.x[k];c.z=r.z[k];c.heading=Math.atan2(-r.tx[k],-r.tz[k]);const p=tr.project(c.x,c.z,null);c.s=p.s;c.u=p.u;c.dir=1;c.v=12;d.setAutopilot(false,true);})()`);
+    c.x=r.x[k];c.z=r.z[k];c.heading=Math.atan2(-r.tx[k],-r.tz[k]);const p=tr.project(c.x,c.z,null);c.s=p.s;c.u=p.u;c.dir=1;c.v=12;c.laneKeep=false;d.setAutopilot(false,true);})()`);   // the driver steers onto the ramp (no lane keeping)
   const roads=[];
   for(let t=0;t<steps;t++){
     await drive(`(()=>{const c=driveDebug.car,r=driveDebug.route;c.v=Math.max(c.v,${vehicle==='scooter'?8:14});if(!r.full){const f=r.frame(Math.max(0,Math.min(r.length,c.s)));c.heading=Math.atan2(-f.tx,-f.tz);}})()`);

@@ -1075,7 +1075,10 @@ function step(realDt) {
 // kerb or barrier. Steering always wins: holding A/D changes lanes or leaves the road onto a ramp.
 function keepLane(dt) {
   if (!car.laneKeep || car.v < 2) return;
+  // not at the gate approaches / road ends (the campus link and road transfers steer there)
+  if (car.s < 40 || car.s > route.length - 40) return;
   const f = route.frame(clampS(car.s));
+  if (car.u < f.left - 0.5 || car.u > f.outer + 0.5) return;   // off the carriageway: leave it to the driver
   const along = -Math.sin(car.heading) * f.tx - Math.cos(car.heading) * f.tz;
   if (along * car.dir < 0.6) return;   // turning across the road or reversing: hands off
   const lanes = laneCentres(f, car.dir);
