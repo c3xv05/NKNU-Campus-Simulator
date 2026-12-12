@@ -5,6 +5,10 @@ export function routeSections(route){const total=route.length??route.points.redu
 // the per-vertex 16-gons (circumradius +1.9%) and per-segment rectangles left a 3-15 cm sawtooth along the
 // asphalt edge and the sidewalk/planter that is clipped by it. Route ends keep their round caps.
 export const SMOOTH_ENVELOPE=new Set([293423729]);
+// Routes that continue each other through a plain node (no junction, equal width there): centre/edge lines and yellow
+// grids are not clipped by the continuation's envelope, so the paint runs through the joint (S06 詠霽路 -> S07 at the
+// 歸燕食巢 door, both 10.5 m at the node).
+export const MARKING_CONTINUATIONS=new Map([[293423729,[382869349]],[382869349,[293423729]]]);
 const caches=new WeakMap();
 export function pavementIndex(network){
  if(caches.has(network))return caches.get(network);const size=16,buckets=new Map(),all=[];
@@ -17,6 +21,6 @@ export function pavementIndex(network){
  for(const area of [...(network.pavedAreas||[]),...(network.junctionFillets||[])]){for(const ring of area.triangles||[area.ring]){add(ring,area.id,false);add(ring,area.id,true);}}
  for(const [i,ring] of (network.edgePavement||[]).entries()){add(ring,'curb-infill-'+i,false);add(ring,'curb-infill-'+i,true);}
  function candidates(points){const xs=points.map(p=>p[0]),zs=points.map(p=>p[1]),w=Math.min(...xs),e=Math.max(...xs),n=Math.min(...zs),s=Math.max(...zs),found=new Set();for(let z=Math.floor(n/size);z<=Math.floor(s/size);z++)for(let x=Math.floor(w/size);x<=Math.floor(e/size);x++)for(const p of buckets.get(x+','+z)||[])if(p.west<=e&&p.east>=w&&p.north<=s&&p.south>=n)found.add(p);return found;}
- function clip(points,exclude,renderedOnly=false){let pieces=[points.map(([x,z])=>[x,0,z])];for(const p of candidates(points)){if(p.osm===exclude||p.actual!==renderedOnly)continue;pieces=pieces.flatMap(s=>subtract(s,p.points)).filter(s=>Math.abs(s.reduce((sum,v,i)=>{const q=s[(i+1)%s.length];return sum+v[0]*q[2]-q[0]*v[2];},0))>.003);if(!pieces.length)break;}return pieces.map(p=>p.map(([x,,z])=>[x,z]));}
+ function clip(points,exclude,renderedOnly=false){const skip=Array.isArray(exclude)?o=>exclude.includes(o):o=>o===exclude;let pieces=[points.map(([x,z])=>[x,0,z])];for(const p of candidates(points)){if(skip(p.osm)||p.actual!==renderedOnly)continue;pieces=pieces.flatMap(s=>subtract(s,p.points)).filter(s=>Math.abs(s.reduce((sum,v,i)=>{const q=s[(i+1)%s.length];return sum+v[0]*q[2]-q[0]*v[2];},0))>.003);if(!pieces.length)break;}return pieces.map(p=>p.map(([x,,z])=>[x,z]));}
  const result={all,clip};caches.set(network,result);return result;
 }

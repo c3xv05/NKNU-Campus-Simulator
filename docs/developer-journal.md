@@ -806,3 +806,10 @@ floor_spaces 在每個空間遮罩做小閉運算（走廊5格、其他3格，0.
 ## 2026-12-11：S06 人行道鋸齒、道路圓弧、水滴形安全島圓順與墊高
 
 見 docs/next-chat.md 同日條目。技術要點：裁切包絡的逐頂點16邊形造成S06鋸齒（pavement.js SMOOTH_ENVELOPE）；中心線以法線方向最小平方平順（scripts/smooth-s06-centerline.py）；安全島 opening/closing＋高斯平順，墊高經 data/sidewalk-raises.js 由 sidewalk-surface.js 同時套用於顯示與行走。
+
+## 2026-12-12：S06 標線跟著新線形修正、歸燕門口禁停網格補完整
+
+見 docs/next-chat.md 同日條目。技術要點：
+- 同名道路在普通節點相接時互相裁切標線：pavement.js 的 MARKING_CONTINUATIONS，clip() 可傳入排除陣列。
+- 密集取點道路的雙實線判斷改用 10 m 窗口曲率，並清除短段（road-renderer.js 的 smoothSolidFlags），只套用在 SMOOTH_ENVELOPE 道路。
+- tests/road-markings.mjs 守住網格完整性與接縫連續。
