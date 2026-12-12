@@ -27,29 +27,34 @@ function stripRouteData(src, step) {
 // Road extents at a frame (whole carriageway, both directions).
 const extent = f => [f.left, f.outer];
 
-export function createNetwork({ routes, interchanges = null, terrain = null }) {
+export function createNetwork({ routes, interchanges = null, terrain = null, singleRoute = false }) {
   const roads = [];
   for (const r of routes) {
-    const road = createRoute(r.data, { terrain, network: true });
-    Object.assign(road, { id: r.id, info: r.info, full: true, idx: roads.length, allows: r.info.allows, startCampus: r.info.startCampus || 'yanchao', endCampus: r.info.endCampus || 'heping' });
+    const road = createRoute(r.data, { terrain, network: !singleRoute });
+    Object.assign(road, { id: r.id, info: r.info, full: true, idx: roads.length, allows: r.info.allows, startCampus: r.info.startCampus || 'yanchao', endCampus: r.info.endCampus || 'heping', exitRamps: [], attachedRamps: [] });
     roads.push(road);
   }
+  const allStrips = [];
   for (const st of interchanges ? interchanges.strips : []) {
     const road = createRoute(stripRouteData(st, interchanges.step || 4), { terrain, network: true });
     Object.assign(road, { id: 'ix:' + st.id, strip: st, full: false, idx: roads.length, allows: ['car', 'bus'], oneway: true });
-    roads.push(road);
+    allStrips.push(road);
+    if (!singleRoute) roads.push(road);
   }
-  for (const r of roads) r.shadowBy = new Int16Array(r.n).fill(-1);
 
-  // --- spatial index of every sample ---------------------------------------------------------
+  // --- spatial index helper ------------------------------------------------------------------
   const CELL = 30, grid = new Map();
   const gkey = (cx, cz) => cx * 73856093 ^ cz * 19349663;
-  for (const r of roads) for (let i = 0; i < r.n; i++) {
-    const k = gkey(Math.floor(r.x[i] / CELL), Math.floor(r.z[i] / CELL));
-    if (!grid.has(k)) grid.set(k, []);
-    grid.get(k).push(r.idx, i);
-  }
-  // Nearest sample of every road within `rad` m of (x, z): Map road idx → [i, d²].
+  const indexRoad = r => {
+    for (let i = 0; i < r.n; i++) {
+      const k = gkey(Math.floor(r.x[i] / CELL), Math.floor(r.z[i] / CELL));
+      if (!grid.has(k)) grid.set(k, []);
+      grid.get(k).push(r.idx, i);
+    }
+  };
+  for (const r of roads) { r.shadowBy = new Int16Array(r.n).fill(-1); indexRoad(r); }
+
+  // Nearest sample of every indexed road within `rad` m of (x, z): Map road idx → [i, d²].
   function nearSamples(x, z, rad, filter = null) {
     const out = new Map(), c = Math.ceil(rad / CELL), cx = Math.floor(x / CELL), cz = Math.floor(z / CELL), r2 = rad * rad;
     for (let a = -c; a <= c; a++) for (let b = -c; b <= c; b++) {
@@ -69,6 +74,162 @@ export function createNetwork({ routes, interchanges = null, terrain = null }) {
   function locate(r, x, z, i) {
     const p = r.project(x, z, r.s[i]);
     return { s: p.s, u: p.u, f: r.frame(Math.max(0, Math.min(r.length, p.s))) };
+  }
+  const isHighwayId = id => id === 'highway' || id === 'highway-north';
+
+  // --- singleRoute mode (Plan B, user 2026-12-12): render only one main route at a time ------
+  // Keep only the interchange ramps that directly connect highway <-> surface routes so a driver
+  // can leave the freeway onto a surface road (and back) without multi-route overlap or z-fighting.
+  if (singleRoute) {
+    const mainRoutes = roads.slice();
+    const hitsMain = (x, z, y, tx, tz) => {
+      const out = [];
+      for (const Q of mainRoutes) {
+        const near = nearSamples(x, z, 40, R => R === Q);
+        const entry = near.get(Q.idx);
+        if (!entry) continue;
+        const { s, u, f } = locate(Q, x, z, entry[0]);
+        if (s < -2 || s > Q.length + 2) continue;
+        if (u < f.left - 4.5 || u > f.outer + 4.5) continue;
+        if (Math.abs(Q.heightAt(Math.max(0, Math.min(Q.length, s)), u) - y) > 1.5) continue;
+        const dot = tx * f.tx + tz * f.tz;
+        if (Math.abs(dot) < 0.5) continue;
+        out.push({ route: Q, id: Q.id, s, u, f, dir: dot >= 0 ? 1 : -1, dot });
+      }
+      return out;
+    };
+    for (const st of allStrips) {
+      if (st.strip.kind !== 'ramp') continue;
+      const fromHits = hitsMain(st.x[0], st.z[0], st.y[0], st.tx[0], st.tz[0]);
+      const toHits = hitsMain(st.x[st.n - 1], st.z[st.n - 1], st.y[st.n - 1], st.tx[st.n - 1], st.tz[st.n - 1]);
+      if (!fromHits.length || !toHits.length) continue;
+      const fromHw = fromHits.some(h => isHighwayId(h.id)), toHw = toHits.some(h => isHighwayId(h.id));
+      if (fromHw === toHw) continue;   // only highway <-> surface switchable ramps
+      st.idx = roads.length;
+      st.shadowBy = new Int16Array(st.n).fill(-1);
+      st.switchRamp = true;
+      st.fromHits = fromHits;
+      st.toHits = toHits;
+      // Preferred target route: natural forward direction (dir > 0) first
+      toHits.sort((a, b) => (b.dir > 0 ? 1 : 0) - (a.dir > 0 ? 1 : 0) || a.route.idx - b.route.idx);
+      st.targetRoute = toHits[0].route;
+      roads.push(st);
+      indexRoad(st);
+
+      // Register this ramp on every main route it leaves from or joins
+      const connected = new Set([...fromHits.map(h => h.route), ...toHits.map(h => h.route)]);
+      for (const Q of connected) Q.attachedRamps.push(st);
+      for (const h of fromHits) {
+        // Determine which side (driver's perspective: +1 = right, -1 = left) the ramp moves toward
+        const kMid = Math.min(st.n - 1, Math.max(10, Math.round(st.n * 0.35)));
+        const pMid = h.route.project(st.x[kMid], st.z[kMid], h.s);
+        const du = (pMid.u - h.u) * h.dir;
+        const side = du >= 0 ? 1 : -1;
+        // Find where the ramp leaves Q's carriageway (sEnd) for relaxed bounds
+        let sEnd = h.s;
+        for (let i = 0; i < st.n; i++) {
+          const p = h.route.project(st.x[i], st.z[i], h.s);
+          const fq = h.route.frame(Math.max(0, Math.min(h.route.length, p.s)));
+          if (Math.abs(st.y[i] - fq.y) > 2.2) break;
+          sEnd = p.s;
+        }
+        h.route.exitRamps.push({
+          ramp: st, s: h.s, sEnd, u: h.u, dir: h.dir, side,
+          interchange: st.strip.interchange || '',
+          targetRoute: st.targetRoute,
+        });
+        // Skip fake straight interchange stub near this real switchable ramp
+        for (const j of h.route.junctions) {
+          if (j.kind === 'interchange' && Math.abs(j.s - h.s) < 260) j.skipStub = true;
+        }
+      }
+      for (const h of toHits) {
+        for (const j of h.route.junctions) {
+          if (j.kind === 'interchange' && Math.abs(j.s - h.s) < 260) j.skipStub = true;
+        }
+      }
+
+      // Mask this ramp against its connected main routes so there is no overlap/z-fighting at
+      // either end, and open the main route's guardrail / planted median where the ramp crosses it.
+      for (const Q of connected) {
+        const isFrom = fromHits.some(h => h.route === Q);
+        const isPreferred = (isFrom ? fromHits : toHits).some(h => h.route === Q && h.dir > 0) || Q === st.targetRoute;
+        for (let i = 0; i < st.n; i++) {
+          const stripHalf = Math.max(-st.cs.left[i], st.cs.outer[i]);
+          const near = nearSamples(st.x[i], st.z[i], 60, R => R === Q);
+          const entry = near.get(Q.idx);
+          if (!entry) continue;
+          const { s, u, f } = locate(Q, st.x[i], st.z[i], entry[0]);
+          if (s < -2 || s > Q.length + 2) continue;
+          const sy = st.y[i], dy = Math.abs(sy - f.y);
+          if (sy >= f.y - 1.0 && u >= f.left - stripHalf - 2.5 && u <= f.outer + stripHalf + 2.5) st.flags.noPier[i] = 1;
+          if (dy >= 3.0 || u < f.left - stripHalf - 4 || u > f.outer + stripHalf + 4) continue;
+          if (u >= f.left - stripHalf * 0.5 && u <= f.outer + stripHalf * 0.5) st.flags.noMedian[i] = 1;
+          const onIsland = f.island > 0.6 && !f.box && Math.abs(u) < f.island / 2 - 0.5;
+          if (dy < 1.2 && !onIsland && u >= f.left - 1.8 && u <= f.outer + 1.8) {
+            st.flags.skipSurface[i] = 1;
+            if (st.shadowBy[i] < 0 || isPreferred) { st.shadow[i] = 1; st.shadowBy[i] = Q.idx; }
+          }
+          const [lx, lz] = st.point(i, st.cs.left[i]), pl = Q.project(lx, lz, s);
+          if (pl.u >= f.left - 1.2 && pl.u <= f.outer + 1.2) st.flags.noRailL[i] = 1;
+          const [rx, rz] = st.point(i, st.cs.outer[i]), pr = Q.project(rx, rz, s);
+          if (pr.u >= f.left - 1.2 && pr.u <= f.outer + 1.2) st.flags.noRailR[i] = 1;
+          // Open main route's guardrail where the ramp crosses its edge
+          if (dy < 1.8) {
+            const qi = f.i;
+            if (u + stripHalf >= f.outer - 1.5 && u - stripHalf <= f.outer + 1.5) Q.flags.noRailR[qi] = 1;
+            if (u - stripHalf <= f.left + 1.5 && u + stripHalf >= f.left - 1.5) Q.flags.noRailL[qi] = 1;
+            // Open planted median curb/trees where a ramp leaves/joins across it
+            if (f.island > 0.6 && Math.abs(u) < f.island / 2 + stripHalf + 1.0 && Math.abs(u) > f.island / 2 - 6) {
+              for (let k = Math.max(0, qi - 3); k <= Math.min(Q.n - 1, qi + 3); k++) Q.flags.box[k] = 1;
+            }
+          }
+        }
+        // Keep Q's roadside buildings/trees off this ramp
+        for (let i = 0; i < st.n; i += 2) {
+          const k = gkey(Math.floor(st.x[i] / 40), Math.floor(st.z[i] / 40));
+          if (!Q.hash.has(k)) Q.hash.set(k, []);
+          Q.hash.get(k).push([st.x[i], st.z[i], st.cs.outer[i] + 2.0]);
+        }
+      }
+    }
+    for (const Q of mainRoutes) Q.exitRamps.sort((a, b) => a.s - b.s);
+
+    const onLowerRoad = (px, pz, py) => {
+      const near = nearSamples(px, pz, 40, (r, i) => r.y[i] < py - 2.5);
+      for (const [ri, [i]] of near) {
+        const r = roads[ri], { s, u, f } = locate(r, px, pz, i);
+        if (s < -1 || s > r.length + 1 || f.y >= py - 2.5) continue;
+        if (u >= f.left - f.sidewalk - 1.2 && u <= f.outer + f.sidewalk + 1.2) return true;
+      }
+      return false;
+    };
+    const roadsAt = (x, z, y, { margin = 0, exclude = null, dy = 1.5, allow = null } = {}) => {
+      const out = [];
+      for (const [ri, [i]] of nearSamples(x, z, 40)) {
+        const r = roads[ri];
+        if (r === exclude || (allow && !allow.has(r))) continue;
+        const { s, u, f } = locate(r, x, z, i);
+        if (s < -0.5 || s > r.length + 0.5) continue;
+        const [a, b] = extent(f);
+        if (u < a + margin || u > b - margin) continue;
+        if (f.island > 0.6 && !f.box && Math.abs(u) < f.island / 2 + margin) continue;
+        if (y !== null && Math.abs(r.heightAt(Math.max(0, Math.min(r.length, s)), u) - y) > dy) continue;
+        out.push({ road: r, s, u, f, d: Math.abs(u) });
+      }
+      return out.sort((p, q) => p.road.idx - q.road.idx || p.d - q.d);
+    };
+    // Active roads to render for the current vehicle state (at most ONE main route at a time).
+    function activeRoadsFor(currentRoad, navRoute, carS) {
+      if (currentRoad.full) return [currentRoad, ...currentRoad.attachedRamps];
+      const main = carS >= currentRoad.length * 0.45 && currentRoad.targetRoute ? currentRoad.targetRoute : navRoute;
+      return [main, currentRoad];
+    }
+    return {
+      singleRoute: true,
+      roads, routes: mainRoutes, byId: Object.fromEntries(roads.map(r => [r.id, r])),
+      nearSamples, clearance: null, owns: () => true, ownerAt: () => -1, onLowerRoad, roadsAt, activeRoadsFor,
+    };
   }
 
   // --- shadows: routes on higher-priority routes ---------------------------------------------
@@ -233,5 +394,5 @@ export function createNetwork({ routes, interchanges = null, terrain = null }) {
     return out.sort((p, q) => p.road.idx - q.road.idx || p.d - q.d);
   }
 
-  return { roads, routes: roads.filter(r => r.full), byId: Object.fromEntries(roads.map(r => [r.id, r])), nearSamples, clearance, owns, ownerAt, onLowerRoad, roadsAt };
+  return { singleRoute: false, roads, routes: roads.filter(r => r.full), byId: Object.fromEntries(roads.map(r => [r.id, r])), nearSamples, clearance, owns, ownerAt, onLowerRoad, roadsAt, activeRoadsFor: () => roads };
 }

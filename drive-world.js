@@ -821,7 +821,7 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
       });
       if (prevRow) {
         for (let k = 0; k < row.length - 1; k++) {
-          if (network) {   // where routes run close, each draws the ground nearer to it (no gaps: any corner)
+          if (network && !network.singleRoute) {   // where routes run close, each draws the ground nearer to it (no gaps: any corner)
             const P = B.terrain.pos, at = v => [P[v * 3] + ox, P[v * 3 + 2] + oz];
             const q = [prevRow[k], prevRow[k + 1], row[k + 1], row[k]].map(at);
             if (!q.some(([px, pz]) => own(px, pz)) && !own((q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2)) continue;
@@ -876,7 +876,7 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
       if (j.s < route.s[i0] || j.s >= route.s[i1] || sh[j.i]) continue;   // shadowed: the other road draws it
       const jy = route.y[j.i], jgy = route.groundY[j.i];
       if (j.kind === 'interchange') {
-        if (network) continue;   // drawn from OSM (routes/interchanges.json) as roads of the network
+        if ((network && !network.singleRoute) || j.skipStub) continue;   // drawn from OSM as switchable ramp(s)
         for (const leg of j.legsGeo) {
           const base = route.frame(j.s);
           const [sx, sz] = route.point(j.i, base.outer - 2.2);
