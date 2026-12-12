@@ -70,6 +70,8 @@ import {mountViewControls,loadFollow,easeAngle} from './view-controls.js';
 import {createScooter} from './scooter.js';
 import {createGarageCars} from './vehicles/garage-cars.js';
 import {createLakeGarage,LAKE_GARAGE_CUT} from './vehicles/lake-garage.js';
+import {createCockpit} from './drive-cockpit.js';
+import {mountSteeringWheel} from './steering-wheel.js';
 import {createAvatar} from './avatar.js';
 import {addSiteDetails} from './site-details.js';
 import {addBuildings,loadBuildingProfiles} from './buildings/renderer.js';
@@ -357,19 +359,27 @@ function arriveFromDrive(){const a=campusArrival;if(!a)return false;sessionStora
  const [x,z]=a.pos,y=walkHeight(x,z),car=garageCars.spawnVisitor(a.vehicle,a.color,x,y,z,a.heading);if(!car)return false;
  enterCar(car);motion.speed=Math.max(0,a.speed||0);showToast('已駛入燕巢校區：'+car.label+(sum?' · '+sum:''),sum?5200:2600);return true;}
 function showToast(text,ms=2200){const toast=document.getElementById('travelToast');toast.textContent=text;toast.classList.add('visible');toastUntil=performance.now()+ms;}
+let carCockpit=null;
+const steeringWheel=mountSteeringWheel();
+function disposeCarCockpit(){if(!carCockpit)return;scene.remove(carCockpit.group);carCockpit.dispose();carCockpit=null;}
 function enterCar(car){
  if(!car||aerial.enabled||!active)return;
  clearInput();
  if(motion.riding){motion.riding=false;scooter.visible=false;avatar.setRiding(false);}
+ disposeCarCockpit();
  drivingCar=car;motion.speed=0;motion.air=false;motion.vy=0;motion.heading=car.yaw;yaw=car.yaw;
  player.position.set(car.x,car.y,car.z);player.rotation.y=car.yaw;
+ carCockpit=createCockpit(THREE,car.spec,car.color??car.spec.paint??car.spec.colors?.[0]??0x5c6f78);
+ scene.add(carCockpit.group);
+ steeringWheel.setVisible(true);
  document.getElementById('rideToggle').textContent='🚗 下車步行';document.getElementById('rideToggle').setAttribute('aria-pressed','true');
  document.getElementById('speed').hidden=false;updateInstructions();
- showToast('已上車駕駛：'+car.label+'（W/S 加減速 · A/D 轉向 · E/R 下車）',3200);
+ showToast('已上車駕駛：'+car.label+'（方向盤／A・D 轉向 · V 切換車內視角 · E/R 下車）',3400);
 }
 function exitCar(){
  if(!drivingCar)return;
- const car=drivingCar;car.mesh.userData.headMat.emissiveIntensity=.4;car.mesh.rotation.x=0;
+ const car=drivingCar;car.mesh.userData.headMat.emissiveIntensity=.4;car.mesh.rotation.x=0;car.mesh.visible=true;
+ disposeCarCockpit();steeringWheel.setVisible(false);
  drivingCar=null;motion.speed=0;clearInput();
  const lx=-Math.cos(car.yaw),lz=Math.sin(car.yaw),bx=Math.sin(car.yaw),bz=Math.cos(car.yaw);
  const candidates=[[lx*2.05,lz*2.05],[lx*2.45,lz*2.45],[-lx*2.05,-lz*2.05],[bx*3.1,bz*3.1],[-bx*3.1,-bz*3.1]];
@@ -421,11 +431,11 @@ document.getElementById('mapbox').insertBefore(viewControls.element,document.get
 viewControls.setFollow(view.follow,{remember:false});
 // The hint box sits under the minimap, whose height now includes the view panel.
 {const box=document.getElementById('mapbox'),status=document.getElementById('status'),place=()=>{const r=box.getBoundingClientRect();if(r.height)status.style.top=Math.round(r.bottom+10)+'px';};if(typeof ResizeObserver==='function')new ResizeObserver(place).observe(box);addEventListener('resize',place);place();}
-function firstPerson(){return view.first&&!aerial.enabled&&!motion.riding&&!drivingCar;}
-function setFirstPerson(on){view.first=on;viewControls.setPerson(on);updateInstructions();}
-function toggleView(){if(!active||aerial.enabled||document.getElementById('mapDialog').open)return;if(motion.riding||drivingCar){showToast('駕駛時固定第三人稱');return;}setFirstPerson(!view.first);showToast(view.first?'第一人稱 · 拖曳環看':'第三人稱');}
+function firstPerson(){return view.first&&!aerial.enabled&&!motion.riding;}
+function setFirstPerson(on){view.first=on;if(on&&drivingCar){yaw=motion.heading;pitch=.31;}viewControls.setPerson(on);updateInstructions();}
+function toggleView(){if(!active||aerial.enabled||document.getElementById('mapDialog').open)return;if(motion.riding){showToast('騎機車時固定第三人稱');return;}setFirstPerson(!view.first);showToast(view.first?(drivingCar?'車內第一人稱 · 拖曳環看':'第一人稱 · 拖曳環看'):'第三人稱');}
 function setFollowView(on){view.follow=on;viewControls.setFollow(on);updateInstructions();if(active)showToast(on?'視角跟隨前方 · 拖曳可暫時環看':'自訂視角 · 拖曳後保持');}
-function syncViewLock(){viewControls.setPersonLocked(aerial.enabled||motion.riding||!!drivingCar);viewControls.setPerson(firstPerson());}
+function syncViewLock(){viewControls.setPersonLocked(aerial.enabled||motion.riding);viewControls.setPerson(firstPerson());}
 function updateIndoorView(){if(!view.auto)return;const x=player.position.x,z=player.position.z,inside=!aerial.enabled&&!motion.riding&&!drivingCar&&!!(createJiyuanSurface(campus,terrain)?.contains(x,z)||planSurfaces(campus,terrain).some(s=>s.contains(x,z)));if(inside===view.indoor)return;view.indoor=inside;if(inside){view.beforeIndoor=view.first;if(!view.first){setFirstPerson(true);showToast('進入室內 · 自動切換第一人稱（V 切換）');}}else if(view.first!==view.beforeIndoor)setFirstPerson(view.beforeIndoor);}
 cam.position.copy(player.position).add(new THREE.Vector3(0,6.5,9));
 const aerial={enabled:false,height:60,center:new THREE.Vector3(),savedPitch:.31};
@@ -499,6 +509,7 @@ function clearInput() {
   keys = {};
   motion.speed=0;
   resetStick();
+  steeringWheel.reset();
   heldPointers.clear();
   lookPointer = null;
   document.querySelectorAll('#touch .held').forEach(button => button.classList.remove('held'));
@@ -562,8 +573,8 @@ function updateInstructions() {
   syncViewLock();
   if(aerial.enabled){document.getElementById('status').textContent='空中觀察 · 平移、拖曳環看與調整高度 · 返回原位可繼續探索';return;}
   document.getElementById('status').textContent = mobile.matches
-    ? (motion.riding?'搖桿前後加減速、左右轉向 · 右手看四周':'左手搖桿 · 右手滑動視角 · 小地圖下方切換人稱與視角')
-    : (motion.riding?'W/S 加減速 · A/D 轉向 · 空白鍵跳躍 · 拖曳視角 · R 下車 · 1–5 傳送':(view.follow&&!firstPerson()?'W/S 前後 · A/D 轉向':'WASD 移動')+' · 空白鍵跳躍 · 拖曳視角 · V 第一／第三人稱 · C 跟隨／自訂視角 · E 互動 · M 地圖 · F 找教室 · R 騎車 · 1–5 傳送');
+    ? (drivingCar?'旋轉左下方向盤轉向 · 右下油門／煞車 · 小地圖下方切換車內視角':motion.riding?'搖桿前後加減速、左右轉向 · 右手看四周':'左手搖桿 · 右手滑動視角 · 小地圖下方切換人稱與視角')
+    : (drivingCar?'W/S 油門煞車 · 拖曳方向盤或 A/D 轉向 · V 切換車內視角 · E/R 下車':motion.riding?'W/S 加減速 · A/D 轉向 · 空白鍵跳躍 · 拖曳視角 · R 下車 · 1–5 傳送':(view.follow&&!firstPerson()?'W/S 前後 · A/D 轉向':'WASD 移動')+' · 空白鍵跳躍 · 拖曳視角 · V 第一／第三人稱 · C 跟隨／自訂視角 · E 互動 · M 地圖 · F 找教室 · R 騎車 · 1–5 傳送');
 }
 updateInstructions();
 mobile.addEventListener('change', updateInstructions);
@@ -845,9 +856,14 @@ function frame(now){
    aerial.center.z=THREE.MathUtils.clamp(aerial.center.z+dir.z*35*dt,bounds.north,bounds.south);
    if(keys.KeyQ||keys.KeyE)setAerialHeight(aerial.height+((keys.KeyE?1:0)-(keys.KeyQ?1:0))*35*dt);
   }else if(drivingCar){
+   const keySteer=ride?0:(pressed('KeyD')||pressed('ArrowRight')?1:0)-(pressed('KeyA')||pressed('ArrowLeft')?1:0);
+   const sw=steeringWheel.step(dt,keySteer);
+   const carThrottle=ride?0:THREE.MathUtils.clamp((pressed('KeyW')||pressed('ArrowUp')?1:0)-(pressed('KeyS')||pressed('ArrowDown')?1:0)+sw.throttle,-1,1);
    const indoor=lakeGarage.inside(player.position.x,player.position.z,player.position.y)||planSurfaces(campus,terrain).some(s=>s.contains(player.position.x,player.position.z));
    const onRoad=roadNetwork.onMotorRoad(player.position.x,player.position.z);
-   const move=garageCars.stepCar(motion,dt,THREE.MathUtils.clamp(f,-1,1),THREE.MathUtils.clamp(side,-1,1),drivingCar,onRoad,indoor);
+   const prevHeading=motion.heading;
+   const move=garageCars.stepCar(motion,dt,carThrottle,sw.steer,drivingCar,onRoad,indoor);
+   if(firstPerson())yaw+=motion.heading-prevHeading;
    if(Math.hypot(move.dx,move.dz)>0)movePlayer(move.dx,move.dz,.95);
    player.rotation.y=motion.heading;
    drivingCar.x=player.position.x;drivingCar.y=player.position.y;drivingCar.z=player.position.z;drivingCar.yaw=motion.heading;
@@ -882,10 +898,11 @@ function frame(now){
   near=places.reduce((best,p)=>{const d=distanceToRing(player.position.x,player.position.z,p.ring);return d<19&&(!best||d<best.d)?{...p,d}:best;},null);
   nearLake=lakeGarage.inside(player.position.x,player.position.z,player.position.y)?null:campus.water.find(lake=>distanceToRing(player.position.x,player.position.z,lake.ring)<8)||null;
   actionPad.setMode(aerial.enabled?'aerial':drivingCar?'drive':motion.riding?'ride':'walk');actionPad.setSpeed(motion.speed*3.6);
+  steeringWheel.setVisible(!aerial.enabled&&!!drivingCar);
   actionPad.setAction(aerial.enabled?null:lakeGarage.nearKeypad(player.position)?'密碼':(!motion.riding&&!drivingCar&&lakeGarage.nearClue(player.position))?'閱讀':nearCar?(lakeGarage.canDrive(nearCar)?'上車':null):near&&!drivingCar?'查看':null);
   if(now>interactMsgUntil){const action=mobile.matches?'點右下角亮起的按鈕':'按 E';
    if(lakeGarage.nearKeypad(player.position)){info.innerHTML=`<strong>抽水站</strong> · 鐵門深鎖，${action} 輸入門禁密碼`;info.classList.remove('idle');}
-   else if(drivingCar){info.innerHTML=`駕駛中：<strong>${drivingCar.label}</strong> · ${action} 或 R 下車`;info.classList.remove('idle');}
+   else if(drivingCar){info.innerHTML=`駕駛中：<strong>${drivingCar.label}</strong> · V 切換車內視角 · ${action} 或 R 下車`;info.classList.remove('idle');}
    else if(!motion.riding&&lakeGarage.nearClue(player.position)){info.innerHTML=`地上插著一張紙條，${action} 閱讀`;info.classList.remove('idle');}
    else if(nearCar){info.innerHTML=lakeGarage.canDrive(nearCar)?`靠近 <strong>${nearCar.label}</strong>，${action} 上車駕駛`:`<strong>${nearCar.label}</strong> · 🔒 僅限開發者駕駛`;info.classList.remove('idle');}
    else{info.innerHTML=near?`靠近 <strong>${near.name}</strong>，${action} 查看介紹`:`靠近建築，${action} 查看資訊`;info.classList.toggle('idle',!near&&!nearLake);if(!near&&nearLake)info.innerHTML=`<strong>${nearLake.name}</strong> · 湖面不可通行，請沿湖岸行走`;}}
@@ -904,25 +921,40 @@ function frame(now){
  // Campus name boards would show through walls from an interior eye view.
  const indoorEye=(view.indoor&&firstPerson())||lakeGarage.underground(player.position.x,player.position.z,player.position.y);for(const label of labelMeshes)label.visible=!indoorEye&&Math.hypot(label.position.x-viewCenter.x,label.position.z-viewCenter.z)<110;
  if(active)updateIndoorView();
- const eye=firstPerson();avatar.group.visible=!eye&&!drivingCar;
+ const eye=firstPerson(),inCarCockpit=!!drivingCar&&eye;avatar.group.visible=!eye&&!drivingCar;
+ if(active&&inCarCockpit&&!lookPointer&&now-lastLookAt>900){yaw=easeAngle(yaw,motion.heading,dt,4);pitch+=(.31-pitch)*Math.min(1,dt*4);}
  if(active&&view.follow&&!eye&&!aerial.enabled&&!lookPointer&&now-lastLookAt>600)yaw=easeAngle(yaw,drivingCar||motion.riding?motion.heading:player.rotation.y,dt,3);
  let target=player.position.clone().add(new THREE.Vector3(Math.sin(yaw)*(drivingCar?10.5:motion.riding?12:9),3.8+Math.max(0,pitch)*8,Math.cos(yaw)*(drivingCar?10.5:motion.riding?12:9)));
  const focus=player.position.clone().add(new THREE.Vector3(0,1.1,0)),arm=target.clone().sub(focus);
  cameraRay.set(focus,arm.clone().normalize());cameraRay.far=arm.length();
  const obstruction=cameraRay.intersectObjects(cameraObstacles,false)[0];
  if(obstruction)target=focus.clone().addScaledVector(arm.normalize(),Math.max(.8,obstruction.distance-.6));
- if(eye){
+ if(inCarCockpit){
+  const sp=drivingCar.spec,eyeH=sp.bus?2.15:sp.id==='super-truck'?1.48:(sp.limited||sp.style==='sports'||sp.style==='supercar')?1.16:1.32;
+  const look=THREE.MathUtils.clamp(-(pitch-.31)*1.4,-.75,.75)+drivingCar.mesh.rotation.x;
+  cam.position.set(player.position.x,player.position.y+eyeH,player.position.z);
+  cam.lookAt(cam.position.x-Math.sin(yaw)*Math.cos(look),cam.position.y+Math.sin(look),cam.position.z-Math.cos(yaw)*Math.cos(look));
+  if(carCockpit){
+   carCockpit.group.visible=true;
+   carCockpit.group.position.copy(cam.position);
+   carCockpit.group.rotation.order='YXZ';
+   carCockpit.group.rotation.set(drivingCar.mesh.rotation.x,motion.heading,0);
+   const gear=motion.speed<-.1?'R':Math.abs(motion.speed)<.05?'P':'D';
+   carCockpit.update({steer:drivingCar.steer,kmh:Math.abs(motion.speed)*3.6,limit:0,autopilot:false,gear,roadName:near?.name||'燕巢校區',rain:false,night:dayNight.state.daylight<.45,dt});
+  }
+ } else if(eye){
+  if(carCockpit)carCockpit.group.visible=false;
   // Eye height 1.6m; pitch keeps its drag direction, with the default .31 looking level.
   const look=THREE.MathUtils.clamp(-(pitch-.31)*1.4,-1.3,1.3);cam.position.set(player.position.x,player.position.y+1.6,player.position.z);
   cam.lookAt(cam.position.x-Math.sin(yaw)*Math.cos(look),cam.position.y+Math.sin(look),cam.position.z-Math.cos(yaw)*Math.cos(look));
- } else {cam.position.lerp(target,1-Math.exp(-dt*9));const cameraSupport=lakeGarage.cameraFloor(player.position.x,player.position.z,player.position.y)??platformHeightAt(cam.position.x,cam.position.z,player.position.y,campus,terrain,roadNetwork);cam.position.y=Math.max(cam.position.y,(cameraSupport??terrainHeight(cam.position.x,cam.position.z))+2);}
+ } else {if(carCockpit)carCockpit.group.visible=false;cam.position.lerp(target,1-Math.exp(-dt*9));const cameraSupport=lakeGarage.cameraFloor(player.position.x,player.position.z,player.position.y)??platformHeightAt(cam.position.x,cam.position.z,player.position.y,campus,terrain,roadNetwork);cam.position.y=Math.max(cam.position.y,(cameraSupport??terrainHeight(cam.position.x,cam.position.z))+2);}
  if(aerial.enabled){
   const base=walkHeight(aerial.center.x,aerial.center.z),distance=aerial.height/Math.tan(pitch);
   cam.position.set(aerial.center.x+Math.sin(yaw)*distance,base+aerial.height,aerial.center.z+Math.cos(yaw)*distance);
   cam.lookAt(aerial.center.x,base,aerial.center.z);
  }else if(eye){}else if(pitch<0)cam.lookAt(player.position.x,player.position.y+1.1-pitch*20,player.position.z);
  else cam.lookAt(player.position.x,player.position.y+1.1,player.position.z);
- coordinateDisplay.update(now);siteDetails.update(now,cam.position,focus);buildingRendering.update(viewCenter.x,viewCenter.z,now);garageCars.updateVisibility(cam.position.x,cam.position.z,drivingCar,!!aerial.floorInfo);landscapeGroup.userData.updateView?.(cam.position,focus);minimap();campusMap.update();renderer.render(scene,cam);perfStats();quality.tick(now);
+ coordinateDisplay.update(now);siteDetails.update(now,cam.position,focus);buildingRendering.update(viewCenter.x,viewCenter.z,now);garageCars.updateVisibility(cam.position.x,cam.position.z,drivingCar,!!aerial.floorInfo);if(inCarCockpit&&drivingCar)drivingCar.mesh.visible=false;landscapeGroup.userData.updateView?.(cam.position,focus);minimap();campusMap.update();renderer.render(scene,cam);perfStats();quality.tick(now);
 }
 requestAnimationFrame(frame);
 performance.measure('campus-load-ready');
