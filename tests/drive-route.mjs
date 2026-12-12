@@ -313,5 +313,27 @@ assert(net.roads.filter(r=>!r.full).every(r=>!r.allows.includes('scooter')),'sco
   const secondHalf=snet.activeRoadsFor(rExit,snet.byId.highway,rExit.length*0.6);
   assert(firstHalf.filter(x=>x.full).length===1&&firstHalf[0]===snet.byId.highway,'ramp first half main route');
   assert(secondHalf.filter(x=>x.full).length===1&&secondHalf[0]===snet.byId['surface-n10'],'ramp second half main route');
+  // Every switchable ramp stays flush with its origin/destination decks (zero floor-clipping), has
+  // smooth grade, visible road surface & concrete parapets, and gore markings on its main routes.
+  for(const r of ramps){
+    assert(r.iLeave>0&&r.iJoin<r.n-1&&r.iJoin>r.iLeave+15,'ramp leave/join '+r.id);
+    for(let i=0;i<=r.iLeave;i++){
+      const p=r.fromRoute.project(r.x[i],r.z[i],null),f=r.fromRoute.frame(Math.max(0,Math.min(r.fromRoute.length,p.s)));
+      assert(Math.abs(r.y[i]-f.y)<0.02,'ramp sinks/steps on origin deck '+r.id+' i='+i+' dy='+(r.y[i]-f.y));
+    }
+    for(let i=r.iJoin;i<r.n;i++){
+      const p=r.targetRoute.project(r.x[i],r.z[i],null),f=r.targetRoute.frame(Math.max(0,Math.min(r.targetRoute.length,p.s)));
+      assert(Math.abs(r.y[i]-f.y)<0.02,'ramp steps on target deck '+r.id+' i='+i+' dy='+(r.y[i]-f.y));
+    }
+    let mg=0,bothRails=0;
+    for(let i=1;i<r.n;i++)mg=Math.max(mg,Math.abs(r.y[i]-r.y[i-1])/(r.s[i]-r.s[i-1]));
+    assert(mg<0.095,'ramp grade '+r.id+' '+mg);
+    for(let i=r.iLeave+4;i<=r.iJoin-8;i++){
+      assert(!r.flags.skipSurface[i],'ramp surface missing at '+r.id+' i='+i);
+      if(!r.flags.noRailL[i]&&!r.flags.noRailR[i])bothRails++;
+    }
+    assert(bothRails>=10,'ramp missing parapets '+r.id+' bothRails='+bothRails);
+  }
+  assert(snet.byId.highway.gores.length>=2&&snet.byId['highway-north'].gores.length>=2&&snet.byId['surface-n10'].gores.length>=4,'gore markings');
 }
 console.log('drive-route: ok highway',Math.round(route.length),'m; highway-north',Math.round(nr.length),'m; surface',Math.round(sr.length),'m',sr.signals.length,'signals; surface-n10',Math.round(n10.length),'m',n10.signals.length,'signals');

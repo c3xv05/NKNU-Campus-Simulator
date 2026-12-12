@@ -98,6 +98,11 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       }
       return out;
     };
+    const onPaved = (f, u, pad = 0) => {
+      if (f.island > 0.6) { const au = Math.abs(u); return au >= f.island / 2 - pad && au <= f.outer + pad; }
+      return u >= f.left - pad && u <= f.outer + pad;
+    };
+    for (const Q of mainRoutes) Q.gores = [];
     for (const st of allStrips) {
       if (st.strip.kind !== 'ramp') continue;
       const fromHits = hitsMain(st.x[0], st.z[0], st.y[0], st.tx[0], st.tz[0]);
@@ -110,9 +115,49 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       st.switchRamp = true;
       st.fromHits = fromHits;
       st.toHits = toHits;
-      // Preferred target route: natural forward direction (dir > 0) first
+      // Preferred origin/target routes: natural forward direction (dir > 0) first
+      fromHits.sort((a, b) => (b.dir > 0 ? 1 : 0) - (a.dir > 0 ? 1 : 0) || a.route.idx - b.route.idx);
       toHits.sort((a, b) => (b.dir > 0 ? 1 : 0) - (a.dir > 0 ? 1 : 0) || a.route.idx - b.route.idx);
+      st.fromRoute = fromHits[0].route;
       st.targetRoute = toHits[0].route;
+
+      // --- Height alignment (user 2026-12-12): never sink below the deck while still on the origin
+      // road, and transition smoothly via a cubic S-curve to the destination road's exact height.
+      const fromQ = st.fromRoute, toQ = st.targetRoute;
+      let iLeave = 0, hintF = fromHits[0].s;
+      const maxLeave = Math.floor(st.n * 0.42);
+      for (let i = 0; i <= maxLeave; i++) {
+        const p = fromQ.project(st.x[i], st.z[i], hintF); hintF = p.s;
+        const fq = fromQ.frame(Math.max(0, Math.min(fromQ.length, p.s)));
+        if (onPaved(fq, p.u, 0.5)) iLeave = i;
+        else if (i > 4) break;
+      }
+      let iJoin = st.n - 1, hintT = toHits[0].s;
+      const minJoin = Math.ceil(st.n * 0.58);
+      for (let i = st.n - 1; i >= minJoin; i--) {
+        const p = toQ.project(st.x[i], st.z[i], hintT); hintT = p.s;
+        const fq = toQ.frame(Math.max(0, Math.min(toQ.length, p.s)));
+        if (onPaved(fq, p.u, 0.5)) iJoin = i;
+        else if (i < st.n - 5) break;
+      }
+      st.iLeave = iLeave;
+      st.iJoin = iJoin;
+      hintF = fromHits[0].s;
+      for (let i = 0; i <= iLeave; i++) {
+        const p = fromQ.project(st.x[i], st.z[i], hintF); hintF = p.s;
+        st.y[i] = fromQ.frame(Math.max(0, Math.min(fromQ.length, p.s))).y;
+      }
+      hintT = toHits[0].s;
+      for (let i = st.n - 1; i >= iJoin; i--) {
+        const p = toQ.project(st.x[i], st.z[i], hintT); hintT = p.s;
+        st.y[i] = toQ.frame(Math.max(0, Math.min(toQ.length, p.s))).y;
+      }
+      const yA = st.y[iLeave], yB = st.y[iJoin], span = Math.max(1, iJoin - iLeave);
+      for (let i = iLeave + 1; i < iJoin; i++) {
+        const t = (i - iLeave) / span, sm = t * t * (3 - 2 * t);
+        st.y[i] = Math.max(st.groundY[i], yA + (yB - yA) * sm);
+      }
+
       roads.push(st);
       indexRoad(st);
 
@@ -120,37 +165,40 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       const connected = new Set([...fromHits.map(h => h.route), ...toHits.map(h => h.route)]);
       for (const Q of connected) Q.attachedRamps.push(st);
       for (const h of fromHits) {
-        // Determine which side (driver's perspective: +1 = right, -1 = left) the ramp moves toward
         const kMid = Math.min(st.n - 1, Math.max(10, Math.round(st.n * 0.35)));
         const pMid = h.route.project(st.x[kMid], st.z[kMid], h.s);
         const du = (pMid.u - h.u) * h.dir;
         const side = du >= 0 ? 1 : -1;
-        // Find where the ramp leaves Q's carriageway (sEnd) for relaxed bounds
-        let sEnd = h.s;
-        for (let i = 0; i < st.n; i++) {
-          const p = h.route.project(st.x[i], st.z[i], h.s);
-          const fq = h.route.frame(Math.max(0, Math.min(h.route.length, p.s)));
-          if (Math.abs(st.y[i] - fq.y) > 2.2) break;
-          sEnd = p.s;
-        }
+        const pLeave = h.route.project(st.x[iLeave], st.z[iLeave], h.s);
+        const sEnd = pLeave.s + h.dir * 45;
         h.route.exitRamps.push({
           ramp: st, s: h.s, sEnd, u: h.u, dir: h.dir, side,
           interchange: st.strip.interchange || '',
           targetRoute: st.targetRoute,
         });
-        // Skip fake straight interchange stub near this real switchable ramp
+        // Record gore zone on main route for Taiwan chevron hatching & diverge markings
+        h.route.gores.push({ sStart: h.s, sNose: pLeave.s, dir: h.dir, side, isExit: true, ramp: st });
         for (const j of h.route.junctions) {
           if (j.kind === 'interchange' && Math.abs(j.s - h.s) < 260) j.skipStub = true;
         }
       }
       for (const h of toHits) {
+        const kMid = Math.max(0, Math.min(st.n - 1, Math.round(st.n * 0.65)));
+        const pMid = h.route.project(st.x[kMid], st.z[kMid], h.s);
+        const du = (pMid.u - h.u) * h.dir;
+        const side = du >= 0 ? 1 : -1;
+        const pJoin = h.route.project(st.x[iJoin], st.z[iJoin], h.s);
+        h.route.gores.push({ sStart: h.s, sNose: pJoin.s, dir: h.dir, side, isExit: false, ramp: st });
         for (const j of h.route.junctions) {
           if (j.kind === 'interchange' && Math.abs(j.s - h.s) < 260) j.skipStub = true;
         }
       }
 
-      // Mask this ramp against its connected main routes so there is no overlap/z-fighting at
-      // either end, and open the main route's guardrail / planted median where the ramp crosses it.
+      // Mask this ramp precisely against its connected main routes:
+      // - skipSurface ONLY where the ramp is at the same height (dy < 0.35 m) AND strictly inside
+      //   the main route's paved lanes (never in the planted median or outside the deck edge).
+      // - noRailL / noRailR ONLY where that specific rail edge lies inside the main route's paved
+      //   lanes at the same height (dy < 0.85 m), so the ramp keeps full concrete parapets everywhere else.
       for (const Q of connected) {
         const isFrom = fromHits.some(h => h.route === Q);
         const isPreferred = (isFrom ? fromHits : toHits).some(h => h.route === Q && h.dir > 0) || Q === st.targetRoute;
@@ -162,25 +210,31 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
           const { s, u, f } = locate(Q, st.x[i], st.z[i], entry[0]);
           if (s < -2 || s > Q.length + 2) continue;
           const sy = st.y[i], dy = Math.abs(sy - f.y);
-          if (sy >= f.y - 1.0 && u >= f.left - stripHalf - 2.5 && u <= f.outer + stripHalf + 2.5) st.flags.noPier[i] = 1;
-          if (dy >= 3.0 || u < f.left - stripHalf - 4 || u > f.outer + stripHalf + 4) continue;
-          if (u >= f.left - stripHalf * 0.5 && u <= f.outer + stripHalf * 0.5) st.flags.noMedian[i] = 1;
-          const onIsland = f.island > 0.6 && !f.box && Math.abs(u) < f.island / 2 - 0.5;
-          if (dy < 1.2 && !onIsland && u >= f.left - 1.8 && u <= f.outer + 1.8) {
+          if (sy >= f.y - 1.0 && onPaved(f, u, stripHalf + 2.5)) st.flags.noPier[i] = 1;
+          if (dy >= 2.2 || u < f.left - stripHalf - 4 || u > f.outer + stripHalf + 4) continue;
+          if (dy < 0.85 && onPaved(f, u, stripHalf * 0.5)) st.flags.noMedian[i] = 1;
+          // Same-level paved carriageway: main route draws the shared asphalt; ramp draws itself until flush
+          if (dy < 0.15 && onPaved(f, u, -0.4)) {
             st.flags.skipSurface[i] = 1;
             if (st.shadowBy[i] < 0 || isPreferred) { st.shadow[i] = 1; st.shadowBy[i] = Q.idx; }
           }
-          const [lx, lz] = st.point(i, st.cs.left[i]), pl = Q.project(lx, lz, s);
-          if (pl.u >= f.left - 1.2 && pl.u <= f.outer + 1.2) st.flags.noRailL[i] = 1;
-          const [rx, rz] = st.point(i, st.cs.outer[i]), pr = Q.project(rx, rz, s);
-          if (pr.u >= f.left - 1.2 && pr.u <= f.outer + 1.2) st.flags.noRailR[i] = 1;
-          // Open main route's guardrail where the ramp crosses its edge
-          if (dy < 1.8) {
+          // Only hide a ramp's rail/parapet where that rail edge actually sits on the main route's paved deck
+          if (dy < 0.85) {
+            const [lx, lz] = st.point(i, st.cs.left[i]), pl = Q.project(lx, lz, s);
+            if (onPaved(f, pl.u, 0.3)) st.flags.noRailL[i] = 1;
+            const [rx, rz] = st.point(i, st.cs.outer[i]), pr = Q.project(rx, rz, s);
+            if (onPaved(f, pr.u, 0.3)) st.flags.noRailR[i] = 1;
+          }
+          // Open main route's guardrail / planted median cleanly where the ramp crosses its edge
+          if (dy < 1.0) {
             const qi = f.i;
-            if (u + stripHalf >= f.outer - 1.5 && u - stripHalf <= f.outer + 1.5) Q.flags.noRailR[qi] = 1;
-            if (u - stripHalf <= f.left + 1.5 && u + stripHalf >= f.left - 1.5) Q.flags.noRailL[qi] = 1;
-            // Open planted median curb/trees where a ramp leaves/joins across it
-            if (f.island > 0.6 && Math.abs(u) < f.island / 2 + stripHalf + 1.0 && Math.abs(u) > f.island / 2 - 6) {
+            if (u + stripHalf >= f.outer - 1.8 && u - stripHalf <= f.outer + 1.8) {
+              for (let k = Math.max(0, qi - 4); k <= Math.min(Q.n - 1, qi + 4); k++) Q.flags.noRailR[k] = 1;
+            }
+            if (u - stripHalf <= f.left + 1.8 && u + stripHalf >= f.left - 1.8) {
+              for (let k = Math.max(0, qi - 4); k <= Math.min(Q.n - 1, qi + 4); k++) Q.flags.noRailL[k] = 1;
+            }
+            if (f.island > 0.6 && Math.abs(u) < f.island / 2 + stripHalf + 0.8 && Math.abs(u) > f.island / 2 - 4.5) {
               for (let k = Math.max(0, qi - 3); k <= Math.min(Q.n - 1, qi + 3); k++) Q.flags.box[k] = 1;
             }
           }

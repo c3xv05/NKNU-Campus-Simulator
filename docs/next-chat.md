@@ -9,7 +9,10 @@
 - **改善切換路線轉彎手感**（`drive.js`）：
   - 在可切換匝道口（`nearbyExitRamp`）自動放寬該側路緣與分隔島邊界（`roadBounds`）、放寬 `rampAhead` 進入角度與靠邊判定、提高分岔口高速轉向反應，並在玩家轉向後短暫暫停 `keepLane` 避免把車拉回主線。
   - 距可切換交流道 500 m 內於 `#signalHint` 顯示靠右（D）／靠左（A）切換提示；機車仍禁上匝道。
-- **驗證**：`node --check drive.js drive-network.js drive-world.js`、`node tests/drive-route.mjs`（新增 `singleRoute` 斷言）與仁武進出匝道轉向模擬均通過（本環境未安裝 Playwright，`tests/drive-route-browser.mjs` 需在含 Playwright／three.module.js 環境跑）。
+- **匝道防穿模與實景標線構造（續修）**：
+  - `drive-network.js`：可切換匝道在脫離出發車道前（`0..iLeave`）與匯入目標車道後（`iJoin..n-1`）貼平主線高度（< 2 cm），中間段用 smoothstep 平滑過渡，徹底解決下匝道直接穿地板的問題；收緊 `skipSurface`（`dy < 0.15` 且僅限主線實際柏油車道）與 `noRail` 條件，解決匝道末端消失與無護欄浮空平面問題。
+  - `drive-world.js`：可切換匝道改為連續混凝土胸牆護欄＋落地段實體擋土牆直達地面＋外側單臂路燈＋路面方向箭頭與減速標線；主線出入口處依台灣高速公路規範新增白色楔形槽化線（45° 斜紋）、穿越虛線與鼻端黃黑防撞桶。
+- **驗證**：`node --check drive.js drive-network.js drive-world.js`、`node tests/drive-route.mjs`（新增 `singleRoute`、4 段仁武匝道高程貼合 < 2 cm、完整路面／雙側護欄與槽化區斷言）均通過（本環境未安裝 Playwright，`tests/drive-route-browser.mjs` 需在含 Playwright／three.module.js 環境跑）。
 
 ## 2026-12-12（限定車種車內座艙與校內可旋轉方向盤）
 
