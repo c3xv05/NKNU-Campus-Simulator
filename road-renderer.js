@@ -2,6 +2,7 @@ import {subtract} from './road-ground.js';
 import {campusSiteLayout} from './data/site-layout.js';
 import {motorPavementPlan} from './data/motor-pavement-plan.js';
 import {roadMarkings} from './data/road-markings.js';
+import {junctionEdgeLines} from './data/junction-edge-lines.js';
 import {eachPlanTriangle} from './surface-plans.js';
 import {ringDistance} from './terrain.js';
 import {entranceMesh} from './data/entrance-mesh.js';
@@ -214,6 +215,7 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
   }
   function nearJunctionApproach(x,z){return network.junctions.some(j=>j.motor&&Math.hypot(j.x-x,j.z-z)<j.width*1.4+18);}
 
+  const drawnEdges=[],inCornerZone=(x,z)=>junctionEdgeLines.junctions.some(([jx,jz,r])=>Math.hypot(x-jx,z-jz)<r-1.5);
   for(const route of network.routes){if(route.entrance&&campus?.entranceApron?.ring)continue;currentRoute=route;
     const type=route.style.path?'concrete':'asphalt',sections=routeSections(route).map(p=>({...p,half:p.width/2}));
     const routeCws=cwByOsm.get(route.osm)||[];
@@ -250,9 +252,11 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
           quad([offset(a,-.06),offset(a,.06),offset(b,-.06),offset(b,.06)],'yellow',centreEx);
         }
       }
-      if(!edgeCut&&route.style.edges)for(const side of [-1,1]){
+      // Inside the 詠霽路 corner zones the kerb-following line below replaces the straight edges (they overshoot the arc).
+      if(!edgeCut&&route.style.edges&&!inCornerZone(mx,mz))for(const side of [-1,1]){
         const ta=side*(a.half-.3),tb=side*(b.half-.3);
         quad([offset(a,ta-.075),offset(a,ta+.075),offset(b,tb-.075),offset(b,tb+.075)],'white',centreEx);
+        drawnEdges.push([offset(a,ta),offset(b,tb),centreEx]);
       }
     }
     for(const p of (route.entrance?[]:[sections[0],sections.at(-1)]))if(type!=='concrete'||!network.onMotorRoad(p.x,p.z))cap(p.x,p.z,p.half,type);
@@ -270,8 +274,26 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
       }
     }
   }
-  // Curved white dashed guide lines inside major Y-junctions (unclipped, drawn directly over junction asphalt).
+  // 詠霽路 junction corners (user 2026-12-12): the white edge line follows the rounded kerb instead of stopping
+  // before it. Candidates are the asphalt edge offset 0.32 m inward (scripts/build-yongji-corner-lines.py); only the
+  // parts that no straight edge line covers and that are off the crosswalks are painted, unclipped like guideCurves.
   currentRoute=null;
+  {
+    const zones=junctionEdgeLines.junctions,near=drawnEdges.filter(([a,b])=>zones.some(([x,z,r])=>Math.min(Math.hypot(a[0]-x,a[1]-z),Math.hypot(b[0]-x,b[1]-z))<r+25));
+    // Perpendicular distance only where the foot falls on the segment: past a line's end the corner is not covered.
+    const segDist=(p,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],l=dx*dx+dz*dz||1,t=((p[0]-a[0])*dx+(p[1]-a[1])*dz)/l;return t<0||t>1?Infinity:Math.hypot(p[0]-a[0]-dx*t,p[1]-a[1]-dz*t);};
+    const crossings=roadMarkings.crosswalks.flatMap(cw=>{const route=network.routes.find(r=>r.osm===cw.osm&&!r.entrance);if(!route)return[];const p=pointAt(route,Math.max(2,Math.min(route.length-2,cw.distance))),hw=(cw.width||3)/2+.6,half=route.width/2+1.5;
+      return [[[-half,-hw],[half,-hw],[half,hw],[-half,hw]].map(([s,f])=>[p.x-p.dz*s+p.dx*f,p.z+p.dx*s+p.dz*f])];});
+    // A straight edge only counts where it is actually painted (its quad is clipped by other roads' envelopes).
+    const shown=(p,ex)=>pavement.clip([[p[0]-.03,p[1]-.03],[p[0]+.03,p[1]-.03],[p[0]+.03,p[1]+.03],[p[0]-.03,p[1]+.03]],ex).length>0;
+    const covered=p=>near.some(([a,b,ex])=>segDist(p,a,b)<.45&&shown(p,ex))||crossings.some(r=>inRing(p[0],p[1],r));
+    for(const line of junctionEdgeLines.lines){
+      // Each uncovered 0.5 m piece is painted with its neighbours, so the arc overlaps the straight line it meets.
+      const open=line.slice(1).map((b,k)=>!covered([(line[k][0]+b[0])/2,(line[k][1]+b[1])/2]));
+      for(let k=0;k<open.length;k++)if(open[k]||open[k-1]||open[k+1])paintStroke(line[k],line[k+1],.15,'white',null);
+    }
+  }
+  // Curved white dashed guide lines inside major Y-junctions (unclipped, drawn directly over junction asphalt).
   for(const curve of roadMarkings.guideCurves||[]){
     const pts=curve.points;
     let accum=0;
