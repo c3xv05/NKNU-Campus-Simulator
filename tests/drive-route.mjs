@@ -286,4 +286,32 @@ assert(net.roads.filter(r=>!r.full).every(r=>!r.allows.includes('scooter')),'sco
   assert(bm.districtAt(0,0)==='燕巢區','gate district '+bm.districtAt(0,0));
   assert(bm.districtAt(route.x[route.n-1],route.z[route.n-1])==='苓雅區','Heping district '+bm.districtAt(route.x[route.n-1],route.z[route.n-1]));
 }
+// Plan B (user 2026-12-12): single-route rendering + switchable 仁武 interchange ramps only.
+{
+  const snet=createNetwork({routes:ROUTE_ORDER.map(id=>({id,data:rd(id),info:ROUTES[id]})),interchanges:ix,terrain:createTerrain(JSON.parse(readFileSync(new URL('../routes/terrain.json',import.meta.url),'utf8'))),singleRoute:true});
+  assert(snet.singleRoute===true&&snet.routes.length===4,'singleRoute flag / routes');
+  const ramps=snet.roads.filter(r=>!r.full);
+  assert(ramps.length===4&&ramps.every(r=>r.switchRamp&&!r.allows.includes('scooter')),'singleRoute switchable ramps '+ramps.length);
+  for(const r of snet.routes){
+    assert(r.shadow.every(v=>v===0),'singleRoute must never shadow main route '+r.id);
+    const act=snet.activeRoadsFor(r,r,0);
+    assert(act.filter(x=>x.full).length===1&&act[0]===r,'activeRoadsFor main route '+r.id);
+  }
+  // surface-n10 keeps its 國10 overhead viaducts 100% visible (no highway route rendered over it)
+  assert(snet.byId['surface-n10'].overhead.every(o=>o.hide.every(v=>v===0)),'singleRoute hid surface-n10 overhead');
+  // highway and highway-north keep their ghosts (straight mainline continuations)
+  assert(snet.byId.highway.ghosts.length===4&&snet.byId['highway-north'].ghosts.length===4,'singleRoute dropped ghosts');
+  // 仁武 exit ramps on highway (right side -> surface-n10) and entrance ramps on surface-n10 (left side -> highway/highway-north)
+  const hwEx=snet.byId.highway.exitRamps.find(e=>e.dir===1);
+  assert(hwEx&&hwEx.side===1&&hwEx.targetRoute===snet.byId['surface-n10'],'highway 仁武 exit '+JSON.stringify(hwEx&&{side:hwEx.side,t:hwEx.targetRoute.id}));
+  const n10S=snet.byId['surface-n10'].exitRamps.find(e=>e.dir===1),n10N=snet.byId['surface-n10'].exitRamps.find(e=>e.dir===-1);
+  assert(n10S&&n10S.side===-1&&n10S.targetRoute===snet.byId.highway,'surface-n10 south 仁武 entrance');
+  assert(n10N&&n10N.side===-1&&n10N.targetRoute===snet.byId['highway-north'],'surface-n10 north 仁武 entrance');
+  // while on a ramp, activeRoadsFor swaps from origin route (first half) to target route (second half), never both at once
+  const rExit=hwEx.ramp;
+  const firstHalf=snet.activeRoadsFor(rExit,snet.byId.highway,rExit.length*0.2);
+  const secondHalf=snet.activeRoadsFor(rExit,snet.byId.highway,rExit.length*0.6);
+  assert(firstHalf.filter(x=>x.full).length===1&&firstHalf[0]===snet.byId.highway,'ramp first half main route');
+  assert(secondHalf.filter(x=>x.full).length===1&&secondHalf[0]===snet.byId['surface-n10'],'ramp second half main route');
+}
 console.log('drive-route: ok highway',Math.round(route.length),'m; highway-north',Math.round(nr.length),'m; surface',Math.round(sr.length),'m',sr.signals.length,'signals; surface-n10',Math.round(n10.length),'m',n10.signals.length,'signals');
