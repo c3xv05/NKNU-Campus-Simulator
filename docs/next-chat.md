@@ -1,5 +1,25 @@
 # 新對話接續摘要
 
+## 2026-12-12（文萃樓實際輪廓、光達地形修正、東北停車場）
+
+使用者回覆 2026-12-11 的兩項提議：「1.照你說的 2.都好」。詳見 `buildings/wencui/README.md`。
+
+- **地形**：文萃樓周圍約 60 m 內依 NLSC `MOI_CONTOUR_2` 光達等高線修正（`data/wencui-terrain.js`、`terrain-calibration.js` 的 `wencuiHeight`，在 `terrain.js` 的 `baseRaw` 套用）。
+  - 文萃樓平台 148.4 → 約 140.2 m。
+  - 西北谷地 (−292, −100) 約 131 m。
+  - S06 西側山脊在文萃樓北側收掉：(−262, −125) 從 161 m 降到約 136 m；z ≤ −190 的山脊維持原樣。
+  - 車道中心線附近、側門回收場、水塔與警衛室周圍不變，路面高度未動。
+  - `tests/yongji-slope.mjs` 與 `tests/campus-plazas.mjs` 的「西側高於 S06 8 m」檢查改為只檢 z ≤ −190。
+  - `tests/teaching-quarter.mjs` 允許文萃樓平台改變。
+- **輪廓**：改為 `BUILDX` 分棟建物框（約 915 m²，入口在南側凹口），舊輪廓保留於 `beforeBuildxRing`。走路障礙三角形已更新。
+- **支路**：399908546 改接南側凹口，`sidewalk-sections`、`wencui-arrival` 的 `restoredLine` 同步更新。柏油與 road-regions 只在 `REBUILD_WINDOW=-268,-62,-244,-36` 內重建。
+- **停車場**：新增東北側瀝青停車場（`data/wencui-site.js` 的 `wencuiLot`，`facilities/wencui-site/renderer.js`），整平到海拔 140.3 m，並排除植栽。停車格數與出入口未確認。
+- **驗證**：
+  - 新增 `tests/wencui-site.mjs`。
+  - 全部 node 測試中，只有原本就失敗的 `jiyuan-interior`、`zones`、`photo-buildings` 仍失敗（淺層 clone 缺舊 commit，或在 known-failures 中）。
+  - 瀏覽器截圖檢查停車場、凹口支路、西北坡與入口。
+- **待確認**：停車場出入動線、停車格數、文萃樓立面細節（目前仍為 guesthouse 樣式）。
+
 ## 2026-12-11（歸燕食巢卸貨斜坡接馬路、取消文萃樓前停車格、文萃樓周邊地形對照）
 
 使用者：「開始處理文萃樓，在那之前先把對面歸燕地下車道銜接上馬路，現在是高於馬路的。然後文萃樓前面停車格先取消，重新檢視一下文萃樓周遭地形，對比真實狀況」。

@@ -1,7 +1,7 @@
 import {ringDistance} from './planar.js';
 export {ringDistance} from './planar.js';
 import {createSiteLevels} from './site-levels.js';
-import {yongjiHeightAdjustment} from './terrain-calibration.js';
+import {yongjiHeightAdjustment,wencuiHeight} from './terrain-calibration.js';
 // Pure terrain sampling shared by rendering, collision height and tests.
 export function sampleElevation(grid, x, z) {
   const gx = Math.max(0, Math.min(grid.columns - 1, (x - grid.west) / grid.step));
@@ -16,7 +16,7 @@ export function createTerrain(grid, areas,options={}) {
   const smoothRaw=(x,z)=>{
     let sum=0,total=0;for(const [dx,dz,w] of [[0,0,4],[-15,0,2],[15,0,2],[0,-15,2],[0,15,2],[-15,-15,1],[-15,15,1],[15,-15,1],[15,15,1]]){sum+=sampleElevation(grid,x+dx,z+dz)*w;total+=w;}return sum/total-datum;
   };
-  const baseRaw=(x,z)=>smoothRaw(x,z)+(options.observationAdjustments===false?0:yongjiHeightAdjustment(x,z));
+  const baseRaw=(x,z)=>options.observationAdjustments===false?smoothRaw(x,z):wencuiHeight(x,z,smoothRaw(x,z)+yongjiHeightAdjustment(x,z),datum);
   let correction=()=>0;
   if(options.levelLink){
     const link=options.levelLink,centre=id=>{if(link.terrainAnchors?.[id]){const [x,z]=link.terrainAnchors[id];return{x,z};}const a=areas.find(a=>a.osm===id);if(!a)return null;const xs=a.ring.map(p=>p[0]),zs=a.ring.map(p=>p[1]);return{x:(Math.min(...xs)+Math.max(...xs))/2,z:(Math.min(...zs)+Math.max(...zs))/2};};

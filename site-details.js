@@ -3,6 +3,7 @@ import {addS06Planter} from './facilities/s06-planter/renderer.js';
 import {addRoadsidePlanters} from './facilities/roadside-planters/renderer.js';
 import {addGaussStop} from './facilities/gauss-stop/renderer.js';
 import {addGrassParking} from './grass-parking.js';
+import {addWencuiLot} from './facilities/wencui-site/renderer.js';
 import {addPerimeterWalls} from './facilities/s24-sidegate/west-wall.js';
 import {addBasketballParking} from './facilities/basketball-parking/renderer.js';
 import {createCourtAccess} from './facilities/sports-courts/access-surface.js';
@@ -89,6 +90,7 @@ export function addSiteDetails(THREE,scene,campus,terrain,network){
   facilityLabels.push({name:court.name,x:cx,z:cz,y:roofY+2});
  }
  addGrassParking(THREE,group,campus,terrain);
+ addWencuiLot(THREE,group,terrain);
  const gaussStop=addGaussStop(THREE,group,campus,terrain,sidewalkSurface);blockers.push(...gaussStop.blockers);
  const parking=addBasketballParking(THREE,group,campus,terrain,network);blockers.push(...parking.blockers);
  const courtAccess=createCourtAccess(campus,terrain,network,sidewalkSurface);const courtAccessRendering=addCourtAccess(THREE,group,campus,terrain,courtAccess);blockers.push(...courtAccessRendering.blockers);
