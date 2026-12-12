@@ -817,3 +817,4 @@ floor_spaces 在每個空間遮罩做小閉運算（走廊5格、其他3格，0.
 ## 2026-12-12：詠霽路路口轉角的路邊白線沿圓弧延續
 
 見 docs/next-chat.md 同日（續）條目。scripts/build-yongji-corner-lines.py → data/junction-edge-lines.js（瀝青邊界往內 0.32 m）；road-renderer.js 在路口範圍內以這些線取代直線邊線，只補沒被實際畫出邊線覆蓋的部分。
+歸燕旁 S07/S20/S22 複合路口：EXTRA_ZONES 一個 19.5 m 範圍，範圍內白線全部貼路緣（S07 漸縮與補角使路緣離道路邊線達 4 m）。
