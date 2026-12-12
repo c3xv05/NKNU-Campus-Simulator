@@ -17,6 +17,8 @@ const EXTRUDE_COLOUR = {
   civic: [0.84, 0.82, 0.77], sports: [0.76, 0.78, 0.78], attraction: [0.82, 0.76, 0.66], tower: null, school: [0.9, 0.87, 0.8], university: [0.84, 0.80, 0.74],
 };
 const TOWER_COLOURS = [[0.86, 0.83, 0.77], [0.78, 0.76, 0.72], [0.74, 0.77, 0.76], [0.88, 0.86, 0.82], [0.70, 0.66, 0.62], [0.80, 0.73, 0.66]];
+// Morandi tones for the campus prototypes (routes/campuses.json)
+const CAMPUS_COLOURS = [[0.86, 0.83, 0.78], [0.76, 0.70, 0.64], [0.80, 0.79, 0.74], [0.72, 0.74, 0.72], [0.82, 0.76, 0.72]];
 const BLOCK_COLOURS = [[0.91, 0.87, 0.80], [0.73, 0.56, 0.47], [0.85, 0.83, 0.78], [0.80, 0.74, 0.66]];
 export const MAJOR_KINDS = new Set(['school', 'university', 'hospital', 'mall', 'temple', 'church', 'station', 'sports', 'flag', 'monument', 'library']);
 
@@ -48,6 +50,25 @@ function longestEdge(p) {
 }
 
 // Landmark index on the route: footprints (or a radius around point landmarks) for hit tests.
+// Campuses passed on the drive (routes/campuses.json, scripts/fetch-drive-campuses.py) become
+// university landmarks of every route that passes within `reach` metres (drive-network.js then
+// lets the closest route draw them): outline = grounds, buildings = OSM footprints.
+export function addCampusLandmarks(data, campuses, reach = 1400) {
+  const S = data.samples, n = S.x.length, out = [];
+  for (const c of campuses || []) {
+    let best = Infinity, bi = 0;
+    for (let i = 0; i < n; i += 2) for (const [x, z] of c.outline) { const d = Math.hypot(S.x[i] - x, S.z[i] - z); if (d < best) { best = d; bi = i; } }
+    if (best > reach) continue;
+    const cx = c.outline.reduce((a, p) => a + p[0], 0) / c.outline.length, cz = c.outline.reduce((a, p) => a + p[1], 0) / c.outline.length;
+    const j = Math.min(n - 1, bi + 1), k = j - 1, tx = S.x[j] - S.x[k], tz = S.z[j] - S.z[k];
+    const side = Math.sign((cx - S.x[bi]) * -tz + (cz - S.z[bi]) * tx) || 1;
+    let sb = 0; for (let i = 1; i <= bi; i++) sb += Math.hypot(S.x[i] - S.x[i - 1], S.z[i] - S.z[i - 1]);
+    out.push({ id: 'campus:' + c.id, name: c.name, label: c.label, kind: 'university', s: sb, side, dist: Math.round(best), levels: 0, poly: c.outline, buildings: c.buildings });
+  }
+  data.landmarks = [...(data.landmarks || []).filter(l => !out.some(o => l.name === o.name)), ...out];
+  return out.length;
+}
+
 export function indexLandmarks(route) {
   const list = (route.data.landmarks || []).map(l => {
     const pts = l.poly || [l.at], pad = l.poly ? 0 : 16;
@@ -212,7 +233,46 @@ export function createLandmarkBuilder(THREE, route, mats) {
   };
 
   // --- kinds ------------------------------------------------------------------------------------
+  // Campus with its OSM building footprints (routes/campuses.json, user 2026-12-12): each footprint
+  // is extruded at its own terrain height (levels from OSM, else a model default); facades are
+  // model approximations. The grounds stay on the shared terrain where it is not level.
+  function footprintCampus(group, l, ox, oz) {
+    const base = group.position.y, H = (x, z) => (route.terrain ? route.terrain.heightAt(x, z) : base) - base;
+    const hs = l.poly.map(([x, z]) => H(x, z)), lo = Math.min(...hs), hi = Math.max(...hs);
+    if (hi - lo < 1.5) flatPolygon(l.poly, (lo + hi) / 2 - 0.05, ground[l.kind], ox, oz, group);
+    for (let i = 0; i < l.poly.length; i++) {
+      const [ax, az] = l.poly[i], [bx, bz] = l.poly[(i + 1) % l.poly.length], len = Math.hypot(bx - ax, bz - az);
+      if (len < 1) continue;
+      const k = Math.max(1, Math.ceil(len / 6)), yaw = Math.atan2(bx - ax, bz - az);
+      for (let q = 0; q < k; q++) {   // short pieces that follow the slope
+        const [px, pz] = [ax + (bx - ax) * q / k, az + (bz - az) * q / k], [qx, qz] = [ax + (bx - ax) * (q + 1) / k, az + (bz - az) * (q + 1) / k];
+        if (route.clearance((px + qx) / 2, (pz + qz) / 2) < 1.5 || route.clearance(px, pz) < 1 || route.clearance(qx, qz) < 1) continue;
+        const y = Math.min(H(px, pz), H(qx, qz)) - 0.3, top = Math.max(H(px, pz), H(qx, qz)) + 1.1;
+        mesh(unit, M.fence, (px + qx) / 2 - ox, y, (pz + qz) / 2 - oz, 0.25, top - y, len / k, group, yaw);
+      }
+    }
+    let named = 0;
+    for (const b of l.buildings) {
+      const poly = b.poly; if (!roadSafe(poly, 0.3)) continue;
+      const bh = poly.map(([x, z]) => H(x, z)), y0 = Math.min(...bh) - 0.6, y1 = Math.max(...bh);
+      const col = CAMPUS_COLOURS[Math.abs(b.id) % CAMPUS_COLOURS.length], h = b.levels * 3.6 + (y1 - y0);
+      extrude(poly, y0, h, col, ox, oz, group);
+      if (b.name && named < 14 && Math.abs(polygonArea(poly)) > 300) {
+        named++;
+        const [fx, fz] = nearestEdgePoint(poly), dir = toRoad(l, fx, fz), yaw = yawFacing(dir);
+        sign(group, { ...l, name: b.name }, fx + dir[0] * 0.3, fz + dir[1] * 0.3, Math.min(12, 2 + b.name.length * 1.05), 1.5, y0 + Math.min(h - 1.2, 5.5), ox, oz, yaw + Math.PI);
+      }
+    }
+    const [gx0, gz0] = nearestEdgePoint(l.poly), [gx, gz] = clearOf(l, gx0, gz0, 2.5), dir = toRoad(l, gx, gz);
+    const g = new THREE.Group(); g.position.set(gx - ox, H(gx, gz), gz - oz); g.rotation.y = yawFacing(dir); group.add(g);
+    mesh(unit, M.stone, -3.6, -0.5, 0, 0.8, 3.1, 0.8, g); mesh(unit, M.stone, 3.6, -0.5, 0, 0.8, 3.1, 0.8, g);
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.25), signTexture(THREE, l.label || l.name, SIGN_COLOURS[l.kind]));
+    plate.position.set(0, 2.1, -0.42); plate.rotation.y = Math.PI; g.add(plate);
+    const back = plate.clone(); back.position.z = 0.42; back.rotation.y = 0; g.add(back);
+    mesh(unit, M.dark, 0, 1.45, 0, 7.4, 0.12, 0.6, g);
+  }
   function campus(group, l, ox, oz, rand, other) {
+    if (l.buildings) return footprintCampus(group, l, ox, oz);
     const poly = l.poly, uni = l.kind === 'university';
     flatPolygon(poly, -0.05, ground[l.kind], ox, oz, group);
     // low perimeter wall (skipped where the drawn road is close)

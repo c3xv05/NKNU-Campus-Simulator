@@ -18,7 +18,7 @@ import { isDeveloper } from './developer-auth.js';
 import { CAMPUSES, DRIVE_HANDOFF, DRIVE_PROGRESS, CAMPUS_ARRIVAL, PROGRESS_MAX_AGE, ROUTES, routeAllows, gateSide, toCampus, readFresh, saveTimePref, readTimePref, saveAudioPref, readAudioPref, saveWeatherPref, readWeatherPref } from './campus-link.js';
 import { createScooter, SCOOTER_OUTER_SCALE } from './scooter.js';
 import { createAvatar } from './avatar.js';
-import { MAJOR_KINDS } from './drive-landmarks.js';
+import { MAJOR_KINDS, addCampusLandmarks } from './drive-landmarks.js';
 import { createDayNight } from './day-night.js';
 import { createAmbientAudio } from './ambient-audio.js';
 import { createCockpit } from './drive-cockpit.js';
@@ -95,7 +95,7 @@ if (!routeInfo.file) {
 }
 
 setLoadProgress(25, '讀取路線資料…');
-const [routeResList, terrainRes, ixRes] = await Promise.all([Promise.all(ROUTE_ORDER.map(id => fetch(ROUTES[id].file))), fetch('./routes/terrain.json'), fetch('./routes/interchanges.json')]);
+const [routeResList, terrainRes, ixRes, campusRes] = await Promise.all([Promise.all(ROUTE_ORDER.map(id => fetch(ROUTES[id].file))), fetch('./routes/terrain.json'), fetch('./routes/interchanges.json'), fetch('./routes/campuses.json')]);
 if (routeResList.some(r => !r.ok)) {
   $('loadBox')?.classList.add('error');
   setLoadProgress(100, '載入失敗');
@@ -107,6 +107,9 @@ const routeDataList = await Promise.all(routeResList.map(r => r.json()));
 // shared ground of every drive route (drive-terrain.js); without it the ground beside the road stays level
 const terrain = terrainRes.ok ? createTerrain(await terrainRes.json()) : null;
 const interchanges = ixRes.ok ? await ixRes.json() : null;   // OSM ramps and mainlines (build-drive-interchanges.py)
+// campuses passed on the way (高科大建工, 樹德科大): OSM building footprints (fetch-drive-campuses.py)
+const campuses = campusRes.ok ? (await campusRes.json()).campuses : [];
+for (const d of routeDataList) addCampusLandmarks(d, campuses);
 const net = createNetwork({ routes: ROUTE_ORDER.map((id, k) => ({ id, data: routeDataList[k], info: ROUTES[id] })), interchanges, terrain });
 // route: the road the car is on (a route or an interchange strip); nav: the route being followed
 let route = net.byId[routeId], data = route.data, nav = route;
@@ -1349,7 +1352,7 @@ function refreshNavCaches() {
   for (let i = 0; i < route.n; i++) { x0 = Math.min(x0, route.x[i]); x1 = Math.max(x1, route.x[i]); z0 = Math.min(z0, route.z[i]); z1 = Math.max(z1, route.z[i]); }
   routeBox = { x0, x1, z0, z1 };
   routeNodes = nodesOf(route, data);
-  passLandmarks = route.landmarks.filter(l => MAJOR_KINDS.has(l.kind) && l.dist < 160);
+  passLandmarks = route.landmarks.filter(l => MAJOR_KINDS.has(l.kind) && (l.dist < 160 || (l.buildings && l.dist < 700)));
   minimap.cacheKey = '';
 }
 const ORIGIN_LL = data.origin || [120.404314, 22.781771];
