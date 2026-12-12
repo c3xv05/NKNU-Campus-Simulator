@@ -2,8 +2,15 @@
 // Replaces directional steering with a rotatable wheel (touch or mouse drag) plus progressive
 // keyboard sync (A/D or Left/Right) and auto-centering on release.
 
-const MAX_DEG = 150;
+const MAX_DEG = 450; // ±1.25 turns (900° lock-to-lock, matching real passenger/sports cars)
 const MAX_RAD = (MAX_DEG * Math.PI) / 180;
+
+function angleToSteer(rad) {
+  const n = Math.max(-1, Math.min(1, rad / MAX_RAD));
+  const a = Math.abs(n);
+  // Gentle precision near centre, smooth ramp to full lock at ±450°.
+  return Math.sign(n) * (0.45 * a + 0.55 * Math.pow(a, 1.7));
+}
 
 const STYLE = `
 #driveControls{position:fixed;inset:0;pointer-events:none;z-index:6}
@@ -79,7 +86,7 @@ export function mountSteeringWheel() {
   root.innerHTML =
     `<div id="driveWheelBox">` +
       `<div id="driveWheel" role="slider" aria-label="旋轉方向盤" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">${WHEEL_SVG}</div>` +
-      `<span id="driveWheelHint">旋轉方向盤轉向</span>` +
+      `<span id="driveWheelHint">旋轉方向盤（±1.25 圈）</span>` +
     `</div>` +
     `<div id="drivePedals">` +
       `<button type="button" id="driveBrake" aria-label="煞車或倒車">煞車<small>倒車</small></button>` +
@@ -89,6 +96,7 @@ export function mountSteeringWheel() {
 
   const wheel = root.querySelector('#driveWheel');
   const svg = root.querySelector('#driveWheelSvg');
+  const hint = root.querySelector('#driveWheelHint');
   const gasBtn = root.querySelector('#driveGas');
   const brakeBtn = root.querySelector('#driveBrake');
 
@@ -105,7 +113,15 @@ export function mountSteeringWheel() {
   function renderWheel() {
     const deg = (angle * 180) / Math.PI;
     svg.style.transform = `rotate(${deg.toFixed(1)}deg)`;
-    wheel.setAttribute('aria-valuenow', String(Math.round((angle / MAX_RAD) * 100)));
+    wheel.setAttribute('aria-valuenow', String(Math.round(angleToSteer(angle) * 100)));
+    if (hint) {
+      const absDeg = Math.abs(deg);
+      hint.textContent = absDeg < 3
+        ? '旋轉方向盤（±1.25 圈）'
+        : absDeg >= MAX_DEG - 4
+          ? `已打滿 ${deg > 0 ? '右' : '左'} ${MAX_DEG}°`
+          : `${deg > 0 ? '右轉' : '左轉'} ${Math.round(absDeg)}°`;
+    }
   }
 
   function pointerGeom(event) {
@@ -212,17 +228,17 @@ export function mountSteeringWheel() {
     if (pointerId === null) {
       if (Math.abs(keySteer) > 0.01) {
         const target = Math.max(-1, Math.min(1, keySteer)) * MAX_RAD;
-        const rate = 5.4;
+        const rate = 8.8; // ~0.89s from centre to full ±450° lock
         const diff = target - angle;
         const maxStep = rate * dt;
         angle += Math.abs(diff) <= maxStep ? diff : Math.sign(diff) * maxStep;
       } else if (Math.abs(angle) > 0.001) {
-        const returnRate = 6.8 * dt;
+        const returnRate = 11.5 * dt; // ~0.68s self-centring from full lock
         angle = Math.abs(angle) <= returnRate ? 0 : angle - Math.sign(angle) * returnRate;
       }
       renderWheel();
     }
-    const steer = Math.max(-1, Math.min(1, angle / MAX_RAD));
+    const steer = angleToSteer(angle);
     const throttle = (gasHeld ? 1 : 0) - (brakeHeld ? 1 : 0);
     return { steer, throttle, angleRad: angle };
   }
@@ -232,7 +248,7 @@ export function mountSteeringWheel() {
     setVisible,
     step,
     reset,
-    getSteer: () => Math.max(-1, Math.min(1, angle / MAX_RAD)),
+    getSteer: () => angleToSteer(angle),
     getAngleDeg: () => (angle * 180) / Math.PI,
   };
 }

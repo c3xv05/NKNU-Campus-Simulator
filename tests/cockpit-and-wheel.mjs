@@ -76,19 +76,22 @@ assert.equal(document.body.classList.contains('driving-wheel-on'), true);
 wheelEl.dispatch('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 93, clientY: 520 });
 wheelEl.dispatch('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 146, clientY: 573 });
 assert.ok(sw.getAngleDeg() > 80 && sw.getAngleDeg() < 100, `expected ~90deg, got ${sw.getAngleDeg()}`);
-assert.ok(sw.getSteer() > 0.55 && sw.getSteer() < 0.65);
+// Gentle progressive curve at 90° (20% of 450°): steer should be ~0.12–0.14 (much smoother than linear)
+assert.ok(sw.getSteer() > 0.10 && sw.getSteer() < 0.16, `expected gentle steer ~0.126 at 90deg, got ${sw.getSteer()}`);
 
-// Continue past +150 deg clamp
-wheelEl.dispatch('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 93, clientY: 626 });
-assert.ok(Math.abs(sw.getAngleDeg() - 150) < 0.5, `expected clamped 150deg, got ${sw.getAngleDeg()}`);
+// Continue clockwise 1.5 full turns (past +450 deg lock) and verify clamping at 450°
+const pts = [[93, 626], [40, 573], [93, 520], [146, 573], [93, 626], [40, 573]];
+for (const [x, y] of pts) wheelEl.dispatch('pointermove', { pointerId: 1, pointerType: 'touch', clientX: x, clientY: y });
+assert.ok(Math.abs(sw.getAngleDeg() - 450) < 0.5, `expected clamped 450deg, got ${sw.getAngleDeg()}`);
+assert.ok(Math.abs(sw.getSteer() - 1) < 0.01, `expected full steer 1.0 at 450deg, got ${sw.getSteer()}`);
 
 // Release and verify auto-centering
 wheelEl.dispatch('pointerup', { pointerId: 1, pointerType: 'touch' });
-for (let i = 0; i < 40; i++) sw.step(0.02, 0);
+for (let i = 0; i < 60; i++) sw.step(0.02, 0);
 assert.ok(Math.abs(sw.getAngleDeg()) < 1, `expected auto-center to 0, got ${sw.getAngleDeg()}`);
 
 // Progressive keyboard steering left (-1)
-for (let i = 0; i < 30; i++) sw.step(0.02, -1);
+for (let i = 0; i < 60; i++) sw.step(0.02, -1);
 assert.ok(sw.getSteer() < -0.95, `expected full left from keyboard, got ${sw.getSteer()}`);
 
 // Touch gas & brake pedals
