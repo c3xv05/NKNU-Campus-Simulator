@@ -6,6 +6,7 @@ import {createSidewalkSurface} from '../sidewalk-surface.js';
 import {sidewalkPlan} from '../data/sidewalk-plan.js';
 import {roadMarkings} from '../data/road-markings.js';
 import {SIDEWALK_RISE,ROAD_SURFACE_LIFT} from '../sidewalk-layout.js';
+import {pavementIndex,routeSections,MARKING_CONTINUATIONS} from '../pavement.js';
 
 const read=p=>JSON.parse(fs.readFileSync(new URL('../'+p,import.meta.url)));
 const campus=read('data/campus.json');
@@ -63,6 +64,24 @@ assert(sw.tactilePositions.length>0,'Expected tactile warning strips on curb ram
 const heping=read('campuses/heping/campus.json');
 assert(Array.isArray(heping.roadLines)&&heping.roadLines.length>=10,'Expected Heping roadLines for road markings');
 
+
+// S06 -> S07 continuation (user 2026-12-12): the 歸燕食巢 no-stopping grid and the centre line are painted whole,
+// not clipped by the continuing road's envelope.
+{
+  const pv=pavementIndex(net),area=r=>Math.abs(r.reduce((s,p,i)=>{const q=r[(i+1)%r.length];return s+p[0]*q[1]-q[0]*p[1];},0))/2;
+  const gr=roadMarkings.yellowGrids.find(g=>g.id==='yongji-swallow'),route=net.routes.find(r=>r.osm===gr.osm);
+  const ex=[route.osm,...MARKING_CONTINUATIONS.get(route.osm)];
+  const S=routeSections(route),i=S.findIndex(p=>p.distance>=gr.distance),a=S[i-1],b=S[i],t=(gr.distance-a.distance)/(b.distance-a.distance);
+  const x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t,l=Math.hypot(b.x-a.x,b.z-a.z),dx=(b.x-a.x)/l,dz=(b.z-a.z)/l;
+  const hl=gr.length/2,hw=Math.min(gr.width/2,route.width/2-.35-Math.abs(gr.offset));
+  const rect=[[-hw,-hl],[hw,-hl],[hw,hl],[-hw,hl]].map(([s,f])=>[x-dz*(s+gr.offset)+dx*f,z+dx*(s+gr.offset)+dz*f]);
+  const whole=area(rect),kept=pv.clip(rect,ex).reduce((s,r)=>s+area(r),0);
+  assert(Math.abs(kept-whole)<.01,`yongji-swallow grid clipped: ${kept.toFixed(2)} of ${whole.toFixed(2)} m²`);
+  const inside=pv.clip(rect,'none',true).reduce((s,r)=>s+area(r),0);
+  assert(inside<.05,`yongji-swallow grid leaves the asphalt (${inside.toFixed(3)} m² outside)`);
+  const end=S.at(-1),probe=[[end.x-.3,end.z-.3],[end.x+.3,end.z-.3],[end.x+.3,end.z+.3],[end.x-.3,end.z+.3]];
+  assert(Math.abs(pv.clip(probe,ex).reduce((s,r)=>s+area(r),0)-.36)<.01,'S06 centre line must run to the S07 joint');
+}
 console.log('PASS: orthophoto-verified road markings, smoothed entrance grades, flush crosswalk curb ramps & Heping roadLines',{
   crosswalks:roadMarkings.crosswalks.length,
   curbRamps:ramps.length,

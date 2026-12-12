@@ -5,7 +5,7 @@ import {roadMarkings} from './data/road-markings.js';
 import {eachPlanTriangle} from './surface-plans.js';
 import {ringDistance} from './terrain.js';
 import {entranceMesh} from './data/entrance-mesh.js';
-import {routeSections,pavementIndex} from './pavement.js';
+import {routeSections,pavementIndex,SMOOTH_ENVELOPE,MARKING_CONTINUATIONS} from './pavement.js';
 // Original procedural pavement and orthophoto-verified markings; no external texture assets.
 export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surfaceHeight(x,z),campus=null) {
   const group=new THREE.Group();group.name='campus-roads';scene.add(group);
@@ -169,14 +169,15 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
     const local=(side,fwd)=>[p.x-p.dz*(side+off)+p.dx*fwd,p.z+p.dx*(side+off)+p.dz*fwd];
     // Outer frame (14 cm yellow border)
     const c=[local(-hw,-hl),local(hw,-hl),local(hw,hl),local(-hw,hl)];
-    for(let i=0;i<4;i++)paintStroke(c[i],c[(i+1)%4],0.14,'yellow');
+    const ex=centreExclude(route);
+    for(let i=0;i<4;i++)paintStroke(c[i],c[(i+1)%4],0.14,'yellow',ex);
     // Criss-cross 45° diagonal hatching clipped to rectangle [-hw,hw]×[-hl,hl]
     const clipDiag=(k,sgn)=>{
       // Line: fwd = sgn * side + k, find intersection with [-hw,hw] × [-hl,hl]
       const pts=[];
       for(const s of [-hw,hw]){const f=sgn*s+k;if(f>=-hl-1e-6&&f<=hl+1e-6)pts.push([s,f]);}
       for(const f of [-hl,hl]){const s=(f-k)/sgn;if(s>-hw+1e-6&&s<hw-1e-6)pts.push([s,f]);}
-      if(pts.length>=2)paintStroke(local(...pts[0]),local(...pts[1]),0.11,'yellow');
+      if(pts.length>=2)paintStroke(local(...pts[0]),local(...pts[1]),0.11,'yellow',ex);
     };
     const span=hw+hl;
     for(let k=-span+1.2;k<span;k+=1.4){clipDiag(k,1);clipDiag(k,-1);}
@@ -193,12 +194,32 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
   // 圖資 Y junction (facilities/library-junction): no centre / edge lines inside the measured junction mouth.
   const libraryCut=campus?.libraryJunction?.markingCut;
   function nearJunction(x,z,scale=.85,pad=1){if(libraryCut&&inRing(x,z,libraryCut))return true;if((campus?.s10S11Junction?.markingCuts||[]).some(r=>inRing(x,z,r)))return true;const turn=campus?.s05S06Turn;if(turn&&Math.hypot(x-turn.junction[0],z-turn.junction[1])<turn.radius+(scale>.75?10:4))return true;if(x>54&&x<95&&z>-172&&z<-130&&Math.hypot(x-80,z+153)<24)return true;return network.junctions.some(j=>j.motor&&Math.hypot(j.x-x,j.z-z)<j.width*scale+pad);}
+  const centreExclude=route=>MARKING_CONTINUATIONS.has(route.osm)?[route.osm,...MARKING_CONTINUATIONS.get(route.osm)]:route.osm;
+  // Densely sampled, faired routes (SMOOTH_ENVELOPE): the per-segment turn test below sees ~1 m segments and flips
+  // between double solid and dashed along one arc. Use the curvature over a 10 m window instead (radius < 65 m =
+  // curve), then drop solid runs shorter than 12 m and fill dashed gaps shorter than 20 m so the line never breaks
+  // into stubs (user 2026-12-12: S06 markings must follow the new arcs, not break).
+  function smoothSolidFlags(sections,base){
+    const n=sections.length,head=[],mid=[];
+    for(let i=1;i<n;i++){const a=sections[i-1],b=sections[i];head[i]=Math.atan2(b.z-a.z,b.x-a.x);mid[i]=(a.distance+b.distance)/2;}
+    const segAt=d=>{let lo=1,hi=n-1;while(lo<hi){const m=(lo+hi)>>1;if(mid[m]<d)lo=m+1;else hi=m;}return lo;};
+    const flags=[];
+    for(let i=1;i<n;i++){const j1=segAt(mid[i]-5),j2=segAt(mid[i]+5),span=mid[j2]-mid[j1];let t=Math.abs(head[j2]-head[j1]);if(t>Math.PI)t=2*Math.PI-t;flags[i]=base(i)||(span>2&&t/span>1/65);}
+    const runs=[];for(let i=1;i<n;i++){if(runs.length&&runs.at(-1).solid===flags[i])runs.at(-1).end=i;else runs.push({solid:flags[i],start:i,end:i});}
+    const len=r=>sections[r.end].distance-sections[r.start-1].distance;
+    for(const r of runs)if(r.solid&&len(r)<12&&!Array.from({length:r.end-r.start+1},(_,k)=>base(r.start+k)).some(Boolean))r.solid=false;
+    for(let k=1;k<runs.length-1;k++)if(!runs[k].solid&&runs[k-1].solid&&runs[k+1].solid&&len(runs[k])<20)runs[k].solid=true;
+    for(const r of runs)for(let i=r.start;i<=r.end;i++)flags[i]=r.solid;
+    return flags;
+  }
   function nearJunctionApproach(x,z){return network.junctions.some(j=>j.motor&&Math.hypot(j.x-x,j.z-z)<j.width*1.4+18);}
 
   for(const route of network.routes){if(route.entrance&&campus?.entranceApron?.ring)continue;currentRoute=route;
     const type=route.style.path?'concrete':'asphalt',sections=routeSections(route).map(p=>({...p,half:p.width/2}));
     const routeCws=cwByOsm.get(route.osm)||[];
     const routeGrids=gridByOsm.get(route.osm)||[];
+    const centreEx=centreExclude(route);
+    const smoothSolid=SMOOTH_ENVELOPE.has(route.osm)&&route.style.center?smoothSolidFlags(sections,i=>{const a=sections[i-1],b=sections[i],d=(a.distance+b.distance)/2;return nearJunctionApproach((a.x+b.x)/2,(a.z+b.z)/2)||routeCws.some(cw=>Math.abs(d-cw.distance)<15);}):null;
     for(let i=1;i<sections.length;i++){
       const a=sections[i-1],b=sections[i];
       const offset=(p,t)=>[p.x+p.nx*t,p.z+p.nz*t];
@@ -219,19 +240,19 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
         const d1x=a.x-prev.x,d1z=a.z-prev.z,d2x=b.x-a.x,d2z=b.z-a.z,d3x=next.x-b.x,d3z=next.z-b.z;
         const l1=Math.hypot(d1x,d1z)||1,l2=Math.hypot(d2x,d2z)||1,l3=Math.hypot(d3x,d3z)||1;
         const turnA=Math.abs((d1x*d2z-d1z*d2x)/(l1*l2)),turnB=Math.abs((d2x*d3z-d2z*d3x)/(l2*l3));
-        const solid=nearJunctionApproach(mx,mz)||routeCws.some(cw=>Math.abs(centreDistance-cw.distance)<15)||Math.max(turnA,turnB)>.035;
+        const solid=smoothSolid?smoothSolid[i]:nearJunctionApproach(mx,mz)||routeCws.some(cw=>Math.abs(centreDistance-cw.distance)<15)||Math.max(turnA,turnB)>.035;
         if(solid){
           for(const side of [-1,1]){
             const t=side*.1;
-            quad([offset(a,t-.05),offset(a,t+.05),offset(b,t-.05),offset(b,t+.05)],'yellow');
+            quad([offset(a,t-.05),offset(a,t+.05),offset(b,t-.05),offset(b,t+.05)],'yellow',centreEx);
           }
         }else if((centreDistance%10)<4){
-          quad([offset(a,-.06),offset(a,.06),offset(b,-.06),offset(b,.06)],'yellow');
+          quad([offset(a,-.06),offset(a,.06),offset(b,-.06),offset(b,.06)],'yellow',centreEx);
         }
       }
       if(!edgeCut&&route.style.edges)for(const side of [-1,1]){
         const ta=side*(a.half-.3),tb=side*(b.half-.3);
-        quad([offset(a,ta-.075),offset(a,ta+.075),offset(b,tb-.075),offset(b,tb+.075)],'white');
+        quad([offset(a,ta-.075),offset(a,ta+.075),offset(b,tb-.075),offset(b,tb+.075)],'white',centreEx);
       }
     }
     for(const p of (route.entrance?[]:[sections[0],sections.at(-1)]))if(type!=='concrete'||!network.onMotorRoad(p.x,p.z))cap(p.x,p.z,p.half,type);
