@@ -1,7 +1,8 @@
 // Campus ↔ drive-route link (user 2026-12-04): each campus gate has an air wall; driving through
 // an opened gate enters the drive (drive.html), and reaching the other end drives straight in
 // through that campus gate — no teleport. Positions are handed over in route coordinates, so the
-// car keeps its place, heading and speed. Offsets come from routes/highway/route.json
+// car keeps its place, heading and speed. All routes share one frame (Yanchao gate origin), so one
+// offset per campus; it comes from routes/<id>/route.json
 // campusLinks (tests/drive-route.mjs checks they match); gate lines are model approximations.
 // Heading convention (same as the campus pages): forward = (-sin h, -cos h).
 
@@ -19,7 +20,7 @@ export const PROGRESS_MAX_AGE = 30 * 60 * 1000;
 // highway (燕巢 → 和平) and highway-north (和平 → 燕巢) each use real directional OSRM ramps.
 export const ROUTES = {
   highway: { file: './routes/highway/route.json', label: '國道路線', short: '國道', allows: ['car', 'bus'], startCampus: 'yanchao', endCampus: 'heping' },
-  'highway-north': { file: './routes/highway-north/route.json', label: '國道北上路線', short: '國道北上', allows: ['car', 'bus'], startCampus: 'heping', endCampus: 'yanchao', offsets: { heping: [-138.15, -12.79], yanchao: [-8933.86, 17889.62] } },
+  'highway-north': { file: './routes/highway-north/route.json', label: '國道北上路線', short: '國道北上', allows: ['car', 'bus'], startCampus: 'heping', endCampus: 'yanchao' },
   surface: { file: './routes/surface/route.json', label: '平面道路（德民新橋）', short: '平面道路（德民新橋）', allows: ['car', 'bus', 'scooter'], startCampus: 'yanchao', endCampus: 'heping' },
   // 平面道路「國10下」 (user 2026-12-10): 台22 → 和平路／澄觀路 under the 國10 viaduct → 大中一路 →
   // 民族一路. The default surface route and the autopilot's route; same gate end points as surface.
@@ -88,9 +89,9 @@ function gate(a, b) {
 
 export const CAMPUSES = {
   // Gate line through both vehicle gates beside the 大門警衛室 (campus.json gate), across the apron.
-  yanchao: { label: '燕巢校區', page: './index.html', end: 'start', offset: [-275.36, 525.84], gate: gate([-288, 526.25], [-249, 524.87]), prompt: 30, arriveDepth: 12 },
+  yanchao: { label: '燕巢校區', page: './index.html', end: 'start', offset: [-274.74, 524.84], gate: gate([-288, 526.25], [-249, 524.87]), prompt: 30, arriveDepth: 12 },
   // 和平一路側入口: the campus boundary (OSM way 113740778) around the route end.
-  heping: { label: '和平校區', page: './heping.html', end: 'end', offset: [8510.47, -17376.57], gate: gate([-143.12, -25.88], [-133.18, 0.30]), prompt: 30, arriveDepth: 5 },
+  heping: { label: '和平校區', page: './heping.html', end: 'end', offset: [8511.08, -17377.57], gate: gate([-143.12, -25.88], [-133.18, 0.30]), prompt: 30, arriveDepth: 5 },
 };
 export const OTHER = { yanchao: 'heping', heping: 'yanchao' };
 
