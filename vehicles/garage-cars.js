@@ -555,12 +555,19 @@ export function createGarageCars(THREE, parent, campus, terrain) {
       const drag = Math.min(Math.abs(motion.speed), 5.5 * dt);
       motion.speed -= Math.sign(motion.speed) * drag;
     }
-    if (Math.abs(motion.speed) > 0.15) {
+    const absV = Math.abs(motion.speed);
+    // Fix 1 & 2 (2026-12-12): progressive steering damping + speed-sensitive steering softening
+    // so high-speed campus driving stays composed without losing low-speed U-turn agility.
+    car.steerSmooth = car.steerSmooth ?? 0;
+    const smoothRate = absV > 12 ? 7.5 : 11.5;
+    car.steerSmooth += (steerInput - car.steerSmooth) * Math.min(1, dt * smoothRate);
+    if (absV > 0.15) {
       const dir = motion.speed >= 0 ? 1 : -1;
-      const turnRate = 1.95 * Math.min(1, Math.abs(motion.speed) / 3.2);
-      motion.heading -= steerInput * turnRate * dir * dt;
+      const speedSoften = Math.min(1, 12.5 / Math.max(12.5, absV));
+      const turnRate = 1.95 * Math.min(1, absV / 3.2) * speedSoften;
+      motion.heading -= car.steerSmooth * turnRate * dir * dt;
     }
-    car.steer += (-steerInput * 0.42 - car.steer) * Math.min(1, dt * 10);
+    car.steer += (-car.steerSmooth * 0.42 - car.steer) * Math.min(1, dt * 10);
     for (const p of car.mesh.userData.frontPivots) p.rotation.y = car.steer;
     const spin = -(motion.speed * dt) / car.mesh.userData.wheelR;
     for (const w of car.mesh.userData.spinMeshes) w.rotation.x += spin;

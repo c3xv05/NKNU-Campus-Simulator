@@ -19,6 +19,7 @@ import {mountViewControls,loadFollow,easeAngle} from './view-controls.js';
 import {ringDistance} from './planar.js';
 import {buildVehicleMesh,SCHOOL_BUS} from './vehicles/garage-cars.js';
 import {createCockpit} from './drive-cockpit.js';
+import {mountDriveSettings,mountSteeringWheel} from './drive-controls.js';
 import {CAMPUS_ARRIVAL,ROUTES,routeAllows,gateSide,withinGate,departCampus,readFresh,saveTimePref,readTimePref,saveAudioPref,readAudioPref,formatTripSummary} from './campus-link.js';
 import {mountShuttleUI} from './shuttle-ui.js';
 
@@ -184,8 +185,11 @@ async function start(){
  window.addEventListener('campus-developer-dialog',()=>stop());
 
  let carCockpit=null;
+ const driveSettings=mountDriveSettings($('tools'));
+ const steeringWheel=mountSteeringWheel({showPedals:true});
+ const useCampusWheel=()=>driveSettings.getSettings().campus==='wheel';
  function disposeCarCockpit(){if(!carCockpit)return;scene.remove(carCockpit.group);carCockpit.dispose();carCockpit=null;}
- const stop=()=>{keys.clear();stick.x=stick.y=0;speed=0;$('knob').style.transform='';};
+ const stop=()=>{keys.clear();stick.x=stick.y=0;speed=0;$('knob').style.transform='';steeringWheel.reset();};
  const updateProgress=()=>{$('progress').textContent=`已探索 ${visits.size} / ${data.buildings.length} 個地標`;};updateProgress();
 
  // First-person & indoor auto-switch
@@ -257,16 +261,18 @@ async function start(){
  function enterCar(){
   if(!vcar||aerial)return;if(riding)toggleRide();
   disposeCarCockpit();
+  vcar.steerSmooth=0;
   driving=true;carMotion.speed=0;carMotion.heading=vcar.yaw;player.position.set(vcar.x,0,vcar.z);yaw=vcar.yaw;
   carCockpit=createCockpit(THREE,vcar.spec,vcar.color??vcar.spec.paint??vcar.spec.colors?.[0]??0x5c6f78);
   scene.add(carCockpit.group);
+  steeringWheel.setVisible(useCampusWheel());
   stop();
   $('ride').textContent='🚗 下車步行';$('ride').setAttribute('aria-pressed','true');
-  showToast(`已上車駕駛：${vcar.spec.label}（W/S 加減速 · A/D 轉向 · V 切換車內視角 · E 下車）`,3200);
+  showToast(`已上車駕駛：${vcar.spec.label}（V 切換車內視角 · 左上「⚙ 設定」可切方向盤 · E 下車）`,3200);
  }
  function exitCar(){
   if(!driving)return;driving=false;carMotion.speed=0;gate.open=false;
-  vcar.mesh.visible=true;disposeCarCockpit();stop();
+  vcar.mesh.visible=true;vcar.steerSmooth=0;disposeCarCockpit();steeringWheel.setVisible(false);stop();
   vcar.mesh.userData.headMat&&(vcar.mesh.userData.headMat.emissiveIntensity=.4);
   const lx=-Math.cos(vcar.yaw),lz=Math.sin(vcar.yaw),fx=-Math.sin(vcar.yaw),fz=-Math.cos(vcar.yaw),d=vcar.spec.len/2+.9;
   for(const [ox,oz] of [[lx*2.4,lz*2.4],[-lx*2.4,-lz*2.4],[-fx*d,-fz*d],[fx*d,fz*d]]){
@@ -281,11 +287,17 @@ async function start(){
   else if(throttle<-.05){if(m.speed>.4)m.speed=Math.max(0,m.speed+18*throttle*dt);else m.speed=Math.max(-5.5,m.speed+7.5*throttle*dt);}
   else m.speed-=Math.sign(m.speed)*Math.min(Math.abs(m.speed),5.5*dt);
   if(m.speed>maxF)m.speed=Math.max(maxF,m.speed-6*dt);
-  if(Math.abs(m.speed)>.15)m.heading-=steerIn*1.95*Math.min(1,Math.abs(m.speed)/3.2)*(m.speed>=0?1:-1)*dt;
+  const absV=Math.abs(m.speed);
+  vcar.steerSmooth=vcar.steerSmooth??0;
+  vcar.steerSmooth+=(steerIn-vcar.steerSmooth)*Math.min(1,dt*(absV>12?7.5:11.5));
+  if(absV>.15){
+   const speedSoften=Math.min(1,12.5/Math.max(12.5,absV));
+   m.heading-=vcar.steerSmooth*1.95*Math.min(1,absV/3.2)*speedSoften*(m.speed>=0?1:-1)*dt;
+  }
   if(!world.move(player.position,-Math.sin(m.heading)*m.speed*dt,-Math.cos(m.heading)*m.speed*dt,1.0,true))m.speed=0;
   vcar.x=player.position.x;vcar.z=player.position.z;vcar.yaw=m.heading;
   vcar.mesh.position.set(vcar.x,player.position.y,vcar.z);vcar.mesh.rotation.y=m.heading;player.rotation.y=m.heading;
-  vcar.steer+=(-steerIn*.42-vcar.steer)*Math.min(1,dt*10);const ud=vcar.mesh.userData;
+  vcar.steer+=(-vcar.steerSmooth*.42-vcar.steer)*Math.min(1,dt*10);const ud=vcar.mesh.userData;
   for(const p of ud.frontPivots||[])p.rotation.y=vcar.steer;for(const w of ud.spinMeshes||[])w.rotation.x-=m.speed*dt/(ud.wheelR||.33);
   if(ud.headMat)ud.headMat.emissiveIntensity=1.4;
  }
@@ -455,8 +467,16 @@ async function start(){
     if(keys.has('KeyQ')||keys.has('KeyE'))setAerialHeight(aerialHeight+((keys.has('KeyE')?1:0)-(keys.has('KeyQ')?1:0))*35*dt);
     speed=0;
    }else if(driving){
+    const wheelMode=useCampusWheel();
+    const keySteer=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0);
+    let carThrottle=THREE.MathUtils.clamp(forward,-1,1),carSteer=THREE.MathUtils.clamp(side+(keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0),-1,1);
+    if(wheelMode){
+     const sw=steeringWheel.step(dt,keySteer);
+     carSteer=sw.steer;
+     carThrottle=THREE.MathUtils.clamp((keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0)+sw.throttle,-1,1);
+    }
     const prevHeading=carMotion.heading;
-    stepCar(dt,THREE.MathUtils.clamp(forward,-1,1),THREE.MathUtils.clamp(side+(keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0),-1,1));speed=carMotion.speed;
+    stepCar(dt,carThrottle,carSteer);speed=carMotion.speed;
     if(firstPerson())yaw+=carMotion.heading-prevHeading;
    }else if(riding){
     speed=THREE.MathUtils.clamp(speed+forward*dt*5,-3,10);if(Math.abs(forward)<.05)speed*=Math.exp(-dt*2);player.rotation.y-=side*dt*1.4*Math.min(1,Math.abs(speed)/2);
@@ -480,6 +500,7 @@ async function start(){
    }
    updateIndoorView();updateGate();
    actionPad.setMode(aerial?'aerial':driving?'drive':riding?'ride':'walk');actionPad.setSpeed((driving?carMotion.speed:speed)*3.6);actionPad.setAction(nearCar()?'上車':null);
+   steeringWheel.setVisible(!aerial&&driving&&useCampusWheel());
    if(!aerial){
     const near=data.buildings.find(b=>ringDistance(player.position.x,player.position.z,b.ring)<12);
     if(near&&!visits.has(near.id)){visits.add(near.id);try{localStorage.setItem('nknu-heping-visited-v1',JSON.stringify([...visits]));}catch{}updateProgress();}
@@ -504,7 +525,10 @@ async function start(){
   // Camera
   const inCarCockpit=driving&&firstPerson();
   if(active&&inCarCockpit&&!drag&&now-lastLookAt>900){yaw=easeAngle(yaw,carMotion.heading,dt,4);pitch+=(-pitch)*Math.min(1,dt*4);}
-  if(active&&view.follow&&!firstPerson()&&!aerial&&!drag&&now-lastLookAt>600)yaw=easeAngle(yaw,driving?carMotion.heading:player.rotation.y,dt,3);
+  if(active&&view.follow&&!firstPerson()&&!aerial&&!drag&&now-lastLookAt>600){
+   const followRate=driving?THREE.MathUtils.lerp(3.5,7.5,Math.min(1,Math.abs(carMotion.speed)/22)):3;
+   yaw=easeAngle(yaw,driving?carMotion.heading:player.rotation.y,dt,followRate);
+  }
   viewControls.setPersonLocked(aerial||riding);
   avatar.group.visible=!firstPerson()&&!driving;scooter.visible=riding&&!firstPerson();
   if(vcar)vcar.mesh.visible=!inCarCockpit;
