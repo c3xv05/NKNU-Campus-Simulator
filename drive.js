@@ -22,7 +22,7 @@ import { MAJOR_KINDS, addCampusLandmarks } from './drive-landmarks.js';
 import { createBasemap } from './drive-basemap.js';
 import { createDayNight } from './day-night.js';
 import { createAmbientAudio } from './ambient-audio.js';
-import { createCockpit, driverEyeHeight, SCOOTER_STYLES } from './drive-cockpit.js';
+import { createCockpit, driverEyeHeight } from './drive-cockpit.js';
 import { mountStats } from './dev-stats.js';
 import { mountAdaptiveQuality } from './adaptive-quality.js';
 
@@ -710,30 +710,13 @@ function toggleLaneKeep() {
   refreshHudTools();
   toast(car.laneKeep ? '🛣 車道維持：開（不轉向時自動沿車道行駛）' : '車道維持：關', 1800);
 }
-// Driver's-seat cockpit (drive-cockpit.js); scooters have four cockpit styles (user 2026-12-12),
-// cycled with K and remembered on this device.
-const SCOOTER_STYLE_KEY = 'nknu-drive-scooter-cockpit';
-let scooterStyle = params.get('scooterStyle') || (() => { try { return localStorage.getItem(SCOOTER_STYLE_KEY); } catch { return null; } })() || 'ev';
+// Driver's-seat cockpit (drive-cockpit.js): trim per vehicle class; scooters use the retro cockpit.
 function buildCockpit() {
   if (car.cockpit) { scene.remove(car.cockpit.group); car.cockpit.dispose(); }
   car.cockpit = createCockpit(THREE, car.spec, car.color ?? (car.spec.colors?.[0] || 0x5c6f78), {
-    drawMap: (g, w, h) => drawNearbyTo(g, w, h, false), eyeY: driverEyeHeight(car.spec), scooterStyle,
+    drawMap: (g, w, h) => drawNearbyTo(g, w, h, false), eyeY: driverEyeHeight(car.spec),
   });
   scene.add(car.cockpit.group);
-}
-function setScooterStyle(id) {
-  if (!SCOOTER_STYLES.some(st => st.id === id)) return;
-  scooterStyle = id;
-  try { localStorage.setItem(SCOOTER_STYLE_KEY, id); } catch {}
-  if (car.spec?.scooter) buildCockpit();
-}
-function cycleScooterStyle() {
-  if (!car.spec?.scooter) return;
-  const i = SCOOTER_STYLES.findIndex(st => st.id === scooterStyle);
-  const next = SCOOTER_STYLES[(i + 1) % SCOOTER_STYLES.length];
-  setScooterStyle(next.id);
-  if (car.view !== 'driver') { car.view = 'driver'; resetLook(); refreshHudTools(); }
-  toast(`🛵 儀表風格：${next.label}（K 切換）`, 2200);
 }
 function toggleView() {
   const order = car.spec && car.spec.bus ? ['window', 'windowL', 'chase', 'driver'] : ['chase', 'driver'];
@@ -836,7 +819,6 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyV') toggleView();
   if (e.code === 'KeyL') toggleLaneKeep();
   if (e.code === 'KeyM') toggleMinimapMode();
-  if (e.code === 'KeyK') cycleScooterStyle();
   if (!car.passenger && car.autopilot && (e.code === 'KeyA' || e.code === 'ArrowLeft' || e.code === 'KeyD' || e.code === 'ArrowRight')) {
     const f = route.frame(clampS(car.s)), lanes = laneCentres(f, car.dir);
     const delta = (e.code === 'KeyD' || e.code === 'ArrowRight') ? 1 : -1;
@@ -1935,7 +1917,7 @@ function drawMinimap() {
 }
 
 const debugView = { top: 0, cam: null };
-window.driveDebug = { debugView, setScooterStyle, get scooterStyle() { return scooterStyle; }, get route() { return route; }, get nav() { return nav; }, net, setRoad, car, chunks, traffic, crossCars, jumpTo, start, setMultiplier, setAutopilot, turnBack, cycleWeather, get weather() { return weather; }, minimap, toggleMinimapMode, toggleMinimapHeading, openMapModal, closeMapModal, districtAt, look, resetLook, holdNavigation: false, entered: null, get world() { return world; } };
+window.driveDebug = { debugView, get route() { return route; }, get nav() { return nav; }, net, setRoad, car, chunks, traffic, crossCars, jumpTo, start, setMultiplier, setAutopilot, turnBack, cycleWeather, get weather() { return weather; }, minimap, toggleMinimapMode, toggleMinimapHeading, openMapModal, closeMapModal, districtAt, look, resetLook, holdNavigation: false, entered: null, get world() { return world; } };
 
 if (handoff) start(handoff);
 else setupStart();

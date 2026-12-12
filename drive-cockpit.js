@@ -13,16 +13,11 @@
 // Trims (user 2026-12-12): ordinary cars get a classic analogue cockpit (two needle dials, a small
 // centre info display, a small centre screen); ordinary sports cars a race-styled one (carbon and
 // suede, shift lights, race display, gauge pods, paddles, toggles, lower seat); developer-limited
-// models keep the modern display cockpit above for now. Scooters offer four cockpit styles.
+// models keep the modern display cockpit above for now. Scooters use the retro cockpit (user's
+// choice of four styles, 2026-12-12): cream headset, chrome bar and round chrome-ringed dial.
 
 const MIRROR_FAR = 320;
 
-export const SCOOTER_STYLES = [
-  { id: 'ev', label: '現代電動（圓形彩色螢幕）' },
-  { id: 'classic', label: '經典速克達（指針錶＋小液晶）' },
-  { id: 'sport', label: '運動速克達（全液晶＋短風鏡）' },
-  { id: 'retro', label: '復古（奶油色車頭＋鍍鉻圓錶）' },
-];
 export function cockpitTrim(spec) {
   if (spec.bus) return 'bus';
   if (spec.scooter) return 'scooter';
@@ -47,7 +42,6 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
   const isScooter = !!spec.scooter;
   const trim = cockpitTrim(spec);
   const sport = trim === 'sport';
-  const scooterStyle = SCOOTER_STYLES.some(st => st.id === opts.scooterStyle) ? opts.scooterStyle : 'ev';
   const eyeY = opts.eyeY ?? driverEyeHeight(spec);
   const isEV = spec.id === 'ev';
   const paintColor = new THREE.Color(colorHex ?? 0x5c6f78);
@@ -163,7 +157,7 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
   const tube = (pts, r, mat, closed = false, seg = 64) => new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)), closed), seg, r, 10, closed), mat);
 
   // --- Displays -------------------------------------------------------------------------------
-  const clusterSize = isScooter ? { ev: [256, 256], classic: [384, 192], sport: [384, 160], retro: [256, 256] }[scooterStyle]
+  const clusterSize = isScooter ? [256, 256]
     : trim === 'standard' ? [512, 160] : [512, 176];
   const cluster = canvasTexture(...clusterSize);
   const matCluster = new THREE.MeshBasicMaterial({ map: cluster.tex, toneMapped: false });
@@ -223,27 +217,9 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
   let wheelPivot = null, barPivot = null, hudMesh = null, hud = null, rainMesh = null, rain = null;
   const wipers = [];
 
-  if (isScooter) buildScooter(scooterStyle); else buildCabin();
+  if (isScooter) buildScooter(); else buildCabin();
 
   // ============================================================================================
-  // A flat shape with UVs spanning its bounding box (mirror glass / screens of any outline).
-  function shapeGeo(shape, w, h) {
-    const geo = new THREE.ShapeGeometry(shape, 24);
-    const pos = geo.attributes.position, uv = geo.attributes.uv;
-    for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / w + 0.5, pos.getY(i) / h + 0.5);
-    return geo;
-  }
-  function outline(kind, w, h, flip = false) {
-    if (kind === 'ellipse') { const sh = new THREE.Shape(); sh.absellipse(0, 0, w / 2, h / 2, 0, Math.PI * 2, false, 0); return sh; }
-    if (kind === 'trapezoid') {
-      const sh = new THREE.Shape();
-      const f = flip ? -1 : 1;   // outer edge outward on both sides
-      sh.moveTo(-f * w / 2, -h / 2); sh.lineTo(f * w / 2, -h * 0.30); sh.lineTo(f * w * 0.44, h / 2); sh.lineTo(-f * w * 0.40, h * 0.32); sh.closePath();
-      return sh;
-    }
-    return roundedRect(w, h, Math.min(w, h) * 0.22);
-  }
-
   // Lofted body across x (user 2026-12-12: no boxy handlebar covers). Each section is a
   // superellipse in (z, y); `at(t)` gives { zB, zF, yT, yB } for t in [-1, 1] (left to right).
   // Sections shrink to rounded tips at both ends. `dark(c, s)` returns the vertex shade for the
@@ -291,117 +267,49 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     const c = Math.min(1, Math.abs(z - zc) / a);
     return yc + b * (1 - c ** n) ** (1 / n);
   }
-  // A curve along the loft surface at a fixed section angle (for trim lines).
-  function loftLine(at, halfX, n, th, t0, t1, r, mat, lift = 0.002) {
-    const e = 2 / n, c = Math.cos(th), sn = Math.sin(th), pts = [];
-    for (let k = 0; k <= 16; k++) {
-      const t = t0 + (t1 - t0) * k / 16, q = at(t);
-      const zc = (q.zB + q.zF) / 2, a = (q.zB - q.zF) / 2 + lift, yc = (q.yT + q.yB) / 2, b = (q.yT - q.yB) / 2 + lift;
-      pts.push([t * halfX, yc + b * Math.sign(sn) * Math.abs(sn) ** e, zc + a * Math.sign(c) * Math.abs(c) ** e]);
-    }
-    return tube(pts, r, mat, false, 48);
-  }
-
   // ============================================================================================
-  // Scooter cockpits (user 2026-12-12: four styles to choose from). Shared: front shield edge,
-  // bars turning with the steering, grips, levers, switch pods and two live mirrors on stalks.
-  function buildScooter(style) {
+  // Scooter cockpit, retro (user 2026-12-12, chosen from four styles): cream leg shield and compact
+  // round headset, exposed chrome bar, chrome-ringed round dial, brown grips, chrome levers and
+  // round chrome mirrors (live) on chrome stalks. The bars turn with the steering.
+  function buildScooter() {
     barPivot = new THREE.Group();
     barPivot.position.set(0, -0.22, -0.48);
     cabin.add(barPivot);
-    const retro = style === 'retro', classic = style === 'classic', sporty = style === 'sport';
-    const body = retro ? matCream : matPaint;
 
-    // Front shield top / leg shield edge (fixed to the frame), visible at the bottom.
-    // Leg shield: rounded hump, narrower and lower toward the sides; rider-facing inner panel darker.
+    // Leg shield: rounded hump, narrower and lower toward the sides.
     const shieldAt = blend({ zB: -0.20, zF: -0.62, yT: -0.42, yB: -0.85 }, { zB: -0.27, zF: -0.56, yT: -0.53, yB: -0.85 }, 2.2);
-    cabin.add(loft(shieldAt, { halfX: retro ? 0.29 : 0.27, n: sporty ? 1.8 : 2.4, dark: retro ? null : (c, sn) => (c > 0.35 && sn < 0.75 ? 0.22 : 1) }, body));
+    cabin.add(loft(shieldAt, { halfX: 0.29, n: 2.4 }, matCream));
 
-    // Handlebar cover and instruments per style.
-    if (style === 'ev') {
-      // Smooth bow-shaped cover: full crown in the middle, slim wings running out to the grips.
-      const C = { zB: 0.02, zF: -0.21, yT: 0.03, yB: -0.105 };
-      const at = blend(C, { zB: 0.075, zF: 0.0, yT: -0.042, yB: -0.10 }, 1.7);
-      barPivot.add(loft(at, { halfX: 0.26, n: 2.6, dark: (c, sn) => (sn < -0.2 ? 0.2 : 1) }, body));
-      // round TFT standing on the rear slope of the cover
-      const tft = new THREE.Group(); tft.position.set(0, crownY(C, 2.6, -0.03) + 0.03, -0.03); tft.rotation.x = -0.75;
-      const bezelGeo = new THREE.CylinderGeometry(0.072, 0.075, 0.03, 40); bezelGeo.rotateX(Math.PI / 2); bezelGeo.translate(0, 0, -0.015);
-      tft.add(new THREE.Mesh(bezelGeo, matBlackGloss));
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.064, 40), matCluster); disc.position.z = 0.0015; tft.add(disc);
-      barPivot.add(tft);
-    } else if (classic) {
-      // Boxy painted cover with a chrome strip; rectangular panel with two needle dials + LCD.
-      // Rounded cover with a broad flat crown for the panel; chrome line along its front edge.
-      const C = { zB: 0.02, zF: -0.22, yT: 0.028, yB: -0.11 };
-      const at = blend(C, { zB: 0.078, zF: -0.012, yT: -0.036, yB: -0.10 }, 2.6);
-      barPivot.add(loft(at, { halfX: 0.27, n: 3.0, dark: (c, sn) => (sn < -0.15 ? 0.2 : 1) }, body));
-      barPivot.add(loftLine(at, 0.27, 3.0, Math.PI * 0.72, -0.78, 0.78, 0.0035, matChrome));
-      const panel = new THREE.Group(); panel.position.set(0, crownY(C, 3.0, -0.04) + 0.035, -0.04); panel.rotation.x = -0.78;
-      const housing = slab(0.226, 0.118, 0.012, 0.03, matDash, 0.006); panel.add(housing);
-      const face = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.105), matCluster); face.position.z = 0.0075; panel.add(face);
-      const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.214, 0.109), matGlass); glass.position.z = 0.0085; panel.add(glass);
-      const trimRing = new THREE.Mesh(new THREE.TorusGeometry(0.0475, 0.0018, 8, 40), matChrome); trimRing.position.set(-0.05, 0.0, 0.008); panel.add(trimRing);
-      barPivot.add(panel);
-    } else if (sporty) {
-      // Sharp-edged cover, red accent, short smoked screen, wide negative LCD.
-      // Sharp, faceted cover: pointed nose, wings swept back, red accent lines along the flanks.
-      const C = { zB: 0.03, zF: -0.27, yT: 0.04, yB: -0.10 };
-      const at = blend(C, { zB: 0.082, zF: 0.012, yT: -0.032, yB: -0.10 }, 1.15);
-      const faceted = body.clone(); faceted.flatShading = true;
-      barPivot.add(loft(at, { halfX: 0.27, n: 1.6, nTheta: 16, nx: 22, dark: (c, sn) => (sn < -0.1 ? 0.16 : 1) }, faceted));
-      for (const [t0, t1] of [[-0.75, -0.2], [0.2, 0.75]]) barPivot.add(loftLine(at, 0.27, 1.6, Math.PI * 0.68, t0, t1, 0.004, matRed, 0.003));
-      const ws = new THREE.Mesh(shapeGeo((() => { const sh = new THREE.Shape(); sh.moveTo(-0.15, -0.07); sh.lineTo(0.15, -0.07); sh.lineTo(0.10, 0.07); sh.lineTo(-0.10, 0.07); sh.closePath(); return sh; })(), 0.30, 0.14),
-        new THREE.MeshPhongMaterial({ color: 0x1d262b, transparent: true, opacity: 0.45, shininess: 100, specular: 0x777777, depthWrite: false, side: THREE.DoubleSide }));
-      ws.position.set(0, 0.13, -0.20); ws.rotation.x = 0.45; ws.renderOrder = 2; barPivot.add(ws);
-      const panel = new THREE.Group(); panel.position.set(0, crownY(C, 1.6, -0.04) + 0.03, -0.04); panel.rotation.x = -0.8;
-      const housing = slab(0.215, 0.095, 0.03, 0.008, matBlackGloss, 0.004); panel.add(housing);
-      const face = new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.079), matCluster); face.position.z = 0.0045; panel.add(face);
-      barPivot.add(panel);
-    } else {
-      // Retro: rounded cream headset with an exposed chrome bar and a chrome-ringed round dial.
-      // Compact round headset in body colour; the chrome bar runs out of it to the grips.
-      const C = { zB: 0.03, zF: -0.20, yT: 0.04, yB: -0.11 };
-      const at = blend(C, { zB: 0.05, zF: -0.07, yT: -0.03, yB: -0.10 }, 2.0);
-      barPivot.add(loft(at, { halfX: 0.17, n: 2.0 }, body));
-      // round dial set into the top of the headset, ringed in chrome
-      const dialG = new THREE.Group(); dialG.position.set(0, crownY(C, 2.0, -0.05) + 0.008, -0.05); dialG.rotation.x = -1.0;
-      const cupGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.02, 48); cupGeo.rotateX(Math.PI / 2); cupGeo.translate(0, 0, -0.01);
-      dialG.add(new THREE.Mesh(cupGeo, matCream));
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.006, 10, 48), matChrome); ring.position.z = 0.002; dialG.add(ring);
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.056, 48), matCluster); disc.position.z = 0.0015; dialG.add(disc);
-      barPivot.add(dialG);
-      barPivot.add(tube([[-0.33, -0.07, 0.05], [-0.15, -0.075, 0.0], [0.15, -0.075, 0.0], [0.33, -0.07, 0.05]], 0.011, matChrome, false, 24));
-    }
+    // Compact round headset; the chrome bar runs out of it to the grips.
+    const C = { zB: 0.03, zF: -0.20, yT: 0.04, yB: -0.11 };
+    barPivot.add(loft(blend(C, { zB: 0.05, zF: -0.07, yT: -0.03, yB: -0.10 }, 2.0), { halfX: 0.17, n: 2.0 }, matCream));
+    const dialG = new THREE.Group(); dialG.position.set(0, crownY(C, 2.0, -0.05) + 0.008, -0.05); dialG.rotation.x = -1.0;
+    const cupGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.02, 48); cupGeo.rotateX(Math.PI / 2); cupGeo.translate(0, 0, -0.01);
+    dialG.add(new THREE.Mesh(cupGeo, matCream));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.006, 10, 48), matChrome); ring.position.z = 0.002; dialG.add(ring);
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.056, 48), matCluster); disc.position.z = 0.0015; dialG.add(disc);
+    barPivot.add(dialG);
+    barPivot.add(tube([[-0.33, -0.07, 0.05], [-0.15, -0.075, 0.0], [0.15, -0.075, 0.0], [0.33, -0.07, 0.05]], 0.011, matChrome, false, 24));
 
-    // Bars, grips, levers, switch pods, mirrors.
-    const gripMat = retro ? matBrown : matRubber;
-    const leverMat = retro || classic ? matChrome : sporty ? matBlackGloss : matTrim;
-    const stalkMat = retro || classic ? matChrome : matBlackGloss;
-    const mirror = { ev: ['ellipse', 0.128, 0.082], classic: ['rect', 0.13, 0.08], sport: ['trapezoid', 0.13, 0.065], retro: ['ellipse', 0.095, 0.095] }[style];
+    // Grips, switch housings, levers, mirrors.
+    const mr = 0.0475;   // round mirror radius
     for (const sgn of [-1, 1]) {
-      if (!retro) barPivot.add(tube([[sgn * 0.17, -0.08, 0.0], [sgn * 0.24, -0.075, 0.02], [sgn * 0.30, -0.07, 0.045]], 0.011, matSatin, false, 8));
       const gripGeo = new THREE.CylinderGeometry(0.0175, 0.0165, 0.13, 14); gripGeo.rotateZ(Math.PI / 2);
-      const grip = new THREE.Mesh(gripGeo, gripMat);
+      const grip = new THREE.Mesh(gripGeo, matBrown);
       grip.position.set(sgn * 0.345, -0.068, 0.058); grip.rotation.y = sgn * -0.28; barPivot.add(grip);
-      if (sporty) {   // bar-end weights
-        const endGeo = new THREE.CylinderGeometry(0.019, 0.019, 0.025, 14); endGeo.rotateZ(Math.PI / 2);
-        const end = new THREE.Mesh(endGeo, matChrome); end.position.set(sgn * 0.42, -0.068, 0.08); end.rotation.y = sgn * -0.28; barPivot.add(end);
-      }
-      // rounded switch housing around the bar, inboard of the grip
       const podGeo = new THREE.CapsuleGeometry(0.021, 0.022, 6, 16); podGeo.rotateZ(Math.PI / 2); podGeo.scale(1, 1, 1.15);
-      const pod = new THREE.Mesh(podGeo, retro ? matChrome : matDash);
+      const pod = new THREE.Mesh(podGeo, matChrome);
       pod.position.set(sgn * 0.262, -0.064, 0.048); pod.rotation.y = sgn * -0.28; barPivot.add(pod);
-      barPivot.add(tube([[sgn * 0.27, -0.06, 0.0], [sgn * 0.34, -0.058, 0.002], [sgn * 0.40, -0.06, 0.03]], 0.006, leverMat, false, 8));
-      const top = sporty ? [sgn * 0.31, 0.10, -0.02] : [sgn * 0.28, 0.11, -0.05];
-      barPivot.add(tube([[sgn * 0.20, -0.04, -0.02], [sgn * 0.25, 0.04, -0.04], top], retro ? 0.0055 : 0.006, stalkMat, false, 10));
-      const [kind, mw, mh] = mirror;
-      const g = new THREE.Group(); g.position.set(top[0] + sgn * 0.02, top[1] + mh / 2 + 0.005, top[2]); g.rotation.set(-0.05, sgn * -0.25, 0, 'YXZ');
-      const shape = outline(kind, mw, mh, sgn < 0);
-      const glass = new THREE.Mesh(shapeGeo(shape, mw, mh), liveMirror(mw, mh, [160, Math.round(160 * mh / mw)], [sgn * 0.42, 0.2, 0.0], sgn * 0.12, 40));
+      barPivot.add(tube([[sgn * 0.27, -0.06, 0.0], [sgn * 0.34, -0.058, 0.002], [sgn * 0.40, -0.06, 0.03]], 0.006, matChrome, false, 8));
+      const top = [sgn * 0.28, 0.11, -0.05];
+      barPivot.add(tube([[sgn * 0.20, -0.04, -0.02], [sgn * 0.25, 0.04, -0.04], top], 0.0055, matChrome, false, 10));
+      const g = new THREE.Group(); g.position.set(top[0] + sgn * 0.02, top[1] + mr + 0.005, top[2]); g.rotation.set(-0.05, sgn * -0.25, 0, 'YXZ');
+      const glassGeo = new THREE.CircleGeometry(mr, 32);
+      glassGeo.attributes.uv.array.forEach((_, i, a) => { if (i % 2 === 0) { const k = i / 2; a[i] = glassGeo.attributes.position.getX(k) / (2 * mr) + 0.5; a[i + 1] = glassGeo.attributes.position.getY(k) / (2 * mr) + 0.5; } });
+      const glass = new THREE.Mesh(glassGeo, liveMirror(2 * mr, 2 * mr, [144, 144], [sgn * 0.42, 0.2, 0.0], sgn * 0.12, 40));
       glass.position.z = 0.0015; g.add(glass);
-      const frameGeo = new THREE.ExtrudeGeometry(outline(kind, mw + 0.012, mh + 0.012, sgn < 0), { depth: 0.022, bevelEnabled: true, bevelSize: 0.003, bevelThickness: 0.004, bevelSegments: 2, curveSegments: 24 });
-      frameGeo.translate(0, 0, -0.031);   // behind the glass (bevel included)
-      g.add(new THREE.Mesh(frameGeo, retro || classic ? matChrome : matBlackGloss));
+      const cupG = new THREE.CylinderGeometry(mr + 0.006, mr + 0.004, 0.026, 32); cupG.rotateX(Math.PI / 2); cupG.translate(0, 0, -0.0145);
+      g.add(new THREE.Mesh(cupG, matChrome));
       barPivot.add(g);
     }
   }
@@ -749,37 +657,11 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
   }
 
   function drawCluster(s) {
-    if (isScooter) ({ ev: drawScooterEV, classic: drawScooterClassic, sport: drawScooterSport, retro: drawScooterRetro })[scooterStyle](s);
+    if (isScooter) drawScooterRetro(s);
     else if (trim === 'standard') drawStandardCluster(s);
     else if (sport) { drawSportCluster(s); drawPods(s); }
     else drawModernCluster(s);
     cluster.tex.needsUpdate = true;
-  }
-
-  function drawScooterEV(s) {
-    const { canvas, ctx: g } = cluster, w = canvas.width, h = canvas.height;
-    const over = s.limit && s.kmh > s.limit + 5;
-    const fg = '#eef0f2', dim = '#7f8890', accent = '#9fc3c9', warn = '#e0786b';
-    {
-      const r = w / 2;
-      const bg = g.createRadialGradient(r, r * 0.8, 10, r, r, r);
-      bg.addColorStop(0, s.night ? '#141a1f' : '#1c242a'); bg.addColorStop(1, '#07090b');
-      g.fillStyle = bg; g.fillRect(0, 0, w, h);
-      // speed ring
-      const frac = Math.min(1, s.kmh / 100);
-      g.lineCap = 'round';
-      g.strokeStyle = '#263039'; g.lineWidth = 14; g.beginPath(); g.arc(r, r, r - 22, Math.PI * 0.75, Math.PI * 2.25); g.stroke();
-      g.strokeStyle = over ? warn : accent; g.beginPath(); g.arc(r, r, r - 22, Math.PI * 0.75, Math.PI * (0.75 + 1.5 * frac)); g.stroke();
-      g.fillStyle = over ? warn : fg; g.font = `600 86px ${NUM}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(String(s.kmh), r, r - 6);
-      g.fillStyle = dim; g.font = `500 18px ${NUM}`; g.fillText('km/h', r, r + 42);
-      g.fillStyle = dim; g.font = `500 16px ${NUM}`; g.fillText(s.clock, r, r + 78);
-      // battery bar
-      g.fillStyle = '#263039'; g.fillRect(r - 50, h - 40, 100, 8);
-      g.fillStyle = '#8fb9a0'; g.fillRect(r - 50, h - 40, 72, 8);
-      if (s.limit) signBadge(g, r + 72, r - 64, 20, s.limit);
-      if (s.autopilot) { g.fillStyle = accent; g.font = `700 14px ${NUM}`; g.fillText('AUTO', r - 70, r - 64); }
-    }
   }
 
   function drawModernCluster(s) {
@@ -943,49 +825,6 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
   }
 
   // --- Scooter clusters ----------------------------------------------------------------------
-  function drawScooterClassic(s) {
-    const { canvas, ctx: g } = cluster, w = canvas.width, h = canvas.height;
-    g.fillStyle = '#0b0c0d'; g.fillRect(0, 0, w, h);
-    dial(g, 104, 98, 84, { value: s.kmh, max: 120, minor: 5, major: 20, label: '', unit: 'km/h', night: s.night, fontScale: 1.05 });
-    // fuel dial
-    dial(g, 286, 74, 50, { value: 0.68, max: 1, minor: 0.125, major: 0.5, label: '⛽', night: s.night, fmt: v => (v === 0 ? 'E' : v === 1 ? 'F' : '') });
-    // LCD (odometer + clock)
-    g.fillStyle = s.night ? '#26394a' : '#9eae9a'; g.beginPath(); g.roundRect(226, 138, 128, 42, 5); g.fill();
-    g.fillStyle = s.night ? '#c8e4ff' : '#1d241c'; g.font = `600 17px ${NUM}`; g.textAlign = 'left'; g.textBaseline = 'middle';
-    g.fillText(s.clock, 234, 150); g.font = `500 13px ${NUM}`; g.fillText(`ODO ${String(odo.km | 0).padStart(5, '0')}`, 234, 170);
-    // indicator lamps
-    g.fillStyle = '#1e3b28'; g.beginPath(); g.moveTo(206, 24); g.lineTo(196, 32); g.lineTo(206, 40); g.fill();
-    g.beginPath(); g.moveTo(366, 24); g.lineTo(376, 32); g.lineTo(366, 40); g.fill();
-    g.fillStyle = s.night ? '#2b63c6' : '#1a2a44'; g.fillRect(228, 18, 16, 10);
-    if (s.limit) signBadge(g, 340, 112, 14, s.limit);
-  }
-
-  function drawScooterSport(s) {
-    const { canvas, ctx: g } = cluster, w = canvas.width, h = canvas.height;
-    g.fillStyle = '#07090b'; g.fillRect(0, 0, w, h);
-    const amber = '#ff9a3c', off = '#1c1f22';
-    // segmented rev bar across the top (CVT scooter, up to 10000 r/min)
-    const frac = Math.min(1, eng.rpm / 10000);
-    for (let i = 0; i < 30; i++) {
-      const t = i / 30, x = 14 + i * 11.8, hh = 10 + t * 18;
-      g.fillStyle = t < frac ? (t > 0.8 ? '#ff4b3a' : amber) : off;
-      g.fillRect(x, 42 - hh, 9, hh);
-    }
-    g.fillStyle = '#6f777d'; g.font = `600 11px ${NUM}`; g.textAlign = 'left'; g.textBaseline = 'middle';
-    for (let k = 0; k <= 10; k += 2) g.fillText(String(k), 14 + k * 35.4, 52);
-    // big speed
-    g.fillStyle = amber; g.font = `700 74px ui-monospace, "SF Mono", Menlo, monospace`; g.textAlign = 'right';
-    g.fillText(String(s.kmh), 270, 106);
-    g.fillStyle = '#9aa2a8'; g.font = `600 15px ${NUM}`; g.textAlign = 'left'; g.fillText('km/h', 276, 122);
-    // left: fuel segments, clock / trip
-    g.fillStyle = '#9aa2a8'; g.font = `600 13px ${NUM}`; g.fillText(s.clock, 14, 82);
-    g.fillText(`TRIP ${(odo.trip).toFixed(1)}`, 14, 104);
-    for (let i = 0; i < 6; i++) { g.fillStyle = i < 4 ? amber : off; g.fillRect(14 + i * 14, 124, 11, 18); }
-    g.fillStyle = '#6f777d'; g.font = `600 11px ${NUM}`; g.fillText('F', 102, 134);
-    if (s.limit) signBadge(g, 350, 88, 18, s.limit);
-    if (s.autopilot) { g.fillStyle = '#7fb6d9'; g.font = `700 13px ${NUM}`; g.fillText('AUTO', 326, 136); }
-  }
-
   function drawScooterRetro(s) {
     const { canvas, ctx: g } = cluster, w = canvas.width, h = canvas.height, r = w / 2;
     g.fillStyle = '#d9d2c1'; g.fillRect(0, 0, w, h);
@@ -1202,5 +1041,5 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     });
   }
 
-  return { group, update, renderMirrors, dispose, mirrors, trim, scooterStyle, engine: eng };
+  return { group, update, renderMirrors, dispose, mirrors, trim, engine: eng };
 }
