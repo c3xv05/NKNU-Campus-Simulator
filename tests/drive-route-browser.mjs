@@ -91,8 +91,11 @@ await page.waitForTimeout(700);
 assert((await page.locator('#toast').innerText()).includes('闖紅燈'),'no red-light warning');
 // turning back (autopilot) heads for Yanchao
 await drive('driveDebug.setAutopilot(true,true);driveDebug.turnBack()');
-assert(await drive('driveDebug.car.dir')===-1,'turn back failed');
+// (on the freeway the car moves onto 國道北上, which runs that way: drive-network.js)
+const tb=await drive('({dir:driveDebug.car.dir,nav:driveDebug.nav.id})');
+assert(tb.dir===-1||(tb.nav==='highway-north'&&tb.dir===1),'turn back failed '+JSON.stringify(tb));
 await drive('driveDebug.turnBack()');
+assert(await drive('driveDebug.route.id')==='highway'&&await drive('driveDebug.car.dir')===1,'second turn back');
 
 // 4. Reaching the Heping gate drives straight in; the car stays drivable there.
 await drive('driveDebug.setAutopilot(true,true);driveDebug.jumpTo(driveDebug.route.length-80)');
@@ -187,8 +190,9 @@ assert(order[0]==='departN10Button'&&await page.locator('#departN10Button').isEn
 await page.locator('#departN10Button').click();await page.waitForTimeout(200);
 assert((await drive('window.__drive.state()')).gateRoute==='surface-n10','n10 gate');
 await Promise.all([page.waitForURL(/drive\.html\?route=surface-n10/),drive('window.__drive.moveTo(-272,530)')]);
-await page.waitForFunction('window.driveDebug&&driveDebug.car.spec',null,{timeout:60000});await page.waitForTimeout(600);
-const n10=await drive('({id:driveDebug.car.spec.id,dir:driveDebug.car.dir,s:driveDebug.car.s,len:driveDebug.route.length})');
+// read the start at once and move on: the test's scooter leaves the gate nearly across the road and
+// would roll back over the gate line (back into campus) within about half a second
+const n10=await (await page.waitForFunction('window.driveDebug&&driveDebug.car.spec&&({id:driveDebug.car.spec.id,dir:driveDebug.car.dir,s:driveDebug.car.s,len:driveDebug.route.length})',null,{timeout:60000})).jsonValue();
 assert(n10.id==='scooter'&&n10.dir===1&&n10.s<12&&n10.len>23500&&n10.len<24800,'n10 start '+JSON.stringify(n10));
 await drive('driveDebug.jumpTo(13600);driveDebug.setAutopilot(true,true);driveDebug.setMultiplier(1)');await page.waitForTimeout(3000);
 const uv=await drive('(()=>{const c=driveDebug.car,r=driveDebug.route,f=r.frame(c.s);let deck=0;for(const g of driveDebug.chunks.values())g.traverse(o=>{if(o.name==="viaduct-fascia")deck++;});return {name:f.name.name,island:f.island,u:c.u,ownA:f.ownA,outer:f.outer,under:r.underDeck[r.indexAt(c.s)],deck,lane:c.lane,lanes:Math.round(f.lanes)};})()');
@@ -211,6 +215,30 @@ for(const id of ['big-bull','super-truck']){
   const got=await drive('({id:driveDebug.car.spec.id,inScene:!!driveDebug.car.mesh.parent})');
   assert(got.id===id&&got.inScene,'limited model '+id+' '+JSON.stringify(got));
 }
+// 8. One road network (user 2026-12-11): leave 國10 at 仁武 down the OSM ramp onto 澄觀路 (the
+// 國10下 surface route), and come back up the entrance ramp onto 國10 northbound; scooters stay off ramps.
+async function rideStrip(vehicle,startRoute,way,k0,steps){
+  await drive(`sessionStorage.setItem('nknu-drive-handoff',JSON.stringify({route:'${startRoute}',vehicle:'${vehicle}',from:'yanchao',at:Date.now()}))`);
+  await page.goto(base+'drive.html?route='+startRoute);
+  await page.waitForFunction('window.driveDebug&&driveDebug.car.spec',null,{timeout:60000});
+  await drive(`(()=>{const d=driveDebug,r=d.net.roads.find(r=>!r.full&&r.strip.ways.includes(${way})),k=${k0},c=d.car,tr=d.route;
+    c.x=r.x[k];c.z=r.z[k];c.heading=Math.atan2(-r.tx[k],-r.tz[k]);const p=tr.project(c.x,c.z,null);c.s=p.s;c.u=p.u;c.dir=1;c.v=12;c.laneKeep=false;d.setAutopilot(false,true);})()`);   // the driver steers onto the ramp (no lane keeping)
+  const roads=[];
+  for(let t=0;t<steps;t++){
+    await drive(`(()=>{const c=driveDebug.car,r=driveDebug.route;c.v=Math.max(c.v,${vehicle==='scooter'?8:14});if(!r.full){const f=r.frame(Math.max(0,Math.min(r.length,c.s)));c.heading=Math.atan2(-f.tx,-f.tz);}})()`);
+    await page.waitForTimeout(400);
+    const id=await drive('driveDebug.route.id');if(roads[roads.length-1]!==id)roads.push(id);
+    if(roads.length>1&&!id.startsWith('ix:'))break;   // joined a route
+  }
+  return {roads,nav:await drive('driveDebug.nav.id'),dir:await drive('driveDebug.car.dir'),warns:await drive('driveDebug.car.noScooterWarns'),url:page.url()};
+}
+const off=await rideStrip(model,'highway',155021905,30,150);
+assert(off.roads[0].startsWith('ix:155021905')&&off.roads.at(-1)==='surface-n10'&&off.nav==='surface-n10'&&off.dir===1&&off.url.includes('route=surface-n10'),'國10 → 仁武 exit → 澄觀路 '+JSON.stringify(off));
+const on=await rideStrip(model,'surface-n10',155021908,3,150);
+assert(on.roads.includes('ix:155021908-275625586')&&on.roads.at(-1)==='highway-north'&&on.nav==='highway-north'&&on.dir===1,'澄觀路 → 仁武 entrance → 國10 north '+JSON.stringify(on));
+const sbx=await rideStrip('scooter','surface-n10',155021908,1,10);
+assert(sbx.roads.length===1&&sbx.roads[0]==='surface-n10'&&sbx.warns>0,'scooter entered a freeway ramp '+JSON.stringify(sbx));
+
 assert(!errors.length,errors.join('\n'));
 console.log('drive-route-browser: ok',model,Math.round(st.len),'m round trip; scooter surface round trip',Math.round(sc.len),'m');
 await browser.close();

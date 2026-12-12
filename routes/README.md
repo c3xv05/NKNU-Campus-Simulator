@@ -100,7 +100,7 @@
 
 ## 已知限制／待辦
 
-- 橫向道路沒有車流，也不會轉彎進出；號誌只管本路，橫向道路的燈號與左轉保護時相未做。延續主線與他處匝道是固定長度的直線示意，非實際線形；高架高度、橋墩位置為示意。
+- 橫向道路沒有車流；除交流道外不能轉進橫向道路（路網只含四條路線與交流道路段）。號誌只管本路，橫向道路的燈號與左轉保護時相未做。四座交流道的匝道與附近主線依 OSM 線形繪製（見「交流道依 OSM」）；高架高度、橋墩位置為示意。
 - 一般沿路建築仍為程序化示意（只有地標用 OSM 位置／輪廓）。地標模型依種類通用，非實際外觀；樹德科大、巨蛋等離路線較遠的地點不在範圍內。
 - 路程與校區之間仍是換頁：抵達時位置、方向與車速連續，但路上的程序化街景與校園模型不同。大門線、抵達位置為模型近似。
 - 平面道路「國10下」：分隔帶畫成植栽帶，實際的停車場、市場與交流道匝道未做；側車道車道數多為規則值。
@@ -112,23 +112,105 @@
 
 ## 地形海拔與校門口路段（2026-12-11）
 
-- **真實地形海拔**：`scripts/fetch-drive-elevation.py` 沿四條路線取樣 Mapzen Terrain Tiles / USGS SRTM（zoom 14，與燕巢校區 `SOURCES.md` 相同來源），寫入 `routes/source/drive-elevation.json`（每條路線約 16 m 一點）。
-  - `scripts/build-drive-route.py` 取代原本 0–36 m 的線性近似，改用真實海拔：燕巢校門約 91 m、沿校區聯絡道陡降至深中路約 55 m、橫山路降至約 30 m、高雄市區與和平校區約 7–15 m。
-  - 橫山以南（`lat < 22.76`）以 ±200 m 25 百分位下包絡壓低高樓／高架橋造成的 SRTM DSM 尖峰，再做高斯縱坡平滑（山區 70 m、平原 120 m）。
+- **真實地形海拔**：Mapzen Terrain Tiles / USGS SRTM（zoom 14，與燕巢校區 `SOURCES.md` 相同來源）。燕巢校門約 93 m、沿校區聯絡道陡降至深中路約 55 m、橫山路降至約 30 m、高雄市區與和平校區約 7–15 m。
+  - 2026-12-11 起改為**共用地形網格**（見下節「同一張地圖」），取代原本沿各路線取樣的 `drive-elevation.json`。
   - `drive.html`／`drive.js` HUD 顯示即時「`海拔 XX m`」與坡度箭頭（`↗`／`↘`，|坡度| ≥ 2%）；`drive.js` 遠山改錨定於海拔 0 m；`drive-world.js` 路側建物、樹幹與校門柱基座向下延伸避免在斜坡懸空。
 - **校門口至深中路無中途路口**：`build-drive-route.py` 略過 `校區聯絡道` 與 `燕巢校區入口` 上非轉向的 OSRM 細支路口，保留右轉（或左轉）深中路的 T 字路口。
+
+## 同一張地圖：共用座標與地形（2026-12-11）
+
+使用者要求國道與平面道路在同一張地圖上，才能臨時下交流道改走平面道路。第一步：
+- **共用座標**：四條路線（含 `highway-north`）都以燕巢大門 (120.40432, 22.78178) 為原點（`FRAME_ORIGIN`），x 向東、z 向南。各路線的 `campusLinks` 位移因此相同，`campus-link.js` 的 `highway-north` 不再有自己的位移。
+- **共用地形**：`scripts/fetch-drive-terrain.py` 讀 Terrarium 圖塊，寫出 `routes/terrain.json`：40 m 網格，只存路線 1 km 內的格子，約 150 KB。
+  - 平原用 ±200 m 25 百分位壓低高樓、高架造成的尖峰。
+  - 高斯平滑：山區 70 m、平原 120 m。
+- **讀取**：`drive-terrain.js`（JS）與 `build-drive-route.py` 的 `terrain_height()`（Python）用同一套 Catmull-Rom 雙三次內插，實測相差約 1 mm。
+- **路面高度**：路面地面高度 = 網格高度，加沿路 30 m 高斯縱坡（`ROAD_VCURVE`）與 12% 坡度上限（`ROAD_MAX_GRADE`）。
+- **路邊地形**：從車道、人行道外 3 m 起，在 25 m 內漸變到網格高度（`groundAtU`）。路邊建築、樹與地標也放在這個高度上。
+
+## 交流道依 OSM（2026-12-11）
+
+使用者指出匝道位置不對、會從地面下穿出來。第二步改以 OSM 重畫燕巢、仁武、鼎金系統、高雄四座交流道：
+- **資料**：`scripts/fetch-drive-interchanges.py` 分塊讀 OSM `/api/0.6/map`，寫出 `routes/source/interchanges-osm.json`（各交流道框內所有 highway way）。
+- **建置**：`scripts/build-drive-interchanges.py` → `routes/interchanges.json`。
+  - 把 `motorway_link`／`motorway` 在分岔點之間串成一段段單向路段（strip），轉角略為平滑，每 4 m 取樣，座標用共用座標。
+  - 排除 `proposed` 等非實際道路，避免把匝道誤切。
+- **高度**（模型近似）：各交流道所有路段的高度一起以最小平方法求解。
+  - 沿國道路線（或其匝道）行駛的部分，固定為該路線的路面高度。
+  - 接平面道路的一端，固定為該路的高度；若該路不是路線，則為地面 + 0.5 m。
+  - OSM 橋梁依 `layer` 抬高，其餘貼地面路堤，最後以豎曲線連接。
+  - 平面上中心線真正相交的兩段，至少錯開 5.4 m（`SEPARATION`）；離開路線的路段永遠不低於地面。
+  - 目前最大坡度約 10%，在鼎金往大中一路的落地段。
+- **兩條國道對齊**：`build-drive-route.py` 判斷國道高架時只看主線樣本（不含匝道）。`highway` 與 `highway-north` 在主線上的高度差從最多 6 m 降到 0.3 m 內。
+- **執行端**：`drive.js` 載入 `routes/interchanges.json`，每段都是路網的一條路（見下節「路網」），依真實線形畫路面、護欄、橋面、橋墩。
+  - 與路線重疊、同高的部分會遮掉，不重畫。
+  - 橋墩不落在下方路段的車道上。
+  - 原本 320 m 直線匝道示意與 700 m 幽靈主線不再使用（`route.json` 的 `ghosts` 仍保留給沒有交流道資料時用）。
+  - 國10下路線在交流道框內，改由 OSM 主線路段畫橋面，取代 `overhead`。
+- **測試**（`tests/drive-route.mjs`）：
+  - 四座交流道各至少 4 段匝道，仁武出口接澄觀路二段。
+  - 不低於地面（路線上的部分除外）、各段在分岔點高度連續、坡度 < 11%。
+  - 兩條國道主線高度一致。
+
+## 路網：同一個世界、可臨時下交流道（2026-12-11）
+
+第三步。`drive-network.js` 的 `createNetwork` 把四條路線與 91 段交流道路段都建成同一個世界裡的路（`createRoute(data, { network: true })`）。
+- **優先順序**：`highway` > `highway-north` > `surface-n10` > `surface` > 交流道路段（`ROUTE_ORDER`）。
+  - 低順位的路若與高順位的路同一車道、同高（平行、中心差 ≤ 2.5 m 或路寬 30%、高差 < 0.8 m），該段標為 `shadow`／`shadowBy`，由高順位的路畫。路面、路口、號誌、標誌、路燈、校門都只畫一次。
+  - 交流道路段在路線車道上、高差 < 1.2 m 的部分也由路線畫（匝道分岔與匯入處）；落在植栽分隔島上的部分不算。
+  - 匝道落在分隔島中央時（例如鼎金往大中一路），那一段分隔島打開成路口範圍（`flags.box`）。
+- **共用的路側**：`clearance` 合併所有路與路段，建物、樹不會蓋在別條路或匝道上。
+  - 路側景物（地形帶、建物、樹、田）屬於最近的路線（`owns`，20 m 格），重疊處只生成一次。
+  - 地標由經過最近的路線畫；被遮掉路段的號誌時相跟著畫它的那條路（`phaseS`）。
+  - 國10下的 `overhead` 橋面在有國道路線或主線路段經過處隱藏，改由真正可行駛的國道顯示。
+  - 橋墩不落在下方任何路的車道上（`onLowerRoad`）。
+- **串流**：`drive.js` 對每條路、每段 400 m 區塊，以區塊中心距車 1.5 km（前方）／0.7 km（後方）內載入；交流道路段只畫路本身（`roadOnly`）。
+- **換路（`drive.js`）**：車一次在一條路上（`route`），導航跟著目前的路線（`nav`，HUD、小地圖、目的地、校門判定、網址 `?route=`）。
+  - 手動駕駛駛出目前道路範圍時，若該處是另一條路的車道、高度相差 1.2 m 內、方向可行（單向路只能順向），就換到那條路。
+  - 開上路線時導航改為該路線，提示「改走…」；在交流道路段上時，目的地沿用原本路線的方向（`car.navDir`）。
+  - 交流道路段上被路線畫的一段（匯入處）直接換到該路線。
+  - 路段終點若接到路線，即使稍微超出模型路寬（4.5 m 內）也接上。終點接的道路不在模型內時（例如嘉保路、九如一路、鼎力路、國1／國10 框外主線）停下並提示倒車返回。
+  - 同方向有兩條路線時，優先順向的那條（例如往北開上國10 會改走「國道北上」，折返時也一樣，`preferNatural`），自動駕駛因此走正確方向的匝道。
+  - 自動駕駛沿目前的路線行駛；若在交流道路段上，開到終點後接上它連到的路。
+- **機車**：交流道路段只准汽車與校車（`allows`）；機車騎到匝道入口會被擋下並提示「機車不得行駛國道及交流道匝道」。
+- **測試**：
+  - `tests/drive-route.mjs`：路網建立、國道主線只畫一次、仁武出口／入口匝道兩端各由國10與澄觀路畫、國10下橋面隱藏、匝道禁機車。
+  - `tests/drive-route-browser.mjs`：國10 → 仁武出口匝道 → 澄觀路（導航改為國10下）、澄觀路 → 仁武入口匝道 → 國10 北上（導航改為國道北上）、機車在匝道口被擋。
+
+## 手動車道維持、經過的大學、高雄底圖（2026-12-12）
+
+使用者：手動駕駛容易歪掉撞牆；展開地圖只看得到路線、不知道在高雄哪裡；經過的高科大、樹德科大依建物形狀蓋雛形。
+- **車道維持**（`drive.js` `keepLane`）：手動駕駛、時速 7 km 以上、在車道範圍內、距路段兩端 40 m 以上（校門口與匝道端點不介入）、沒按方向鍵時，車頭朝前方 max(8 m, 1.1 秒) 處最近車道中心修正（機車另含機車道）。按方向鍵就完全照玩家操作，可正常換車道、轉進匝道。`L` 鍵或 HUD「🛣 車道維持」切換（sessionStorage `nknu-drive-lanekeep`），預設開啟。
+- **經過的大學**：`scripts/fetch-drive-campuses.py`（OSM `/api/0.6/map`）→ `routes/campuses.json`。
+  - 校地輪廓來自 OSM 大學 relation／way。建物是中心落在校地內、面積 ≥ 20 m² 的 building way。
+  - 樓層數取 OSM `building:levels`，沒有就依面積估算（模型近似）。
+  - 執行時由 `addCampusLandmarks` 加入每條 1.4 km 內經過的路線的地標（university），再由最近的路線畫（`drive-landmarks.js` `footprintCampus`）。
+  - 每棟依各自地形高度擠出（莫蘭迪色），並加上沿坡分段的圍牆、建物名牌與校名門柱；路側景物會避開校地。
+  - 樹德科大（國10／台22 橫山路旁）在 OSM 只有 10 棟。高科大建工校區（國1 旁約 570 m；平面路線約 1.3 km，太遠不畫）有 25 棟。
+  - 立面、屋頂、未標樓層的高度都是近似。
+- **高雄底圖**：`scripts/fetch-drive-basemap.py`（Overture Maps 2026-11-18.0 GeoParquet，S3 匿名讀取，需 pyarrow）→ `routes/basemap.json`（約 0.4 MB）。
+  - 內容：120.24–120.46°E、22.58–22.82°N 的道路（國道、快速、省道、主要、次要、三級路）、鐵路、河川水域、高雄／屏東陸地（背景為海）、26 個行政區界與名稱、路名標籤。
+  - 只用在 2D 地圖（`drive-basemap.js`），不建 3D。
+  - 展開地圖可拖曳、滾輪／雙指／按鈕縮放；「📍」以車為中心跟隨，「全程」回到整條路線，並有比例尺與資料標示。
+  - 「附近」小地圖也畫底圖；行政區名稱改用行政區界判斷（`districtAt`）。
+  - 資料衍生自 OpenStreetMap（ODbL 1.0），標示「© OpenStreetMap contributors · Overture Maps」。
+- **校門回彈**：車輛要先離開某校門線 1.5 m 以上，之後才會從該校門駛回校園（`checkGates` 的 `gateClear`）。斜著駛出校門時，不會在半秒內被彈回校園；剛出門就折返仍可回去。
 
 ## 開發
 
 ```sh
+python scripts/fetch-drive-campuses.py           # 經過的大學（OSM 校地與建物）
+python scripts/fetch-drive-basemap.py            # 2D 地圖底圖（Overture，需 pyarrow）
 python scripts/fetch-drive-landmarks.py          # 只在要更新地標來源時（OSM API，可續傳）
 python scripts/fetch-drive-way-tags.py           # 只在要更新 OSM way 標籤（單向／車道／橋）時
 python scripts/fetch-drive-scooter-paths.py      # 只在要更新機車專用道（SCOOTER_PATHS）的 OSM 線形時
 python scripts/fetch-drive-side-ways.py          # 只在要更新快慢車道（FRONTAGE_NAMES）的 OSM 平行 way 時
 python scripts/fetch-drive-route-source.py surface-n10   # 只在要更新國10下路線來源時
-python scripts/fetch-drive-elevation.py          # 只在要更新四條路線的 SRTM 地形海拔來源時
+python scripts/fetch-drive-terrain.py            # 只在要更新共用地形網格（routes/terrain.json）時
 python scripts/fetch-drive-landmarks.py highway surface --add surface-n10   # 只補新路線的地標
+python scripts/fetch-drive-interchanges.py --cache /tmp/ix-tiles.json   # 只在要更新交流道 OSM 來源時
 python scripts/build-drive-route.py highway highway-north surface surface-n10
+python scripts/build-drive-interchanges.py       # 路線重建後再跑（匝道高度接路線）
 node tests/drive-route.mjs
 THREE_MODULE_PATH=<three@0.160.1/build/three.module.js> NODE_PATH=$(npm root -g) node tests/drive-route-browser.mjs   # 檔案由 tests/serve-repo.mjs 直接供應，不需靜態伺服器
 ```

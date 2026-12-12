@@ -217,4 +217,73 @@ for(const [id,d,r,names] of [['highway',data,route,['橫山國小','國立高雄
   const idx=indexLandmarks(r);
   assert(idx.list.length===L.length&&idx.list.every(l=>l.box&&l.centre),id+' landmark index');
 }
+// OSM interchanges (routes/interchanges.json, user 2026-12-11): real ramps of 燕巢、仁武、鼎金系統、
+// 高雄交流道 in the common frame; never below the ground, joined at their branch points, sane grades.
+const ix=JSON.parse(readFileSync(new URL('../routes/interchanges.json',import.meta.url),'utf8'));
+for(const nm of ['燕巢交流道','仁武交流道','鼎金系統交流道','高雄交流道']){
+  const ramps=ix.strips.filter(s=>s.interchange===nm&&s.kind==='ramp');
+  assert(ramps.length>=4,nm+' ramps '+ramps.length);
+}
+assert(ix.strips.some(s=>s.ways.includes(155021905)&&s.toSurface&&s.toSurface.includes('澄觀路二段')),'仁武 exit to 澄觀路二段');
+assert(ix.strips.some(s=>s.ways.includes(155021908)&&s.fromSurface&&s.fromSurface.includes('澄觀路二段')),'仁武 entrance from 澄觀路二段');
+const allRoutes=[route,nr,sr,n10],onRoad=(px,pz,py)=>allRoutes.some(r=>{const p=r.project(px,pz,null);if(p.s<0||p.s>r.length)return false;const f=r.frame(p.s);return p.u>=f.left-6&&p.u<=f.outer+6&&Math.abs(f.y-py)<1.5;});
+const ends=new Map();let ixGrade=0;
+for(const s of ix.strips){
+  for(let i=0;i<s.x.length;i++){
+    if(s.y[i]<s.groundY[i]-0.05&&i%5===0)assert(onRoad(s.x[i],s.z[i],s.y[i]),'strip '+s.id+' sinks into the ground at '+i);
+    if(i)ixGrade=Math.max(ixGrade,Math.abs(s.y[i]-s.y[i-1])/Math.max(0.5,Math.hypot(s.x[i]-s.x[i-1],s.z[i]-s.z[i-1])));
+  }
+  for(const [node,k] of [[s.from,0],[s.to,s.x.length-1]]){
+    const e=ends.get(node);
+    if(e)assert(Math.abs(e[0]-s.x[k])<0.05&&Math.abs(e[1]-s.z[k])<0.05&&Math.abs(e[2]-s.y[k])<0.02,'strips do not meet at node '+node);
+    else ends.set(node,[s.x[k],s.z[k],s.y[k]]);
+  }
+}
+assert(ixGrade<0.11,"interchange grade "+ixGrade);
+// both freeway routes agree on the mainline deck (one map)
+for(let i=0;i<route.n;i+=5){
+  if(route.kind[i]!==2)continue;
+  const p=nr.project(route.x[i],route.z[i],null);if(p.s<0||p.s>nr.length||Math.abs(p.u)>3)continue;
+  const f=nr.frame(p.s);if(nr.kind[f.i]!==2)continue;
+  assert(Math.abs(f.y-route.y[i])<0.6,'highway / highway-north deck differ at '+route.s[i]);
+}
+// One road network (drive-network.js, user 2026-12-11): every route and ramp in one world, drawn once.
+const {createNetwork,ROUTE_ORDER}=await import('../drive-network.js');
+const {createTerrain}=await import('../drive-terrain.js');
+const rd=id=>JSON.parse(readFileSync(new URL(`../routes/${id}/route.json`,import.meta.url),'utf8'));
+const net=createNetwork({routes:ROUTE_ORDER.map(id=>({id,data:rd(id),info:ROUTES[id]})),interchanges:ix,terrain:createTerrain(JSON.parse(readFileSync(new URL('../routes/terrain.json',import.meta.url),'utf8')))});
+assert(net.roads.length===4+ix.strips.length,'network roads');
+const shN=r=>r.shadow.reduce((a,b)=>a+b,0);
+assert(shN(net.byId.highway)===0,'highway is never shadowed');
+assert(shN(net.byId['highway-north'])>net.byId['highway-north'].n*0.5,'highway-north mainline not drawn once');
+assert(shN(net.byId['surface-n10'])>200&&shN(net.byId.surface)>200,'shared surface stretches not drawn once');
+const strip=w=>net.roads.find(r=>!r.full&&r.strip.ways.includes(w));
+const exitR=strip(155021905),entR=strip(155021908),hwI=net.byId.highway.idx,n10I=net.byId['surface-n10'].idx;
+assert(exitR.shadowBy[0]===hwI&&exitR.shadowBy[exitR.n-1]===n10I&&exitR.shadow.some(v=>!v),'仁武 exit: leaves 國10, joins 澄觀路, drawn between');
+assert(entR.shadowBy[0]===n10I&&entR.shadowBy[entR.n-1]===hwI,'仁武 entrance: leaves 澄觀路, joins 國10');
+// a car on the free middle of the exit ramp is on the ramp only
+const km=exitR.n>>1,hereR=net.roadsAt(exitR.x[km],exitR.z[km],exitR.y[km],{dy:1.2});
+assert(hereR.length&&hereR[0].road===exitR,'ramp middle belongs to the ramp');
+// overlapping ramps are never drawn twice, a shadowed stretch is drawn by an unshadowed road
+for(const r of net.roads)for(let i=0;i<r.n;i+=7)if(r.shadow[i])assert(!net.roads[r.shadowBy[i]].shadow[net.roads[r.shadowBy[i]].project(r.x[i],r.z[i],null).i]||r.full,'shadow chain at '+r.id+' '+i);
+// the 國10 deck over 平面道路（國10下）is the freeway road itself where one runs there
+const ov=net.byId['surface-n10'].overhead;assert(ov.reduce((a,o)=>a+o.hide.reduce((x,y)=>x+y,0),0)>ov.reduce((a,o)=>a+o.pts.length,0)*0.8,'國10 deck drawn twice');
+// scooters: ramps and freeway mainlines are cars-only roads
+assert(net.roads.filter(r=>!r.full).every(r=>!r.allows.includes('scooter')),'scooter allowed on a ramp');
+// campuses passed (user 2026-12-12): OSM footprints become landmarks of routes passing within 1.4 km
+{
+  const {addCampusLandmarks}=await import('../drive-landmarks.js');
+  const {createBasemap}=await import('../drive-basemap.js');
+  const cs=JSON.parse(readFileSync(new URL('../routes/campuses.json',import.meta.url),'utf8')).campuses;
+  const stu=cs.find(c=>c.id==='stu'),nk=cs.find(c=>c.id==='nkust-jiangong');
+  assert(stu&&stu.buildings.length>=8&&nk&&nk.buildings.length>=20,'campus footprints missing');
+  assert([...stu.buildings,...nk.buildings].every(b=>b.poly.length>=3&&b.levels>=1&&b.levels<=20),'bad campus building');
+  const d=JSON.parse(readFileSync(new URL('../routes/highway/route.json',import.meta.url),'utf8'));
+  assert(addCampusLandmarks(d,cs)===2,'highway should pass both campuses');
+  const l=d.landmarks.find(l=>l.id==='campus:stu');assert(l.dist<50&&l.kind==='university','樹德 landmark '+l.dist);
+  // 2D base map: districts from Overture/OSM division areas
+  const bm=createBasemap(JSON.parse(readFileSync(new URL('../routes/basemap.json',import.meta.url),'utf8')));
+  assert(bm.districtAt(0,0)==='燕巢區','gate district '+bm.districtAt(0,0));
+  assert(bm.districtAt(route.x[route.n-1],route.z[route.n-1])==='苓雅區','Heping district '+bm.districtAt(route.x[route.n-1],route.z[route.n-1]));
+}
 console.log('drive-route: ok highway',Math.round(route.length),'m; highway-north',Math.round(nr.length),'m; surface',Math.round(sr.length),'m',sr.signals.length,'signals; surface-n10',Math.round(n10.length),'m',n10.signals.length,'signals');

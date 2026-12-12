@@ -2,8 +2,9 @@
 // (routes/<id>/route.json, scripts/build-drive-route.py). Only a corridor along the route is
 // built; every chunk is generated from a seed so it looks the same each time it is re-created.
 // Cross-sections, lanes, heights, buildings, trees, signals and signs are MODEL APPROXIMATIONS;
-// junction positions and leg bearings come from the OSRM/OSM intersections. The route frame is
-// its own (x east, z south, origin = route start, ground y = 0).
+// junction positions and leg bearings come from the OSRM/OSM intersections. Every route uses the
+// one common drive frame (x east, z south, origin = the Yanchao gate) and ground grid
+// (routes/terrain.json, drive-terrain.js).
 //
 // Road bodies are built by one routine for every "strip": the route itself, the mainline that
 // continues past our diverge / arrives before our merge ("ghosts"), other interchanges' ramps
@@ -57,7 +58,7 @@ function legDirection(tx, tz, deg) {
 // Signal state for a junction at simulated time t (seconds); same for both directions of our road.
 export function signalPhase(j, t) {
   const [g, y, r] = SIGNAL_CYCLE, cycle = g + y + r;
-  const p = ((t + j.s * 0.37) % cycle + cycle) % cycle;
+  const p = ((t + (j.phaseS ?? j.s) * 0.37) % cycle + cycle) % cycle;   // phaseS: the junction of the road that draws it
   if (p < g) return { state: 'green', left: g - p };
   if (p < g + y) return { state: 'yellow', left: g + y - p };
   return { state: 'red', left: cycle - p };
@@ -99,7 +100,7 @@ function makeStraight({ x0, z0, dx, dz, length, kindName, lanes, height, groundH
 // Route model: centre line, tangents, curvature, heights and blended cross-section per sample.
 // u is the lateral offset (positive = right of the driving direction).
 // ---------------------------------------------------------------------------------------------
-export function createRoute(data) {
+export function createRoute(data, { terrain = null, network = false } = {}) {
   const S = data.samples, n = S.x.length, step = data.step;
   const x = Float64Array.from(S.x), z = Float64Array.from(S.z);
   const y = S.y ? Float32Array.from(S.y) : new Float32Array(n);
@@ -211,7 +212,7 @@ export function createRoute(data) {
         if (exit) mark(fl.noRailR, raw.s - 10, raw.s + 170); else mark(fl.noRailR, raw.s - 170, raw.s + 10);
         const [dx, dz] = legDirection(tx[i], tz[i], exit ? Math.max(6, rel) : Math.min(-6 + 180, Math.abs(rel)) * Math.sign(rel || 1));
         j.legsGeo.push({ rel, exit, dx, dz });
-        for (let t = 0; t < 330; t += 8) addPoint(x[i] + dx * t, z[i] + dz * t, 8);
+        if (!network) for (let t = 0; t < 330; t += 8) addPoint(x[i] + dx * t, z[i] + dz * t, 8);
       }
     }
     junctions.push(j);
@@ -220,12 +221,14 @@ export function createRoute(data) {
 
   // --- ghost mainlines: the inner guardrail of our ramp stops in the gore -------------------
   const gore = data.gore || 300;
+  // In the road network (drive-network.js) the OSM mainlines and ramps (routes/interchanges.json)
+  // replace the ghost mainlines and the straight ramp stubs; the gore marks stay.
   const ghosts = (data.ghosts || []).map(g => {
     if (g.mode === 'continue') mark(fl.noRailL, g.s - 20, g.s + gore); else mark(fl.noRailL, g.s - gore, g.s + 20);
     const sign = g.mode === 'continue' ? 1 : -1;
-    for (let t = 0; t < g.length; t += 10) addPoint(g.x + g.tx * t * sign, g.z + g.tz * t * sign, crossSection('freeway', g.lanes).outer + 2);
+    if (!network) for (let t = 0; t < g.length; t += 10) addPoint(g.x + g.tx * t * sign, g.z + g.tz * t * sign, crossSection('freeway', g.lanes).outer + 2);
     return g;
-  });
+  }).filter(() => !network);
 
   // --- 機車專用道 beside urban overpasses (route.json scooterPaths): u is signed in the route
   // frame, `open` = transition progress from the outer lane (0) to the separate path (1).
@@ -266,7 +269,7 @@ export function createRoute(data) {
       const tl = Math.hypot(tx[i], tz[i]) || 1, u = ((px - x[i]) * -tz[i] + (pz - z[i]) * tx[i]) / tl;
       if (Math.abs(u) < half + 2 + Math.max(cs.outer[i], -cs.left[i])) for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 2); j++) underDeck[j] = 1;
     }
-    return { ...o, L, R, Yt };
+    return { ...o, L, R, Yt, hide: new Uint8Array(m) };   // hide: drawn by a freeway route (drive-network.js)
   });
   // Surface height at (dist, u): the ground-level scooter lane where u lies on it, else the road.
   function heightAt(dist, u) {
@@ -324,7 +327,20 @@ export function createRoute(data) {
     }
     return out;
   }
-  const out = { data, n, step, length: s[n - 1], x, z, y, groundY, s, tx, tz, curv, kind, lanes, cs, env: S.env, flags: fl, junctions, signals, ghosts, scooterPaths, overhead, underDeck, scooterAt, heightAt, clearance, indexAt, point, clampU, frame, project };
+  // Ground beside the road (shared terrain grid, drive-terrain.js): level with the road ground over
+  // the carriageway, sidewalks and 3 m beyond, then blending into the terrain over TERRAIN_BLEND m.
+  const TERRAIN_BLEND = 25;
+  function groundAtU(i, u) {
+    const g0 = groundY[i];
+    if (!terrain) return g0;
+    const a = cs.left[i] - cs.sidewalk[i] - 3, b = cs.outer[i] + cs.sidewalk[i] + 3;
+    if (u >= a && u <= b) return g0;
+    const d = Math.min(1, (u > b ? u - b : a - u) / TERRAIN_BLEND), tt = d * d * (3 - 2 * d);
+    const [px, pz] = point(i, u);
+    return g0 + (terrain.heightAt(px, pz) - g0) * tt;
+  }
+  const shadow = new Uint8Array(n);   // 1 = this stretch is drawn by another road of the network
+  const out = { data, n, step, shadow, hash, length: s[n - 1], x, z, y, groundY, s, tx, tz, curv, kind, lanes, cs, env: S.env, flags: fl, junctions, signals, ghosts, scooterPaths, overhead, underDeck, scooterAt, heightAt, clearance, indexAt, point, groundAtU, terrain, clampU, frame, project };
   // Landmarks (OSM footprints / points; drive-landmarks.js): procedural scenery keeps out of them.
   const lm = indexLandmarks(out);
   out.landmarks = lm.list; out.landmarkHit = (x, z, pad = 0, except = null) => lm.hit(x, z, pad, except) || (except === null && lm.viewHit(x, z, pad)) || null;
@@ -660,7 +676,7 @@ function buildOverhead(B, r, o, c0, c1, ox, oz, inst) {
   const side = (Bq, e0, e1, yb0, yb1, yt0, yt1, nx, nz) => quad(Bq, [e0[0], yb0, e0[1]], [e1[0], yb1, e1[1]], [e1[0], yt1, e1[1]], [e0[0], yt0, e0[1]], nx, 0, nz);
   for (let k = 0; k < P.length - 1; k++) {
     const i = P[k][2];
-    if (i < c0 || i >= c1) continue;
+    if (i < c0 || i >= c1 || (o.hide && (o.hide[k] || o.hide[k + 1]))) continue;
     const y0 = Yt[k], y1 = Yt[k + 1];
     const l0 = L[k], l1 = L[k + 1], r0 = R[k], r1 = R[k + 1];
     let dx = P[k + 1][0] - P[k][0], dz = P[k + 1][1] - P[k][1];
@@ -703,7 +719,7 @@ function textSign(THREE, lines, { bg = '#2f6b4f', fg = '#f4f1ea', width = 512, s
   return mat;
 }
 
-export function createChunkBuilder(THREE, route, mats) {
+export function createChunkBuilder(THREE, route, mats, { roadOnly = false, network = null } = {}) {
   const signs = route.data.signs;
   const addLandmarks = createLandmarkBuilder(THREE, route, mats);
   const cylinder = new THREE.CylinderGeometry(0.09, 0.12, 1, 6); cylinder.translate(0, 0.5, 0);
@@ -750,6 +766,31 @@ export function createChunkBuilder(THREE, route, mats) {
     }
   }
 
+  const sh = route.shadow;
+  // scenery belongs to the nearest route of the network (drawn once where routes run close)
+  const own = (px, pz) => !network || network.owns(route, px, pz);
+  const clear = (px, pz) => own(px, pz) ? route.clearance(px, pz) : -99;
+  // Hide a ghost mainline / ramp stub wherever it runs on our own road at the same level; none of
+  // its piers stands on our carriageway (single-route mode, without the network).
+  function maskStripAgainstRoute(strip) {
+    for (let i = 0; i < strip.n; i++) {
+      const [cx, cz] = strip.point(i, 0);
+      const p = route.project(cx, cz, null);
+      const f = route.frame(Math.max(0, Math.min(route.length, p.s)));
+      const sy = strip.y[i], dy = Math.abs(sy - f.y);
+      const stripHalf = Math.max(Math.abs(strip.cs.left[i]), strip.cs.outer[i]);
+      if (sy >= f.y - 1.0 && p.u >= f.left - stripHalf - 2.5 && p.u <= f.outer + stripHalf + 2.5) strip.flags.noPier[i] = 1;
+      if (dy < 3.0 && Math.abs(p.u) < stripHalf + Math.max(Math.abs(f.left), f.outer) + 4) {
+        if (p.u >= f.left - stripHalf * 0.5 && p.u <= f.outer + stripHalf * 0.5) strip.flags.noMedian[i] = 1;
+        if (p.u >= f.left - 1.8 && p.u <= f.outer + 1.8) strip.flags.skipSurface[i] = 1;
+        const [lx, lz] = strip.point(i, strip.cs.left[i]), pl = route.project(lx, lz, p.s);
+        if (pl.u >= f.left - 1.2 && pl.u <= f.outer + 1.2) strip.flags.noRailL[i] = 1;
+        const [rx, rz] = strip.point(i, strip.cs.outer[i]), pr = route.project(rx, rz, p.s);
+        if (pr.u >= f.left - 1.2 && pr.u <= f.outer + 1.2) strip.flags.noRailR[i] = 1;
+      }
+    }
+  }
+
   return function buildChunk(c) {
     const i0 = c * CHUNK_SAMPLES, i1 = Math.min(route.n - 1, i0 + CHUNK_SAMPLES);
     if (i0 >= route.n - 1) return null;
@@ -761,26 +802,39 @@ export function createChunkBuilder(THREE, route, mats) {
     const add = (geo, mat, name) => { if (!geo) return; const m = new THREE.Mesh(geo, mat); m.name = name; m.matrixAutoUpdate = false; group.add(m); return m; };
     const B = { terrain: new Builder(), road: new Builder(), roadFreeway: new Builder(), under: new Builder(), walk: new Builder(), curb: new Builder(), white: new Builder(), yellow: new Builder(), concrete: new Builder(), rail: new Builder(), deck: new Builder(), deckUnder: new Builder(), island: new Builder() };
     const inst = { posts: [], piers: [], poles: [], heads: [], shrubs: [], islandTrees: [] };
+    const noise = new Builder(), noiseTop = new Builder();
+    const bld = new Builder(), fac = new Builder(), roofs = new Builder(), arcade = new Builder(), fieldB = new Builder();
+    const trunks = [], crowns = [], crownsDark = [];
 
     // --- sloping terrain ribbon following route.groundY (prevents flat ground plane slicing hillsides)
     const ENV_TERRAIN = [[0.27, 0.33, 0.18], [0.30, 0.32, 0.22], [0.33, 0.32, 0.28]];
-    const tOffsets = [-280, -32, 32, 280];
+    const tOut = [8, 18, 35, 65, 110, 180, 280];
     let prevRow = null;
-    for (let i = i0; i <= i1; i = i < i1 ? Math.min(i1, i + 2) : i1 + 1) {
-      const gy = route.groundY[i] - 0.16;
+    for (let i = i0; i <= i1 && !roadOnly; i = i < i1 ? Math.min(i1, i + 2) : i1 + 1) {
+      if (sh[i]) { prevRow = null; continue; }
       const col = ENV_TERRAIN[route.env[i]] || ENV_TERRAIN[0];
-      const row = tOffsets.map(u => {
+      const a = cs.left[i] - cs.sidewalk[i] - 3, b = cs.outer[i] + cs.sidewalk[i] + 3;
+      const us = [...tOut.map(d => Math.min(-d, a - d)).reverse(), a, b, ...tOut.map(d => Math.max(d, b + d))];
+      const row = us.map(u => {
         const [px, pz] = route.point(i, u);
-        return B.terrain.vertex(px - ox, gy, pz - oz, 0, 1, 0, 0, 0, col);
+        return B.terrain.vertex(px - ox, route.groundAtU(i, u) - 0.16, pz - oz, 0, 1, 0, 0, 0, col);
       });
       if (prevRow) {
-        for (let k = 0; k < tOffsets.length - 1; k++) B.terrain.quad(prevRow[k], prevRow[k + 1], row[k + 1], row[k]);
+        for (let k = 0; k < row.length - 1; k++) {
+          if (network) {   // where routes run close, each draws the ground nearer to it (no gaps: any corner)
+            const P = B.terrain.pos, at = v => [P[v * 3] + ox, P[v * 3 + 2] + oz];
+            const q = [prevRow[k], prevRow[k + 1], row[k + 1], row[k]].map(at);
+            if (!q.some(([px, pz]) => own(px, pz)) && !own((q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2)) continue;
+          }
+          B.terrain.quad(prevRow[k], prevRow[k + 1], row[k + 1], row[k]);
+        }
       }
       prevRow = row;
     }
 
     // --- pier avoidance against lower ghost mainlines (e.g. Dingjin flyover over 國1/國10)
     const avoidMainPier = (px, pz, py) => {
+      if (network && network.onLowerRoad(px, pz, py)) return true;
       for (const g of route.ghosts) {
         if (py <= g.y + 1.5) continue;
         const sgn = g.mode === 'continue' ? 1 : -1;
@@ -793,35 +847,9 @@ export function createChunkBuilder(THREE, route, mats) {
       return false;
     };
 
-    // --- mask a ghost mainline or interchange stub wherever it overlaps our main route
-    function maskStripAgainstRoute(strip) {
-      for (let i = 0; i < strip.n; i++) {
-        const [cx, cz] = strip.point(i, 0);
-        const p = route.project(cx, cz, null);
-        const f = route.frame(p.s);
-        const sy = strip.y[i];
-        const dy = Math.abs(sy - f.y);
-        const stripHalf = Math.max(Math.abs(strip.cs.left[i]), strip.cs.outer[i]);
-        // Never drop a strip pier onto or through the main carriageway
-        if (sy >= f.y - 1.0 && p.u >= f.left - stripHalf - 2.5 && p.u <= f.outer + stripHalf + 2.5) {
-          strip.flags.noPier[i] = 1;
-        }
-        // When near the same level as our route, suppress overlapping rails, median, lamp poles and asphalt
-        if (dy < 3.0 && Math.abs(p.u) < stripHalf + Math.max(Math.abs(f.left), f.outer) + 4) {
-          if (p.u >= f.left - stripHalf * 0.5 && p.u <= f.outer + stripHalf * 0.5) strip.flags.noMedian[i] = 1;
-          if (p.u >= f.left - 1.8 && p.u <= f.outer + 1.8) strip.flags.skipSurface[i] = 1;
-          const [lx, lz] = strip.point(i, strip.cs.left[i]);
-          const pl = route.project(lx, lz, p.s);
-          if (pl.u >= f.left - 1.2 && pl.u <= f.outer + 1.2) strip.flags.noRailL[i] = 1;
-          const [rx, rz] = strip.point(i, strip.cs.outer[i]);
-          const pr = route.project(rx, rz, p.s);
-          if (pr.u >= f.left - 1.2 && pr.u <= f.outer + 1.2) strip.flags.noRailR[i] = 1;
-        }
-      }
-    }
-
     // --- our road --------------------------------------------------------------------------
     buildRoadBody(B, route, i0, i1, ox, oz, inst, { avoidPier: avoidMainPier });
+    if (roadOnly) return assemble();   // interchange ramps / mainlines: the road alone (scenery: the routes)
     for (const sp of route.scooterPaths) buildScooterPath(B, route, sp, i0, i1, ox, oz, inst);
     for (const o of route.overhead) buildOverhead(B, route, o, i0, i1, ox, oz, inst);
 
@@ -845,9 +873,10 @@ export function createChunkBuilder(THREE, route, mats) {
 
     // --- junctions ---------------------------------------------------------------------------
     for (const j of route.junctions) {
-      if (j.s < route.s[i0] || j.s >= route.s[i1]) continue;
+      if (j.s < route.s[i0] || j.s >= route.s[i1] || sh[j.i]) continue;   // shadowed: the other road draws it
       const jy = route.y[j.i], jgy = route.groundY[j.i];
       if (j.kind === 'interchange') {
+        if (network) continue;   // drawn from OSM (routes/interchanges.json) as roads of the network
         for (const leg of j.legsGeo) {
           const base = route.frame(j.s);
           const [sx, sz] = route.point(j.i, base.outer - 2.2);
@@ -918,10 +947,9 @@ export function createChunkBuilder(THREE, route, mats) {
     }
 
     // --- noise barriers (freeway through built-up areas, seeded stretches) ------------------
-    const noise = new Builder(), noiseTop = new Builder();
     if (route.kind[i0] === 2 && route.env[i0] > 0 && rand() < 0.65) {
       for (const sgn of [1, -1]) {
-        const skip = i => cs.median[i] < 0.5 || cs.opp[i] < 0.9 || (sgn > 0 ? route.flags.noRailR[i] : route.flags.noRailL[i]);
+        const skip = i => sh[i] || cs.median[i] < 0.5 || cs.opp[i] < 0.9 || (sgn > 0 ? route.flags.noRailR[i] : route.flags.noRailL[i]);
         const u = sgn > 0 ? i => cs.outer[i] + 0.5 : i => cs.left[i] - 0.5;
         wall(noise, route, i0, i1, u, i => route.y[i] + 0.95, i => route.y[i] + 2.6, ox, oz, 1, skip);
         wall(noiseTop, route, i0, i1, u, i => route.y[i] + 2.6, i => route.y[i] + 4.3, ox, oz, 1, skip);
@@ -930,6 +958,7 @@ export function createChunkBuilder(THREE, route, mats) {
 
     // --- lamps -------------------------------------------------------------------------------
     for (let i = i0; i < i1; i++) {
+      if (sh[i]) continue;
       const sv = route.s[i], yy = route.y[i];
       if (cs.median[i] > 0.5) {
         if (sv % 60 < route.step) {
@@ -952,8 +981,6 @@ export function createChunkBuilder(THREE, route, mats) {
     }
 
     // --- roadside: buildings, fields, trees -------------------------------------------------
-    const bld = new Builder(), fac = new Builder(), roofs = new Builder(), arcade = new Builder(), fieldB = new Builder();
-    const trunks = [], crowns = [], crownsDark = [];
     const placeTree = (px, pz, scale, gy = 0) => {
       trunks.push([px - ox, gy - 0.6, pz - oz, 0, scale, 2.2 * scale + 0.6, scale]);
       (rand() < 0.5 ? crowns : crownsDark).push([px - ox, gy + 2.2 * scale + 1.6 * scale, pz - oz, rand() * 6, 2.3 * scale, 2.0 * scale, 2.3 * scale]);
@@ -961,8 +988,9 @@ export function createChunkBuilder(THREE, route, mats) {
     for (const side of [1, -1]) {
       let i = i0 + Math.floor(rand() * 3);
       while (i < i1) {
+        if (sh[i]) { i += 2; continue; }
         const urban = cs.sidewalk[i] > 2.5 && route.kind[i] === 0;
-        const env = route.env[i], gy = route.groundY[i];
+        const env = route.env[i];
         if (urban && route.data.names[route.data.samples.name[i]].name !== '校區聯絡道') {
           const w = env === 2 ? 4.5 + rand() * 4.5 : 6 + rand() * 10;
           const gap = env === 2 ? (rand() < 0.12 ? 6 + rand() * 10 : 0.2) : 4 + rand() * 22;
@@ -975,16 +1003,17 @@ export function createChunkBuilder(THREE, route, mats) {
             const [px, pz] = route.point(i, u);
             const ax = route.tx[i], az = route.tz[i];
             // keep clear of cross streets: test the frontage corners too
-            const ok = [[0, 0], [w / 2, -d / 2], [-w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].every(([p, qd]) => route.clearance(px + ax * p - az * qd * side, pz + az * p + ax * qd * side) > -0.5 && !route.landmarkHit(px + ax * p - az * qd * side, pz + az * p + ax * qd * side, 3)) && route.clearance(px, pz) > d / 2 - 1;
+            const ok = [[0, 0], [w / 2, -d / 2], [-w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].every(([p, qd]) => clear(px + ax * p - az * qd * side, pz + az * p + ax * qd * side) > -0.5 && !route.landmarkHit(px + ax * p - az * qd * side, pz + az * p + ax * qd * side, 3)) && clear(px, pz) > d / 2 - 1;
             if (ok) {
+              const gy = Math.min(route.groundAtU(i, u - side * d / 2), route.groundAtU(i, u + side * d / 2));
               const col = FACADE_COLOURS[Math.floor(rand() * FACADE_COLOURS.length)];
               box(bld, px - ox, pz - oz, gy + 3.4, w, d, h - 3.4, ax, az, col, [3, 3.2], roofs);
               const [qx, qz] = route.point(i, u + side * (env === 2 ? 1.6 : 0));
               box(arcade, qx - ox, qz - oz, gy - 2.5, w * 0.98, d - (env === 2 ? 3.2 : 0), 5.9, ax, az, [1, 1, 1]);
             }
           } else if (rand() < 0.6) {
-            const [px, pz] = route.point(i, side * (edge + 3 + rand() * 6));
-            if (route.clearance(px, pz) > 1.5 && !route.landmarkHit(px, pz, 1)) placeTree(px, pz, 0.8 + rand() * 0.5, gy);
+            const ut = side * (edge + 3 + rand() * 6), [px, pz] = route.point(i, ut);
+            if (clear(px, pz) > 1.5 && !route.landmarkHit(px, pz, 1)) placeTree(px, pz, 0.8 + rand() * 0.5, route.groundAtU(i, ut));
           }
           i += Math.max(1, Math.round((w + gap) / route.step));
           continue;
@@ -992,24 +1021,25 @@ export function createChunkBuilder(THREE, route, mats) {
         i += 2 + Math.floor(rand() * 4);
         if (i >= i1) break;
         const near = side > 0 ? cs.outer[i] + 6 : -cs.left[i] + 6;
-        const env2 = route.env[i], gy2 = route.groundY[i];
+        const env2 = route.env[i];
         const r = rand();
         if (r < 0.55) {
-          const [px, pz] = route.point(i, side * (near + rand() * 70));
-          if (route.clearance(px, pz) > 3 && !route.landmarkHit(px, pz, 1)) placeTree(px, pz, 0.9 + rand() * 0.8, gy2);
+          const ut = side * (near + rand() * 70), [px, pz] = route.point(i, ut);
+          if (clear(px, pz) > 3 && !route.landmarkHit(px, pz, 1)) placeTree(px, pz, 0.9 + rand() * 0.8, route.groundAtU(i, ut));
         } else if (r < 0.62 + env2 * 0.12) {
           const big = env2 > 0 || rand() < 0.4;
           const w = big ? 20 + rand() * 40 : 8 + rand() * 6, d = big ? 15 + rand() * 25 : 7 + rand() * 4;
           const h = big ? 6 + rand() * 6 : 3.4 * (1 + Math.floor(rand() * 3));
-          const [px, pz] = route.point(i, side * (near + 25 + rand() * 120 + d / 2));
-          if (route.clearance(px, pz) > Math.max(w, d) / 2 + 4 && !route.landmarkHit(px, pz, Math.max(w, d) / 2 + 3)) {
+          const ub = side * (near + 25 + rand() * 120 + d / 2), [px, pz] = route.point(i, ub);
+          if (clear(px, pz) > Math.max(w, d) / 2 + 4 && !route.landmarkHit(px, pz, Math.max(w, d) / 2 + 3)) {
+            const gy2 = Math.min(...[-1, 1].map(k => route.groundAtU(i, ub + k * d / 2)), route.groundAtU(i, ub));
             const col = big ? [0.78 + rand() * 0.1, 0.80 + rand() * 0.08, 0.80 + rand() * 0.08] : FACADE_COLOURS[Math.floor(rand() * FACADE_COLOURS.length)];
             box(big ? fac : bld, px - ox, pz - oz, gy2 - 2.5, w, d, h + 2.5, route.tx[i], route.tz[i], col, big ? [4, 8] : [3, 3.2], roofs);
           }
         } else if (env2 === 0 && r < 0.8) {
-          const [px, pz] = route.point(i, side * (near + 10 + rand() * 60));
-          const w = 30 + rand() * 40, d = 20 + rand() * 30;
-          if (route.clearance(px, pz) > Math.max(w, d) / 2 && !route.landmarkHit(px, pz, Math.max(w, d) / 2)) {
+          const uf = side * (near + 10 + rand() * 60), [px, pz] = route.point(i, uf);
+          const w = 30 + rand() * 40, d = 20 + rand() * 30, gy2 = route.groundAtU(i, uf);
+          if (clear(px, pz) > Math.max(w, d) / 2 && !route.landmarkHit(px, pz, Math.max(w, d) / 2)) {
             const ax = route.tx[i], az = route.tz[i], bx = -az, bz = ax;
             const cs4 = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([p, qq]) => fieldB.vertex(px - ox + ax * p + bx * qq, gy2 - 0.12, pz - oz + az * p + bz * qq, 0, 1, 0));
             fieldB.quad(cs4[0], cs4[3], cs4[2], cs4[1]);
@@ -1024,7 +1054,7 @@ export function createChunkBuilder(THREE, route, mats) {
     // --- signs (southbound + northbound) ----------------------------------------------------
     function addSignList(list, dir) {
       for (const sg of list || []) {
-        if (sg.s < route.s[i0] || sg.s >= route.s[i1]) continue;
+        if (sg.s < route.s[i0] || sg.s >= route.s[i1] || sh[route.indexAt(sg.s)]) continue;
         const f = route.frame(sg.s), yaw = Math.atan2(-f.tx * dir, -f.tz * dir);
         const sgn = new THREE.Group();
         if (sg.kind === 'gantry' || sg.kind === 'exit') {
@@ -1063,6 +1093,7 @@ export function createChunkBuilder(THREE, route, mats) {
     // beside a slow road --------------------------------------------------------------------
     for (let i = i0; i < i1; i++) {
       const sepHere = cs.sep[i] > 0.6 && cs.fast[i] > 0;
+      if (sh[i]) continue;
       if ((!sepHere && (cs.island[i] < 0.6 || Math.round(route.lanes[i]) < 3)) || route.flags.box[i]) continue;
       if (route.s[i] % 140 >= route.step) continue;
       const us = [];
@@ -1104,10 +1135,13 @@ export function createChunkBuilder(THREE, route, mats) {
     }
     const startCampus = route.data.campusLinks?.heping?.end === 'start' ? '和平校區' : '燕巢校區';
     const endCampus = startCampus === '和平校區' ? '燕巢校區' : '和平校區';
-    if (i0 === 0) addCampusGate(1, startCampus, -1);
-    if (i1 === route.n - 1) addCampusGate(route.length - 1, endCampus, 1);
+    if (i0 === 0 && !sh[0]) addCampusGate(1, startCampus, -1);
+    if (i1 === route.n - 1 && !sh[route.n - 1]) addCampusGate(route.length - 1, endCampus, 1);
+
+    return assemble();
 
     // --- assemble ---------------------------------------------------------------------------
+    function assemble() {
     add(B.terrain.build(THREE), mats.terrain, 'terrain');
     add(B.road.build(THREE), mats.asphalt, 'road');
     add(B.roadFreeway.build(THREE), mats.asphaltFreeway, 'road');
@@ -1135,6 +1169,7 @@ export function createChunkBuilder(THREE, route, mats) {
       const m = instanced(geo, mat, list); if (m) { m.name = name; group.add(m); }
     }
     return group;
+    }
   };
 }
 
