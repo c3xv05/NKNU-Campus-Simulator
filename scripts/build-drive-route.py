@@ -714,6 +714,7 @@ def twin_snap(route_id, points, attrs):
         grid.setdefault((int(tx_[i] // 50), int(tz_[i] // 50)), []).append(i)
     n = len(points)
     hit = [None] * n
+    beside_ramp = [False] * n   # the twin route is on one of its ramps close by
     for j in range(n):
         x, z = points[j]
         a, b = points[max(0, j - 3)], points[min(n - 1, j + 3)]
@@ -730,6 +731,8 @@ def twin_snap(route_id, points, attrs):
                     d = math.hypot(x - px, z - pz)
                     if best is None or d < best[0]:
                         best = (d, i + t, px, pz, (dx * ex + dz * ez) / L / el, i)
+        if best and best[0] < 60.0 and tname[best[5]]['kind'] == 'ramp':
+            beside_ramp[j] = True
         if not best or best[0] > TWIN_MAX or best[4] > -0.9:
             continue
         tn = tname[best[5]]
@@ -757,6 +760,21 @@ def twin_snap(route_id, points, attrs):
         if hit[j]:
             k = j
         nxt[j] = k
+    # interchange ramps keep their own line and heights (their ends are solved against them), and
+    # so does the road beside the twin's ramps: there the transition lies on the snapped side
+    ramp_d = [math.inf] * n
+    k = None
+    for j in range(n):
+        if attrs[j]['kind'] == 'ramp' or (beside_ramp[j] and not hit[j]):
+            k = j
+        if k is not None:
+            ramp_d[j] = arc[j] - arc[k]
+    k = None
+    for j in range(n - 1, -1, -1):
+        if attrs[j]['kind'] == 'ramp' or (beside_ramp[j] and not hit[j]):
+            k = j
+        if k is not None:
+            ramp_d[j] = min(ramp_d[j], arc[k] - arc[j])
     res, out_attr = [], []
     for j in range(n):
         cands = [k for k in (last[j], nxt[j]) if k is not None and abs(arc[k] - arc[j]) < TWIN_FADE]
@@ -768,6 +786,8 @@ def twin_snap(route_id, points, attrs):
         w = t * t * (3 - 2 * t)
         e = max(0.0, min(1.0, min(arc[j], arc[-1] - arc[j]) / TWIN_END))
         w *= e * e * (3 - 2 * e)
+        r = max(0.0, min(1.0, ramp_d[j] / TWIN_FADE))
+        w *= r * r * (3 - 2 * r)
         ox, oz = hit[k][2] - points[k][0], hit[k][3] - points[k][1]
         res.append((points[j][0] + ox * w, points[j][1] + oz * w))
         out_attr.append(dict(attrs[j], twin=w))
