@@ -511,10 +511,11 @@ function roadQuad(B, r, sA, sB, u0, u1, yOff, ox, oz) {
 function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
   const cs = r.cs, f = r.flags, Y = r.y, GY = r.groundY || new Float32Array(r.n);
   const clr = i => Y[i] - GY[i];
-  const elevated = i => clr(i) > 0.8;
+  const isSwitchRamp = !!r.switchRamp;
+  const elevated = i => clr(i) > (isSwitchRamp ? 0.15 : 0.8);
   const skipSurf = i => !!f.skipSurface[i];
   // surface
-  ribbon(opt.under ? B.under : (r.kind[i0] === 2 ? B.roadFreeway : B.road), r, i0, i1, i => cs.left[i], i => cs.outer[i], 0.02 + (r.roadOffset || 0), ox, oz, skipSurf);
+  ribbon(opt.under ? B.under : (r.kind[i0] === 2 || isSwitchRamp ? B.roadFreeway : B.road), r, i0, i1, i => cs.left[i], i => cs.outer[i], 0.02 + (isSwitchRamp ? -0.003 : (r.roadOffset || 0)), ox, oz, skipSurf);
   // sidewalks & curbs
   const noWalkR = i => cs.sidewalk[i] < 0.6 || f.noWalkR[i] || elevated(i) || skipSurf(i);
   const noWalkL = i => cs.sidewalk[i] < 0.6 || f.noWalkL[i] || elevated(i) || skipSurf(i);
@@ -539,6 +540,30 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
     const has = i => Math.round(r.lanes[i]) > k, atSep = i => hasSep(i) && k === cs.fast[i];
     line(B.white, i => laneLine(i, k), true, i => !has(i) || inBox(i) || atSep(i));
     line(B.white, i => -laneLine(i, k), true, i => !has(i) || !twoWay(i) || inBox(i) || atSep(i));
+  }
+  // Switchable ramp markings: directional forward arrows & deceleration transverse stripes (台灣國道匝道標線)
+  if (isSwitchRamp) {
+    for (let i = i0; i < i1; i++) {
+      if (skipSurf(i) || skipSurf(Math.min(r.n - 1, i + 2))) continue;
+      const sv = r.s[i];
+      if (sv > 20 && sv < r.length - 25 && sv % 64 < r.step) {
+        const sA = Math.max(0, sv - 2.2), sB = Math.min(r.length, sv + 1.8), sTip = Math.min(r.length, sv + 3.8);
+        roadQuad(B.white, r, sA, sB, -0.18, 0.18, 0.055, ox, oz);
+        const fBase = r.frame(sB), fTip = r.frame(sTip);
+        const p = (fr, u) => { const uc = r.clampU(fr.i, u); return [fr.x - fr.tz * uc - ox, fr.z + fr.tx * uc - oz]; };
+        const [lx, lz] = p(fBase, -0.75), [rx, rz] = p(fBase, 0.75), [tx2, tz2] = p(fTip, 0);
+        const va = B.white.vertex(lx, fBase.y + 0.055, lz, 0, 1, 0);
+        const vb = B.white.vertex(rx, fBase.y + 0.055, rz, 0, 1, 0);
+        const vc = B.white.vertex(tx2, fTip.y + 0.055, tz2, 0, 1, 0);
+        B.white.idx.push(va, vb, vc);
+      }
+      // Deceleration transverse stripes (減速標線) near the lower half of an exit ramp
+      if (r.y[0] > r.y[r.n - 1] + 2 && sv > r.length * 0.55 && sv < r.length * 0.85 && sv % 28 < r.step) {
+        for (const ds of [0, 1.4, 2.8]) {
+          if (sv + ds + 0.35 < r.length) roadQuad(B.white, r, sv + ds, sv + ds + 0.35, cs.ownA[i] + 0.25, cs.ownB[i] - 0.25, 0.055, ox, oz);
+        }
+      }
+    }
   }
   if (cs.sep) {   // separator island: kerbed planted strip with edge lines, open across junctions
     const noSep = i => !hasSep(i) || f.box[i] || skipSurf(i);
@@ -582,7 +607,7 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
   wall(B.concrete, r, i0, i1, () => -0.3, i => Y[i], i => Y[i] + 0.85, ox, oz, -1, noMedian);
   ribbon(B.concrete, r, i0, i1, () => -0.3, () => 0.3, 0.85, ox, oz, noMedian);
 
-  // guardrails at grade, concrete parapets on viaducts
+  // guardrails at grade, concrete parapets on viaducts & switchable ramps (with solid retaining wall to ground)
   const sides = [
     { u: i => cs.outer[i] + 0.3, sgn: 1, off: f.noRailR, on: opt.railR ?? true },
     { u: i => cs.left[i] - 0.3, sgn: -1, off: f.noRailL, on: opt.railL ?? true },
@@ -601,11 +626,24 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
     const uIn = i => sd.u(i) - sd.sgn * 0.2, uOut = i => sd.u(i) + sd.sgn * 0.1;
     wall(B.concrete, r, i0, i1, uIn, i => Y[i], i => Y[i] + 0.95, ox, oz, -sd.sgn, para);
     ribbon(B.concrete, r, i0, i1, sd.sgn > 0 ? uIn : uOut, sd.sgn > 0 ? uOut : uIn, 0.95, ox, oz, para);
-    // deck fascia (outer face) down to the deck underside, or to the ground on low ramps
-    wall(B.deck, r, i0, i1, uOut, i => Math.max(GY[i], Y[i] - DECK), i => Y[i] + 0.95, ox, oz, sd.sgn, i => clr(i) < 0.25 || sd.off[i] || skipSurf(i));
+    // deck fascia (outer face): on switchable ramps with clr <= DECK + 0.6, extend solid retaining wall to ground
+    const fasciaBot = i => isSwitchRamp && clr(i) <= DECK + 0.6 ? GY[i] - 0.5 : Math.max(GY[i] - 0.3, Y[i] - DECK);
+    wall(B.deck, r, i0, i1, uOut, fasciaBot, i => Y[i] + 0.95, ox, oz, sd.sgn, i => clr(i) < (isSwitchRamp ? 0.1 : 0.25) || sd.off[i] || skipSurf(i));
   }
   // deck underside
   ribbon(B.deckUnder, r, i0, i1, i => cs.left[i] - 0.4, i => cs.outer[i] + 0.4, -DECK, ox, oz, i => clr(i) < DECK + 0.4 || skipSurf(i), true);
+  // ramp street lamps along the outer parapet (every 36 m)
+  if (isSwitchRamp) {
+    for (let i = i0; i < i1; i++) {
+      if (skipSurf(i) || r.s[i] % 36 >= r.step) continue;
+      const sg = !f.noRailR[i] ? 1 : !f.noRailL[i] ? -1 : 0;
+      if (!sg) continue;
+      const uPole = sg > 0 ? cs.outer[i] + 0.25 : cs.left[i] - 0.25;
+      const [px, pz] = r.point(i, uPole), [hx, hz] = r.point(i, uPole - sg * 1.8);
+      inst.poles.push([px - ox, Y[i] + 0.6, pz - oz, 0, 1.3, 9.2, 1.3]);
+      inst.heads.push([hx - ox, Y[i] + 9.7, hz - oz, Math.atan2(-r.tz[i], r.tx[i]), 1, 1, 1]);
+    }
+  }
   // piers
   for (let i = i0; i < i1; i++) {
     if (f.noPier[i] || skipSurf(i) || clr(i) < DECK + 1.2 || (r.s[i] % PIER_SPACING) >= (r.s[i + 1] - r.s[i])) continue;
@@ -852,6 +890,58 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
     if (roadOnly) return assemble();   // interchange ramps / mainlines: the road alone (scenery: the routes)
     for (const sp of route.scooterPaths) buildScooterPath(B, route, sp, i0, i1, ox, oz, inst);
     for (const o of route.overhead) buildOverhead(B, route, o, i0, i1, ox, oz, inst);
+
+    // --- switchable interchange gore markings (台灣高速公路出入口白色楔形槽化線＋穿越虛線＋鼻端防撞桶)
+    for (const g of route.gores || []) {
+      if (g.sNose < route.s[i0] || g.sNose >= route.s[i1]) continue;
+      const fN = route.frame(Math.max(0, Math.min(route.length, g.sNose)));
+      const innerSide = fN.island > 0.6 && g.side < 0;
+      const uBase = innerSide ? g.dir * fN.ownA : g.dir * fN.ownB;
+      const uSign = innerSide ? -g.dir : g.dir * g.side;
+      const sDir = (g.isExit ? 1 : -1) * g.dir;   // direction from gore tip toward physical nose
+      const L = 32, W = 3.2, sTip = Math.max(0, Math.min(route.length, g.sNose - sDir * L));
+      const pAt = (sv, u) => {
+        const fr = route.frame(Math.max(0, Math.min(route.length, sv)));
+        const uc = route.clampU(fr.i, u);
+        return [fr.x - fr.tz * uc - ox, fr.y + 0.055, fr.z + fr.tx * uc - oz];
+      };
+      const quadW = (a, b, c, d) => {
+        const va = B.white.vertex(a[0], a[1], a[2], 0, 1, 0), vb = B.white.vertex(b[0], b[1], b[2], 0, 1, 0);
+        const vc = B.white.vertex(c[0], c[1], c[2], 0, 1, 0), vd = B.white.vertex(d[0], d[1], d[2], 0, 1, 0);
+        B.white.quad(va, vb, vc, vd);
+      };
+      // V-shaped 15 cm white border lines of the gore wedge
+      for (let t = 0; t < L; t += 4) {
+        const t1 = Math.min(L, t + 4), s0 = sTip + sDir * t, s1 = sTip + sDir * t1;
+        const w0 = (t / L) * W, w1 = (t1 / L) * W;
+        // Main-lane edge of wedge
+        quadW(pAt(s0, uBase - 0.08), pAt(s0, uBase + 0.08), pAt(s1, uBase + 0.08), pAt(s1, uBase - 0.08));
+        // Ramp-side slanted edge of wedge
+        quadW(pAt(s0, uBase + uSign * (w0 - 0.08)), pAt(s0, uBase + uSign * (w0 + 0.08)), pAt(s1, uBase + uSign * (w1 + 0.08)), pAt(s1, uBase + uSign * (w1 - 0.08)));
+      }
+      // 45° white chevron hatching stripes inside the gore wedge (寬 0.45 m，間距 2.0 m)
+      for (let t = 3; t <= L - 1.5; t += 2.0) {
+        const w = (t / L) * W;
+        if (w < 0.35) continue;
+        const sIn = sTip + sDir * t, sOut = sTip + sDir * Math.max(0, t - w * 0.75);
+        const ds = sDir * 0.45;
+        quadW(pAt(sIn, uBase + uSign * 0.12), pAt(sOut, uBase + uSign * (w - 0.12)), pAt(sOut + ds, uBase + uSign * (w - 0.12)), pAt(sIn + ds, uBase + uSign * 0.12));
+      }
+      // Thick white dashed diverge/merge line (穿越虛線) upstream of the gore tip
+      for (let d = 2; d < 52; d += 4) {
+        const sA = Math.max(0, Math.min(route.length, sTip - sDir * (d + 2)));
+        const sB = Math.max(0, Math.min(route.length, sTip - sDir * d));
+        if (Math.abs(sB - sA) > 0.5) roadQuad(B.white, route, Math.min(sA, sB), Math.max(sA, sB), uBase - 0.1, uBase + 0.1, 0.055, ox, oz);
+      }
+      // Yellow-black gore nose crash attenuator drums (鼻端防撞桶)
+      for (let k = 0; k < 3; k++) {
+        const [bx, by, bz] = pAt(g.sNose + sDir * (k * 1.1), uBase + uSign * (W * 0.45 + k * 0.18));
+        const drum = new THREE.Mesh(cylinder, mats.yellow);
+        drum.scale.set(3.2, 0.95, 3.2); drum.position.set(bx, by - 0.05, bz); group.add(drum);
+        const cap = new THREE.Mesh(cylinder, mats.signalBody);
+        cap.scale.set(3.3, 0.18, 3.3); cap.position.set(bx, by + 0.85, bz); group.add(cap);
+      }
+    }
 
     // --- ghost mainlines anchored in this chunk -------------------------------------------
     for (const g of route.ghosts) {
