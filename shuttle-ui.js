@@ -6,6 +6,7 @@ export function mountShuttleUI({ campus, onBoard }) {
   const style = document.createElement('style');
   style.textContent = `
     #shuttlePrompt{position:fixed;left:50%;bottom:max(76px,calc(env(safe-area-inset-bottom) + 64px));transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:8px;background:#4e6b5cee;color:#f4f1ea;border:1px solid #d9d2c5aa;border-radius:14px;padding:8px 14px;box-shadow:0 4px 16px #0004}
+    #shuttlePrompt[hidden]{display:none}
     #shuttlePrompt button{background:#e8cfc2;color:#2f3633;border:none;border-radius:10px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer;min-height:38px}
     #shuttleDialog{background:#5f6b66;color:#f4f1ea;border:1px solid #d9d2c5aa;border-radius:18px;padding:20px 22px;max-width:420px;width:calc(100vw - 32px);box-shadow:0 12px 36px #0007}
     #shuttleDialog::backdrop{background:#2d3431aa}
@@ -21,12 +22,12 @@ export function mountShuttleUI({ campus, onBoard }) {
   const prompt = document.createElement('div');
   prompt.id = 'shuttlePrompt';
   prompt.hidden = true;
-  prompt.innerHTML = `<span>🚌 校車候車處</span><button type="button" id="shuttleOpenBtn">搭乘校車前往${dest}</button>`;
+  prompt.innerHTML = `<span>🚌 校車刷卡機 · 要搭校車嗎？</span><button type="button" id="shuttleOpenBtn">刷卡搭乘往${dest}（E）</button>`;
   document.body.append(prompt);
 
   const dialog = document.createElement('dialog');
   dialog.id = 'shuttleDialog';
-  dialog.innerHTML = `<h3>🚌 高師大校車時刻表</h3><p>往${dest}（國道路線 · 乘客窗邊視角＋車內廣播）<br>選擇班次立即上車出發：</p><div class="shuttle-list"></div><button type="button" id="shuttleClose">關閉</button>`;
+  dialog.innerHTML = `<h3>🚌 高師大校車時刻表</h3><p>往${dest}（國道路線 · 乘客窗邊視角＋車內廣播）<br>選擇班次立即刷卡上車出發：</p><div class="shuttle-list"></div><button type="button" id="shuttleClose">關閉</button>`;
   document.body.append(dialog);
 
   const list = dialog.querySelector('.shuttle-list');
@@ -43,6 +44,8 @@ export function mountShuttleUI({ campus, onBoard }) {
 
   return {
     setVisible(v) { prompt.hidden = !v; },
-    open() { dialog.showModal(); },
+    isVisible() { return !prompt.hidden; },
+    isOpen() { return dialog.open; },
+    open() { if (!dialog.open) dialog.showModal(); },
   };
 }
