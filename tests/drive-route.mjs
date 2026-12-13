@@ -340,5 +340,17 @@ assert(net.roads.filter(r=>!r.full).every(r=>!r.allows.includes('scooter')),'sco
   assert(snet.byId['highway-north'].overheadGantries.some(g=>g.kind==='hw-exit'),'highway-north overhead gantries');
   assert(snet.byId['surface-n10'].overheadGantries.filter(g=>g.kind==='sf-advance'||g.kind==='sf-enter').length>=4,'surface-n10 overhead gantries');
   assert(ramps.every(r=>Array.isArray(r.overheadGantries)&&r.overheadGantries.length===1),'ramp overhead gantries');
+  // Highway city approach uses 中正一路 -> 五福一路 -> 和平一路 (user 2026-12-13), not 輔仁路/四維路
+  for(const id of ['highway','highway-north']){
+    const nms=snet.byId[id].data.names.map(x=>x.name);
+    assert(nms.includes('中正一路')&&nms.includes('五福一路')&&nms.includes('和平一路')&&!nms.includes('輔仁路')&&!nms.includes('四維一路'),id+' city route '+nms);
+  }
+  // Climbing entrance ramps stay laterally clear of the freeway deck while below deck height (zero floor-clipping)
+  for(const r of ramps.filter(x=>x.y[x.n-1]>x.y[0]+1.5)){
+    for(let i=r.iLeave+8;i<r.iJoin;i++){
+      const p=r.targetRoute.project(r.x[i],r.z[i],null),f=r.targetRoute.frame(Math.max(0,Math.min(r.targetRoute.length,p.s)));
+      if(r.y[i]-f.y<-0.15)assert(Math.abs(p.u)>=f.outer+1.5,'climbing ramp under freeway deck '+r.id+' i='+i+' u='+p.u);
+    }
+  }
 }
 console.log('drive-route: ok highway',Math.round(route.length),'m; highway-north',Math.round(nr.length),'m; surface',Math.round(sr.length),'m',sr.signals.length,'signals; surface-n10',Math.round(n10.length),'m',n10.signals.length,'signals');

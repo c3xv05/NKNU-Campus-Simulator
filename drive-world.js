@@ -208,9 +208,9 @@ export function createRoute(data, { terrain = null, network = false } = {}) {
       j.oppStopS = raw.s + boxHalf + 4.5;
     } else if (raw.kind === 'interchange') {
       for (const rel of raw.legs) {
-        const exit = Math.abs(rel) < 90;
-        if (exit) mark(fl.noRailR, raw.s - 10, raw.s + 170); else mark(fl.noRailR, raw.s - 170, raw.s + 10);
-        const [dx, dz] = legDirection(tx[i], tz[i], exit ? Math.max(6, rel) : Math.min(-6 + 180, Math.abs(rel)) * Math.sign(rel || 1));
+        const exit = Math.abs(rel) < 90, railFlag = rel < 0 ? fl.noRailL : fl.noRailR;
+        if (exit) mark(railFlag, raw.s - 10, raw.s + 170); else mark(railFlag, raw.s - 170, raw.s + 10);
+        const [dx, dz] = legDirection(tx[i], tz[i], exit ? Math.max(6, Math.abs(rel)) * Math.sign(rel || 1) : Math.min(-6 + 180, Math.abs(rel)) * Math.sign(rel || 1));
         j.legsGeo.push({ rel, exit, dx, dz });
         if (!network) for (let t = 0; t < 330; t += 8) addPoint(x[i] + dx * t, z[i] + dz * t, 8);
       }
@@ -1083,12 +1083,13 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
         if ((network && !network.singleRoute) || j.skipStub) continue;   // drawn from OSM as switchable ramp(s)
         for (const leg of j.legsGeo) {
           const base = route.frame(j.s);
-          const [sx, sz] = route.point(j.i, base.outer - 2.2);
+          const leftSide = leg.rel < 0;
+          const [sx, sz] = route.point(j.i, leftSide ? base.left + 2.2 : base.outer - 2.2);
           const L = 320;
           const height = leg.exit ? t => Math.max(jgy, jy - 0.045 * Math.max(0, t - 60)) : t => Math.max(jgy, jy - 0.045 * Math.max(0, L - t - 60));
           const x0 = leg.exit ? sx : sx + leg.dx * L, z0 = leg.exit ? sz : sz + leg.dz * L;
           const strip = makeStraight({ x0, z0, dx: leg.exit ? leg.dx : -leg.dx, dz: leg.exit ? leg.dz : -leg.dz, length: L, kindName: 'ramp', lanes: 1, height, groundHeight: () => jgy, roadOffset: -0.004 });
-          for (let i = 0; i < strip.n; i++) if (leg.exit ? strip.s[i] < 150 : strip.s[i] > L - 150) strip.flags.noRailL[i] = 1;
+          for (let i = 0; i < strip.n; i++) if (leg.exit ? strip.s[i] < 150 : strip.s[i] > L - 150) (leftSide ? strip.flags.noRailR : strip.flags.noRailL)[i] = 1;
           maskStripAgainstRoute(strip);
           buildRoadBody(B, strip, 0, strip.n - 1, ox, oz, inst, { under: true });
         }

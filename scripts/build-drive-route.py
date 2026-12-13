@@ -21,28 +21,26 @@ RULES = {
     'highway': [
         ('', 'urban', 1, 30),            # campus access road (unnamed depart step)
         ('深中路', 'urban', 2, 60), ('深興路', 'urban', 2, 60), ('大仁路', 'urban', 2, 60),
-        ('橫山路', 'urban', 2, 60), ('嘉保路', 'urban', 1, 50),
+        ('橫山路', 'urban', 2, 60), ('嘉保路', 'urban', 2, 50),
         ('燕巢交流道', 'ramp', 1, 50),
         ('高雄支線', 'freeway', 2, 100),
         ('鼎金系統交流道', 'ramp', 2, 60),
         ('中山高速公路', 'freeway', 3, 100),
         ('高雄交流道', 'ramp', 2, 50),
-        ('中正一路', 'urban', 3, 60), ('輔仁路', 'urban', 1, 40),
-        # 四維一路 (eastern section, OSM tertiary two-way, untagged lanes) and 四維二路: the
-        # NLSC 2024 orthophoto shows a narrow street, one lane each way plus kerb parking.
+        ('中正一路', 'urban', 3, 50), ('五福一路', 'urban', 2, 50), ('輔仁路', 'urban', 1, 40),
         ('四維一路', 'urban', 1, 50), ('四維二路', 'urban', 1, 50), ('和平一路', 'urban', 2, 50),
         ('和平校區入口', 'urban', 1, 20),
     ],
     'highway-north': [
         ('', 'urban', 1, 20),            # campus access road (Heping entrance / Yanchao gate)
-        ('和平一路', 'urban', 2, 50), ('四維二路', 'urban', 1, 50), ('四維一路', 'urban', 1, 50),
+        ('和平一路', 'urban', 2, 50), ('五福一路', 'urban', 2, 50), ('四維二路', 'urban', 1, 50), ('四維一路', 'urban', 1, 50),
         ('輔仁路', 'urban', 1, 40), ('中正一路', 'urban', 3, 50),
         ('高雄交流道', 'ramp', 2, 40),
         ('中山高速公路', 'freeway', 3, 100),
         ('鼎金系統交流道', 'ramp', 2, 60),
         ('高雄支線', 'freeway', 2, 100),
         ('燕巢交流道', 'ramp', 1, 40),
-        ('嘉保路', 'urban', 1, 50),
+        ('嘉保路', 'urban', 2, 50),
         ('橫山路', 'urban', 2, 60), ('大仁路', 'urban', 2, 60), ('深興路', 'urban', 2, 60), ('深中路', 'urban', 2, 60),
         ('燕巢校區入口', 'urban', 1, 30),
     ],
