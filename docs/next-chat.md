@@ -1,5 +1,17 @@
 # 新對話接續摘要
 
+## 2026-12-13（校車上下車地點更改：燕巢高斯大樓前候車亭、和平校門圓環左刷卡上車／右下車）
+
+依使用者要求更改兩校區校車上下車位置：
+- **燕巢校區（`index.html`）**：
+  - **上車刷卡**：改於既有高斯大樓前 S05 候車亭南端刷卡機（`siteDetails.gaussStop.reader`，`[-79.05, -183.79]`）半徑 4.5 m 內自動顯示「🚌 校車刷卡機 · 要搭校車嗎？」提示，點選按鈕或按 `E` 開啟校車時刻表刷卡上車；大門步行空氣牆提示同步改導引至高斯候車亭。
+  - **下車位置**：搭校車抵達燕巢（`a.passenger`）改於高斯大樓前候車亭中央人行道（`gaussStop.at(length * 0.5, 0)`，`[-83.22, -192.29]`）下車步行，面朝高斯大樓，避開長椅、柱位與刷卡機感應半徑。
+- **和平校區（`campus-link.js`、`heping-shuttle-stop.js`、`heping.js`）**：
+  - **左半邊上車（`HEPING_SHUTTLE_STOP.reader`）**：校門口附近圓環（中心 `[-95.22, -27.86]`）進校門方向左半邊人行道邊緣（`[-102.42, -45.23]`）新增與高斯候車亭同款 3D 刷卡機（基座／立柱／機身／「上車 刷卡」螢幕＋碰撞阻擋）；步行靠近 4.5 m 內顯示搭車提示，點選按鈕或按 `E` 即可開時刻表上車。
+  - **右半邊下車（`HEPING_SHUTTLE_STOP.alighting`）**：圓環右半邊人行道（`[-88.25, -11.04]`）設為校車抵達和平校區時的乘客下車點，旁設「🚌 校車 下車處」雙面立牌（`[-86.4, -12.6]`，含碰撞且不擋步道）。
+- **共用介面（`shuttle-ui.js`）**：更新提示文字為刷卡機搭車詢問，並匯出 `isVisible()`／`isOpen()` 支援 `E` 鍵互動。
+- **驗證**：新增 `tests/shuttle-stops.mjs`，並通過 `node --check`、`tests/gauss-stop.mjs`、`tests/heping.mjs`、`tests/heping-interiors.mjs`、`tests/cockpit-and-wheel.mjs`、`tests/drive-route.mjs` 與無頭 Chromium 3D 實機驗證。
+
 ## 2026-12-13（兩校區路程：改走中正→五福、上匝道零穿地板、燕巢出口防卡死／逆向、對向匝道修正）
 
 - **下國道改走中正一路 → 五福一路 → 和平一路**：更新 `routes/source/highway-osrm.json`、`highway-north-osrm.json` 與 `scripts/build-drive-route.py`（新增 `五福一路` 2 線、拓寬 `嘉保路` 為 2 線），重建 `routes/highway/route.json`（24.53 km）與 `routes/highway-north/route.json`（24.70 km），不再走輔仁路／四維一、二路。
