@@ -481,6 +481,9 @@ def lane_counts(route_id, points, attrs, lon0, lat0):
     n = len(points)
     vals = osm_values(route_id, points, attrs, lon0, lat0, _osm_lanes)
     out = [v if v is not None else rules[i] for i, v in enumerate(vals)]
+    for i, a in enumerate(attrs):
+        if a['name'] == '嘉保路' and out[i] < rules[i]:
+            out[i] = rules[i]
     flag = [1 if v is not None else 0 for v in vals]
     # merge runs shorter than LANES_MIN_RUN (tagging seams, junction nodes) into the run before
     arc = [0.0]

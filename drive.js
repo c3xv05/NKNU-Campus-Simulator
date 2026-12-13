@@ -114,7 +114,7 @@ const campuses = campusRes.ok ? (await campusRes.json()).campuses : [];
 for (const d of routeDataList) addCampusLandmarks(d, campuses);
 // base map of the 2D maps: Kaohsiung roads, rail, water, districts (fetch-drive-basemap.py, Overture/OSM)
 const basemap = basemapRes.ok ? createBasemap(await basemapRes.json()) : null;
-const net = createNetwork({ routes: ROUTE_ORDER.map((id, k) => ({ id, data: routeDataList[k], info: ROUTES[id] })), interchanges, terrain, singleRoute: true });
+const net = createNetwork({ routes: ROUTE_ORDER.map((id, k) => ({ id, data: routeDataList[k], info: ROUTES[id] })), interchanges, terrain, singleRoute: false });
 // route: the road the car is on (a route or an interchange strip); nav: the route being followed
 let route = net.byId[routeId], data = route.data, nav = route;
 setLoadProgress(100, '載入完成');
@@ -944,18 +944,27 @@ function roadBounds(f, u, s = null) {
     return [lo, hi];
   }
   let [lo, hi] = roadBoundsPlain(f, u, m);
-  // Relax the road edge / median boundary on the side of an active switchable ramp (Plan B)
-  // so the driver can steer smoothly onto the ramp without fighting a kerb wall.
+  // Relax the road edge / median boundary on the side of an active switchable ramp or cross-route
+  // junction (switchZone) so the driver can steer smoothly onto another route without fighting a kerb wall.
   if (s !== null && !car.autopilot && route.full) {
     const ex = nearbyExitRamp(route, s, car.dir);
     if (ex) {
       const uDir = ex.side * car.dir;   // +1 = +u side, -1 = -u side
       if (uDir > 0) hi = Math.max(hi, f.outer + 14);
       else lo = Math.min(lo, f.left - 14);
-      // If leaving across a planted median (e.g. 國10下 → 仁武入口), open the median side too
+      // If leaving across a planted median (e.g. 國10下 → 仁武內側入口), open the median side too
       if (f.island > 0.6) {
         if (car.dir > 0 && ex.side < 0) lo = Math.min(lo, -2);
         if (car.dir < 0 && ex.side < 0) hi = Math.max(hi, 2);
+      }
+    }
+    for (const z of route.switchZones || []) {
+      if (s < z.s0 || s > z.s1 || !usable(z.targetRoad)) continue;
+      if (z.uSide > 0) hi = Math.max(hi, f.outer + 14);
+      else lo = Math.min(lo, f.left - 14);
+      if (f.island > 0.6) {
+        if (z.uSide < 0 && u >= 0) lo = Math.min(lo, -2);
+        if (z.uSide > 0 && u <= 0) hi = Math.max(hi, 2);
       }
     }
   }

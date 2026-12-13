@@ -158,12 +158,14 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
         st.y[i] = Math.max(st.groundY[i], yA + (yB - yA) * sm);
       }
       // For climbing entrance ramps (surface -> elevated freeway), keep the entire climb laterally
-      // outside the freeway deck edge so the ramp NEVER passes up through the highway floor, then
-      // taper smoothly inward onto the freeway's outer lane only after reaching exact deck height.
+      // outside the freeway deck edge so the ramp NEVER passes up through the highway floor, while
+      // staying on the INNER (left) side of the frontage road (澄觀路), then taper smoothly inward
+      // onto the freeway's outer lane only after reaching exact deck height.
       if (yB - yA > 1.5) {
         const mergeSpan = Math.min(20, Math.max(10, st.n - 1 - iJoin));
         const shiftEnd = Math.min(st.n - 1, iJoin + mergeSpan);
-        let hT = toHits[0].s;
+        // Project from null on the first sample (toHits[0].s is ~500 m away at the ramp end!).
+        let hT = null, hF = fromHits[0].s;
         for (let i = iLeave + 1; i < shiftEnd; i++) {
           const p = toQ.project(st.x[i], st.z[i], hT); hT = p.s;
           const fq = toQ.frame(Math.max(0, Math.min(toQ.length, p.s)));
@@ -172,9 +174,18 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
           const sg = p.u >= 0 ? 1 : -1;
           if (Math.abs(p.u) < minU) {
             let w = 1;
-            if (i < iLeave + 8) { const a = (i - iLeave) / 8; w = a * a * (3 - 2 * a); }
+            if (i < iLeave + 4) { const a = (i - iLeave) / 4; w = a * a * (3 - 2 * a); }
             else if (i > iJoin) { const a = 1 - (i - iJoin) / mergeSpan; w = a * a * (3 - 2 * a); }
-            const wantU = p.u + (sg * minU - p.u) * w;
+            let wantU = p.u + (sg * minU - p.u) * w;
+            // Keep ramp strictly on the inner side of the frontage road (never push past its inner lane)
+            if (fromQ && fromQ !== toQ) {
+              const pf = fromQ.project(st.x[i], st.z[i], hF); hF = pf.s;
+              const ff = fromQ.frame(Math.max(0, Math.min(fromQ.length, pf.s)));
+              if (ff.island > 0.6) {
+                const maxInner = Math.max(minU, ff.ownA + 1.2);
+                if (Math.abs(wantU) > maxInner) wantU = sg * maxInner;
+              }
+            }
             st.x[i] = fq.x - fq.tz * wantU;
             st.z[i] = fq.z + fq.tx * wantU;
           }
@@ -245,8 +256,8 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
           if (sy >= f.y - 1.0 && onPaved(f, u, stripHalf + 2.5)) st.flags.noPier[i] = 1;
           if (dy >= 2.2 || u < f.left - stripHalf - 4 || u > f.outer + stripHalf + 4) continue;
           if (dy < 0.85 && onPaved(f, u, stripHalf * 0.5)) st.flags.noMedian[i] = 1;
-          // Same-level paved carriageway: main route draws the shared asphalt; ramp draws itself until flush
-          if (dy < 0.15 && onPaved(f, u, -0.4)) {
+          // Same-level paved carriageway at flush ends: main route draws the shared asphalt; ramp always draws itself on the climb/descent
+          if ((i <= st.iLeave || i >= st.iJoin) && dy < 0.15 && onPaved(f, u, -0.4)) {
             st.flags.skipSurface[i] = 1;
             if (st.shadowBy[i] < 0 || isPreferred) { st.shadow[i] = 1; st.shadowBy[i] = Q.idx; }
           }
@@ -352,6 +363,183 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
     };
   }
 
+  // --- Unified World (user 2026-12-13): all main routes + interchanges in ONE world ----------
+  const mainRoutes = roads.filter(r => r.full);
+  const onPaved = (f, u, pad = 0) => {
+    if (f.island > 0.6) { const au = Math.abs(u); return au >= f.island / 2 - pad && au <= f.outer + pad; }
+    return u >= f.left - pad && u <= f.outer + pad;
+  };
+  for (const Q of mainRoutes) { Q.gores = []; Q.switchZones = []; }
+
+  // 1. Align switchable highway <-> surface ramps (仁武交流道 4 ramps) with smooth cubic elevation,
+  //    strictly on the INNER (left) side of 澄觀路 (surface-n10) and clear of the 國10 deck edge.
+  const hitsMainU = (x, z, y, tx, tz) => {
+    const out = [];
+    for (const Q of mainRoutes) {
+      const near = nearSamples(x, z, 40, R => R === Q);
+      const entry = near.get(Q.idx);
+      if (!entry) continue;
+      const { s, u, f } = locate(Q, x, z, entry[0]);
+      if (s < -2 || s > Q.length + 2) continue;
+      if (u < f.left - 4.5 || u > f.outer + 4.5) continue;
+      if (Math.abs(Q.heightAt(Math.max(0, Math.min(Q.length, s)), u) - y) > 1.5) continue;
+      const dot = tx * f.tx + tz * f.tz;
+      if (Math.abs(dot) < 0.5) continue;
+      out.push({ route: Q, id: Q.id, s, u, f, dir: dot >= 0 ? 1 : -1, dot });
+    }
+    return out;
+  };
+  for (const st of roads) {
+    if (st.full || st.strip.kind !== 'ramp') continue;
+    const fromHits = hitsMainU(st.x[0], st.z[0], st.y[0], st.tx[0], st.tz[0]);
+    const toHits = hitsMainU(st.x[st.n - 1], st.z[st.n - 1], st.y[st.n - 1], st.tx[st.n - 1], st.tz[st.n - 1]);
+    if (!fromHits.length || !toHits.length) continue;
+    const fromHw = fromHits.some(h => isHighwayId(h.id)), toHw = toHits.some(h => isHighwayId(h.id));
+    if (fromHw === toHw) continue;
+    st.switchRamp = true;
+    st.fromHits = fromHits;
+    st.toHits = toHits;
+    fromHits.sort((a, b) => (b.dir > 0 ? 1 : 0) - (a.dir > 0 ? 1 : 0) || a.route.idx - b.route.idx);
+    toHits.sort((a, b) => (b.dir > 0 ? 1 : 0) - (a.dir > 0 ? 1 : 0) || a.route.idx - b.route.idx);
+    st.fromRoute = fromHits[0].route;
+    st.targetRoute = toHits[0].route;
+
+    const fromQ = st.fromRoute, toQ = st.targetRoute;
+    let iLeave = 0, hintF = fromHits[0].s;
+    const maxLeave = Math.floor(st.n * 0.42);
+    for (let i = 0; i <= maxLeave; i++) {
+      const p = fromQ.project(st.x[i], st.z[i], hintF); hintF = p.s;
+      const fq = fromQ.frame(Math.max(0, Math.min(fromQ.length, p.s)));
+      if (onPaved(fq, p.u, 0.5)) iLeave = i;
+      else if (i > 4) break;
+    }
+    let iJoin = st.n - 1, hintT = toHits[0].s;
+    const minJoin = Math.ceil(st.n * 0.58);
+    for (let i = st.n - 1; i >= minJoin; i--) {
+      const p = toQ.project(st.x[i], st.z[i], hintT); hintT = p.s;
+      const fq = toQ.frame(Math.max(0, Math.min(toQ.length, p.s)));
+      if (onPaved(fq, p.u, 0.5)) iJoin = i;
+      else if (i < st.n - 5) break;
+    }
+    st.iLeave = iLeave;
+    st.iJoin = iJoin;
+    hintF = fromHits[0].s;
+    for (let i = 0; i <= iLeave; i++) {
+      const p = fromQ.project(st.x[i], st.z[i], hintF); hintF = p.s;
+      st.y[i] = fromQ.frame(Math.max(0, Math.min(fromQ.length, p.s))).y;
+    }
+    hintT = toHits[0].s;
+    for (let i = st.n - 1; i >= iJoin; i--) {
+      const p = toQ.project(st.x[i], st.z[i], hintT); hintT = p.s;
+      st.y[i] = toQ.frame(Math.max(0, Math.min(toQ.length, p.s))).y;
+    }
+    const yA = st.y[iLeave], yB = st.y[iJoin], span = Math.max(1, iJoin - iLeave);
+    for (let i = iLeave + 1; i < iJoin; i++) {
+      const t = (i - iLeave) / span, sm = t * t * (3 - 2 * t);
+      st.y[i] = Math.max(st.groundY[i], yA + (yB - yA) * sm);
+    }
+    if (yB - yA > 1.5) {
+      const mergeSpan = Math.min(20, Math.max(10, st.n - 1 - iJoin));
+      const shiftEnd = Math.min(st.n - 1, iJoin + mergeSpan);
+      let hT = null, hF = fromHits[0].s;
+      for (let i = iLeave + 1; i < shiftEnd; i++) {
+        const p = toQ.project(st.x[i], st.z[i], hT); hT = p.s;
+        const fq = toQ.frame(Math.max(0, Math.min(toQ.length, p.s)));
+        const stHalf = Math.max(-st.cs.left[i], st.cs.outer[i]);
+        const minU = fq.outer + stHalf + 0.5;
+        const sg = p.u >= 0 ? 1 : -1;
+        if (Math.abs(p.u) < minU) {
+          let w = 1;
+          if (i < iLeave + 4) { const a = (i - iLeave) / 4; w = a * a * (3 - 2 * a); }
+          else if (i > iJoin) { const a = 1 - (i - iJoin) / mergeSpan; w = a * a * (3 - 2 * a); }
+          let wantU = p.u + (sg * minU - p.u) * w;
+          if (fromQ && fromQ !== toQ) {
+            const pf = fromQ.project(st.x[i], st.z[i], hF); hF = pf.s;
+            const ff = fromQ.frame(Math.max(0, Math.min(fromQ.length, pf.s)));
+            if (ff.island > 0.6) {
+              const maxInner = Math.max(minU, ff.ownA + 1.2);
+              if (Math.abs(wantU) > maxInner) wantU = sg * maxInner;
+            }
+          }
+          st.x[i] = fq.x - fq.tz * wantU;
+          st.z[i] = fq.z + fq.tx * wantU;
+        }
+      }
+      st.s[0] = 0;
+      for (let i = 1; i < st.n; i++) st.s[i] = st.s[i - 1] + Math.hypot(st.x[i] - st.x[i - 1], st.z[i] - st.z[i - 1]);
+      st.length = st.s[st.n - 1];
+      for (let i = 0; i < st.n; i++) {
+        const a = Math.max(0, i - 1), b = Math.min(st.n - 1, i + 1);
+        const dx = st.x[b] - st.x[a], dz = st.z[b] - st.z[a], l = Math.hypot(dx, dz) || 1;
+        st.tx[i] = dx / l; st.tz[i] = dz / l;
+      }
+      indexRoad(st);
+    }
+
+    const connected = new Set([...fromHits.map(h => h.route), ...toHits.map(h => h.route)]);
+    for (const Q of connected) Q.attachedRamps.push(st);
+    for (const h of fromHits) {
+      const kMid = Math.min(st.n - 1, Math.max(10, Math.round(st.n * 0.35)));
+      const pMid = h.route.project(st.x[kMid], st.z[kMid], h.s);
+      const side = (pMid.u - h.u) * h.dir >= 0 ? 1 : -1;
+      const pLeave = h.route.project(st.x[iLeave], st.z[iLeave], h.s);
+      const sEnd = pLeave.s + h.dir * 45;
+      h.route.exitRamps.push({
+        ramp: st, s: h.s, sEnd, u: h.u, dir: h.dir, side,
+        interchange: st.strip.interchange || '', targetRoute: st.targetRoute,
+      });
+      h.route.gores.push({ sStart: h.s, sNose: pLeave.s, dir: h.dir, side, isExit: true, ramp: st });
+      for (const j of h.route.junctions) {
+        if (j.kind === 'interchange' && Math.abs(j.s - h.s) < 260) j.skipStub = true;
+      }
+    }
+    for (const h of toHits) {
+      const kMid = Math.max(0, Math.min(st.n - 1, Math.round(st.n * 0.65)));
+      const pMid = h.route.project(st.x[kMid], st.z[kMid], h.s);
+      const side = (pMid.u - h.u) * h.dir >= 0 ? 1 : -1;
+      const pJoin = h.route.project(st.x[iJoin], st.z[iJoin], h.s);
+      h.route.gores.push({ sStart: h.s, sNose: pJoin.s, dir: h.dir, side, isExit: false, ramp: st });
+      for (const j of h.route.junctions) {
+        if (j.kind === 'interchange' && Math.abs(j.s - h.s) < 260) j.skipStub = true;
+      }
+    }
+  }
+  for (const Q of mainRoutes) {
+    Q.exitRamps.sort((a, b) => a.s - b.s);
+    Q.overheadGantries = [];
+    for (const ex of Q.exitRamps) {
+      const pushG = (sAt, spec) => {
+        if (sAt > 40 && sAt < Q.length - 40) Q.overheadGantries.push({ s: sAt, dir: ex.dir, side: ex.side, ...spec });
+      };
+      if (isHighwayId(Q.id)) {
+        const toHeping = (Q.id === 'highway' && ex.dir > 0) || (Q.id === 'highway-north' && ex.dir < 0);
+        const mainDest = toHeping ? '高雄 · 左營' : '燕巢 · 旗山';
+        const mainEn = toHeping ? 'Kaohsiung / Zuoying' : 'Yanchao / Qishan';
+        const exitTitle = toHeping ? '仁武 · 大社' : '仁武 · 大樹';
+        pushG(ex.s - ex.dir * 1000, { kind: 'hw-advance', dist: '1 km', exitNo: '6', shield: '10', mainDest, mainEn, exitTitle, exitSub: '澄觀路（國10下）', exitEn: 'Renwu' });
+        pushG(ex.s - ex.dir * 500, { kind: 'hw-advance', dist: '500 m', exitNo: '6', shield: '10', mainDest, mainEn, exitTitle, exitSub: '澄觀路（國10下）', exitEn: 'Renwu' });
+        pushG(ex.s - ex.dir * 260, { kind: 'cms', shield: '10', lines: ['前方 仁武出口 250 m', toHeping ? '往市區／國10下 請靠右行駛' : '往仁武／國10下 請靠右行駛'] });
+        pushG(ex.s - ex.dir * 25, { kind: 'hw-exit', exitNo: '6', shield: '10', mainDest, mainEn, exitTitle, exitSub: '澄觀路（國10下）', exitEn: 'Renwu' });
+      } else {
+        const toHeping = ex.dir > 0;
+        const fwTitle = toHeping ? '國道10號 西向' : '國道10號 東向';
+        const fwSub = toHeping ? '往 左營 · 高雄' : '往 燕巢 · 旗山';
+        const sfTitle = '澄觀路（國10下）';
+        const sfSub = toHeping ? '往 民族一路 · 和平' : '往 鳳東路 · 燕巢';
+        pushG(ex.s - ex.dir * 300, { kind: 'sf-advance', dist: '300 m', shield: '10', fwTitle, fwSub, sfTitle, sfSub });
+        pushG(ex.s - ex.dir * 22, { kind: 'sf-enter', shield: '10', fwTitle, fwSub, sfTitle, sfSub });
+      }
+    }
+  }
+  for (const st of roads) {
+    if (st.full || !st.switchRamp) continue;
+    const isExit = st.y[0] > st.y[st.n - 1] + 2;
+    const sMid = Math.round(st.length * 0.44);
+    st.overheadGantries = [isExit
+      ? { kind: 'ramp-exit', s: sMid, dir: 1, title: '仁武出口匝道', sub: '前方匯入 澄觀路（國10下）', note: '減速慢行', speed: 40 }
+      : { kind: 'ramp-enter', s: sMid, dir: 1, title: '國道10號 入口匝道', sub: '前方匯入 國10 主線', note: '注意匯流 · 加速併入', shield: '10' }];
+  }
+
   // --- shadows: routes on higher-priority routes ---------------------------------------------
   for (const R of roads) {
     if (!R.full || R.idx === 0) continue;
@@ -362,13 +550,56 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
         if (s < 0 || s > Q.length) continue;
         const par = Math.abs(R.tx[i] * f.tx + R.tz[i] * f.tz);
         const half = Math.max(f.outer, -f.left), rHalf = Math.max(R.cs.outer[i], -R.cs.left[i]);
-        if (par < 0.94 || Math.abs(R.y[i] - f.y) > 0.8 || Math.abs(u) > Math.max(2.5, half * 0.3) || rHalf > half + 4) continue;
-        R.shadow[i] = 1; R.shadowBy[i] = qi;
-        R.flags.skipSurface[i] = 1; R.flags.noPier[i] = 1;
-        break;
+        if (Math.abs(R.y[i] - f.y) <= 0.8 && par >= 0.90 && Math.abs(u) <= Math.max(3.5, half * 0.48) && rHalf <= half + 4) {
+          R.shadow[i] = 1; R.shadowBy[i] = qi;
+          R.flags.skipSurface[i] = 1; R.flags.noPier[i] = 1;
+          break;
+        }
+        // Same-level junction / diverge seam between two main routes: open overlapping rails/medians
+        // and register a cross-route switchZone so the player can freely steer onto the other route.
+        if (Math.abs(R.y[i] - f.y) < 1.2 && Math.abs(u) <= half + rHalf + 3.0) {
+          const qiF = f.i;
+          if (u + rHalf >= f.outer - 1.5 && u - rHalf <= f.outer + 3.0) {
+            for (let m = Math.max(0, qiF - 4); m <= Math.min(Q.n - 1, qiF + 4); m++) Q.flags.noRailR[m] = 1;
+          }
+          if (u - rHalf <= f.left + 1.5 && u + rHalf >= f.left - 3.0) {
+            for (let m = Math.max(0, qiF - 4); m <= Math.min(Q.n - 1, qiF + 4); m++) Q.flags.noRailL[m] = 1;
+          }
+          if (f.island > 0.6 && Math.abs(u) < f.island / 2 + rHalf + 1.0) {
+            for (let m = Math.max(0, qiF - 3); m <= Math.min(Q.n - 1, qiF + 3); m++) Q.flags.box[m] = 1;
+          }
+          if (R.cs.island[i] > 0.6) {
+            for (let m = Math.max(0, i - 3); m <= Math.min(R.n - 1, i + 3); m++) R.flags.box[m] = 1;
+          }
+          // Suppress duplicate overlapping asphalt inside Q's paved carriageway on diverge wedges
+          if (Math.abs(R.y[i] - f.y) < 0.35 && onPaved(f, u, -0.5) && par > 0.78) {
+            R.flags.skipSurface[i] = 1;
+          }
+          if (u >= 0) Q.switchZones.push({ s, uSide: 1, targetRoad: R });
+          if (u <= 0) Q.switchZones.push({ s, uSide: -1, targetRoad: R });
+          const pr = R.project(f.x, f.z, R.s[i]);
+          if (pr.u >= 0) R.switchZones.push({ s: R.s[i], uSide: 1, targetRoad: Q });
+          if (pr.u <= 0) R.switchZones.push({ s: R.s[i], uSide: -1, targetRoad: Q });
+        }
       }
     }
   }
+  // Merge adjacent switchZones per road into compact [s0, s1] intervals
+  for (const Q of mainRoutes) {
+    const raw = Q.switchZones;
+    raw.sort((a, b) => a.targetRoad.idx - b.targetRoad.idx || a.uSide - b.uSide || a.s - b.s);
+    const merged = [];
+    for (const z of raw) {
+      const prev = merged[merged.length - 1];
+      if (prev && prev.targetRoad === z.targetRoad && prev.uSide === z.uSide && z.s <= prev.s1 + 35) {
+        prev.s1 = Math.max(prev.s1, z.s);
+      } else {
+        merged.push({ s0: z.s - 25, s1: z.s + 25, uSide: z.uSide, targetRoad: z.targetRoad });
+      }
+    }
+    Q.switchZones = merged;
+  }
+
   // --- a ramp landing in a planted median (e.g. 鼎金 → 大中一路) opens the island there ------------
   for (const st of roads) {
     if (st.full) continue;
@@ -399,14 +630,38 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
         if (sy >= f.y - 1.0 && u >= f.left - stripHalf - 2.5 && u <= f.outer + stripHalf + 2.5) st.flags.noPier[i] = 1;
         if (dy >= 3.0 || u < f.left - stripHalf - 4 || u > f.outer + stripHalf + 4) continue;
         if (u >= f.left - stripHalf * 0.5 && u <= f.outer + stripHalf * 0.5) st.flags.noMedian[i] = 1;
-        // the same level: the route draws it (a ramp leaving or joining it); 1.2–3 m apart the strip is
-        // drawn (rising from / descending to the route) without its rails over the route
-        const onIsland = f.island > 0.6 && !f.box && Math.abs(u) < f.island / 2 - 0.5;   // planted median: not paved
-        if (dy < 1.2 && !onIsland && u >= f.left - 1.8 && u <= f.outer + 1.8) { st.flags.skipSurface[i] = 1; if (st.shadowBy[i] < 0 || qi < st.shadowBy[i]) { st.shadow[i] = 1; st.shadowBy[i] = qi; } }   // the road drawing it: highest priority
-        const [lx, lz] = st.point(i, st.cs.left[i]), pl = Q.project(lx, lz, s);
-        if (pl.u >= f.left - 1.2 && pl.u <= f.outer + 1.2) st.flags.noRailL[i] = 1;
-        const [rx, rz] = st.point(i, st.cs.outer[i]), pr = Q.project(rx, rz, s);
-        if (pr.u >= f.left - 1.2 && pr.u <= f.outer + 1.2) st.flags.noRailR[i] = 1;
+        const onIsland = f.island > 0.6 && !f.box && Math.abs(u) < f.island / 2 - 0.5;
+        if (st.switchRamp) {
+          // Switchable Renwu ramps keep full solid asphalt across the entire climb/descent (iLeave..iJoin)
+          if ((i <= st.iLeave || i >= st.iJoin) && dy < 0.15 && onPaved(f, u, -0.4)) {
+            st.flags.skipSurface[i] = 1;
+            if (st.shadowBy[i] < 0 || qi < st.shadowBy[i]) { st.shadow[i] = 1; st.shadowBy[i] = qi; }
+          }
+          if (dy < 0.85) {
+            const [lx, lz] = st.point(i, st.cs.left[i]), pl = Q.project(lx, lz, s);
+            if (onPaved(f, pl.u, 0.3)) st.flags.noRailL[i] = 1;
+            const [rx, rz] = st.point(i, st.cs.outer[i]), pr = Q.project(rx, rz, s);
+            if (onPaved(f, pr.u, 0.3)) st.flags.noRailR[i] = 1;
+          }
+          if (dy < 1.0) {
+            const qiF = f.i;
+            if (u + stripHalf >= f.outer - 1.8 && u - stripHalf <= f.outer + 1.8) {
+              for (let m = Math.max(0, qiF - 4); m <= Math.min(Q.n - 1, qiF + 4); m++) Q.flags.noRailR[m] = 1;
+            }
+            if (u - stripHalf <= f.left + 1.8 && u + stripHalf >= f.left - 1.8) {
+              for (let m = Math.max(0, qiF - 4); m <= Math.min(Q.n - 1, qiF + 4); m++) Q.flags.noRailL[m] = 1;
+            }
+            if (f.island > 0.6 && Math.abs(u) < f.island / 2 + stripHalf + 0.8 && Math.abs(u) > f.island / 2 - 4.5) {
+              for (let m = Math.max(0, qiF - 3); m <= Math.min(Q.n - 1, qiF + 3); m++) Q.flags.box[m] = 1;
+            }
+          }
+        } else {
+          if (dy < 1.2 && !onIsland && u >= f.left - 1.8 && u <= f.outer + 1.8) { st.flags.skipSurface[i] = 1; if (st.shadowBy[i] < 0 || qi < st.shadowBy[i]) { st.shadow[i] = 1; st.shadowBy[i] = qi; } }
+          const [lx, lz] = st.point(i, st.cs.left[i]), pl = Q.project(lx, lz, s);
+          if (pl.u >= f.left - 1.2 && pl.u <= f.outer + 1.2) st.flags.noRailL[i] = 1;
+          const [rx, rz] = st.point(i, st.cs.outer[i]), pr = Q.project(rx, rz, s);
+          if (pr.u >= f.left - 1.2 && pr.u <= f.outer + 1.2) st.flags.noRailR[i] = 1;
+        }
       }
     }
   }
