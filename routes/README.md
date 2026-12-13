@@ -297,3 +297,6 @@ python scripts/build-drive-interchanges.py       # 路線重建後再跑（匝�
 node tests/drive-route.mjs
 THREE_MODULE_PATH=<three@0.160.1/build/three.module.js> NODE_PATH=$(npm root -g) node tests/drive-route-browser.mjs   # 檔案由 tests/serve-repo.mjs 直接供應，不需靜態伺服器
 ```
+- **統一世界修正：轉向不再誤判回程、共用路口不重複畫標線（2026-12-13 晚）**：
+  - 使用者回報「一轉向就判斷成回程」：仁武爬升匝道在 `drive-network.js` 把澄觀路的中央分隔島標成 `box`（路口），車子可橫越整個分隔島到對向車道而折返。改為另記 `flags.rampBox`（僅供繪圖開口），`drive.js` 的 `roadBoundsBase`／`roadBounds` 對 `rampBox` 仍守住分隔島；匝道／`switchZones` 放寬邊界時也不再越過中央分隔帶或分隔島（只有真正路口可跨到對向）。`rampAhead` 也接受正在離開本路的出口匝道（匝道起點在車道旁時）。
+  - 平面道路路面／標線重疊：兩條路線交會的路口各畫一套橫向道路短段、斑馬線，疊在另一條路線自己畫的路面上。`drive-world.js` 的路口支道段、支道口斑馬線與本路斑馬線，在另一條（該處未被遮蔽的）路線路面上一律不畫。`drive-network.js` 也把同一條路遮蔽中、40 m 以內的短暫中斷補齊。

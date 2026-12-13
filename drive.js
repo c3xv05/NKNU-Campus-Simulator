@@ -648,7 +648,8 @@ function rampAhead(x, z, p, f, steer = 0) {
   const nearEx = nearbyExitRamp(route, p.s, car.dir);
   for (const c of net.roadsAt(x, z, route.heightAt(clampS(car.s), car.u), { margin: -1.2, exclude: route, dy: 1.5, allow })) {
     if (c.road.full || c.s > c.road.length * 0.55) continue;
-    if (!net.singleRoute && c.road.shadowBy[c.f.i] !== route.idx) continue;
+    // a ramp drawn by this road here, or the exit ramp leaving it here (its start may run beside the lanes)
+    if (!net.singleRoute && c.road.shadowBy[c.f.i] !== route.idx && !(nearEx && nearEx.ramp === c.road)) continue;
     if (c.f.tx * fx + c.f.tz * fz < 0.72 || !usable(c.road)) continue;   // its own way, cars/buses only
     const steeringToRamp = !!(nearEx && nearEx.ramp === c.road && steer && steer === nearEx.side);
     if (Math.abs(c.u) + 0.5 < dLane || (steeringToRamp && Math.abs(c.u) < 4.5 && c.s > 2)) return { ...c, dir: 1 };
@@ -967,6 +968,13 @@ function roadBounds(f, u, s = null) {
         if (z.uSide > 0 && u <= 0) hi = Math.max(hi, 2);
       }
     }
+    // Never open a way across the median / planted island into the opposite carriageway (user
+    // 2026-12-13: steering toward an inner ramp crossed the 國10下 island and the far side and
+    // turned the trip back). Only a junction box lets a car cross to the other side.
+    if (f.opp > 0.5 && (!f.box || f.rampBox) && (f.median > 0.5 || f.island > 0.6)) {
+      const inner = f.island > 0.6 ? f.island / 2 + 0.05 + m : 0.3 + m;
+      if (u >= 0) lo = Math.max(lo, inner); else hi = Math.min(hi, -inner);
+    }
   }
   return [lo, hi];
 }
@@ -981,7 +989,7 @@ function roadBoundsPlain(f, u, m) {
 function roadBoundsBase(f, u, m) {
   if (f.opp > 0.5 && f.median > 0.5) return u >= 0 ? [0.3 + m, f.outer - m] : [f.left + m, -0.3 - m];
   // planted median island: open only across junctions (turning / U-turn there)
-  if (f.opp > 0.5 && f.island > 0.6 && !f.box) { const e = f.island / 2 + 0.05; return u >= 0 ? [e + m, f.outer - m] : [f.left + m, -e - m]; }
+  if (f.opp > 0.5 && f.island > 0.6 && (!f.box || f.rampBox)) { const e = f.island / 2 + 0.05; return u >= 0 ? [e + m, f.outer - m] : [f.left + m, -e - m]; }
   return [f.left + m, f.outer - m];
 }
 

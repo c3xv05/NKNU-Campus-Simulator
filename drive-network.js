@@ -278,7 +278,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
               for (let k = Math.max(0, qi - 4); k <= Math.min(Q.n - 1, qi + 4); k++) Q.flags.noRailL[k] = 1;
             }
             if (f.island > 0.6 && Math.abs(u) < f.island / 2 + stripHalf + 0.8 && Math.abs(u) > f.island / 2 - 4.5) {
-              for (let k = Math.max(0, qi - 3); k <= Math.min(Q.n - 1, qi + 3); k++) Q.flags.box[k] = 1;
+              for (let k = Math.max(0, qi - 3); k <= Math.min(Q.n - 1, qi + 3); k++) { if (!Q.flags.box[k]) Q.flags.rampBox[k] = 1; Q.flags.box[k] = 1; }
             }
           }
         }
@@ -566,10 +566,10 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
             for (let m = Math.max(0, qiF - 4); m <= Math.min(Q.n - 1, qiF + 4); m++) Q.flags.noRailL[m] = 1;
           }
           if (f.island > 0.6 && Math.abs(u) < f.island / 2 + rHalf + 1.0) {
-            for (let m = Math.max(0, qiF - 3); m <= Math.min(Q.n - 1, qiF + 3); m++) Q.flags.box[m] = 1;
+            for (let m = Math.max(0, qiF - 3); m <= Math.min(Q.n - 1, qiF + 3); m++) { Q.flags.box[m] = 1; Q.flags.rampBox[m] = 0; }
           }
           if (R.cs.island[i] > 0.6) {
-            for (let m = Math.max(0, i - 3); m <= Math.min(R.n - 1, i + 3); m++) R.flags.box[m] = 1;
+            for (let m = Math.max(0, i - 3); m <= Math.min(R.n - 1, i + 3); m++) { R.flags.box[m] = 1; R.flags.rampBox[m] = 0; }
           }
           // Suppress duplicate overlapping asphalt inside Q's paved carriageway on diverge wedges
           if (Math.abs(R.y[i] - f.y) < 0.35 && onPaved(f, u, -0.5) && par > 0.78) {
@@ -582,6 +582,28 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
           if (pr.u <= 0) R.switchZones.push({ s: R.s[i], uSide: -1, targetRoad: Q });
         }
       }
+    }
+  }
+  // A route shadowed by one road with short breaks (two centre lines a few metres apart wander in
+  // and out of the test) would draw its surface and markings over the other road in each break
+  // (user 2026-12-13: overlapping pavement and markings on the surface roads): close breaks up to
+  // ~40 m between runs drawn by the same road.
+  for (const R of roads) {
+    if (!R.full || R.idx === 0) continue;
+    let last = -1;
+    for (let i = 0; i < R.n; i++) {
+      if (!R.shadow[i]) continue;
+      if (last >= 0 && i - last > 1 && i - last <= 11 && R.shadowBy[i] === R.shadowBy[last]) {
+        const Q = roads[R.shadowBy[i]];
+        let ok = true;
+        for (let j = last + 1; j < i && ok; j++) {
+          const p = Q.project(R.x[j], R.z[j], null);
+          const f = Q.frame(Math.max(0, Math.min(Q.length, p.s)));
+          ok = Math.abs(R.y[j] - f.y) <= 1.0 && p.u >= f.left - 1 && p.u <= f.outer + 1;
+        }
+        if (ok) for (let j = last + 1; j < i; j++) { R.shadow[j] = 1; R.shadowBy[j] = R.shadowBy[i]; R.flags.skipSurface[j] = 1; R.flags.noPier[j] = 1; }
+      }
+      last = i;
     }
   }
   // Merge adjacent switchZones per road into compact [s0, s1] intervals
@@ -613,7 +635,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
           lo = Math.min(lo, s); hi = Math.max(hi, s);
         }
         if (hi - lo < 4) continue;
-        for (let i = Q.indexAt(lo - 12); i < Q.n && Q.s[i] <= hi + 12; i++) Q.flags.box[i] = 1;
+        for (let i = Q.indexAt(lo - 12); i < Q.n && Q.s[i] <= hi + 12; i++) { Q.flags.box[i] = 1; Q.flags.rampBox[i] = 0; }
       }
     }
   }
@@ -652,7 +674,8 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
               for (let m = Math.max(0, qiF - 4); m <= Math.min(Q.n - 1, qiF + 4); m++) Q.flags.noRailL[m] = 1;
             }
             if (f.island > 0.6 && Math.abs(u) < f.island / 2 + stripHalf + 0.8 && Math.abs(u) > f.island / 2 - 4.5) {
-              for (let m = Math.max(0, qiF - 3); m <= Math.min(Q.n - 1, qiF + 3); m++) Q.flags.box[m] = 1;
+              // the island opens under the ramp for drawing only: a car may not cross it here (rampBox)
+              for (let m = Math.max(0, qiF - 3); m <= Math.min(Q.n - 1, qiF + 3); m++) { if (!Q.flags.box[m]) Q.flags.rampBox[m] = 1; Q.flags.box[m] = 1; }
             }
           }
         } else {
