@@ -57,8 +57,9 @@ function legDirection(tx, tz, deg) {
 
 // Signal state for a junction at simulated time t (seconds); same for both directions of our road.
 export function signalPhase(j, t) {
-  const [g, y, r] = SIGNAL_CYCLE, cycle = g + y + r;
-  const p = ((t + (j.phaseS ?? j.s) * 0.37) % cycle + cycle) % cycle;   // phaseS: the junction of the road that draws it
+  const k = j.phaseOf || j;   // a shadowed junction runs on the clock of the junction drawing it
+  const [g, y, r] = k.split || SIGNAL_CYCLE, cycle = g + y + r;
+  const p = ((t + (k.phaseS ?? k.s) * 0.37 + (k.phaseShift || 0)) % cycle + cycle) % cycle;   // phaseS: the junction of the road that draws it
   if (p < g) return { state: 'green', left: g - p };
   if (p < g + y) return { state: 'yellow', left: g + y - p };
   return { state: 'red', left: cycle - p };
