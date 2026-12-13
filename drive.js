@@ -1114,25 +1114,26 @@ function step(realDt) {
   let u = p.u;
   if (u < lo || u > hi) {
     u = Math.max(lo, Math.min(hi, u));
-    // scrape along the kerb / barrier: lose speed and turn with the road
-    car.v *= Math.max(0, 1 - 1.6 * realDt);
-    const along = (-Math.sin(car.heading) * f.tx - Math.cos(car.heading) * f.tz) * Math.sign(car.v || 1) >= 0 ? 1 : -1;
-    const want = headingFor(f, along * Math.sign(car.v || 1));
-    car.heading += Math.atan2(Math.sin(want - car.heading), Math.cos(want - car.heading)) * Math.min(1, realDt * 3);
+    // scrape along the kerb / barrier: lose speed and align with travel direction (never flip backwards on a sharp 90° ramp bend)
+    car.v *= Math.max(0, 1 - 1.4 * realDt);
+    const along = (-Math.sin(car.heading) * f.tx - Math.cos(car.heading) * f.tz) * Math.sign(car.v || 1);
+    const keepDir = (f.opp < 0.8 || along > -0.55) ? car.dir : -car.dir;
+    const want = headingFor(f, keepDir * Math.sign(car.v || 1));
+    car.heading += Math.atan2(Math.sin(want - car.heading), Math.cos(want - car.heading)) * Math.min(1, realDt * 3.5);
     if (Math.abs(car.v) > 4 && now() - lastBump > 1800) { toast(f.median > 0.5 || f.rail > 0.5 ? '擦撞護欄' : f.island > 0.6 && Math.abs(u) < f.island ? '前方為分隔島，請在路口迴轉' : '靠近路緣，請回到車道'); lastBump = now(); }
   }
   const uc = route.clampU(f.i, u);
   car.s = p.s; car.u = u; car.x = f.x - f.tz * uc; car.z = f.z + f.tx * uc;
   car.distance += Math.hypot(car.x - xBefore, car.z - zBefore);
   car.maxKmh = Math.max(car.maxKmh, Math.abs(car.v) * 3.6);
-  // travel direction follows the motion along the road
+  // travel direction follows the motion along a true two-way road (never flip on one-way ramps or sharp interchange bends)
   const along = (-Math.sin(car.heading) * f.tx - Math.cos(car.heading) * f.tz) * Math.sign(car.v);
-  if (Math.abs(car.v) > 0.5 && Math.abs(along) > 0.3) {
+  if (Math.abs(car.v) > 0.8 && Math.abs(along) > 0.65 && f.opp >= 0.8) {
     const d = along > 0 ? 1 : -1;
-    if (d !== car.dir && !(f.opp < 0.5 && !route.full)) { car.dir = d; lastSign = -1; seedTraffic(); preferNatural(); toast(`折返 · 前往${CAMPUSES[destFor(car.dir)].label}`); }
+    if (d !== car.dir) { car.dir = d; lastSign = -1; seedTraffic(); preferNatural(); toast(`折返 · 前往${CAMPUSES[destFor(car.dir)].label}`); }
   }
-  // driving against the lanes of a divided road
-  const wrongWay = f.opp > 0.5 && Math.abs(car.v) > 2 && car.dir * Math.sign(car.u) < 0 && Math.abs(car.u) > 1.5;
+  // driving against the lanes of a fully two-way road (ignore ramp-to-urban transition zones where f.opp < 0.9)
+  const wrongWay = f.opp > 0.9 && Math.abs(car.v) > 2 && car.dir * Math.sign(car.u) < 0 && Math.abs(car.u) > Math.max(1.8, f.ownA + 0.6);
   if (wrongWay && now() - (car.wrongAt || 0) > 4000) { toast('⚠️ 逆向行駛！請回到右側車道', 2400); car.wrongAt = now(); }
   // scooter on the fast lanes beside a slow road (快慢車道分隔)
   const sepF = separator(f);

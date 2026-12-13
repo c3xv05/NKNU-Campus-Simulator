@@ -157,6 +157,38 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
         const t = (i - iLeave) / span, sm = t * t * (3 - 2 * t);
         st.y[i] = Math.max(st.groundY[i], yA + (yB - yA) * sm);
       }
+      // For climbing entrance ramps (surface -> elevated freeway), keep the entire climb laterally
+      // outside the freeway deck edge so the ramp NEVER passes up through the highway floor, then
+      // taper smoothly inward onto the freeway's outer lane only after reaching exact deck height.
+      if (yB - yA > 1.5) {
+        const mergeSpan = Math.min(20, Math.max(10, st.n - 1 - iJoin));
+        const shiftEnd = Math.min(st.n - 1, iJoin + mergeSpan);
+        let hT = toHits[0].s;
+        for (let i = iLeave + 1; i < shiftEnd; i++) {
+          const p = toQ.project(st.x[i], st.z[i], hT); hT = p.s;
+          const fq = toQ.frame(Math.max(0, Math.min(toQ.length, p.s)));
+          const stHalf = Math.max(-st.cs.left[i], st.cs.outer[i]);
+          const minU = fq.outer + stHalf + 0.5;
+          const sg = p.u >= 0 ? 1 : -1;
+          if (Math.abs(p.u) < minU) {
+            let w = 1;
+            if (i < iLeave + 8) { const a = (i - iLeave) / 8; w = a * a * (3 - 2 * a); }
+            else if (i > iJoin) { const a = 1 - (i - iJoin) / mergeSpan; w = a * a * (3 - 2 * a); }
+            const wantU = p.u + (sg * minU - p.u) * w;
+            st.x[i] = fq.x - fq.tz * wantU;
+            st.z[i] = fq.z + fq.tx * wantU;
+          }
+        }
+        // Recompute arc-length s and unit tangents after lateral clearance shift
+        st.s[0] = 0;
+        for (let i = 1; i < st.n; i++) st.s[i] = st.s[i - 1] + Math.hypot(st.x[i] - st.x[i - 1], st.z[i] - st.z[i - 1]);
+        st.length = st.s[st.n - 1];
+        for (let i = 0; i < st.n; i++) {
+          const a = Math.max(0, i - 1), b = Math.min(st.n - 1, i + 1);
+          const dx = st.x[b] - st.x[a], dz = st.z[b] - st.z[a], l = Math.hypot(dx, dz) || 1;
+          st.tx[i] = dx / l; st.tz[i] = dz / l;
+        }
+      }
 
       roads.push(st);
       indexRoad(st);

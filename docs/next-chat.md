@@ -1,5 +1,13 @@
 # 新對話接續摘要
 
+## 2026-12-13（兩校區路程：改走中正→五福、上匝道零穿地板、燕巢出口防卡死／逆向、對向匝道修正）
+
+- **下國道改走中正一路 → 五福一路 → 和平一路**：更新 `routes/source/highway-osrm.json`、`highway-north-osrm.json` 與 `scripts/build-drive-route.py`（新增 `五福一路` 2 線、拓寬 `嘉保路` 為 2 線），重建 `routes/highway/route.json`（24.53 km）與 `routes/highway-north/route.json`（24.70 km），不再走輔仁路／四維一、二路。
+- **上匝道不再穿過國道主道地板（`drive-network.js`）**：仁武入口匝道爬升段（`dy < -0.15 m`）平滑外移至國10橋面外緣之外，升至與橋面同高（`dy = 0`）後再水平併入主線，同時解決在對向看不到入口匝道的問題。
+- **燕巢交流道下交流道不再卡住與誤報逆向（`drive.js`）**：拓寬嘉保路為 2 線；急彎擦撞路緣不再反向翻轉車頭；單向匝道／過渡段（`f.opp < 0.8`）不反轉 `car.dir`；`wrongWay` 改為 `f.opp > 0.9` 才觸發。
+- **對向交流道匝道位置修正（`drive-world.js`）**：修正 `j.kind === 'interchange'` 在 `leg.rel < 0` 時原本誤放右側路緣與開錯側護欄的 bug。
+- **驗證**：`node --check`、`node tests/drive-route.mjs`（新增中正→五福與爬升匝道零穿橋面斷言）與 4 張無頭 Chromium 3D 實景圖（零 pageerror）皆通過。
+
 ## 2026-12-12（新增使用者高度訂製限定車種 RMP4）
 
 使用者設計並選定全新限定車種 **RMP4**（旗艦雙門 GT，外觀與第一視角 3D 座艙皆高度訂製，座艙依核准的「選項 A：勃根地酒紅深韻訂製」1:1 打造）：
