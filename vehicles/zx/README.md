@@ -2,7 +2,7 @@
 
 使用者 2026-12-12／13 委託的全新獨立車款，名稱 **ZX**。外觀、內裝、聲浪都由使用者從頭訂製，**不沿用** `drive-cockpit.js` 的共用駕駛座，也**不改動**任何既有車款。
 
-目前狀態：**外觀方向已定稿（第二版）**，尚未接進遊戲；`.glb` 不進倉庫，由腳本產生。
+目前狀態：**外觀已定稿（第二版＋燈組、車尾定稿）**，尚未接進遊戲；`.glb` 不進倉庫，由腳本產生。
 
 ## 建模工具與流程
 
@@ -13,7 +13,9 @@ python3.13 -m venv venv && ./venv/bin/pip install -r vehicles/zx/blender/require
 ./venv/bin/python -I vehicles/zx/blender/zx_car.py -- <輸出資料夾> glb,hero,side,rear,open,interior 64
 ```
 
-參數：`<輸出資料夾> [鏡頭清單] [取樣數] [車漆色碼] [車漆粗糙度]`。鏡頭可用 `glb,hero,side,rear,top,open,interior,cabin,swatch`。一次完整出圖在雲端 CPU 約 2–7 分鐘。
+參數：`<輸出資料夾> [鏡頭清單] [取樣數] [車漆色碼] [車漆粗糙度]`。鏡頭可用 `glb,hero,side,rear,top,open,interior,cabin,swatch,hl,tl,rear2,side2,rlow`（`hl`／`tl` 各出白天與夜間）。
+
+比較用的環境變數（預設值即定稿，不設也一樣）：`ZX_HL`（頭燈 seg|vbar|**split**|pixel）、`ZX_TL`（尾燈 bar|c|**twin**|dots）、`ZX_REAR`（車尾 R0–R3|**R4**）、`ZX_EXH`（排氣 twin|**trap**|quad|hidden）、`ZX_RFACE`（車尾下半部 plain|**black**|carbon）、`ZX_DIFF`（擴散器 **small**|large）。一次完整出圖在雲端 CPU 約 2–7 分鐘。
 
 座標：+x 車頭、+y 車身左側、+z 向上，單位公尺；匯出 glTF 時轉為 y 向上。
 
@@ -35,7 +37,12 @@ python3.13 -m venv venv && ./venv/bin/pip install -r vehicles/zx/blender/require
 | 雙色 | 車頂、A 柱、窗框、後照鏡亮黑；尾翼、擾流、側裙碳纖維 | `gh` 材質分區、`BLACK`、`CARBON` |
 | 輪框 | 14 輻內凹鍛造框，槍灰輻條＋亮銀外圈 | `wheel()`、`RIM`、`LIP` |
 | 卡鉗 | **黃色** `#e0b021` | `CALIPER` |
-| 燈組 | 分段式：頭燈 4 段日行燈＋2 段主燈，尾燈一整排分段方塊 | `inlay()` |
+| 頭燈 | **H3 上下分離**：上方細長日行燈條，下方獨立兩顆主燈 | `HL_STYLE`、`inlay()`、`LAMP_CUTS` |
+| 尾燈 | **T3 雙排交錯**：上下兩排分段方塊錯位排列 | `TL_STYLE` |
+| 車尾造型 | **R4 收窄＋下收**（使用者覺得原本車尾呆板笨重） | `REARS['R4']` |
+| 排氣 | **E2 中央雙梯形**，管口順著車尾斜面修邊，凸出約 2 cm | `PORTS`、`PORT_LEAN` |
+| 車尾下半部 | **F2 消光黑**（與亮黑車頂呼應，視覺上壓低車尾） | `RFACE`、`ZX_rear_valance` |
+| 擴散器 | **D1 小型** 5 片三角鰭片，底板後緣與車尾齊平（不再像層架凸出） | `DIFF`、`ZX_diffuser_roof` |
 | 尾翼 | 不要太大：低矮小尾翼 | `wing_prof` |
 
 12 色消光比較（`previews/colour-options.jpg`）的其他顏色只是選色紀錄，不提供換色。
@@ -52,6 +59,7 @@ python3.13 -m venv venv && ./venv/bin/pip install -r vehicles/zx/blender/require
 ## 已知待辦
 
 - 車身摺線在消光漆下仍不夠明顯；骨架需要加線才能更銳利。A 柱底部黑／藍分色交界有鋸齒
+- 梯形尾管用拋光金屬，在攝影棚暗背景下偏灰；遊戲環境貼圖下再確認
 - 內裝仍是第一版（干邑皮革、偏圓的儀表板），尚未和使用者討論內裝
 - 接進遊戲前：程序紋理（碳纖維、皮革、網格）要烘焙成圖片；玻璃改用遊戲用半透明材質；調整陰影 bias；加入遠距簡化模型（目前約 7.9 萬三角形）
 - 尚未決定：誰能開、停放地點、能否開出校門
@@ -61,4 +69,4 @@ python3.13 -m venv venv && ./venv/bin/pip install -r vehicles/zx/blender/require
 
 ## 預覽
 
-`previews/` 是定稿方向的 Blender 精算圖（Cycles，攝影棚打光），不是遊戲內畫面。`05-interior-v1.jpg` 是第一版示範車（鼠尾草灰綠）的駕駛座視角，內裝尚未改版。
+`previews/` 是定稿方向的 Blender 精算圖（Cycles，攝影棚打光），不是遊戲內畫面。`06-rear-final.jpg` 是車尾定稿，`07`–`10` 是燈組與車尾的選項比較紀錄（只是紀錄，不提供切換）。`05-interior-v1.jpg` 是第一版示範車（鼠尾草灰綠）的駕駛座視角，內裝尚未改版。

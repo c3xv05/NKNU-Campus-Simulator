@@ -68,7 +68,7 @@ TIRE = textured(principled('ZX_tire', '1c1c1c', .82), 'noise', 600, .05)
 LED = principled('ZX_led', 'ffffff', .1, emit='f6f4ee', estr=8)
 LAMP_HOUSING = principled('ZX_lamp_housing', '1e2124', .15, .6)
 TAIL = principled('ZX_tail', '5a0f0c', .2, emit='d8352a', estr=6)
-CHROME = principled('ZX_exhaust', 'b8b2a8', .22, 1.0)
+CHROME = principled('ZX_exhaust', 'd6d0c6', .34, 1.0)   # brushed stainless: stays bright on the leaning tail
 LEATHER = textured(principled('ZX_leather_cognac', '7c4d31', .5), 'noise', 260, .12)
 ALCANTARA = textured(principled('ZX_alcantara', '34353a', .95), 'noise', 500, .08)
 TRIM = principled('ZX_interior_trim', '2a2b2e', .6)
@@ -205,6 +205,18 @@ BODY = [  # x, width factor, sill, beltline, shoulder
     (1.45, 1.00, .17, .70, .80), (1.02, .965, .17, .66, .745), (0.40, .935, .17, .655, .76),
     (-0.30, .95, .17, .72, .84), (-0.95, 1.00, .18, .82, .93), (-1.40, 1.025, .19, .86, .965),
     (-1.88, 1.00, .22, .865, .955), (-2.17, .94, .30, .845, .915), (-2.27, .83, .40, .80, .855)]
+# rear-end shape variants (user 2026-12-13: the R0 tail looked boxy and heavy)
+# st: rear body stations; tz: tail-lamp centre z; ex/ez: exhaust x/z; fx: diffuser fin shift; wx/wz: wing shift
+REARS = {
+    'R0': dict(st=[(-1.88, 1.00, .22, .865, .955), (-2.17, .94, .30, .845, .915), (-2.27, .83, .40, .80, .855)], tz=.786, ex=-2.25, ez=.43, fx=0, wx=0, wz=0),
+    'R1': dict(st=[(-1.88, 1.00, .24, .86, .95), (-2.12, .92, .36, .85, .92), (-2.25, .80, .60, .83, .88)], tz=.786, ex=-2.13, ez=.44, fx=.05, wx=0, wz=-.02),
+    'R2': dict(st=[(-1.85, .98, .23, .85, .935), (-2.08, .86, .30, .79, .865), (-2.18, .70, .40, .73, .785)], tz=.715, ex=-2.15, ez=.42, fx=.08, wx=.08, wz=-.07),
+    'R3': dict(st=[(-1.88, 1.00, .24, .86, .95), (-2.08, .93, .32, .84, .92), (-2.17, .90, .70, .835, .905), (-2.30, .84, .765, .815, .865)], tz=.79, ex=-2.07, ez=.46, fx=.07, wx=0, wz=0),
+    'R4': dict(st=[(-1.85, .98, .24, .85, .935), (-2.06, .86, .38, .81, .875), (-2.20, .72, .62, .77, .81)], tz=.746, ex=-2.07, ez=.45, fx=.10, wx=.06, wz=-.005),
+}
+REAR = REARS[os.environ.get('ZX_REAR', 'R4')]   # user 2026-12-13: R4 (shorter, narrower, undercut)
+BODY = BODY[:-3] + REAR['st']
+TDZ, EDX, EDZ, FX, WX, WZ = REAR['tz'] - .786, REAR['ex'] + 2.25, REAR['ez'] - .43, REAR['fx'], REAR['wx'], REAR['wz']
 body = loft_x('ZX_body', [(x, body_ring(W*f, s, b, h)) for x, f, s, b, h in BODY], [PAINT],
               creases={1: .95, 8: .95, 2: .5, 7: .5, 3: 1.0, 6: 1.0, 4: .9, 5: .9})
 bake(body)
@@ -216,23 +228,73 @@ def inlay(name, pts, axis, a0, a1, mat, shift):
     piece.data.materials.clear(); piece.data.materials.append(mat)
     piece.location = Vector(shift); smooth(piece, False); INLAYS.append(piece)
     return piece
+HL_STYLE = os.environ.get('ZX_HL', 'split')   # user 2026-12-13: H3 split (seg | vbar | split | pixel)
+TL_STYLE = os.environ.get('ZX_TL', 'twin')   # user 2026-12-13: T3 twin staggered rows (bar | c | twin | dots)
+LAMP_CUTS = []   # (pts, axis, a0, a1) slots cut into the body after the inlays are taken
+TL_DARK = principled('ZX_tail_dark', '1a0a09', .2)
+def circle(cy, cz, r, n=24):
+    return [(cy + r * math.cos(2 * math.pi * i / n), cz + r * math.sin(2 * math.pi * i / n)) for i in range(n)]
 for s_ in (1, -1):
     HL = [(2.32, s_*.50), (2.32, s_*.86), (1.72, s_*.96), (1.86, s_*.52)]
-    inlay(f'ZX_headlamp_{s_}', HL, 'z', .455, .515, LAMP_HOUSING, (-.022, 0, 0))
     def seg(t0, t1, q=HL):
         L = lambda p, r, t: (p[0] + (r[0] - p[0]) * t, p[1] + (r[1] - p[1]) * t)
         return [L(q[0], q[1], t0), L(q[0], q[1], t1), L(q[3], q[2], t1), L(q[3], q[2], t0)]
-    for k, (t0, t1) in enumerate(((.04, .26), (.30, .50), (.54, .72), (.76, .96))):
-        inlay(f'ZX_drl_{s_}_{k}', seg(t0, t1), 'z', .494, .507, LED, (-.012, 0, 0))
-    for k, (t0, t1) in enumerate(((.20, .44), (.50, .74))):
-        inlay(f'ZX_beam_{s_}_{k}', seg(t0, t1), 'z', .465, .482, LED, (-.016, 0, 0))
+    hz = (.488, .515) if HL_STYLE == 'split' else (.455, .515)
+    inlay(f'ZX_headlamp_{s_}', HL, 'z', hz[0], hz[1], LAMP_HOUSING, (-.022, 0, 0))
+    LAMP_CUTS.append((HL, 'z', hz[0], hz[1]))
+    if HL_STYLE == 'seg':
+        for k, (t0, t1) in enumerate(((.04, .26), (.30, .50), (.54, .72), (.76, .96))):
+            inlay(f'ZX_drl_{s_}_{k}', seg(t0, t1), 'z', .494, .507, LED, (-.012, 0, 0))
+        for k, (t0, t1) in enumerate(((.20, .44), (.50, .74))):
+            inlay(f'ZX_beam_{s_}_{k}', seg(t0, t1), 'z', .465, .482, LED, (-.016, 0, 0))
+    elif HL_STYLE == 'vbar':
+        for k in range(5):
+            t0 = .06 + k * .18
+            inlay(f'ZX_drl_{s_}_{k}', seg(t0, t0 + .09), 'z', .463, .508, LED, (-.012, 0, 0))
+    elif HL_STYLE == 'pixel':
+        for k in range(7):
+            t0 = .05 + k * .13
+            for r, (z0, z1) in enumerate(((.490, .505), (.466, .481))):
+                inlay(f'ZX_px_{s_}_{k}_{r}', seg(t0, t0 + .09), 'z', z0, z1, LED, (-.012 - .004 * r, 0, 0))
+    elif HL_STYLE == 'split':
+        inlay(f'ZX_drl_{s_}', seg(.02, .98), 'z', .499, .509, LED, (-.010, 0, 0))
+        LOW = [(2.45, s_*.50), (2.45, s_*.76), (2.0, s_*.80), (2.0, s_*.52)]
+        inlay(f'ZX_lowlamp_{s_}', LOW, 'z', .335, .395, LAMP_HOUSING, (-.025, 0, 0))
+        LAMP_CUTS.append((LOW, 'z', .335, .395))
+        for k, (y0, y1) in enumerate(((.52, .60), (.63, .71))):
+            inlay(f'ZX_beam_{s_}_{k}', [(2.45, s_*y0), (2.45, s_*y1), (2.0, s_*y1), (2.0, s_*y0)], 'z', .345, .385, LED, (-.018, 0, 0))
 TL = [(-2.0, -.74*W), (-2.0, .74*W), (-2.5, .74*W), (-2.5, -.74*W)]
-for k in range(-8, 9):
-    y0 = k * .088 - .036; y1 = y0 + .072
-    if abs(k) == 8: y0, y1 = (y0, y1 + .02) if k > 0 else (y0 - .02, y1)
-    inlay(f'ZX_tail_{k}', [(-2.0, y0), (-2.0, y1), (-2.5, y1), (-2.5, y0)], 'z', .777, .803, TAIL, (.012, 0, 0))
-TL_DARK = principled('ZX_tail_dark', '1a0a09', .2)
-inlay('ZX_tail_lens', TL, 'z', .775, .805, TL_DARK, (.018, 0, 0))
+def tail_box(y0, y1, z0, z1, mat=TAIL, d=.012, name='ZX_tail'):
+    inlay(name, [(-2.0, y0), (-2.0, y1), (-2.5, y1), (-2.5, y0)], 'z', z0, z1, mat, (d, 0, 0))
+if TL_STYLE == 'bar':
+    for k in range(-8, 9):
+        y0 = k * .088 - .036; y1 = y0 + .072
+        if abs(k) == 8: y0, y1 = (y0, y1 + .02) if k > 0 else (y0 - .02, y1)
+        tail_box(y0, y1, .777, .803)
+    inlay('ZX_tail_lens', TL, 'z', .775, .805, TL_DARK, (.018, 0, 0)); LAMP_CUTS.append((TL, 'z', .775, .805))
+elif TL_STYLE == 'twin':
+    for k in range(-8, 9):
+        y0 = k * .088 - .036; y1 = y0 + .072
+        tail_box(y0, y1, .789 + TDZ, .803 + TDZ)
+        if abs(k) < 8: tail_box(y0 + .044, y1 + .044, .768 + TDZ, .781 + TDZ)
+    inlay('ZX_tail_lens', TL, 'z', .765 + TDZ, .806 + TDZ, TL_DARK, (.018, 0, 0)); LAMP_CUTS.append((TL, 'z', .765 + TDZ, .806 + TDZ))
+elif TL_STYLE == 'c':
+    for s_ in (1, -1):
+        lo, hi = sorted((s_ * .36 * W, s_ * .74 * W)); vlo, vhi = sorted((s_ * .655 * W, s_ * .74 * W))
+        top = [(-2.0, lo), (-2.0, hi), (-2.5, hi), (-2.5, lo)]; vert = [(-2.0, vlo), (-2.0, vhi), (-2.5, vhi), (-2.5, vlo)]
+        inlay('ZX_tail_lens', top, 'z', .775, .805, TL_DARK, (.018, 0, 0)); LAMP_CUTS.append((top, 'z', .775, .805))
+        inlay('ZX_tail_lens_v', vert, 'z', .60, .805, TL_DARK, (.018, 0, 0)); LAMP_CUTS.append((vert, 'z', .60, .805))
+        for k in range(4):
+            a0 = .37 + k * .07
+            y0, y1 = sorted((s_ * a0 * W, s_ * (a0 + .055) * W)); tail_box(y0, y1, .778, .802)
+        for k in range(3):
+            z0 = .612 + k * .052; tail_box(vlo + .006, vhi - .006, z0, z0 + .04)
+elif TL_STYLE == 'dots':
+    for s_ in (1, -1):
+        for cy in (.46, .64):
+            inlay('ZX_tail_lens', circle(s_ * cy * W, .735, .062), 'x', -2.5, -2.0, TL_DARK, (.018, 0, 0))
+            LAMP_CUTS.append((circle(s_ * cy * W, .735, .062), 'x', -2.5, -2.0))
+            inlay('ZX_tail_ring', circle(s_ * cy * W, .735, .047), 'x', -2.5, -2.0, TAIL, (.012, 0, 0))
 # cockpit tub (cavity), side intakes, arches, lamp slots
 TUB_X0, TUB_X1, TUB_W = 1.02, -0.62, W * .86
 tub = prism('tub', [(TUB_X0, -TUB_W), (TUB_X0, TUB_W), (TUB_X1, TUB_W), (TUB_X1, -TUB_W)], 'z', .25, 2.0, TRIM)
@@ -244,13 +306,47 @@ for s in (1, -1):
     intake = prism('intake', [(-0.66, .40), (-1.00, .43), (-1.02, .72), (-0.64, .80)], 'y',
                    s * W * .80, s * W * 1.4, MESH)
     boolean(body, intake)
-    boolean(body, prism('hslot', [(2.32, s*.50), (2.32, s*.86), (1.72, s*.96), (1.86, s*.52)], 'z', .455, .515, LAMP_HOUSING))
 # front intake, rear lamp slot, exhaust ports
 boolean(body, prism('fintake', [(2.0, -.56), (2.0, .56), (2.5, .60), (2.5, -.60)], 'z', .17, .31, MESH))
-boolean(body, prism('tslot', TL, 'z', .775, .805, TAIL))
-for s in (1, -1):
-    boolean(body, prim('cylinder', 'exh', CHROME, loc=(-2.25, s * .13, .43), rot=(0, math.pi/2, 0), vertices=32, radius=.055, depth=.4))
-boolean(body, prism('diffuser', [(-1.95, -.6), (-1.95, .6), (-2.5, .62), (-2.5, -.62)], 'z', 0, .30, CARBON))
+for pts_, ax_, a0_, a1_ in LAMP_CUTS:
+    boolean(body, prism('lslot', pts_, ax_, a0_, a1_, LAMP_HOUSING))
+EXH = os.environ.get('ZX_EXH', 'trap')        # user 2026-12-13: E2 trap (twin | trap | quad | hidden)
+DIFF = os.environ.get('ZX_DIFF', 'small')     # user 2026-12-13: D1 small (small | large)
+RFACE = os.environ.get('ZX_RFACE', 'black')   # user 2026-12-13: F2 matte black (plain | black | carbon)
+def trap_pts(cy, cz, w, h, k=.22):  # trapezoid, wider at the top
+    return [(cy - w / 2 * (1 - k), cz - h / 2), (cy + w / 2 * (1 - k), cz - h / 2), (cy + w / 2, cz + h / 2), (cy - w / 2, cz + h / 2)]
+PORTS = {'twin': [('round', s * .13, .43 + EDZ, .055) for s in (1, -1)],
+         'quad': [('round', s * y, .40 + EDZ, .042) for s in (1, -1) for y in (.36, .47)],
+         'trap': [('trap', s * .15, .42 + EDZ, (.20, .085)) for s in (1, -1)],
+         'hidden': []}[EXH]
+def surface_x(y, z):
+    hit, loc, *_ = body.ray_cast(Vector((-4.0, y, z)), Vector((1, 0, 0)))
+    return loc.x if hit else -2.2
+# trapezoid tips: measure at the top edge (the undercut tail leans forward lower down) so they stand only ~1 cm proud
+PORT_X = [surface_x(cy, cz if kind == 'round' else cz + r[1] / 2) for kind, cy, cz, r in PORTS]
+# tail surface line just above and below each port (sampled before any port hole or valance cut)
+PORT_LEAN = [(cz + r[1] / 2 + .015, cz - r[1] / 2 - .015, surface_x(cy, cz + r[1] / 2 + .015) - .022, surface_x(cy, cz - r[1] / 2 - .015) - .022)
+             if kind == 'trap' else None for kind, cy, cz, r in PORTS]
+for (kind, cy, cz, r), sx in zip(PORTS, PORT_X):
+    EDX = sx + 2.25 - .012   # tips stand 12 mm proud of the local surface
+    if kind == 'round':
+        boolean(body, prim('cylinder', 'exh', CHROME, loc=(-2.25 + EDX, cy, cz), rot=(0, math.pi/2, 0), vertices=32, radius=r, depth=.4))
+    else:
+        boolean(body, prism('exh', trap_pts(cy, cz, *r), 'x', -2.5, -2.05, CHROME))
+if EXH == 'hidden':
+    slot = [(-2.0, -.42), (-2.0, .42), (-2.5, .42), (-2.5, -.42)]
+    inlay('ZX_exhaust_grille', slot, 'z', .315, .36, MESH, (.025, 0, 0))
+    boolean(body, prism('exh', slot, 'z', .315, .36, MESH))
+DZ, DW = (.30, .6) if DIFF == 'small' else (.37, .70)
+boolean(body, prism('diffuser', [(-1.95, -DW), (-1.95, DW), (-2.5, DW + .02), (-2.5, -DW - .02)], 'z', 0, DZ, CARBON))
+DIFF_RX = surface_x(0, DZ + .01)
+if RFACE != 'plain':  # lower rear face in a contrasting finish, split along a clean line
+    VAL = [(-2.02, -1.3), (-2.02, 1.3), (-2.6, 1.3), (-2.6, -1.3)]
+    valance = copy(body, 'ZX_rear_valance')
+    boolean(valance, prism('vcut', VAL, 'z', .25, .63), 'INTERSECT')
+    for i_ in range(len(valance.data.materials)):
+        if valance.data.materials[i_] == PAINT: valance.data.materials[i_] = SATIN if RFACE == 'black' else CARBON
+    boolean(body, prism('vcut', VAL, 'z', .25, .63))
 
 # ------------------------------------------------------------------ greenhouse
 def gh_ring(w, base, top):
@@ -318,22 +414,45 @@ details.append(prim('plane', 'ZX_front_mesh', MESH, loc=(2.08, 0, .24), rot=(0, 
 details.append(prim('cube', 'ZX_splitter', CARBON, loc=(2.06, 0, .125), scale=(.16, .70, .01), bevel=.008))
 details.append(prim('cube', 'ZX_side_skirt_L', CARBON, loc=(-.2, W * .935, .175), scale=(1.05, .04, .02), bevel=.01))
 details.append(prim('cube', 'ZX_side_skirt_R', CARBON, loc=(-.2, -W * .935, .175), scale=(1.05, .04, .02), bevel=.01))
-for i in range(-2, 3):
-    details.append(prim('cube', f'ZX_fin_{i}', CARBON, loc=(-2.03, i * .18, .245), scale=(.13, .006, .05), bevel=.004))
-details.append(prim('cube', 'ZX_diffuser_roof', CARBON, loc=(-2.06, 0, .29), rot=(0, -.2, 0), scale=(.16, .55, .008)))
-for s in (1, -1):
-    details.append(prim('cylinder', f'ZX_exhaust_{s}', CHROME, loc=(-2.19, s * .13, .43), rot=(0, math.pi/2, 0), vertices=32, radius=.05, depth=.16, end_fill_type='NOTHING'))
-    details.append(prim('cylinder', f'ZX_exhaust_in_{s}', GAP, loc=(-2.17, s * .13, .43), rot=(0, math.pi/2, 0), vertices=32, radius=.047, depth=.08))
+# diffuser plate and fins end flush with the tail (user 2026-12-13: no shelf sticking out behind the body)
+DRX = DIFF_RX + .008                 # rear edge 8 mm inside the body surface just above the tunnel
+DFX = -1.86                          # front edge, hidden inside the floor
+DCX, DLX = (DRX + DFX) / 2, (DFX - DRX) / 2
+DTILT = .18 if DIFF == 'small' else .22   # kicks up toward the rear
+DRZ = DZ - .006 - DLX * math.sin(DTILT)    # centre height so the rear edge sits just under the tunnel roof
+details.append(prim('cube', 'ZX_diffuser_roof', CARBON, loc=(DCX, 0, DRZ), rot=(0, DTILT, 0), scale=(DLX, .55 if DIFF == 'small' else .66, .008)))
+NF, FP, FH = ((range(-2, 3), .18, .055) if DIFF == 'small' else (range(-3, 4), .15, .09))
+ZR = DRZ + DLX * math.sin(DTILT) - .008   # plate underside at the rear edge
+ZF = DRZ - DLX * math.sin(DTILT) - .008   # ... and at the front edge
+for i in NF:   # thin triangular strakes: nothing at the front, deepest at the tail
+    details.append(prism(f'ZX_fin_{i}', [(DFX + .04, ZF + .004), (DRX + .004, ZR + .004), (DRX + .004, ZR - FH), (DRX + .05, ZR - FH)],
+                         'y', i * FP - .005, i * FP + .005, CARBON))
+for k, ((kind, cy, cz, r), sx) in enumerate(zip(PORTS, PORT_X)):
+    EDX = sx + 2.25 - .012
+    if kind == 'round':
+        details.append(prim('cylinder', f'ZX_exhaust_{k}', CHROME, loc=(-2.19 + EDX + .02, cy, cz), rot=(0, math.pi/2, 0), vertices=32, radius=r - .005, depth=.20, end_fill_type='NOTHING'))
+        details.append(prim('cylinder', f'ZX_exhaust_in_{k}', GAP, loc=(-2.17 + EDX, cy, cz), rot=(0, math.pi/2, 0), vertices=32, radius=r - .008, depth=.08))
+    else:
+        w, h = r
+        frame = prism(f'ZX_exhaust_{k}', trap_pts(cy, cz, w - .004, h - .004), 'x', -2.27 + EDX, -2.13 + EDX, CHROME)
+        boolean(frame, prism('hole', trap_pts(cy, cz, w - .034, h - .034), 'x', -2.4, -2.0))
+        # trim the tip parallel to the leaning tail so it stands ~2 cm proud along its whole height
+        zt, zb, xt, xb = PORT_LEAN[k]
+        k_ = (xb - xt) / (zb - zt)
+        lean = [(xt + k_ * .1, zt + .1), (xb - k_ * .1, zb - .1), (-3.0, zb - .1), (-3.0, zt + .1)]
+        boolean(frame, prism('lean', lean, 'y', cy - .3, cy + .3))
+        details.append(frame)
+        details.append(prism(f'ZX_exhaust_in_{k}', trap_pts(cy, cz, w - .034, h - .034), 'x', -2.19 + EDX, -2.15 + EDX, GAP))
 # engine-cover louvres under the rear glass
 for i in range(6):
     details.append(prim('cube', f'ZX_louvre_{i}', SATIN, loc=(-1.15 - i * .13, 0, .80 + .0), scale=(.035, .30, .01), bevel=.004))
 details.append(prim('cube', 'ZX_engine_bay', SATIN, loc=(-1.45, 0, .70), scale=(.55, .34, .08), bevel=.03))
 # ducktail lip
-wing_prof = [(-1.96, .985), (-2.02, .998), (-2.11, .997), (-2.15, .987), (-2.09, .981), (-2.00, .979)]
+wing_prof = [(x + WX, z + WZ) for x, z in [(-1.96, .985), (-2.02, .998), (-2.11, .997), (-2.15, .987), (-2.09, .981), (-2.00, .979)]]
 details.append(loft_y('ZX_wing', [(y, wing_prof) for y in (-.56*W, -.54*W, 0, .54*W, .56*W)], [CARBON], sub=1))
 for s in (1, -1):
-    details.append(prim('cube', f'ZX_wing_stand_{s}', CARBON, loc=(-2.06, s * .30, .955), rot=(0, .25, 0), scale=(.035, .006, .03), bevel=.003))
-    details.append(prim('cube', f'ZX_wing_plate_{s}', CARBON, loc=(-2.06, s * .56 * W, .99), scale=(.10, .004, .018), bevel=.003))
+    details.append(prim('cube', f'ZX_wing_stand_{s}', CARBON, loc=(-2.06 + WX, s * .30, .915 + WZ), rot=(0, .25, 0), scale=(.035, .006, .068), bevel=.003))
+    details.append(prim('cube', f'ZX_wing_plate_{s}', CARBON, loc=(-2.06 + WX, s * .56 * W, .99 + WZ), scale=(.10, .004, .018), bevel=.003))
 
 # ------------------------------------------------------------------ wheels
 def wheel(name, R, width, rim_r, x, side):
@@ -508,6 +627,18 @@ if 'glb' in SHOTS:
 floor = studio()
 for shot in SHOTS:
     if shot == 'hero': open_doors(0); shoot('zx-01-front', (5.4, -4.3, 1.25), (0.15, 0, .52), 42)
+    if shot in ('hl', 'tl'):
+        open_doors(0)
+        cam = ((3.55, -1.75, .78), (2.0, -.35, .45), 55) if shot == 'hl' else ((-3.6, -1.6, .95), (-2.1, -.15, .65), 50)
+        shoot(f'{shot}-day', *cam, (1000, 620))
+        for L in [o for o in scene.objects if o.type == 'LIGHT']: L.data.energy *= .02
+        scene.world.node_tree.nodes['Background'].inputs['Strength'].default_value = .015
+        shoot(f'{shot}-night', *cam, (1000, 620))
+        for L in [o for o in scene.objects if o.type == 'LIGHT']: L.data.energy /= .02
+        scene.world.node_tree.nodes['Background'].inputs['Strength'].default_value = .3
+    if shot == 'rear2': open_doors(0); shoot('rear2', (-3.9, -2.1, .80), (-2.1, -.05, .42), 45, (1000, 620))
+    if shot == 'rlow': open_doors(0); shoot('rear-low', (-2.15, -3.4, .32), (-2.0, 0, .32), 60, (1000, 560))
+    if shot == 'side2': open_doors(0); shoot('side2', (0, -9.2, .75), (0, 0, .62), 50, (1000, 440))
     if shot == 'swatch': open_doors(0); shoot('swatch', (5.4, -4.3, 1.25), (0.15, 0, .52), 42, (800, 450))
     if shot == 'rear': open_doors(0); shoot('zx-03-rear', (-5.2, -4.2, 1.45), (-0.2, 0, .55), 42)
     if shot == 'side': open_doors(0); shoot('zx-02-side', (0, -9.2, .75), (0, 0, .62), 50, (1600, 700))
