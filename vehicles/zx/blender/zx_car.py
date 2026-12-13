@@ -651,38 +651,122 @@ def seat(s):
 seats = [seat(1), seat(-1)]
 
 # steering wheel (driver +y), its own object pivoting on the column
-def steering():
-    """Round flat-bottom racing wheel. Local frame: x across, +y DOWN, +z toward the driver."""
-    RR_, rr = .172, .021
-    rim = prim('torus', 'swrim', ALCANTARA, major_radius=RR_, minor_radius=rr, major_segments=72, minor_segments=16)
-    YF = .150   # flat-bottom line
-    boolean(rim, prim('cube', 'cut', GAP, loc=(0, YF + .2, 0), scale=(.4, .2, .2)))
-    hw = math.sqrt(RR_ ** 2 - YF ** 2)
-    flat = prim('cylinder', 'swflat', ALCANTARA, loc=(0, YF, 0), rot=(0, math.pi / 2, 0), vertices=24, radius=rr, depth=2 * hw)
-    grips = [prim('cube', 'swgrip', ALCANTARA, loc=(d * RR_, 0, 0), scale=(.025, .06, .025), bevel=.018, seg=4) for d in (-1, 1)]   # thicker thumb-grip sections
-    plate = prim('cube', 'swplate', CARBON, loc=(0, .005, .012), scale=(.075, .055, .014), bevel=.014, seg=3)
-    spokes = [prim('cube', 'swsp', CARBON, loc=(d * .12, .01, .006), scale=(.05, .02, .009), bevel=.006) for d in (-1, 1)]
-    spokes.append(prim('cube', 'swsp', CARBON, loc=(0, .10, .006), scale=(.022, .05, .009), bevel=.006))
-    mark = prim('cube', 'swmark', ACCENT, loc=(0, -RR_, 0), scale=(.011, .022, .023))
-    # shift lights across the top of the plate: blue, yellow, red
-    leds = []
-    cols = ['6fa8c8'] * 3 + ['e0b021'] * 3 + ['d8352a'] * 3
+# user 2026-12-13: did not like the first chunky racing wheel; four styles to choose from (ZX_WHEEL):
+#   W1 classic three-spoke flat-bottom, W2 GT racing (flat top and bottom, carbon hub with a small display),
+#   W3 minimal two-spoke with a floating hub, W4 open-top racing yoke with a shift-light bar
+WHEEL = os.environ.get('ZX_WHEEL', 'W1')
+def sweep(name, pts, closed, a_fn, b, mat, n=14):
+    """Tube along a polyline in the wheel plane (z = 0); cross-section radial half-size a_fn(i), axial half-size b."""
+    bm = bmesh.new(); rings = []; N = len(pts)
+    for i, p in enumerate(pts):
+        q0 = pts[(i - 1) % N] if closed or i > 0 else p
+        q1 = pts[(i + 1) % N] if closed or i < N - 1 else p
+        t = (q1 - q0).normalized(); nr = Vector((t.y, -t.x, 0)); a = a_fn(i)
+        rings.append([bm.verts.new(p + nr * a * math.cos(2 * math.pi * k / n) + Vector((0, 0, b * math.sin(2 * math.pi * k / n)))) for k in range(n)])
+    pairs = list(zip(rings, rings[1:])) + ([(rings[-1], rings[0])] if closed else [])
+    for r0, r1 in pairs:
+        for k in range(n): bm.faces.new((r0[k], r0[(k + 1) % n], r1[(k + 1) % n], r1[k]))
+    if not closed: bm.faces.new(rings[0][::-1]); bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ob = bm_to_obj(name, bm, [mat]); sub = ob.modifiers.new('sub', 'SUBSURF'); sub.levels = sub.render_levels = 1
+    return smooth(ob)
+def rim_path(R, top=None, bottom=None, n=96, sx=1.0, power=2.0, t0=0.0, t1=2 * math.pi):
+    """Rim centreline: superellipse of radius R (x scaled by sx); +y is DOWN. top/bottom clamp the y extent (flat sections)."""
+    pts = []
+    for i in range(n):
+        t = t0 + (t1 - t0) * i / (n if t1 - t0 >= 2 * math.pi - 1e-6 else n - 1)
+        c, s_ = math.cos(t), math.sin(t)
+        x = R * sx * math.copysign(abs(s_) ** (2 / power), s_)
+        y = -R * math.copysign(abs(c) ** (2 / power), c)
+        if bottom is not None: y = min(y, bottom)
+        if top is not None: y = max(y, -top)
+        pts.append(Vector((x, y, 0)))
+    return pts
+def grip_a(pts, base, thick, zone=(.35, .95)):
+    """Thicker thumb-grip sections at 3 and 9 o'clock."""
+    def f(i):
+        p = pts[i]; r = math.atan2(abs(p.x), -p.y) / math.pi   # 0 at top, 1 at bottom
+        return base + (thick - base) * max(0., 1 - abs(r - .5) / .2) if zone else base
+    return f
+def led_bar(x0, x1, y, z, n=9):
+    cols = ['6fa8c8'] * (n // 3) + ['e0b021'] * (n // 3) + ['d8352a'] * (n - 2 * (n // 3))
+    out = []
     for i, c in enumerate(cols):
         m = principled(f'ZX_shift_{i}', c, .2, emit=c, estr=3.0)
-        leds.append(prim('cube', f'swled{i}', m, loc=(-.048 + i * .012, -.040, .027), scale=(.0045, .0035, .002)))
-    knobs = []
-    for d in (-1, 1):
-        knobs.append(prim('cylinder', 'swknob', METAL_TRIM, loc=(d * .045, .025, .03), vertices=24, radius=.011, depth=.012))
-        for j in range(2):
-            knobs.append(prim('cylinder', 'swbtn', SATIN, loc=(d * .045 + (j - .5) * .026 * d, -.008, .028), vertices=16, radius=.006, depth=.006))
-    paddles = [prim('cube', 'pad', CARBON, loc=(d * .14, .0, -.04), scale=(.04, .065, .004), bevel=.003) for d in (-1, 1)]
-    sw = join('ZX_steering_wheel', [rim, flat, plate, mark] + grips + spokes + leds + knobs + paddles)
+        out.append(prim('cube', f'swled{i}', m, loc=(x0 + (x1 - x0) * i / (n - 1), y, z), scale=(abs(x1 - x0) / (n - 1) * .36, .0032, .002)))
+    return out
+def steering():
+    """Local frame: x across, +y DOWN, +z toward the driver."""
+    parts = []
+    if WHEEL == 'W1':   # classic three-spoke, perforated leather rim, alcantara top, brushed metal spokes
+        P = rim_path(.178, bottom=.150)
+        parts.append(sweep('swrim', P, True, lambda i: .0165, .0175, ALCANTARA))
+        for d in (-1, 1):   # light perforated-leather grips at 9 and 3 o'clock
+            g = rim_path(.178, n=24, t0=d * math.radians(62), t1=d * math.radians(118))
+            parts.append(sweep('swgrip', g, False, lambda i: .0185, .0192, LEATHER))
+        parts.append(prim('cube', 'swmark', ACCENT, loc=(0, -.178, 0), scale=(.007, .0195, .0195)))
+        for d in (-1, 1):
+            parts.append(prim('cube', 'swsp', METAL_TRIM, loc=(d * .105, .018, .004), rot=(0, 0, d * .12), scale=(.068, .014, .006), bevel=.005))
+            parts.append(prim('cube', 'swsp_in', CARBON, loc=(d * .105, .018, .0105), rot=(0, 0, d * .12), scale=(.05, .007, .001)))
+        parts.append(prim('cube', 'swsp', METAL_TRIM, loc=(0, .10, .004), scale=(.016, .05, .006), bevel=.005))
+        parts.append(prim('cylinder', 'swhub', ALCANTARA, loc=(0, .01, .012), vertices=48, radius=.052, depth=.03, bevel=.012))
+        parts.append(prim('torus', 'swhubring', METAL_TRIM, loc=(0, .01, .022), major_radius=.052, minor_radius=.003))
+        parts.append(prim('cylinder', 'swbadge', ACCENT, loc=(0, .01, .028), vertices=32, radius=.012, depth=.003))
+        for d in (-1, 1):
+            for j in range(3):
+                parts.append(prim('cylinder', 'swbtn', SATIN, loc=(d * (.085 + j * .018), .005, .012), vertices=16, radius=.0055, depth=.005))
+        paddles = [prim('cube', 'pad', CARBON, loc=(d * .12, -.005, -.032), scale=(.022, .035, .003), bevel=.003) for d in (-1, 1)]
+    elif WHEEL == 'W2':  # GT racing: flat top and bottom, alcantara, wide carbon hub with a small display
+        P = rim_path(.172, top=.140, bottom=.140, power=2.6, sx=1.05)
+        parts.append(sweep('swrim', P, True, grip_a(P, .0175, .022), .019, ALCANTARA))
+        parts.append(prim('cube', 'swmark', ACCENT, loc=(0, -.140, 0), scale=(.007, .021, .021)))
+        hub = prism('swhub', [(-.13, .0), (-.10, -.06), (.10, -.06), (.13, .0), (.07, .075), (-.07, .075)], 'z', -.006, .022, CARBON)
+        parts.append(bevel_mod(hub, .006))
+        parts.append(prim('cube', 'swbar', CARBON, loc=(0, -.005, .006), scale=(.17, .018, .008), bevel=.005))
+        scr = quad('swscreen', (0, -.022, .0235), (-.045, 0, 0), (0, -.024, 0), screen_tex(f'{OUT}/tex-wheel.png', 'wheel'))   # local +x is the driver's left
+        parts.append(scr)
+        parts += led_bar(.05, -.05, -.054, .0232)
+        for d in (-1, 1):
+            parts.append(prim('cylinder', 'swknob', METAL_TRIM, loc=(d * .055, .045, .03), vertices=24, radius=.013, depth=.014))
+            parts.append(prim('cylinder', 'swknob_c', ACCENT if d > 0 else TAIL, loc=(d * .055, .045, .038), vertices=24, radius=.006, depth=.003))
+            for j in range(2):
+                parts.append(prim('cylinder', 'swbtn', SATIN, loc=(d * (.085 + j * .022), .02, .024), vertices=16, radius=.007, depth=.006))
+        paddles = [prim('cube', 'pad', CARBON, loc=(d * .13, -.01, -.036), scale=(.042, .07, .004), bevel=.004) for d in (-1, 1)]
+    elif WHEEL == 'W3':  # minimal two-spoke, smooth leather, floating oval hub, glacier-blue inner line
+        P = rim_path(.176, bottom=.152)
+        parts.append(sweep('swrim', P, True, lambda i: .0165, .0165, LEATHER))
+        inner = rim_path(.176 - .0155, bottom=.152 - .0155)
+        parts.append(sweep('swline', inner, True, lambda i: .0012, .0028, AMBIENT))
+        parts.append(prim('cube', 'swmark', ACCENT, loc=(0, -.176, 0), scale=(.006, .018, .018)))
+        for d in (-1, 1):
+            parts.append(prim('cube', 'swsp', SATIN, loc=(d * .11, .025, .0), scale=(.06, .009, .009), bevel=.007))
+        parts.append(prim('cylinder', 'swhub', ALCANTARA, loc=(0, .02, .01), scale=(1.35, 1, 1), vertices=48, radius=.042, depth=.026, bevel=.011))
+        parts.append(prim('cube', 'swbadge', METAL_TRIM, loc=(0, .02, .0235), scale=(.022, .004, .001)))
+        for d in (-1, 1):
+            parts.append(prim('cube', 'swtouch', GAP, loc=(d * .11, .025, .0095), scale=(.032, .006, .0006)))
+        paddles = [prim('cube', 'pad', CARBON, loc=(d * .12, .02, -.028), scale=(.022, .035, .003), bevel=.003) for d in (-1, 1)]
+    else:               # W4 open-top racing yoke
+        P = rim_path(.170, bottom=.135, power=3.2, sx=1.08, n=80, t0=math.radians(38), t1=math.radians(322))
+        parts.append(sweep('swrim', P, False, grip_a(P, .019, .023), .0205, ALCANTARA))
+        hub = prism('swhub', [(-.15, -.03), (.15, -.03), (.12, .05), (.05, .085), (-.05, .085), (-.12, .05)], 'z', -.006, .022, CARBON)
+        parts.append(bevel_mod(hub, .007))
+        parts.append(prim('cube', 'swledbar', GAP, loc=(0, -.022, .022), scale=(.095, .009, .002)))
+        parts += led_bar(.085, -.085, -.022, .0242, n=12)
+        for d in (-1, 1):
+            parts.append(prim('cylinder', 'swknob', METAL_TRIM, loc=(d * .07, .04, .03), vertices=24, radius=.014, depth=.014))
+            for j in range(3):
+                parts.append(prim('cylinder', 'swbtn', ACCENT if j == 0 else SATIN, loc=(d * (.105 + (j % 2) * .02), .01 + j * .018, .024), vertices=16, radius=.0065, depth=.006))
+        for d in (-1, 1):
+            tip = P[0] if d > 0 else P[-1]
+            parts.append(prim('cube', 'swtip', ACCENT, loc=tip, scale=(.016, .006, .021)))
+        paddles = [prim('cube', 'pad', CARBON, loc=(d * .14, -.03, -.036), scale=(.04, .075, .004), bevel=.004) for d in (-1, 1)]
+    parts.sort(key=lambda o: o.name != 'swscreen')   # join into the textured screen so its UVs survive
+    sw = join('ZX_steering_wheel', parts + paddles)
     sw.data.transform(Matrix.Rotation(math.pi / 2, 4, 'Z'))       # hub plane x-y -> face the driver
     sw.data.transform(Matrix.Rotation(-math.pi / 2 + .38, 4, 'Y'))  # tilt the column up
     sw.location = (.50, .40, .73)
     col_ = prim('cylinder', 'ZX_column', SATIN, loc=(.60, .40, .69), rot=(0, math.pi / 2 + .38, 0), vertices=24, radius=.04, depth=.22)
     return [sw, col_]
-steer = steering()
 
 # ------------------------------------------------------------------ screens (information only)
 SCREEN_BG, SCREEN_FG, SCREEN_DIM, SCREEN_ACC = (26, 29, 32), (232, 228, 218), (140, 146, 150), (111, 168, 200)
@@ -741,6 +825,13 @@ def screen_tex(path, kind):
         d.line([(980, 40), (980, 360)], fill=(50, 54, 58), width=3)
         d.rectangle([1000, 0, 2600, 400], fill=SCREEN_BG)
         top_bar(d, 1000, 0, 2600); tyres(d, 1040, 90); map_(d, 1400, 80, 2580, 390)
+    elif kind == 'wheel':
+        im = Image.new('RGB', (600, 320), (14, 16, 18)); d = ImageDraw.Draw(im)
+        d.text((235, 20), '3', font=Fn(200), fill=SCREEN_FG)
+        d.text((30, 60), '88', font=Fn(80), fill=SCREEN_FG); d.text((40, 150), 'km/h', font=Fn(26), fill=SCREEN_DIM)
+        d.text((420, 70), '4800', font=Fn(56), fill=SCREEN_FG); d.text((440, 140), 'rpm', font=Fn(26), fill=SCREEN_DIM)
+        for i in range(16):
+            d.rectangle([30 + i * 34, 260, 56 + i * 34, 290], fill=SCREEN_ACC if i < 9 else (224, 176, 33) if i < 12 else (70, 74, 78))
     else:
         # driver cluster under the hood: racing layout, rpm arc, gear, speed
         im = Image.new('RGB', (1000, 340), (16, 18, 20)); d = ImageDraw.Draw(im)
@@ -768,6 +859,8 @@ def quad(name, c, u, v, mat):
     return bm_to_obj(name, bm, [mat])
 def tilt(back):  # screen 'up' vector leaning back toward +x
     return Vector((math.sin(back), 0, math.cos(back)))
+steer = steering()
+
 # centre screen styles (user 2026-12-13: lower than the first floating screen; four styles after this year's sports cars)
 #   S1 flush in the dash face above a row of physical climate keys, S2 small swivel screen on a ball joint,
 #   S3 portrait screen in the centre stack, S4 one wide strip joining the driver's cluster and the centre screen
@@ -855,7 +948,7 @@ for shot in SHOTS:
     if shot == 'side': open_doors(0); shoot('zx-02-side', (0, -9.2, .75), (0, 0, .62), 50, (1600, 700))
     if shot == 'top': open_doors(0); shoot('zx-top', (0.01, 0, 9), (0, 0, 0), 50, (1200, 900))
     if shot == 'open': open_doors(80); shoot('zx-04-doors-open', (5.0, -4.6, 2.1), (0, 0, .8), 36)
-    if shot in ('interior', 'wheel', 'screen', 'night_in') and not CABIN_LIT:
+    if shot in ('interior', 'wheel', 'wheelfront', 'screen', 'night_in') and not CABIN_LIT:
         CABIN_LIT = True
         bpy.ops.object.light_add(type='AREA', location=(0.1, 0.2, 1.02)); L = bpy.context.object; L.data.size = .6; L.data.energy = 14
         bpy.ops.object.light_add(type='SUN', rotation=(math.radians(60), 0, math.radians(-90))); bpy.context.object.data.energy = 2.5
@@ -863,6 +956,7 @@ for shot in SHOTS:
         open_doors(0); scene.view_settings.exposure = 0.1
         shoot('zx-05-interior', (-.36, .40, 1.02), (1.6, .30, .78), 20)
     if shot == 'wheel': open_doors(0); scene.view_settings.exposure = 0.1; shoot('zx-07-wheel', (-.05, .36, .96), (.55, .30, .76), 26, (1200, 800))
+    if shot == 'wheelfront': open_doors(0); scene.view_settings.exposure = 0.1; shoot('zx-11-wheel-front', (.14, .40, .89), (.52, .40, .72), 30, (1000, 800))
     if shot == 'screen': open_doors(0); scene.view_settings.exposure = 0.1; shoot('zx-08-screen', tuple(SC_C + Vector((-.50, .30, .18))), tuple(SC_C), 30, (1200, 800))
     if shot == 'night_in':
         open_doors(0); scene.view_settings.exposure = 0.1

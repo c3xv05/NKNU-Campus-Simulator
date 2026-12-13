@@ -57,6 +57,13 @@ python3.13 -m venv venv && ./venv/bin/pip install -r vehicles/zx/blender/require
 | 安全帶 | **賽車四點式**：肩帶穿過椅背孔，圓形快拆扣 | `strap()`、`seat()` |
 | 氣氛燈 | **冰川藍**：儀表板、遮光罩、中央立柱、車門內板、副駕腳邊 | `AMBIENT` |
 
+### 車門與上下車（2026-12-13 使用者決定，尚未實作）
+
+- 靠近車子按 **E**，剪刀門自動往上掀；開門約 **1.2 秒**
+- 上車時切成**第三人稱**，角色跨進車內；不做扣安全帶動作
+
+方向盤：使用者不喜歡第一版的粗方向盤，已出 W1–W4 四種樣式待選（`ZX_WHEEL`，`previews/15-wheel-options.jpg`）。
+
 12 色消光比較（`previews/colour-options.jpg`）的其他顏色只是選色紀錄，不提供換色。
 
 ## 遊戲用的零件命名
