@@ -22,13 +22,14 @@ export function cockpitTrim(spec) {
   if (spec.bus) return 'bus';
   if (spec.scooter) return 'scooter';
   if (spec.id === 'super-truck') return 'super-truck';
+  if (spec.id === 'rmp4') return 'rmp4';
   if (spec.limited) return 'modern';
   return spec.style === 'sports' || spec.style === 'supercar' ? 'sport' : 'standard';
 }
 // Driver's eye height above the vehicle origin (sports & limited supercars sit lower).
 export function driverEyeHeight(spec) {
   const trim = cockpitTrim(spec);
-  return trim === 'scooter' ? 1.55 : trim === 'bus' ? 2.35 : trim === 'super-truck' ? 1.48 : trim === 'modern' ? 1.16 : trim === 'sport' ? 1.05 : 1.25;
+  return trim === 'scooter' ? 1.55 : trim === 'bus' ? 2.35 : trim === 'super-truck' ? 1.48 : (trim === 'modern' || trim === 'rmp4') ? 1.16 : trim === 'sport' ? 1.05 : 1.25;
 }
 
 export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
@@ -44,6 +45,7 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
   const trim = cockpitTrim(spec);
   const sport = trim === 'sport';
   const isSuperTruck = trim === 'super-truck';
+  const isRmp4 = trim === 'rmp4';
   const isFlagship = trim === 'modern';
   const eyeY = opts.eyeY ?? driverEyeHeight(spec);
   const isEV = spec.id === 'ev' || isSuperTruck;
@@ -93,30 +95,74 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
       g.fillStyle = grd; g.fillRect(x * 8 + 0.5, y * 8 + 0.5, 7, 7);
     }
     const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(10, 10); t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(isRmp4 ? 26 : 10, isRmp4 ? 26 : 10); t.colorSpace = THREE.SRGBColorSpace;
     owned.push(t);
     return t;
   }
-  const darkCabin = sport || isFlagship || isSuperTruck;
+  function quiltedBurgundyTexture() {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d');
+    // Deep, understated dark oxblood burgundy leather (Option A low-saturation elegance)
+    g.fillStyle = '#330c14'; g.fillRect(0, 0, 128, 128);
+    for (let y = 0; y < 128; y += 64) {
+      for (let x = 0; x < 128; x += 64) {
+        const grd = g.createRadialGradient(x + 32, y + 32, 4, x + 32, y + 32, 36);
+        grd.addColorStop(0, 'rgba(78,20,30,0.34)');
+        grd.addColorStop(1, 'rgba(18,4,8,0.28)');
+        g.fillStyle = grd; g.fillRect(x, y, 64, 64);
+      }
+    }
+    let seed = 918273;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 700; i++) {
+      const v = rnd() > 0.5 ? 'rgba(220,170,180,0.03)' : 'rgba(8,2,4,0.08)';
+      g.fillStyle = v; g.fillRect(rnd() * 128, rnd() * 128, 2, 2);
+    }
+    // Large, soft diamond quilting creases (matching Option A door panel scale)
+    g.strokeStyle = 'rgba(14,3,6,0.58)'; g.lineWidth = 2.0;
+    for (let i = -128; i <= 256; i += 64) {
+      g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 128, 128); g.stroke();
+      g.beginPath(); g.moveTo(i, 128); g.lineTo(i + 128, 0); g.stroke();
+    }
+    g.strokeStyle = 'rgba(130,86,74,0.18)'; g.lineWidth = 0.8; g.setLineDash([3, 3]);
+    for (let i = -128; i <= 256; i += 64) {
+      g.beginPath(); g.moveTo(i + 1.5, 0); g.lineTo(i + 129.5, 128); g.stroke();
+      g.beginPath(); g.moveTo(i + 1.5, 128); g.lineTo(i + 129.5, 0); g.stroke();
+    }
+    g.setLineDash([]);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 5); t.colorSpace = THREE.SRGBColorSpace;
+    owned.push(t);
+    return t;
+  }
+  const darkCabin = sport || isFlagship || isSuperTruck || isRmp4;
   const matDash = isSuperTruck ? phong(0xffffff, 2, { map: grainTexture(0x16181c, 16, 128, 12) })
+    : isRmp4 ? phong(0xffffff, 10, { map: grainTexture(0x26282e, 14, 128, 14), specular: 0x343740 })
     : isFlagship ? phong(0xffffff, 14, { map: grainTexture(0x17191e, 14, 128, 12), specular: 0x242830 })
     : sport ? phong(0xffffff, 3, { map: grainTexture(0x1d1d20, 18, 128, 12) })
     : phong(0xffffff, 8, { map: grainTexture(0x38393b, 12, 128, 10) });
   const matDashSoft = isSuperTruck ? phong(0xeceef1, 16, { specular: 0x2c2e32 })
+    : isRmp4 ? phong(0xffffff, 12, { map: quiltedBurgundyTexture(), specular: 0x2a1016 })
     : isFlagship ? phong(0xffffff, 10, { map: grainTexture(0x1e2128, 12, 128, 10) })
     : sport ? phong(0xffffff, 6, { map: grainTexture(0x26272a, 10, 128, 8) })
     : phong(0xffffff, 6, { map: grainTexture(0x8f877d, 12, 128, 8) });
+  const matBurgundySmooth = phong(0xffffff, 12, { map: grainTexture(0x380e16, 12, 128, 10), specular: 0x2c1016 });
   const matTrim = phong(0x9aa4b0, 70, { specular: 0x6a727c });
+  const matChampagne = phong(0x8e7c62, 55, { specular: 0xc4b08e });
+  const matGunmetal = phong(0x32363d, 60, { specular: 0x68707c });
   const matSatin = phong(0x4a4e53, 40, { specular: 0x333333 });
   const matLeather = sport ? phong(0xffffff, 3, { map: grainTexture(0x202023, 22, 128, 16) })
+    : isRmp4 ? phong(0xffffff, 14, { map: grainTexture(0x1e2024, 18, 128, 18), specular: 0x2e3138 })
     : phong(0xffffff, 18, { map: grainTexture(0x1e1f21, 18, 128, 14), specular: 0x262626 });
-  const matHeadliner = darkCabin ? phong(0xffffff, 2, { map: grainTexture(0x222429, 10, 128, 12) }) : phong(0xffffff, 2, { map: grainTexture(0xb9b2a7, 8, 128, 12) });
-  const matPillar = darkCabin ? phong(0xffffff, 2, { map: grainTexture(0x1e2025, 10, 128, 6) }) : phong(0xffffff, 3, { map: grainTexture(0xa8a196, 8, 128, 6) });
+  const matHeadliner = isRmp4 ? phong(0xffffff, 3, { map: grainTexture(0x2d3038, 14, 128, 14) })
+    : darkCabin ? phong(0xffffff, 2, { map: grainTexture(0x222429, 10, 128, 12) }) : phong(0xffffff, 2, { map: grainTexture(0xb9b2a7, 8, 128, 12) });
+  const matPillar = isRmp4 ? phong(0xffffff, 4, { map: grainTexture(0x2c2f36, 14, 128, 8) })
+    : darkCabin ? phong(0xffffff, 2, { map: grainTexture(0x1e2025, 10, 128, 6) }) : phong(0xffffff, 3, { map: grainTexture(0xa8a196, 8, 128, 6) });
   const matBlackGloss = phong(0x0d0e10, 90, { specular: 0x555555 });
   const matRubber = phong(0x141516, 4);
   const matPaint = phong(paintColor, isScooter ? 24 : 70, { specular: isScooter ? 0x2a2a2a : 0x666666 });
-  const matStitch = new THREE.MeshBasicMaterial({ color: sport ? 0xc8412f : isFlagship ? 0x4db8ff : 0x9c8f80 });
-  const matAmbient = new THREE.MeshBasicMaterial({ color: isSuperTruck ? 0xff2b38 : isFlagship ? 0x29cfff : 0xc9a88c });
+  const matStitch = new THREE.MeshBasicMaterial({ color: sport ? 0xc8412f : isRmp4 ? 0x8f2234 : isFlagship ? 0x4db8ff : 0x9c8f80 });
+  const matAmbient = new THREE.MeshBasicMaterial({ color: isSuperTruck ? 0xff2b38 : isRmp4 ? 0xe8b86a : isFlagship ? 0x29cfff : 0xc9a88c });
   const matLedCyan = new THREE.MeshBasicMaterial({ color: 0x29cfff });
   const matLedMid = new THREE.MeshBasicMaterial({ color: 0x7e7cff });
   const matLedViolet = new THREE.MeshBasicMaterial({ color: 0xd93eff });
@@ -131,7 +177,7 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
   const cabinLight = new THREE.PointLight(0xfff1de, 1.0, 2.6);
   cabinLight.position.set(0.15, 0.12, -0.15);
   cabin.add(cabinLight);
-  const ambientGlowLight = (isFlagship || isSuperTruck) ? new THREE.PointLight(isSuperTruck ? 0xff3040 : 0x55aaff, 0.4, 2.2) : null;
+  const ambientGlowLight = (isFlagship || isSuperTruck || isRmp4) ? new THREE.PointLight(isSuperTruck ? 0xff3040 : isRmp4 ? 0xe8b86a : 0x55aaff, 0.4, 2.2) : null;
   if (ambientGlowLight) { ambientGlowLight.position.set(0.28, -0.22, -0.54); cabin.add(ambientGlowLight); }
 
   // --- Geometry helpers ----------------------------------------------------------------------
@@ -171,13 +217,16 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
 
   // --- Displays -------------------------------------------------------------------------------
   const clusterSize = isScooter ? [256, 256]
+    : isRmp4 ? [640, 192]
     : trim === 'standard' ? [512, 160] : [512, 176];
   const cluster = canvasTexture(...clusterSize);
   const matCluster = new THREE.MeshBasicMaterial({ map: cluster.tex, toneMapped: false });
   const info = isScooter ? null : canvasTexture(...(trim === 'standard' || sport ? [256, 160] : [384, 224]));
   const pods = sport ? canvasTexture(384, 128) : null;
   const matPods = pods ? new THREE.MeshBasicMaterial({ map: pods.tex, toneMapped: false }) : null;
-  const shiftLeds = [];   // sports trim: shift-light LEDs along the cluster brow
+  const chrono = isRmp4 ? canvasTexture(160, 160) : null;
+  const matChrono = chrono ? new THREE.MeshBasicMaterial({ map: chrono.tex, toneMapped: false }) : null;
+  const shiftLeds = [];   // sports & RMP4 trim: shift-light LEDs
   const matInfo = info ? new THREE.MeshBasicMaterial({ map: info.tex, toneMapped: false }) : null;
   const matGlass = new THREE.MeshPhongMaterial({ color: 0x000000, shininess: 120, specular: 0x888888, transparent: true, opacity: 0.18, depthWrite: false });
 
@@ -360,6 +409,8 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
       for (let k = -2; k <= 2; k++) {
         const slot = box(0.16, 0.004, 0.07, matBlackGloss); slot.position.set(cx + k * 0.21, -0.174, -1.04); cabin.add(slot);
       }
+    } else if (isRmp4) {
+      buildRmp4Cabin(cx, L, R);
     } else {
       // Upper dash: windscreen base slopes down from the driver's lip; soft-touch lower face.
       cabin.add(profile([[-1.08, -0.175], [-0.92, -0.178], [-0.76, -0.192], [-0.64, -0.205], [-0.585, -0.225], [-0.565, -0.27], [-0.555, -0.30], [-0.70, -0.31], [-1.08, -0.31]], R - L, cx, matDash));
@@ -437,6 +488,7 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
 
     if (trim === 'standard') buildStandardInstruments(cx);
     else if (sport) buildSportInstruments(cx);
+    else if (isRmp4) buildRmp4Instruments(cx);
     else if (isSuperTruck) {
       // Super Truck: single large floating horizontal center touchscreen (no cluster behind wheel)
       const infoW = 0.42, infoH = 0.235;
@@ -488,9 +540,10 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     }
 
     // --- Steering column + wheel --------------------------------------------------------------
-    const wc = isBus ? [0, -0.44, -0.50] : sport ? [0, -0.345, -0.48] : trim === 'standard' ? [0, -0.362, -0.50] : [0, -0.335, -0.50];
-    const tilt = isBus ? -1.0 : -0.38;
-    const rimR = isBus ? 0.22 : sport ? 0.172 : trim === 'standard' ? 0.186 : 0.183, rimT = isBus ? 0.019 : sport ? 0.019 : 0.0175;
+    const wc = isBus ? [0, -0.44, -0.50] : isRmp4 ? [0, -0.304, -0.47] : sport ? [0, -0.345, -0.48] : trim === 'standard' ? [0, -0.362, -0.50] : [0, -0.335, -0.50];
+    const tilt = isBus ? -1.0 : isRmp4 ? -0.32 : -0.38;
+    const rimR = isBus ? 0.22 : isRmp4 ? 0.182 : sport ? 0.172 : trim === 'standard' ? 0.186 : 0.183;
+    const rimT = isBus ? 0.019 : isRmp4 ? 0.0155 : sport ? 0.019 : 0.0175;
     const colLen = isBus ? 0.34 : 0.20;
     const colGeo = new THREE.CylinderGeometry(0.035, 0.05, colLen, 16); colGeo.rotateX(Math.PI / 2);
     const column = new THREE.Mesh(colGeo, matDash);
@@ -527,6 +580,15 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     }
     const headliner = profile([[roofZ - 0.02, roofY - 0.02], [roofZ + 0.08, roofY + 0.005], [0.4, roofY + 0.06], [0.4, roofY + 0.12], [roofZ - 0.02, roofY + 0.06]], R - L, cx, matHeadliner, false);
     cabin.add(headliner);
+    if (isRmp4) {
+      // Overhead dome / reading-light console above the interior rear-view mirror (Option A detail)
+      const dome = slab(0.24, 0.032, 0.13, 0.014, matDash, 0.004);
+      dome.rotation.x = Math.PI / 2 - 0.15; dome.position.set(cx + 0.02, roofY - 0.012, roofZ + 0.05); cabin.add(dome);
+      for (const dx of [-0.065, 0.065]) {
+        const lamp = box(0.036, 0.004, 0.018, matChampagne);
+        lamp.position.set(cx + 0.02 + dx, roofY - 0.024, roofZ + 0.03); cabin.add(lamp);
+      }
+    }
     for (const vx of [isBus ? 0.0 : -0.02, isBus ? 1.05 : 0.72]) {   // folded sun visors
       const v = slab(isBus ? 0.55 : 0.34, 0.018, 0.13, 0.01, matHeadliner, 0.004);
       v.rotation.x = Math.PI / 2 - 0.08; v.position.set(vx, roofY + 0.005, roofZ + 0.2); cabin.add(v);
@@ -540,12 +602,24 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     const rearCam = isBus ? [cx, 0.75, 9.8] : [cx, Math.max(0.05, (spec.h || 1.45) - eyeY), (spec.len || 4.6) * 0.5 + 0.2];
     mirrorAssembly(cabin, { w: rearW, h: rearH, pos: rearPos, rotY: isBus ? -0.35 : -0.42, rotX: 0.22, camPos: rearCam, camYaw: 0, fov: 22, rear: !isBus, res: [256, 72] });
 
-    const sideY = isBus ? -0.05 : -0.12, sideZ = isBus ? -1.0 : -0.86;
+    const sideY = isBus ? -0.05 : isRmp4 ? -0.135 : -0.12, sideZ = isBus ? -1.0 : -0.86;
     for (const sgn of [-1, 1]) {
-      const sx = sgn < 0 ? L - (isBus ? 0.30 : 0.13) : R + (isBus ? 0.30 : 0.13);
-      const sw = isBus ? 0.22 : 0.17, sh = isBus ? 0.30 : 0.10;
-      const housing = slab(sw + 0.03, sh + 0.03, 0.08, 0.03, isBus ? matBlackGloss : matPaint, 0.01);
-      housing.position.z = -0.01;
+      const sx = sgn < 0 ? L - (isBus ? 0.30 : 0.14) : R + (isBus ? 0.30 : 0.14);
+      const sw = isBus ? 0.22 : isRmp4 ? 0.175 : 0.17, sh = isBus ? 0.30 : isRmp4 ? 0.095 : 0.10;
+      let housing;
+      if (isRmp4) {
+        // Streamlined teardrop metallic-burgundy GT mirror housing seated cleanly behind mirror glass (z <= -0.002)
+        housing = new THREE.Group();
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.112, 24, 16), matPaint);
+        cap.scale.set(1.02, 0.54, 0.36); cap.position.set(0, 0.002, -0.044); housing.add(cap);
+        const rim = slab(sw + 0.024, sh + 0.024, 0.022, 0.036, matPaint, 0.008);
+        rim.position.z = -0.008; housing.add(rim);
+        const arm = beam([sgn * -0.10, -0.055, -0.02], [0, -0.035, -0.025], 0.022, 0.032, matBlackGloss);
+        housing.add(arm);
+      } else {
+        housing = slab(sw + 0.03, sh + 0.03, 0.08, 0.03, isBus ? matBlackGloss : matPaint, 0.01);
+        housing.position.z = -0.01;
+      }
       mirrorAssembly(cabin, {
         w: sw, h: sh, pos: [sx, sideY, sideZ], rotY: sgn * -0.42, camPos: [sx + sgn * 0.12, sideY + (isBus ? 0 : 0.02), sideZ + 0.1], camYaw: sgn * 0.20, fov: isBus ? 34 : 24,
         housing, res: isBus ? [96, 128] : [160, 96],
@@ -592,16 +666,16 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     }
 
     // --- Head-up display (virtual image ~2.4 m ahead, always on top) ---------------------------
-    if (trim === 'modern') {
+    if (trim === 'modern' || trim === 'rmp4') {
       hud = canvasTexture(256, 96);
       hudMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.50, 0.19), new THREE.MeshBasicMaterial({ map: hud.tex, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false }));
-      hudMesh.position.set(0.02, -0.19, -2.6); hudMesh.renderOrder = 10;
+      hudMesh.position.set(isRmp4 ? 0.0 : 0.02, isRmp4 ? -0.105 : -0.19, -2.6); hudMesh.renderOrder = 10;
       cabin.add(hudMesh);
     }
   }
 
   // ============================================================================================
-  // Steering wheels: squircle (super-truck), twin-spoke sport (flagship modern), D-shaped/flat (sports), round (ordinary car, bus).
+  // Steering wheels: squircle (super-truck), RMP4 D-shaped leather+carbon+champagne, twin-spoke sport (flagship modern), D-shaped/flat (sports), round (ordinary car, bus).
   function buildWheel(wc, tilt, rimR, rimT) {
     wheelPivot = new THREE.Group();
     wheelPivot.position.set(...wc);
@@ -618,7 +692,7 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
         y = Math.sign(sa) * Math.pow(Math.abs(sa), 2 / 4.2) * (rimR * 0.78);
       } else {
         x = Math.cos(a) * rimR; y = Math.sin(a) * rimR;
-        const flatBottom = isFlagship || sport, flatTop = sport;
+        const flatBottom = isFlagship || sport || isRmp4, flatTop = sport;
         if (flatBottom && y < -rimR * 0.80) { y = -rimR * 0.80 - (y + rimR * 0.80) * 0.12; x *= 1.04; }
         if (flatTop && y > rimR * 0.88) { y = rimR * 0.88 + (y - rimR * 0.88) * 0.15; x *= 1.03; }
       }
@@ -637,6 +711,108 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     }
     for (const sgn of [-1, 1]) {   // thumb rests
       wheel.add(tube([[sgn * rimR * 0.97, 0.05, 0], [sgn * rimR * 1.0, 0, 0.002], [sgn * rimR * 0.97, -0.05, 0]], rimT * 1.18, matLeather, false, 12));
+    }
+    if (isRmp4) {
+      // Coachbuilt bespoke luxury GT steering wheel:
+      // - Micro-twill carbon top & bottom rim arcs, ergonomic 10-and-2 sculpted leather bolsters,
+      //   beveled satin-champagne 12-o'clock collar + flush micro shift-LEDs
+      // - Sculpted satin-champagne metallic outer spoke frames housing gloss-black multi-function pods
+      //   with knurled metallic scroll wheels & crisp illuminated micro-pips
+      // - Twin tapered carbon & satin-champagne lower struts framing an open cutout + bottom clasp
+      // - Multi-layered stitched Nappa leather round airbag hub with burgundy contrast stitch,
+      //   champagne outer collar & dark-burgundy enamel center medallion
+      // - Dual lower rotary dials (7:30 chassis/exhaust + 4:30 drive-mode) & discreet metallic paddles
+      const topArc = [], botArc = [];
+      for (let i = 0; i <= 14; i++) {
+        const aTop = Math.PI * (0.27 + 0.46 * (i / 14));
+        topArc.push([Math.cos(aTop) * rimR, Math.sin(aTop) * rimR, 0.0005]);
+        const aBot = Math.PI * (1.27 + 0.46 * (i / 14));
+        let bx = Math.cos(aBot) * rimR, by = Math.sin(aBot) * rimR;
+        if (by < -rimR * 0.80) { by = -rimR * 0.80 - (by + rimR * 0.80) * 0.12; bx *= 1.04; }
+        botArc.push([bx, by, 0.0005]);
+      }
+      wheel.add(tube(topArc, rimT * 1.04, matCarbon, false, 24));
+      wheel.add(tube(botArc, rimT * 1.04, matCarbon, false, 24));
+      // Ergonomic sculpted 10-and-2 thumb bolsters
+      for (const sgn of [-1, 1]) {
+        const bPts = [];
+        for (let i = 0; i <= 6; i++) {
+          const a = (sgn > 0 ? 0.12 : Math.PI - 0.12) + sgn * (i / 6) * 0.28;
+          bPts.push([Math.cos(a) * rimR, Math.sin(a) * rimR, 0.0012]);
+        }
+        wheel.add(tube(bPts, rimT * 1.16, matLeather, false, 10));
+      }
+      // Beveled satin-champagne 12 o'clock center ring with subtle burgundy inlay
+      wheel.add(tube([[-0.007, rimR, 0.001], [0, rimR + 0.0008, 0.001], [0.007, rimR, 0.001]], rimT * 1.10, matChampagne, false, 6));
+      wheel.add(tube([[-0.0025, rimR, 0.0012], [0, rimR + 0.0010, 0.0012], [0.0025, rimR, 0.0012]], rimT * 1.13, matBurgundySmooth, false, 4));
+      // Flush micro shift-LEDs embedded inside upper carbon arc
+      for (let k = 0; k < 10; k++) {
+        const side = k < 5 ? -1 : 1;
+        const idx = k < 5 ? (4 - k) : (k - 5);
+        const ang = Math.PI / 2 - side * (0.11 + idx * 0.062);
+        const col = k < 4 ? 0x3fd47a : k < 7 ? 0xd8a84a : 0xd83434;
+        const m = new THREE.MeshBasicMaterial({ color: 0x1a1b1d, toneMapped: false });
+        const led = box(0.0052, 0.0030, 0.003, m);
+        led.position.set(Math.cos(ang) * rimR, Math.sin(ang) * rimR, rimT * 0.92);
+        led.rotation.z = ang - Math.PI / 2;
+        wheel.add(led);
+        shiftLeds.push({ m, col });
+      }
+      for (const sgn of [-1, 1]) {
+        // Sculpted satin-champagne metallic outer bezel framing a recessed gloss-black control pod
+        const frame = slab(rimR * 0.56, 0.044, 0.015, 0.012, matChampagne, 0.0025);
+        frame.position.set(sgn * rimR * 0.54, -0.004, 0.002); frame.rotation.z = sgn * -0.05; wheel.add(frame);
+        const pod = slab(rimR * 0.50, 0.035, 0.012, 0.009, matBlackGloss, 0.002);
+        pod.position.set(sgn * rimR * 0.535, -0.004, 0.010); pod.rotation.z = sgn * -0.05; wheel.add(pod);
+        // Knurled satin-champagne metallic thumb scroll wheel in center of each spoke pod
+        const scGeo = new THREE.CylinderGeometry(0.0075, 0.0075, 0.013, 18); scGeo.rotateZ(Math.PI / 2);
+        const scroll = new THREE.Mesh(scGeo, matChampagne);
+        scroll.position.set(sgn * rimR * 0.56, -0.004, 0.022); wheel.add(scroll);
+        // Crisp backlit micro-buttons flanking the scroll wheel
+        for (const [dx, dy] of [[-0.018, 0.007], [-0.018, -0.007], [0.016, 0.007], [0.016, -0.007]]) {
+          const btn = slab(0.010, 0.007, 0.003, 0.002, matGunmetal, 0.001);
+          btn.position.set(sgn * rimR * 0.54 + dx, -0.004 + dy, 0.021); wheel.add(btn);
+          const pip = box(0.0045, 0.0014, 0.002, matTrim);
+          pip.position.set(sgn * rimR * 0.54 + dx, -0.004 + dy, 0.0235); wheel.add(pip);
+        }
+        // Discreet sculpted gunmetal/champagne shift paddles tucked cleanly behind horizontal spokes
+        const paddle = slab(0.022, 0.054, 0.004, 0.008, matGunmetal, 0.0015);
+        paddle.position.set(sgn * 0.114, 0.024, -0.028); paddle.rotation.z = sgn * -0.20; wheel.add(paddle);
+        const padTip = box(0.014, 0.007, 0.005, matChampagne);
+        padTip.position.set(sgn * 0.119, 0.047, -0.026); padTip.rotation.z = sgn * -0.20; wheel.add(padTip);
+        // Twin tapered lower carbon struts with fine satin-champagne inner bevels
+        wheel.add(beam([sgn * 0.028, -0.050, 0.0], [sgn * 0.024, -rimR * 0.77, -0.002], 0.012, 0.012, matCarbon));
+        wheel.add(beam([sgn * 0.021, -0.054, 0.004], [sgn * 0.018, -rimR * 0.75, 0.003], 0.003, 0.004, matChampagne));
+      }
+      // Sculpted satin-champagne lower clasp with recessed carbon center inlay
+      const lowCap = slab(0.048, 0.022, 0.012, 0.006, matChampagne, 0.002);
+      lowCap.position.set(0, -rimR * 0.74, 0.005); wheel.add(lowCap);
+      const lowInlay = slab(0.032, 0.012, 0.004, 0.003, matCarbon, 0.001);
+      lowInlay.position.set(0, -rimR * 0.74, 0.012); wheel.add(lowInlay);
+
+      // Multi-layered coachbuilt round Nappa leather airbag hub:
+      // outer champagne collar -> stitched Nappa pad -> burgundy contrast stitch circle -> champagne & burgundy center crest
+      const collarGeo = new THREE.CylinderGeometry(0.060, 0.064, 0.016, 40); collarGeo.rotateX(Math.PI / 2);
+      const collar = new THREE.Mesh(collarGeo, matGunmetal); collar.position.set(0, -0.006, 0.010); wheel.add(collar);
+      const hubGeo = new THREE.CylinderGeometry(0.056, 0.059, 0.024, 40); hubGeo.rotateX(Math.PI / 2);
+      const hub = new THREE.Mesh(hubGeo, matLeather); hub.position.set(0, -0.006, 0.022); wheel.add(hub);
+      const outerRing = new THREE.Mesh(new THREE.TorusGeometry(0.051, 0.0022, 8, 44), matChampagne); outerRing.position.set(0, -0.006, 0.0345); wheel.add(outerRing);
+      const stitchRing = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.0010, 6, 40), matStitch); stitchRing.position.set(0, -0.006, 0.0348); wheel.add(stitchRing);
+      // Bespoke subtle center medallion (satin-champagne bezel + deep burgundy enamel core, no brand logo)
+      const medBezel = new THREE.Mesh(new THREE.TorusGeometry(0.014, 0.0020, 8, 28), matChampagne); medBezel.position.set(0, -0.006, 0.0352); wheel.add(medBezel);
+      const medCore = new THREE.Mesh(new THREE.CircleGeometry(0.013, 24), matBurgundySmooth); medCore.position.set(0, -0.006, 0.0348); wheel.add(medCore);
+      const medBar = box(0.016, 0.0020, 0.002, matChampagne); medBar.position.set(0, -0.006, 0.0356); wheel.add(medBar);
+
+      // Dual flagship GT rotary dials tucked cleanly below the horizontal spokes (left 7:30 + right 4:30)
+      for (const [sgn, capMat] of [[-1, matGunmetal], [1, matBurgundySmooth]]) {
+        const stalk = beam([sgn * 0.048, -0.030, 0.008], [sgn * rimR * 0.36, -0.048, 0.012], 0.008, 0.008, matGunmetal);
+        wheel.add(stalk);
+        const modeGeo = new THREE.CylinderGeometry(0.0125, 0.0135, 0.014, 24); modeGeo.rotateX(Math.PI / 2);
+        const modeDial = new THREE.Mesh(modeGeo, matBlackGloss); modeDial.position.set(sgn * rimR * 0.36, -0.048, 0.018); wheel.add(modeDial);
+        const modeRing = new THREE.Mesh(new THREE.TorusGeometry(0.0128, 0.0020, 8, 24), matChampagne); modeRing.position.set(sgn * rimR * 0.36, -0.048, 0.025); wheel.add(modeRing);
+        const modeCap = new THREE.Mesh(new THREE.CircleGeometry(0.0085, 18), capMat); modeCap.position.set(sgn * rimR * 0.36, -0.048, 0.0255); wheel.add(modeCap);
+      }
+      return;
     }
     if (sport) {
       // Red 12 o'clock band, carbon spokes, suede pad, drive-mode rotary, aluminium paddles.
@@ -781,6 +957,147 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
   }
 
   // ============================================================================================
+  // RMP4 Option A 1:1 Bespoke Flagship GT Cabin (strictly aligned to approved Option A concept):
+  // - Low, sweeping horizontal matte-charcoal leather upper dash with twin trapezoidal defroster grilles
+  //   flanking the top-mounted chronograph clock
+  // - Flush horizontal recessed display band: low-profile 3-dial cluster viewed THROUGH the upper
+  //   steering wheel rim, horizontally aligned with a flush recessed wide central navigation display
+  // - Razor-thin horizontal micro-carbon strip + thin matte dark-champagne accent line + restrained
+  //   dark-burgundy lower dash lip (NO protruding tablets, NO hex vents, NO bright red brick walls)
+  // - 5 piano-black physical rocker buttons + recessed horizontal center air vent + low-slung gloss-black
+  //   piano center console tunnel with compact mechanical gear selector
+  // - Sculpted left door card: dark charcoal upper sill, recessed handle pocket with diagonal matte
+  //   dark-champagne trim blade, and deep understated dark-burgundy quilted lower leather
+  function buildRmp4Cabin(cx, L, R) {
+    // 1. Low, sweeping horizontal matte-charcoal upper dash shelf (front lip raised cleanly above cluster sightline)
+    cabin.add(profile([[-1.12, -0.168], [-0.94, -0.170], [-0.74, -0.178], [-0.63, -0.184], [-0.60, -0.192], [-0.65, -0.200], [-0.78, -0.208], [-1.12, -0.208]], R - L, cx, matDash));
+    // Recessed gloss-black horizontal display & vent fascia band behind cluster + nav screen
+    const band = box(R - L - 0.04, 0.128, 0.04, matBlackGloss);
+    band.position.set(cx, -0.264, -0.735); cabin.add(band);
+    // Crisp horizontal micro-twill carbon shelf directly below the recessed display band (passenger & center)
+    const carbonShelf = box(R - L - 0.06, 0.020, 0.065, matCarbon);
+    carbonShelf.position.set(cx, -0.326, -0.625); carbonShelf.rotation.x = -0.10; cabin.add(carbonShelf);
+    // Razor-thin matte dark-champagne horizontal accent blade + hairline warm amber->crimson ambient strip
+    const goldLine = box(R - L - 0.06, 0.0055, 0.008, matChampagne);
+    goldLine.position.set(cx, -0.335, -0.592); cabin.add(goldLine);
+    const ambLine = box(R - L - 0.10, 0.0028, 0.005, matAmbient);
+    ambLine.position.set(cx, -0.339, -0.590); cabin.add(ambLine);
+    // Restrained, understated smooth dark-burgundy leather lower dash lip (matches Option A proportion!)
+    cabin.add(profile([[-0.60, -0.338], [-0.585, -0.375], [-0.60, -0.43], [-0.66, -0.56], [-0.74, -0.56], [-0.72, -0.338]], R - L, cx, matBurgundySmooth));
+
+    // Subtle burgundy contrast stitch along the upper charcoal dash brow
+    cabin.add(tube([
+      [L + 0.04, -0.196, -0.625], [0.0, -0.194, -0.628], [cx, -0.196, -0.626], [R - 0.04, -0.196, -0.625],
+    ], 0.0012, matStitch, false, 32));
+
+    // Twin recessed dark trapezoidal defroster grilles flanking the top-mounted chronograph clock
+    for (const dx of [-0.088, 0.088]) {
+      const gr = box(0.085, 0.004, 0.072, matBlackGloss);
+      gr.position.set(cx + 0.02 + dx, -0.181, -0.78); gr.rotation.x = 0.06; cabin.add(gr);
+      for (let k = -2; k <= 2; k++) {
+        const slat = box(0.078, 0.005, 0.004, matGunmetal);
+        slat.position.set(cx + 0.02 + dx, -0.180, -0.78 + k * 0.012); cabin.add(slat);
+      }
+    }
+
+    // Left outer recessed horizontal slatted air vent framed in thin matte dark-champagne
+    const lv = new THREE.Group(); lv.position.set(L + 0.11, -0.270, -0.652); lv.rotation.y = 0.18;
+    lv.add(box(0.115, 0.056, 0.024, matBlackGloss));
+    const lvTrim = box(0.122, 0.004, 0.028, matChampagne); lvTrim.position.y = -0.030; lv.add(lvTrim);
+    for (const dy of [-0.014, 0, 0.014]) {
+      const f = box(0.105, 0.003, 0.026, matGunmetal); f.position.y = dy; lv.add(f);
+    }
+    cabin.add(lv);
+
+    // Low-slung gloss-black piano center console tunnel with subtle matte dark-champagne trim rails
+    cabin.add(profile([[-0.64, -0.435], [-0.46, -0.485], [-0.16, -0.535], [-0.16, -0.80], [-0.64, -0.80]], 0.25, cx + 0.04, matBlackGloss));
+    for (const sgn of [-1, 1]) {
+      cabin.add(beam([cx + 0.04 + sgn * 0.126, -0.435, -0.62], [cx + 0.04 + sgn * 0.126, -0.532, -0.16], 0.005, 0.005, matChampagne));
+      cabin.add(profile([[-0.63, -0.445], [-0.46, -0.495], [-0.16, -0.545], [-0.16, -0.78], [-0.63, -0.78]], 0.024, cx + 0.04 + sgn * 0.138, matBurgundySmooth));
+    }
+    // Compact short sculpted mechanical gear selector on the gloss-black center tunnel
+    const shiftBase = slab(0.056, 0.075, 0.006, 0.010, matGunmetal, 0.002);
+    shiftBase.rotation.x = -Math.PI / 2 + 0.14; shiftBase.position.set(cx + 0.02, -0.492, -0.36); cabin.add(shiftBase);
+    const shiftKnob = slab(0.028, 0.042, 0.022, 0.008, matLeather, 0.004);
+    shiftKnob.position.set(cx + 0.02, -0.456, -0.365); shiftKnob.rotation.x = -0.14; cabin.add(shiftKnob);
+    const shiftCap = box(0.022, 0.005, 0.018, matChampagne);
+    shiftCap.position.set(cx + 0.02, -0.434, -0.368); shiftCap.rotation.x = -0.14; cabin.add(shiftCap);
+
+    // Sculpted left door panel: dark charcoal upper sill -> diagonal matte dark-champagne handle trim ->
+    // deep understated dark-burgundy quilted lower leather (matches Option A left edge!)
+    cabin.add(profile([[-0.95, -0.265], [-0.55, -0.285], [0.30, -0.310], [0.30, -0.375], [-0.95, -0.335]], 0.11, L - 0.05, matDash));
+    cabin.add(profile([[-0.95, -0.335], [0.30, -0.375], [0.30, -0.75], [-0.95, -0.75]], 0.105, L - 0.05, matDashSoft));
+    // Sweeping matte dark-champagne door handle trim blade
+    cabin.add(tube([
+      [L + 0.006, -0.362, 0.12], [L + 0.008, -0.342, -0.28], [L + 0.012, -0.312, -0.54], [L + 0.016, -0.332, -0.62],
+    ], 0.0055, matChampagne, false, 24));
+    cabin.add(tube([
+      [L + 0.006, -0.370, 0.10], [L + 0.008, -0.350, -0.28], [L + 0.012, -0.320, -0.53],
+    ], 0.0025, matAmbient, false, 20));
+    // Sculpted dark door grab armrest
+    cabin.add(profile([[-0.48, -0.425], [-0.08, -0.440], [0.24, -0.452], [0.24, -0.495], [-0.48, -0.480]], 0.048, L + 0.022, matLeather));
+  }
+
+  // RMP4 Option A 1:1 Instruments: low-profile recessed 3-dial cluster viewed THROUGH the steering wheel,
+  // top-mounted mechanical chronograph clock, flush horizontally aligned wide navigation screen,
+  // 5 piano-black rocker buttons, and sleek recessed horizontal center air vent below.
+  function buildRmp4Instruments(cx) {
+    // Subtle, low-profile integrated instrument brow seamlessly flowing from the horizontal upper dash
+    cabin.add(profile([[-0.82, -0.180], [-0.78, -0.156], [-0.70, -0.148], [-0.635, -0.154], [-0.618, -0.164], [-0.64, -0.170], [-0.72, -0.168], [-0.80, -0.190]], 0.40, 0, matDash));
+    const face = new THREE.Group(); face.position.set(0, -0.254, -0.680); face.rotation.x = -0.04;
+    const back = box(0.36, 0.106, 0.012, matBlackGloss); back.position.z = -0.008; face.add(back);
+    face.add(new THREE.Mesh(new THREE.PlaneGeometry(0.345, 0.098), matCluster));
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.345, 0.098), matGlass); glass.position.z = 0.005; face.add(glass);
+    // Ultra-thin refined metallic dial rings (silver/dark-champagne hairlines — matching Option A!)
+    const tachRing = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.0018, 8, 48), matTrim);
+    tachRing.position.set(0, 0, 0.003); face.add(tachRing);
+    for (const dx of [-0.110, 0.110]) {
+      const sideRing = new THREE.Mesh(new THREE.TorusGeometry(0.039, 0.0014, 8, 40), matGunmetal);
+      sideRing.position.set(dx, 0, 0.0025); face.add(sideRing);
+    }
+    cabin.add(face);
+
+    // Top-mounted bespoke brushed-metal mechanical chronograph clock nestled between the twin defroster grilles
+    const clk = new THREE.Group();
+    clk.position.set(cx + 0.02, -0.162, -0.775);
+    clk.rotation.set(-0.18, -0.14, 0, 'YXZ');
+    const podGeo = new THREE.CylinderGeometry(0.032, 0.038, 0.044, 32); podGeo.rotateX(Math.PI / 2);
+    const pod = new THREE.Mesh(podGeo, matDash); pod.position.z = -0.018; clk.add(pod);
+    const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.031, 0.0024, 8, 36), matChampagne); bezel.position.z = 0.0035; clk.add(bezel);
+    const dialFace = new THREE.Mesh(new THREE.CircleGeometry(0.0295, 32), matChrono); dialFace.position.z = 0.004; clk.add(dialFace);
+    const dialGlass = new THREE.Mesh(new THREE.CircleGeometry(0.0305, 32), matGlass); dialGlass.position.z = 0.005; clk.add(dialGlass);
+    cabin.add(clk);
+
+    // Flush-recessed wide horizontal navigation screen aligned at the EXACT same height as the instrument cluster!
+    const navW = 0.285, navH = 0.104;
+    const navG = new THREE.Group();
+    navG.position.set(cx + 0.055, -0.258, -0.648);
+    navG.rotation.set(-0.08, -0.10, 0, 'YXZ');
+    navG.add(slab(navW + 0.016, navH + 0.014, 0.016, 0.006, matBlackGloss, 0.002));
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(navW, navH), matInfo); scr.position.z = 0.0035; navG.add(scr);
+    const gl = new THREE.Mesh(new THREE.PlaneGeometry(navW + 0.006, navH + 0.006), matGlass); gl.position.z = 0.0045; navG.add(gl);
+    cabin.add(navG);
+
+    // Row of 5 crisp piano-black physical rocker buttons directly below the horizontal carbon/champagne strip
+    for (let k = 0; k < 5; k++) {
+      const sx = cx + 0.055 - 0.072 + k * 0.036;
+      const btn = slab(0.024, 0.013, 0.010, 0.0025, matBlackGloss, 0.0015);
+      btn.rotation.x = -0.16; btn.position.set(sx, -0.354, -0.585); cabin.add(btn);
+      const pip = box(0.009, 0.0022, 0.003, k === 2 ? matRed : matTrim);
+      pip.rotation.x = -0.16; pip.position.set(sx, -0.354, -0.578); cabin.add(pip);
+    }
+
+    // Sleek recessed horizontal center air vent beneath the 5 rocker buttons (matches Option A!)
+    const cv = new THREE.Group(); cv.position.set(cx + 0.055, -0.390, -0.582); cv.rotation.set(-0.12, -0.08, 0, 'YXZ');
+    cv.add(box(0.21, 0.028, 0.020, matBlackGloss));
+    const cvTrim = box(0.216, 0.003, 0.022, matChampagne); cvTrim.position.y = -0.015; cv.add(cvTrim);
+    for (const dy of [-0.006, 0.006]) {
+      const slat = box(0.198, 0.0024, 0.022, matGunmetal); slat.position.y = dy; cv.add(slat);
+    }
+    cabin.add(cv);
+  }
+
+  // ============================================================================================
   // Display drawing
   const FONT = '"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif';
   const NUM = '"SF Pro Display","Helvetica Neue",Arial,sans-serif';
@@ -797,6 +1114,7 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     if (isScooter) drawScooterRetro(s);
     else if (trim === 'standard') drawStandardCluster(s);
     else if (sport) { drawSportCluster(s); drawPods(s); }
+    else if (isRmp4) { drawRmp4Cluster(s); drawChrono(); }
     else drawModernCluster(s);
     cluster.tex.needsUpdate = true;
   }
@@ -961,6 +1279,92 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     pods.tex.needsUpdate = true;
   }
 
+  // RMP4 Option A: classic central 9000+ RPM analog tachometer flanked by twin high-res digital displays.
+  function drawRmp4Cluster(s) {
+    const { canvas, ctx: g } = cluster, w = canvas.width, h = canvas.height;
+    g.fillStyle = '#050608'; g.fillRect(0, 0, w, h);
+    const cx = w / 2, cy = h / 2;
+    const gold = '#d8b97c', red = '#e53935', fg = '#f2efe8', dim = '#899098';
+    const over = s.limit && s.kmh > s.limit + 5;
+
+    // Left digital screen: speed arc + oil/water temps + ODO
+    const lx = 112, ly = cy, lr = 76;
+    g.fillStyle = '#0b0d11'; g.beginPath(); g.arc(lx, ly, lr, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#252930'; g.lineWidth = 2; g.stroke();
+    const sFrac = Math.min(1, s.kmh / 350);
+    g.lineCap = 'round'; g.lineWidth = 5;
+    g.strokeStyle = '#1e2228'; g.beginPath(); g.arc(lx, ly, lr - 10, Math.PI * 0.78, Math.PI * 2.22); g.stroke();
+    g.strokeStyle = over ? red : gold; g.beginPath(); g.arc(lx, ly, lr - 10, Math.PI * 0.78, Math.PI * (0.78 + 1.44 * Math.max(0.005, sFrac))); g.stroke();
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = over ? red : fg; g.font = `600 34px ${NUM}`; g.fillText(String(s.kmh), lx, ly - 10);
+    g.fillStyle = dim; g.font = `500 11px ${NUM}`; g.fillText('km/h', lx, ly + 12);
+    g.fillStyle = dim; g.font = `500 10px ${NUM}`;
+    g.fillText(`OIL ${Math.round(eng.oilT)}°  H2O ${Math.round(eng.waterT)}°`, lx, ly + 32);
+    g.fillText(`ODO ${String(odo.km | 0).padStart(6, '0')}`, lx, ly + 48);
+
+    // Right digital screen: G-meter + drive mode + road/limit
+    const rx = w - 112, ry = cy, rr = 76;
+    g.fillStyle = '#0b0d11'; g.beginPath(); g.arc(rx, ry, rr, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#252930'; g.lineWidth = 2; g.stroke();
+    const gr = 32, gy = ry - 12;
+    g.strokeStyle = '#282d35'; g.lineWidth = 1.5;
+    g.beginPath(); g.arc(rx, gy, gr, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.arc(rx, gy, gr * 0.5, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.moveTo(rx - gr, gy); g.lineTo(rx + gr, gy); g.moveTo(rx, gy - gr); g.lineTo(rx, gy + gr); g.stroke();
+    const gxv = Math.max(-1, Math.min(1, (s.lateral || 0) / 9.8)), gyv = Math.max(-1, Math.min(1, (s.accel || 0) / 9.8));
+    g.fillStyle = gold; g.beginPath(); g.arc(rx + gxv * gr, gy - gyv * gr, 4.5, 0, Math.PI * 2); g.fill();
+    g.fillStyle = fg; g.font = `600 12px ${NUM}`; g.fillText(`${Math.hypot(gxv, gyv).toFixed(2)} G`, rx, ry + 30);
+    g.fillStyle = gold; g.font = `700 11px ${NUM}`; g.fillText(s.autopilot ? 'CRUISE' : 'RMP4 GT', rx, ry + 48);
+    if (s.limit) signBadge(g, rx + 50, ry - 52, 14, s.limit);
+
+    // Center hero: prominent classic analog 9000+ RPM tachometer (0..10 x1000, redline at 9.0)
+    dial(g, cx, cy, 88, {
+      value: eng.rpm / 1000, min: 0, max: 10, minor: 0.5, major: 1, red: 8.5,
+      label: '×1000', unit: 'RPM', night: s.night, needle: '#e53935', fontScale: 0.96,
+    });
+    // Crisp digital gear & speed inset inside lower center of tachometer
+    g.fillStyle = 'rgba(10,12,15,0.88)';
+    g.beginPath(); g.roundRect(cx - 34, cy + 16, 68, 42, 6); g.fill();
+    g.strokeStyle = 'rgba(216,185,124,0.45)'; g.lineWidth = 1.5; g.stroke();
+    const gearTxt = s.gear === 'D' ? `M${eng.gear}` : s.gear;
+    g.fillStyle = eng.rpm > 8200 ? red : gold; g.font = `700 22px ${NUM}`; g.fillText(gearTxt, cx - 14, cy + 32);
+    g.fillStyle = fg; g.font = `600 15px ${NUM}`; g.fillText(String(s.kmh), cx + 16, cy + 32);
+    g.fillStyle = dim; g.font = `500 9px ${NUM}`; g.fillText('km/h', cx + 16, cy + 48);
+  }
+
+  // Top-mounted bespoke brushed-metal mechanical chronograph clock for RMP4
+  function drawChrono() {
+    if (!chrono) return;
+    const { canvas, ctx: g } = chrono, w = canvas.width, h = canvas.height, r = w / 2 - 4, cx = w / 2, cy = h / 2;
+    const grd = g.createRadialGradient(cx, cy - r * 0.25, r * 0.08, cx, cy, r);
+    grd.addColorStop(0, '#1e2024'); grd.addColorStop(1, '#090a0c');
+    g.fillStyle = grd; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#c8a972'; g.lineWidth = 3; g.stroke();
+    for (let i = 0; i < 60; i++) {
+      const a = (i / 60) * Math.PI * 2 - Math.PI / 2;
+      const major = i % 5 === 0;
+      g.strokeStyle = major ? '#e8d4a8' : '#5c6168';
+      g.lineWidth = major ? 2.6 : 1.1;
+      const r0 = major ? r * 0.74 : r * 0.84;
+      g.beginPath(); g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); g.lineTo(cx + Math.cos(a) * (r * 0.92), cy + Math.sin(a) * (r * 0.92)); g.stroke();
+    }
+    const now = new Date();
+    const sec = now.getSeconds() + now.getMilliseconds() / 1000;
+    const min = now.getMinutes() + sec / 60;
+    const hr = (now.getHours() % 12) + min / 60;
+    const hand = (ang, len, width, col) => {
+      g.save(); g.translate(cx, cy); g.rotate(ang - Math.PI / 2);
+      g.strokeStyle = col; g.lineWidth = width; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(-len * 0.18, 0); g.lineTo(len, 0); g.stroke();
+      g.restore();
+    };
+    hand((hr / 12) * Math.PI * 2, r * 0.48, 4.2, '#f2efe8');
+    hand((min / 60) * Math.PI * 2, r * 0.68, 2.8, '#e8d4a8');
+    hand((sec / 60) * Math.PI * 2, r * 0.78, 1.4, '#c8343c');
+    g.fillStyle = '#c8a972'; g.beginPath(); g.arc(cx, cy, 4.5, 0, Math.PI * 2); g.fill();
+    chrono.tex.needsUpdate = true;
+  }
+
   // --- Scooter clusters ----------------------------------------------------------------------
   function drawScooterRetro(s) {
     const { canvas, ctx: g } = cluster, w = canvas.width, h = canvas.height, r = w / 2;
@@ -1048,7 +1452,37 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     const { canvas, ctx: g } = hud, w = canvas.width, h = canvas.height;
     g.clearRect(0, 0, w, h);
     const over = s.limit && s.kmh > s.limit + 5;
-    const a = s.night ? 0.75 : 0.95;
+    const a = s.night ? 0.78 : 0.96;
+    if (isRmp4) {
+      // High-revving GT HUD: live segmented RPM bar across top, gear on left, km/h on right
+      const segs = 18, rpmFrac = Math.max(0, Math.min(1, eng.rpm / 9000));
+      const barW = 166, barX = (w - barW) / 2, segW = barW / segs - 2;
+      for (let i = 0; i < segs; i++) {
+        const t = i / segs, lit = t < rpmFrac;
+        const col = !lit ? `rgba(255,255,255,${a * 0.14})`
+          : t > 0.82 ? `rgba(240,66,62,${a})`
+          : t > 0.65 ? `rgba(242,178,76,${a})`
+          : `rgba(232,202,138,${a})`;
+        g.fillStyle = col;
+        g.fillRect(barX + i * (segW + 2), 12, segW, 9);
+      }
+      const gearTxt = s.gear === 'D' ? `M${eng.gear}` : s.gear;
+      g.textBaseline = 'middle'; g.textAlign = 'right';
+      g.fillStyle = eng.rpm > 8200 ? `rgba(240,66,62,${a})` : `rgba(232,202,138,${a})`;
+      g.font = `700 34px ${NUM}`; g.fillText(gearTxt, w / 2 - 22, 56);
+      g.textAlign = 'left';
+      g.fillStyle = over ? `rgba(240,120,105,${a})` : `rgba(245,240,230,${a})`;
+      g.font = `600 42px ${NUM}`; g.fillText(String(s.kmh), w / 2 - 4, 54);
+      g.font = `500 12px ${NUM}`; g.fillStyle = `rgba(216,195,156,${a * 0.85})`;
+      g.fillText('km/h', w / 2 + 2, 82);
+      if (s.limit) {
+        g.lineWidth = 3.5; g.strokeStyle = `rgba(240,110,95,${a})`;
+        g.beginPath(); g.arc(w - 28, 54, 17, 0, Math.PI * 2); g.stroke();
+        g.textAlign = 'center'; g.fillStyle = `rgba(245,240,230,${a})`; g.font = `600 15px ${NUM}`; g.fillText(String(s.limit), w - 28, 55);
+      }
+      hud.tex.needsUpdate = true;
+      return;
+    }
     g.fillStyle = over ? `rgba(240,140,120,${a})` : `rgba(200,236,230,${a})`;
     g.font = `500 52px ${NUM}`; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(String(s.kmh), w / 2, 40);
@@ -1081,7 +1515,7 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
   // ============================================================================================
   let wiperPhase = 0, wipeCount = 0, sinceWipe = 0, rainLevel = 0;
   // Simulated engine (tachometer, gear number, shift lights): a six-speed automatic; sports cars
-  // hold gears higher. Scooters: CVT engine speed. Odometer starts at a plausible reading.
+  // hold gears higher; RMP4 revs to 9000+ RPM. Scooters: CVT engine speed. Odometer starts at a plausible reading.
   const eng = { gear: 1, rpm: 800, waterT: 88, oilT: 92 };
   const odo = { km: 23000 + ((spec.id || '').length * 7919) % 40000, trip: 0 };
   const RATIOS = [0, 112, 64, 44, 33, 27, 22];
@@ -1090,23 +1524,25 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     let target;
     if (isScooter) target = Math.min(9800, 1600 + kmh * 72 + throttle * 2200);
     else if (isEV) target = 0;
-    else if (gear === 'P' || gear === 'N') { eng.gear = 1; target = 820 + throttle * 1800; }
+    else if (gear === 'P' || gear === 'N') { eng.gear = 1; target = 820 + throttle * (isRmp4 ? 2400 : 1800); }
     else {
-      const up = sport ? (throttle > 0.4 ? 7300 : 3800) : (throttle > 0.5 ? 4800 : 2300), down = sport ? 2600 : 1250;
+      const up = isRmp4 ? (throttle > 0.4 ? 8400 : 4200) : sport ? (throttle > 0.4 ? 7300 : 3800) : (throttle > 0.5 ? 4800 : 2300);
+      const down = isRmp4 ? 2900 : sport ? 2600 : 1250;
       const ratio = gear === 'R' ? 90 : RATIOS[eng.gear];
       if (gear !== 'R') {
         if (kmh * ratio > up && eng.gear < 6) eng.gear++;
         else if (kmh * RATIOS[eng.gear] < down && eng.gear > 1) eng.gear--;
       }
-      target = Math.max(780 + throttle * 600, kmh * (gear === 'R' ? 90 : RATIOS[eng.gear]) + throttle * (sport ? 900 : 450));
-      target = Math.min(sport ? 8600 : 6800, target);
+      target = Math.max(780 + throttle * 600, kmh * (gear === 'R' ? 90 : RATIOS[eng.gear]) + throttle * (isRmp4 ? 1200 : sport ? 900 : 450));
+      target = Math.min(isRmp4 ? 9150 : sport ? 8600 : 6800, target);
     }
-    eng.rpm += (target - eng.rpm) * Math.min(1, dt * (sport ? 10 : 6));
-    eng.waterT += ((sport ? 92 : 88) + throttle * 4 - eng.waterT) * Math.min(1, dt * 0.05);
-    eng.oilT += ((sport ? 102 : 94) + throttle * 10 - eng.oilT) * Math.min(1, dt * 0.03);
+    eng.rpm += (target - eng.rpm) * Math.min(1, dt * (isRmp4 ? 12 : sport ? 10 : 6));
+    eng.waterT += (((sport || isRmp4) ? 92 : 88) + throttle * 4 - eng.waterT) * Math.min(1, dt * 0.05);
+    eng.oilT += (((sport || isRmp4) ? 102 : 94) + throttle * 10 - eng.oilT) * Math.min(1, dt * 0.03);
     odo.km += kmh * dt / 3600; odo.trip += kmh * dt / 3600;
   }
   const motion = { pitch: 0, roll: 0, shift: 0, t: 0 };
+  const rmp4Gold = new THREE.Color(0xe8b86a), rmp4Crimson = new THREE.Color(0xe82633);
 
   function update(s) {
     const st = { steer: 0, kmh: 0, limit: 0, autopilot: false, gear: 'D', roadName: '', rain: false, night: false, dt: 0.016,
@@ -1118,10 +1554,12 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     const dt = Math.min(0.1, st.dt);
 
     engineStep(st.kmh, st.accel, st.gear, dt);
-    if (shiftLeds.length) {   // shift lights: fill from 5000 r/min, all flash at the limiter
-      const n = Math.max(0, Math.min(10, Math.floor((eng.rpm - 5000) / 260)));
-      const flash = eng.rpm > 7700 && Math.floor(motion.t * 12) % 2 === 0;
-      shiftLeds.forEach((l, k) => l.m.color.setHex(eng.rpm > 7700 ? (flash ? 0x5aa8ff : 0x1a1b1d) : k < n ? l.col : 0x1a1b1d));
+    if (shiftLeds.length) {   // shift lights: fill toward redline, all flash at the limiter
+      const baseRpm = isRmp4 ? 5600 : 5000, stepRpm = isRmp4 ? 300 : 260, limitRpm = isRmp4 ? 8600 : 7700;
+      const n = Math.max(0, Math.min(10, Math.floor((eng.rpm - baseRpm) / stepRpm)));
+      const flash = eng.rpm > limitRpm && Math.floor(motion.t * 12) % 2 === 0;
+      const flashCol = isRmp4 ? 0xff2b38 : 0x5aa8ff;
+      shiftLeds.forEach((l, k) => l.m.color.setHex(eng.rpm > limitRpm ? (flash ? flashCol : 0x1a1b1d) : k < n ? l.col : 0x1a1b1d));
     }
     if (wheelPivot) wheelPivot.children[0].rotation.z = st.steer * (isBus ? 3.2 : 2.6);
     if (barPivot) barPivot.rotation.y = st.steer * 0.72;
@@ -1163,12 +1601,19 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     // Night: ambient strip glows, displays dim slightly, cabin light softer.
     cabinLight.intensity = st.night ? 0.6 : 1.0;
     if (ambientGlowLight) ambientGlowLight.intensity = st.night ? 0.78 : 0.34;
-    if (!isSuperTruck && !isFlagship) matAmbient.color.setHex(st.night ? 0xe4b896 : 0x8e7e70);
+    if (isRmp4) {
+      // Warm champagne-gold ambient shifts smoothly to crimson red as RPM nears 9000 redline
+      const redFrac = Math.max(0, Math.min(1, (eng.rpm - 7200) / 1600));
+      matAmbient.color.copy(rmp4Gold).lerp(rmp4Crimson, redFrac);
+      if (ambientGlowLight) ambientGlowLight.color.copy(matAmbient.color);
+    } else if (!isSuperTruck && !isFlagship) {
+      matAmbient.color.setHex(st.night ? 0xe4b896 : 0x8e7e70);
+    }
     const trimTone = st.night ? 0.45 : 1;   // light trim (headliner / pillars / soft-touch) darkens at night
     matHeadliner.color.setScalar(trimTone); matPillar.color.setScalar(trimTone);
     if (!isSuperTruck) matDashSoft.color.setScalar(st.night ? 0.6 : 1);
     const dispTone = st.night ? 0.85 : 1;
-    matCluster.color.setScalar(dispTone); if (matInfo) matInfo.color.setScalar(dispTone); if (matPods) matPods.color.setScalar(dispTone);
+    matCluster.color.setScalar(dispTone); if (matInfo) matInfo.color.setScalar(dispTone); if (matPods) matPods.color.setScalar(dispTone); if (matChrono) matChrono.color.setScalar(dispTone);
 
     lastDraw += dt; mapAt += dt;
     if (lastDraw >= 0.08) {
@@ -1176,7 +1621,7 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
       const key = `${Math.round(eng.rpm / 60)}|${eng.gear}|${Math.round(st.accel)}|${Math.round(st.lateral)}|${st.kmh}|${st.limit}|${st.autopilot}|${st.gear}|${st.roadName}|${st.night}|${st.laneKeep}|${st.clock}|${st.next}|${st.remain}|${Math.round(st.power * 20)}`;
       const mapDue = mapAt >= 0.25;
       if (key !== lastKey) { drawCluster(st); drawHud(st); }
-      if (key !== lastKey || mapDue) { drawInfo(st, mapDue || !lastKey); if (mapDue) mapAt = 0; }
+      if (key !== lastKey || mapDue) { drawInfo(st, mapDue || !lastKey); if (isRmp4 && mapDue) drawChrono(); if (mapDue) mapAt = 0; }
       lastKey = key;
     }
   }
