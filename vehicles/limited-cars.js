@@ -2,6 +2,7 @@
 // Each model is sculpted to match the real-world silhouette, proportions, and signature design
 // cues of its prototype under the user's in-game nickname; no badges, logos or lettering.
 // Units are metres, front is -Z, ground is Y = 0.
+import { buildRmp4Mesh } from './rmp4.js';
 
 const KMH = 1 / 3.6;
 
@@ -679,9 +680,94 @@ export const LIMITED_MODELS = [
       box(0.06, 0.07, 0.04, m.tail, 0, 0.25, z(1.00));
     },
   },
+
+  // 8. RMP4（使用者高度訂製旗艦雙門 GT：酒紅金屬漆、全景深色玻璃車頂、貫穿極細日行燈、立體刀鋒尾燈、中置雙出排氣、香檳金卡鉗）
+  {
+    id: 'rmp4', label: 'RMP4', len: 4.74, wid: 1.98, h: 1.25,
+    wheelR: 0.355, axle: [0.20, 0.79], cl: 0.115, faceted: false,
+    maxKmh: 99, accel: 17.8,
+    paint: 0x5c0f1b, paint2: 0x16181c, roofGlass: true, rimColor: 0x8e959e, caliperColor: 0xcba662, wheelStyle: 'multi12',
+    body: [
+      [0.00, 0.41, 0.39, 0.34, 0.72, 0.00, 0.14],
+      [0.05, 0.61, 0.59, 0.54, 0.89, 0.00, 0.115],
+      [0.14, 0.75, 0.73, 0.68, 0.97, 0.00, 0.115],
+      [0.27, 0.82, 0.80, 0.75, 0.99, 0.015, 0.115],
+      [0.43, 0.87, 0.84, 0.80, 0.96, 0.035, 0.115],
+      [0.58, 0.87, 0.88, 0.83, 0.99, 0.025, 0.115],
+      [0.73, 0.88, 0.93, 0.87, 1.04, 0.00, 0.115],
+      [0.86, 0.89, 0.91, 0.85, 1.01, 0.00, 0.125],
+      [0.95, 0.84, 0.84, 0.77, 0.93, 0.00, 0.155],
+      [1.00, 0.75, 0.73, 0.63, 0.82, 0.00, 0.215],
+    ],
+    cabin: [
+      [0.41, 0.81, 0.85, 0.79, 0.64, 'windshield'],
+      [0.56, 0.82, 1.24, 0.79, 0.54, 'side'],
+      [0.71, 0.84, 1.21, 0.76, 0.50, 'rearGlass'],
+      [0.86, 0.86, 1.01, 0.68, 0.43, 'rearGlass'],
+      [0.94, 0.82, 0.85, 0.57, 0.37, 'deck'],
+    ],
+    features(k) {
+      const { box, cyl, z, surfY, sideX, m, L, W } = k;
+      // Ultra-slim full-width LED DRL blade tucked flush across the rounded nose
+      box(W * 0.56, 0.017, 0.045, m.head, 0, 0.515, z(0.012));
+      box(W * 0.58, 0.030, 0.048, m.dark, 0, 0.518, z(0.018));
+      // Flush exposed carbon-fiber front splitter & lower intake mouth with gunmetal framing
+      box(W * 0.70, 0.030, 0.18, m.carbon, 0, 0.122, z(0.046));
+      box(W * 0.62, 0.17, 0.08, m.dark, 0, 0.265, z(0.022));
+      box(W * 0.64, 0.016, 0.085, m.gunmetal, 0, 0.355, z(0.020));
+      box(W * 0.66, 0.016, 0.085, m.carbon, 0, 0.18, z(0.024));
+      for (const s of [-1, 1]) {
+        // Subtle sculpted hood heat-extraction vents
+        const hy = surfY(0.24, 0.36);
+        box(0.18, 0.014, 0.26, m.dark, s * 0.36, hy - 0.005, z(0.24), -0.06, s * 0.08, 0);
+        // Swept outer LED DRL wings + flush concealed dark main headlight recesses
+        const hly = surfY(0.068, 0.56);
+        box(0.24, 0.016, 0.12, m.head, s * 0.52, 0.522, z(0.036), -0.14, s * 0.42, s * 0.06);
+        box(0.22, 0.034, 0.16, m.dark, s * 0.56, hly - 0.034, z(0.064), -0.24, s * 0.34, s * 0.08);
+        // Sculpted outer lower aero intake ducts tucked inside front bumper curve
+        box(0.26, 0.13, 0.08, m.dark, s * 0.54, 0.25, z(0.042), 0, s * 0.36, 0);
+        box(0.26, 0.018, 0.10, m.carbon, s * 0.54, 0.178, z(0.042), 0, s * 0.36, 0);
+        // Front fender aero side vent with gunmetal spear blade
+        const fx = sideX(0.32);
+        box(0.040, 0.13, 0.30, m.dark, s * (fx - 0.006), 0.59, z(0.32));
+        box(0.048, 0.018, 0.36, m.gunmetal, s * (fx + 0.002), 0.62, z(0.34));
+        // Exposed carbon-fiber side skirts
+        const sx = sideX(0.50);
+        box(0.075, 0.042, L * 0.44, m.carbon, s * (sx - 0.025), 0.13, z(0.50));
+        // Sleek burgundy aerodynamic side mirrors on dark stalks
+        const mx = sideX(0.45);
+        box(0.15, 0.062, 0.10, m.paint, s * (mx + 0.095), 0.87, z(0.45), 0, s * 0.18, 0);
+        box(0.085, 0.020, 0.038, m.dark, s * (mx + 0.028), 0.842, z(0.45), 0, 0, s * 0.32);
+        // Razor-sharp 3D sculpted slim blade LED taillights tucked cleanly inside rear fenders
+        box(0.40, 0.042, 0.068, m.dark, s * 0.45, 0.722, z(0.978), 0, -s * 0.22, 0);
+        box(0.38, 0.020, 0.074, m.tail, s * 0.45, 0.725, z(0.984), 0, -s * 0.22, 0);
+        box(0.18, 0.012, 0.068, m.tail, s * 0.56, 0.706, z(0.978), 0, -s * 0.28, -s * 0.12);
+        // Vertical rear bumper aero outlet slots
+        box(0.032, 0.18, 0.06, m.dark, s * 0.72, 0.45, z(0.958), 0, -s * 0.28, 0);
+      }
+      // Subtle low-profile sculpted carbon-fiber aero lip spoiler
+      box(1.18, 0.026, 0.14, m.carbon, 0, 0.862, z(0.954), -0.13, 0, 0);
+      for (const s of [-1, 1]) {
+        box(0.036, 0.038, 0.10, m.carbon, s * 0.54, 0.844, z(0.956), -0.10, 0, 0);
+      }
+      // Sculpted exposed carbon-fiber rear diffuser tucked under rear bumper
+      box(1.32, 0.17, 0.14, m.carbon, 0, 0.23, z(0.976));
+      box(1.36, 0.020, 0.13, m.gunmetal, 0, 0.32, z(0.974));
+      for (const fx of [-0.48, -0.32, -0.19, 0.19, 0.32, 0.48]) {
+        box(0.022, 0.15, 0.17, m.carbon, fx, 0.212, z(0.982));
+      }
+      // Center-mounted dual large brushed-titanium exhaust tips (中置雙出)
+      box(0.34, 0.11, 0.11, m.dark, 0, 0.232, z(0.974));
+      for (const dx of [-0.088, 0.088]) {
+        cyl(0.052, 0.13, m.titanium, dx, 0.232, z(0.986), 'z', 18);
+        cyl(0.041, 0.14, m.dark, dx, 0.232, z(0.992), 'z', 14);
+      }
+    },
+  },
 ].map(s => ({ ...s, style: 'limited', topSpeed: s.maxKmh * KMH, colors: [s.paint], limited: true }));
 
 export function buildLimitedCarMesh(THREE, spec) {
+  if (spec.id === 'rmp4') return buildRmp4Mesh(THREE, spec);
   const g = new THREE.Group();
   const L = spec.len, W = spec.wid, hL = L / 2, halfW = W / 2;
   const R = spec.wheelR;
@@ -696,6 +782,8 @@ export function buildLimitedCarMesh(THREE, spec) {
     carbon: new THREE.MeshPhysicalMaterial({ color: 0x191c22, metalness: 0.25, roughness: 0.38, clearcoat: 0.45 }),
     glass: new THREE.MeshPhysicalMaterial({ color: 0x0f1822, metalness: 0.2, roughness: 0.06, clearcoat: 1.0, clearcoatRoughness: 0.04 }),
     dark: new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.78, metalness: 0.12 }),
+    gunmetal: new THREE.MeshStandardMaterial({ color: 0x454b54, metalness: 0.72, roughness: 0.28 }),
+    titanium: new THREE.MeshStandardMaterial({ color: 0xb9bfc6, metalness: 0.85, roughness: 0.24 }),
     chrome: new THREE.MeshStandardMaterial({ color: 0xe6ebf0, metalness: 0.82, roughness: 0.18 }),
     head: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff8e6, emissiveIntensity: 0.65, roughness: 0.1 }),
     tail: new THREE.MeshStandardMaterial({ color: 0xe61c24, emissive: 0xe61515, emissiveIntensity: 0.75, roughness: 0.18 }),
@@ -822,7 +910,7 @@ export function buildLimitedCarMesh(THREE, spec) {
     cabRings.push(ring);
     cabModes.push(mode);
   }
-  const roofTone = spec.roofCarbon ? 'carbon' : (spec.toneFn ? spec.toneFn(0.5, 7) : 'paint');
+  const roofTone = spec.roofGlass ? 'glass' : spec.roofCarbon ? 'carbon' : (spec.toneFn ? spec.toneFn(0.5, 7) : 'paint');
   const cabMeshes = buildLoft(
     THREE,
     cabRings,
@@ -837,7 +925,7 @@ export function buildLimitedCarMesh(THREE, spec) {
       if (mode === 'rearGlass') return isTop ? 'glass' : (seg === 2 || seg === 6 ? 'glass' : roofTone);
       return roofTone;
     },
-    { faceted: spec.faceted, capFront: false, capRear: true, rearTone: roofTone }
+    { faceted: spec.faceted, capFront: false, capRear: true, rearTone: spec.roofGlass ? 'paint' : roofTone }
   );
   for (const mesh of cabMeshes) g.add(mesh);
 

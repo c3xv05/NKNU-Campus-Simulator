@@ -13,9 +13,11 @@ assert.equal(driverEyeHeight(SUPER_TRUCK), 1.48);
 
 for (const model of LIMITED_MODELS) {
   const spec = { ...model, limited: true };
-  assert.equal(cockpitTrim(spec), 'modern', `expected modern flagship trim for ${model.id}`);
-  assert.equal(driverEyeHeight(spec), 1.16, `expected low supercar eye height for ${model.id}`);
+  const expectedTrim = model.id === 'rmp4' ? 'rmp4' : 'modern';
+  assert.equal(cockpitTrim(spec), expectedTrim, `expected ${expectedTrim} trim for ${model.id}`);
+  assert.equal(driverEyeHeight(spec), 1.16, `expected low supercar/GT eye height for ${model.id}`);
 }
+assert.ok(LIMITED_MODELS.some(m => m.id === 'rmp4' && m.label === 'RMP4' && m.roofGlass === true), 'expected RMP4 in LIMITED_MODELS with panoramic glass roof');
 
 assert.equal(cockpitTrim(SCHOOL_BUS), 'bus');
 assert.equal(cockpitTrim({ id: 'scooter', scooter: true }), 'scooter');
@@ -125,6 +127,7 @@ const heping = readFileSync(new URL('../heping.js', import.meta.url), 'utf8');
 const drive = readFileSync(new URL('../drive.js', import.meta.url), 'utf8');
 
 assert.ok(cockpitSrc.includes('isSuperTruck') && cockpitSrc.includes('addTurbineVent'));
+assert.ok(cockpitSrc.includes('buildRmp4Instruments') && cockpitSrc.includes('drawRmp4Cluster') && cockpitSrc.includes('drawChrono') && cockpitSrc.includes('quiltedBurgundyTexture'));
 assert.ok(garageSrc.includes('speedSoften') && garageSrc.includes('steerSmooth'), 'garage-cars.js missing high-speed steering fixes');
 for (const [name, src] of [['index.html', yanchao], ['heping.js', heping], ['drive.js', drive]]) {
   assert.ok(src.includes('./drive-controls.js'), `${name} missing drive-controls.js import`);
