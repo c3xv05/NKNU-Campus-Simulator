@@ -346,11 +346,25 @@ assert(net.roads.filter(r=>!r.full).every(r=>!r.allows.includes('scooter')),'sco
     assert(nms.includes('中正一路')&&nms.includes('五福一路')&&nms.includes('和平一路')&&!nms.includes('輔仁路')&&!nms.includes('四維一路'),id+' city route '+nms);
   }
   // Climbing entrance ramps stay laterally clear of the freeway deck while below deck height (zero floor-clipping)
+  // and have smooth sample spacing (no projection-hint jumps).
   for(const r of ramps.filter(x=>x.y[x.n-1]>x.y[0]+1.5)){
+    for(let i=1;i<r.n;i++)assert(Math.hypot(r.x[i]-r.x[i-1],r.z[i]-r.z[i-1])<8.0,'ramp jump '+r.id+' i='+i);
     for(let i=r.iLeave+8;i<r.iJoin;i++){
       const p=r.targetRoute.project(r.x[i],r.z[i],null),f=r.targetRoute.frame(Math.max(0,Math.min(r.targetRoute.length,p.s)));
       if(r.y[i]-f.y<-0.15)assert(Math.abs(p.u)>=f.outer+1.5,'climbing ramp under freeway deck '+r.id+' i='+i+' u='+p.u);
     }
   }
+}
+// Unified world (user 2026-12-13): all 3 routes in one world, Renwu ramps on 澄觀路 inner side with zero jumps,
+// cross-route switchZones at 台22/鳳東/民族, and 嘉保路 forced 2 lanes each way.
+{
+  const uRamps=net.roads.filter(r=>r.switchRamp);
+  assert(uRamps.length===4,'unified switchRamps '+uRamps.length);
+  for(const r of uRamps){
+    for(let i=1;i<r.n;i++)assert(Math.hypot(r.x[i]-r.x[i-1],r.z[i]-r.z[i-1])<8.0,'unified ramp jump '+r.id+' i='+i);
+  }
+  assert(net.byId['surface-n10'].exitRamps.every(e=>e.side===-1)&&net.byId['surface-n10'].exitRamps.length===2,'unified Renwu inner-side ramps on 澄觀路');
+  assert(net.byId['surface-n10'].switchZones.length>=4&&net.byId.surface.switchZones.length>=3,'unified cross-route switchZones');
+  assert(net.byId['highway-north'].frame(19000).lanes>=1.95,'嘉保路 northbound must be 2 lanes');
 }
 console.log('drive-route: ok highway',Math.round(route.length),'m; highway-north',Math.round(nr.length),'m; surface',Math.round(sr.length),'m',sr.signals.length,'signals; surface-n10',Math.round(n10.length),'m',n10.signals.length,'signals');
