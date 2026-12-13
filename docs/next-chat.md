@@ -25,7 +25,9 @@
 - **匝道防穿模與實景標線構造（續修）**：
   - `drive-network.js`：可切換匝道在脫離出發車道前（`0..iLeave`）與匯入目標車道後（`iJoin..n-1`）貼平主線高度（< 2 cm），中間段用 smoothstep 平滑過渡，徹底解決下匝道直接穿地板的問題；收緊 `skipSurface`（`dy < 0.15` 且僅限主線實際柏油車道）與 `noRail` 條件，解決匝道末端消失與無護欄浮空平面問題。
   - `drive-world.js`：可切換匝道改為連續混凝土胸牆護欄＋落地段實體擋土牆直達地面＋外側單臂路燈＋路面方向箭頭與減速標線；主線出入口處依台灣高速公路規範新增白色楔形槽化線（45° 斜紋）、穿越虛線與鼻端黃黑防撞桶。
-- **驗證**：`node --check drive.js drive-network.js drive-world.js`、`node tests/drive-route.mjs`（新增 `singleRoute`、4 段仁武匝道高程貼合 < 2 cm、完整路面／雙側護欄與槽化區斷言）均通過（本環境未安裝 Playwright，`tests/drive-route-browser.mjs` 需在含 Playwright／three.module.js 環境跑）。
+- **交流道與匝道上方門架式提示板（2026-12-12）**：
+  - `drive-network.js`（`overheadGantries`）與 `drive-world.js`（雙橫梁鋼構桁架門架＋梅花 `10` 盾牌／黃底「出口 6」／LED CMS／紅圈速限 `40`）：國10 仁武出口前設 1 km、500 m、LED CMS 與分流門架；國10下澄觀路入口前設 300 m 與入口分流雙色門架（左綠國道、右藍平面）；4 段切換匝道中段各設上方提示板；既有國道門架同步升級為雙橫梁桁架。
+- **驗證**：`node --check drive.js drive-network.js drive-world.js`、`node tests/drive-route.mjs`（新增 `singleRoute`、4 段仁武匝道高程貼合 < 2 cm、完整路面／雙側護欄、槽化區與門架提示板斷言）均通過（本環境未安裝 Playwright，`tests/drive-route-browser.mjs` 需在含 Playwright／three.module.js 環境跑）。
 
 ## 2026-12-12（限定車種車內座艙與校內可旋轉方向盤）
 

@@ -335,5 +335,10 @@ assert(net.roads.filter(r=>!r.full).every(r=>!r.allows.includes('scooter')),'sco
     assert(bothRails>=10,'ramp missing parapets '+r.id+' bothRails='+bothRails);
   }
   assert(snet.byId.highway.gores.length>=2&&snet.byId['highway-north'].gores.length>=2&&snet.byId['surface-n10'].gores.length>=4,'gore markings');
+  // Overhead gantry sign boards (1 km, 500 m, LED CMS, exit/enter, and mid-ramp gantries)
+  assert(snet.byId.highway.overheadGantries.some(g=>g.kind==='cms')&&snet.byId.highway.overheadGantries.filter(g=>g.kind==='hw-advance').length>=4,'highway overhead gantries');
+  assert(snet.byId['highway-north'].overheadGantries.some(g=>g.kind==='hw-exit'),'highway-north overhead gantries');
+  assert(snet.byId['surface-n10'].overheadGantries.filter(g=>g.kind==='sf-advance'||g.kind==='sf-enter').length>=4,'surface-n10 overhead gantries');
+  assert(ramps.every(r=>Array.isArray(r.overheadGantries)&&r.overheadGantries.length===1),'ramp overhead gantries');
 }
 console.log('drive-route: ok highway',Math.round(route.length),'m; highway-north',Math.round(nr.length),'m; surface',Math.round(sr.length),'m',sr.signals.length,'signals; surface-n10',Math.round(n10.length),'m',n10.signals.length,'signals');

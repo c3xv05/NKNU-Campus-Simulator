@@ -757,6 +757,120 @@ function textSign(THREE, lines, { bg = '#2f6b4f', fg = '#f4f1ea', width = 512, s
   return mat;
 }
 
+// Taiwan freeway 5-petal plum-blossom route shield (國道梅花標誌).
+function drawPlumShield(g, cx, cy, r, num) {
+  g.save();
+  g.fillStyle = '#f6f6f2';
+  g.strokeStyle = '#185436';
+  g.lineWidth = Math.max(2, r * 0.1);
+  for (let k = 0; k < 5; k++) {
+    const a = -Math.PI / 2 + (k * Math.PI * 2) / 5;
+    g.beginPath();
+    g.arc(cx + Math.cos(a) * r * 0.44, cy + Math.sin(a) * r * 0.44, r * 0.48, 0, Math.PI * 2);
+    g.fill(); g.stroke();
+  }
+  g.beginPath(); g.arc(cx, cy, r * 0.62, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#141a16';
+  g.font = `bold ${Math.round(r * 0.92)}px sans-serif`;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(String(num), cx, cy + r * 0.04);
+  g.restore();
+}
+
+// Taiwan red-ring speed limit circle (速限標誌).
+function drawSpeedCircle(g, cx, cy, r, num) {
+  g.save();
+  g.fillStyle = '#f8f8f5';
+  g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#d12c2c';
+  g.lineWidth = r * 0.22;
+  g.beginPath(); g.arc(cx, cy, r * 0.84, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = '#141414';
+  g.font = `bold ${Math.round(r * 0.95)}px sans-serif`;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(String(num), cx, cy + r * 0.05);
+  g.restore();
+}
+
+// Realistic Taiwan overhead gantry sign boards (green freeway, blue arterial, dark LED CMS, ramp boards).
+function makeOverheadPanelMat(THREE, kind, spec, part = 'main') {
+  const FONT = '"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif';
+  const w = kind === 'cms' ? 768 : 512;
+  const h = kind === 'cms' ? 192 : (kind === 'ramp-exit' || kind === 'ramp-enter') ? 224 : 288;
+  const tex = canvasTexture(THREE, w, h, (g, W, H) => {
+    g.textBaseline = 'middle';
+    if (kind === 'cms') {
+      // Taiwan Freeway Bureau LED Variable Message Sign (資訊可變標誌)
+      g.fillStyle = '#191d21'; g.fillRect(0, 0, W, H);
+      g.strokeStyle = '#5d656c'; g.lineWidth = 8; g.strokeRect(6, 6, W - 12, H - 12);
+      g.fillStyle = '#0e1114'; g.fillRect(148, 22, W - 170, H - 44);
+      g.strokeStyle = '#394046'; g.lineWidth = 3; g.strokeRect(148, 22, W - 170, H - 44);
+      drawPlumShield(g, 76, H / 2, 48, spec.shield || '10');
+      g.textAlign = 'center';
+      g.fillStyle = '#ffc13b';
+      g.font = `bold 44px ${FONT}`;
+      g.fillText(spec.lines[0] || '', 148 + (W - 170) / 2, H * 0.36);
+      g.fillStyle = '#53ea85';
+      g.font = `bold 38px ${FONT}`;
+      g.fillText(spec.lines[1] || '', 148 + (W - 170) / 2, H * 0.68);
+      return;
+    }
+    const isBlue = (kind === 'sf-advance' || kind === 'sf-enter') && part === 'surface';
+    g.fillStyle = isBlue ? '#1c5689' : '#1b6641';
+    g.fillRect(0, 0, W, H);
+    g.strokeStyle = '#f4f4ee'; g.lineWidth = 8; g.strokeRect(10, 10, W - 20, H - 20);
+    g.fillStyle = '#f6f6f0';
+
+    if ((kind === 'hw-advance' || kind === 'hw-exit') && part === 'main') {
+      drawPlumShield(g, 72, 74, 42, spec.shield || '10');
+      g.textAlign = 'center';
+      g.font = `bold 60px ${FONT}`; g.fillText(spec.mainDest, W * 0.57, 74);
+      g.font = `28px sans-serif`; g.fillStyle = '#dbe7df'; g.fillText(spec.mainEn || '', W * 0.57, 134);
+      g.fillStyle = '#f6f6f0'; g.font = `bold 74px sans-serif`;
+      g.fillText('↓     ↓', W / 2, 224);
+    } else if ((kind === 'hw-advance' || kind === 'hw-exit') && part === 'exit') {
+      // Yellow-accent EXIT tab at top-right (台灣國道出口編號牌)
+      g.fillStyle = '#f2d34c'; g.fillRect(W - 174, 14, 160, 56);
+      g.fillStyle = '#141816'; g.textAlign = 'center';
+      g.font = `bold 32px ${FONT}`; g.fillText(`出口 ${spec.exitNo || '6'}`, W - 94, 43);
+      g.fillStyle = '#f6f6f0'; g.textAlign = 'left';
+      g.font = `bold 58px ${FONT}`; g.fillText(spec.exitTitle, 32, 82);
+      g.font = `32px ${FONT}`; g.fillStyle = '#e0ebe4'; g.fillText(spec.exitSub || '', 32, 144);
+      g.fillStyle = '#f6f6f0'; g.textAlign = 'center';
+      if (kind === 'hw-exit') {
+        g.font = `bold 64px ${FONT}`; g.fillText('出口  ↗', W / 2, 224);
+      } else {
+        g.font = `bold 56px sans-serif`; g.fillText(`${spec.dist}   ↘`, W / 2, 224);
+      }
+    } else if ((kind === 'sf-advance' || kind === 'sf-enter') && part === 'freeway') {
+      drawPlumShield(g, 70, 74, 40, spec.shield || '10');
+      g.textAlign = 'left';
+      g.font = `bold 48px ${FONT}`; g.fillText(spec.fwTitle, 124, 68);
+      g.font = `32px ${FONT}`; g.fillStyle = '#dce8e0'; g.fillText(spec.fwSub, 124, 122);
+      g.fillStyle = '#f2d34c'; g.textAlign = 'center';
+      g.font = `bold 44px ${FONT}`;
+      g.fillText(kind === 'sf-enter' ? '↖ 靠左進入匝道（禁行機車）' : `↖ 靠左進入  ${spec.dist}`, W / 2, 218);
+    } else if ((kind === 'sf-advance' || kind === 'sf-enter') && part === 'surface') {
+      g.textAlign = 'center';
+      g.font = `bold 52px ${FONT}`; g.fillText(spec.sfTitle, W / 2, 76);
+      g.font = `32px ${FONT}`; g.fillStyle = '#d7e6f5'; g.fillText(spec.sfSub, W / 2, 134);
+      g.fillStyle = '#f6f6f0'; g.font = `bold 72px sans-serif`; g.fillText('↓   ↓', W / 2, 220);
+    } else if (kind === 'ramp-exit' || kind === 'ramp-enter') {
+      if (spec.speed) drawSpeedCircle(g, 78, 92, 46, spec.speed);
+      else drawPlumShield(g, 78, 92, 44, spec.shield || '10');
+      g.textAlign = 'left';
+      g.font = `bold 48px ${FONT}`; g.fillText(spec.title, 142, 68);
+      g.font = `30px ${FONT}`; g.fillStyle = '#dce8e0'; g.fillText(spec.sub, 142, 118);
+      g.fillStyle = '#f2d34c'; g.fillRect(14, H - 64, W - 28, 48);
+      g.fillStyle = '#141816'; g.textAlign = 'center';
+      g.font = `bold 34px ${FONT}`; g.fillText(spec.note, W / 2, H - 40);
+    }
+  });
+  const mat = new THREE.MeshBasicMaterial({ map: tex });
+  mat.userData.ownMap = true;
+  return mat;
+}
+
 export function createChunkBuilder(THREE, route, mats, { roadOnly = false, network = null } = {}) {
   const signs = route.data.signs;
   const addLandmarks = createLandmarkBuilder(THREE, route, mats);
@@ -887,7 +1001,7 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
 
     // --- our road --------------------------------------------------------------------------
     buildRoadBody(B, route, i0, i1, ox, oz, inst, { avoidPier: avoidMainPier });
-    if (roadOnly) return assemble();   // interchange ramps / mainlines: the road alone (scenery: the routes)
+    if (roadOnly) { addOverheadGantries(); return assemble(); }   // interchange ramps: road + overhead ramp gantry
     for (const sp of route.scooterPaths) buildScooterPath(B, route, sp, i0, i1, ox, oz, inst);
     for (const o of route.overhead) buildOverhead(B, route, o, i0, i1, ox, oz, inst);
 
@@ -1141,6 +1255,77 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
     // --- landmarks (schools, temples, hospitals, … from OSM) --------------------------------
     addLandmarks(c, group, ox, oz, rand);
 
+    // --- realistic steel truss overhead gantries (仁武交流道預告門架、LED CMS、平面入口門架、匝道上方提示板)
+    function addTrussFrame(sgn, f, a, b, yaw, topY = 7.6) {
+      const mid = (a + b) / 2, span = Math.abs(b - a);
+      for (const u of [a, b]) {
+        const [px, pz] = route.point(f.i, u);
+        const pole = new THREE.Mesh(cylinder, mats.post);
+        pole.scale.set(2.5, topY + 0.5, 2.5); pole.position.set(px - ox, f.y, pz - oz); sgn.add(pole);
+        const base = new THREE.Mesh(unitBox, mats.concrete);
+        base.scale.set(0.65, 0.9, 0.65); base.position.set(px - ox, f.y, pz - oz); sgn.add(base);
+      }
+      const [mx, mz] = route.point(f.i, mid);
+      // Upper and lower steel truss chords + vertical struts
+      for (const dy of [topY - 0.55, topY + 0.35]) {
+        const chord = new THREE.Mesh(new THREE.BoxGeometry(span, 0.24, 0.28), mats.post);
+        chord.position.set(mx - ox, f.y + dy, mz - oz); chord.rotation.y = yaw; sgn.add(chord);
+      }
+      const struts = Math.max(3, Math.round(span / 2.2));
+      for (let k = 1; k < struts; k++) {
+        const u = a + (b - a) * (k / struts), [sx, sz] = route.point(f.i, u);
+        const st = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.9, 0.14), mats.post);
+        st.position.set(sx - ox, f.y + topY - 0.1, sz - oz); st.rotation.y = yaw; sgn.add(st);
+      }
+    }
+    function mountPanel(sgn, f, u, yCenter, yaw, w, h, mat, backMat) {
+      const [px, pz] = route.point(f.i, u);
+      const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+      panel.position.set(px - ox, f.y + yCenter, pz - oz); panel.rotation.y = yaw; sgn.add(panel);
+      const back = new THREE.Mesh(new THREE.PlaneGeometry(w, h), backMat);
+      back.position.copy(panel.position); back.rotation.y = yaw + Math.PI; sgn.add(back);
+    }
+    function addOverheadGantries() {
+      for (const g of route.overheadGantries || []) {
+        if (g.s < route.s[i0] || g.s >= route.s[i1] || sh[route.indexAt(g.s)]) continue;
+        const f = route.frame(g.s), dir = g.dir || 1, yaw = Math.atan2(-f.tx * dir, -f.tz * dir);
+        const oneWay = f.opp < 0.5;
+        const a = oneWay ? f.left - 0.55 : (dir > 0 ? f.ownA - 0.55 : -(f.outer + 0.55));
+        const b = oneWay ? f.outer + 0.55 : (dir > 0 ? f.outer + 0.55 : -(f.ownA - 0.55));
+        const mid = (a + b) / 2, span = Math.abs(b - a);
+        const sgn = new THREE.Group();
+        sgn.name = 'overhead-gantry:' + g.kind;
+        const topY = oneWay ? 6.6 : 7.6;
+        addTrussFrame(sgn, f, a, b, yaw, topY);
+        if (g.kind === 'cms') {
+          const w = Math.min(span - 1.0, 8.2), h = 2.05;
+          const [mx, mz] = route.point(f.i, mid);
+          const cab = new THREE.Mesh(new THREE.BoxGeometry(w + 0.25, h + 0.2, 0.55), mats.signalBody);
+          cab.position.set(mx - ox, f.y + topY - 0.05, mz - oz); cab.rotation.y = yaw; sgn.add(cab);
+          const fwdOff = 0.29;
+          const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, h), makeOverheadPanelMat(THREE, 'cms', g));
+          panel.position.set(mx - ox + Math.sin(yaw) * fwdOff, f.y + topY - 0.05, mz - oz + Math.cos(yaw) * fwdOff);
+          panel.rotation.y = yaw; sgn.add(panel);
+        } else if (g.kind === 'hw-advance' || g.kind === 'hw-exit') {
+          const w = Math.min(span * 0.44, 5.0), h = 2.8;
+          const uMain = dir > 0 ? f.ownA + (f.ownB - f.ownA) * 0.32 : -(f.ownA + (f.ownB - f.ownA) * 0.32);
+          const uExit = dir > 0 ? f.ownB - 1.4 : -(f.ownB - 1.4);
+          mountPanel(sgn, f, uMain, topY + 0.3, yaw, w, h, makeOverheadPanelMat(THREE, g.kind, g, 'main'), mats.signGreen);
+          mountPanel(sgn, f, uExit, topY + 0.3, yaw, w, h, makeOverheadPanelMat(THREE, g.kind, g, 'exit'), mats.signGreen);
+        } else if (g.kind === 'sf-advance' || g.kind === 'sf-enter') {
+          const w = Math.min(span * 0.45, 4.4), h = 2.45;
+          const uFw = dir > 0 ? f.ownA + (f.ownB - f.ownA) * 0.26 : -(f.ownA + (f.ownB - f.ownA) * 0.26);
+          const uSf = dir > 0 ? f.ownA + (f.ownB - f.ownA) * 0.76 : -(f.ownA + (f.ownB - f.ownA) * 0.76);
+          mountPanel(sgn, f, uFw, topY + 0.2, yaw, w, h, makeOverheadPanelMat(THREE, g.kind, g, 'freeway'), mats.signGreen);
+          mountPanel(sgn, f, uSf, topY + 0.2, yaw, w, h, makeOverheadPanelMat(THREE, g.kind, g, 'surface'), mats.post);
+        } else if (g.kind === 'ramp-exit' || g.kind === 'ramp-enter') {
+          const w = Math.min(span - 0.6, 5.2), h = 2.25;
+          mountPanel(sgn, f, mid, topY + 0.2, yaw, w, h, makeOverheadPanelMat(THREE, g.kind, g), mats.signGreen);
+        }
+        group.add(sgn);
+      }
+    }
+
     // --- signs (southbound + northbound) ----------------------------------------------------
     function addSignList(list, dir) {
       for (const sg of list || []) {
@@ -1151,21 +1336,11 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
           const oneWay = f.opp < 0.5;
           const a = oneWay ? f.left - 0.6 : (dir > 0 ? f.ownA - 0.6 : -(f.outer + 0.6));
           const b = oneWay ? f.outer + 0.6 : (dir > 0 ? f.outer + 0.6 : -(f.ownA - 0.6));
-          const mid = (a + b) / 2, span = Math.abs(b - a);
-          for (const u of [a, b]) {
-            const [px, pz] = route.point(f.i, u);
-            const pole = new THREE.Mesh(cylinder, mats.post); pole.scale.set(2.2, 7.6, 2.2); pole.position.set(px - ox, f.y, pz - oz); sgn.add(pole);
-          }
-          const [mx, mz] = route.point(f.i, mid);
-          const beam = new THREE.Mesh(new THREE.BoxGeometry(span, 0.35, 0.35), mats.post);
-          beam.position.set(mx - ox, f.y + 7.3, mz - oz); beam.rotation.y = yaw; sgn.add(beam);
-          const [px, pz] = route.point(f.i, oneWay ? mid : dir * (f.ownB - 2.6));
-          const panelW = sg.kind === 'exit' ? 4.2 : 5.2, panelH = sg.kind === 'exit' ? 1.6 : 2.6;
+          const mid = (a + b) / 2;
+          addTrussFrame(sgn, f, a, b, yaw, 7.5);
+          const panelW = sg.kind === 'exit' ? 4.4 : 5.4, panelH = sg.kind === 'exit' ? 1.8 : 2.7;
           const mat = sg.kind === 'exit' ? textSign(THREE, ['出口 ' + sg.lines[0]], { width: 512 }) : textSign(THREE, sg.lines, { sub: sg.distance });
-          const panel = new THREE.Mesh(new THREE.PlaneGeometry(panelW, panelH), mat);
-          panel.position.set(px - ox, f.y + 7.3 + panelH / 2 - 0.4, pz - oz); panel.rotation.y = yaw; sgn.add(panel);
-          const back = new THREE.Mesh(new THREE.PlaneGeometry(panelW, panelH), mats.signGreen);
-          back.position.copy(panel.position); back.rotation.y = yaw + Math.PI; sgn.add(back);
+          mountPanel(sgn, f, oneWay ? mid : dir * (f.ownB - 2.6), 7.5 + 0.2, yaw, panelW, panelH, mat, mats.signGreen);
         } else if (sg.kind === 'street') {
           const edge = dir > 0 ? f.outer + Math.max(0.8, route.cs.sidewalk[f.i] * 0.5) : f.left - Math.max(0.8, route.cs.sidewalk[f.i] * 0.5);
           const [px, pz] = route.point(f.i, edge);
@@ -1176,6 +1351,7 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
         group.add(sgn);
       }
     }
+    addOverheadGantries();
     addSignList(signs, 1);
     addSignList(route.data.northSigns, -1);
 
