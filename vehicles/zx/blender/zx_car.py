@@ -81,6 +81,9 @@ INT = os.environ.get('ZX_INT', 'I3')   # user 2026-12-13: I3 warm grey + glacier
 LEATHER = textured(principled('ZX_leather', INTERIORS[INT][0], .5), 'noise', 260, .12)
 ALCANTARA = textured(principled('ZX_alcantara', INTERIORS[INT][1], .95), 'noise', 500, .08)
 ACCENT = principled('ZX_accent', INTERIORS[INT][2], .45)
+# ambient light strips (user 2026-12-13: yes), glacier blue, glow at night
+AMBIENT = principled('ZX_ambient', '6fa8c8', .3, emit='6fa8c8', estr=2.5)
+WEBBING = textured(principled('ZX_harness_webbing', '2f3236', .8), 'noise', 1200, .15)
 TRIM = principled('ZX_interior_trim', '2a2b2e', .6)
 CARPET = textured(principled('ZX_carpet', '232427', 1.0), 'noise', 900, .2)
 METAL_TRIM = principled('ZX_metal_trim', 'a29a8c', .3, 1.0)
@@ -411,7 +414,8 @@ for s, tag in ((1, 'L'), (-1, 'R')):
         (0.74, [(-.085, -.05), (.095, -.045), (.09, .05), (-.085, .045)]),
         (0.70, [(-.07, -.04), (.08, -.035), (.075, .04), (-.07, .035)])]], [BLACK], sub=2)
     mglass = prim('plane', 'mglass', CHROME, loc=(0.695, s * (W*1.07), .845), rot=(0, -math.pi/2, 0), scale=(.04, .075, 1))
-    door = join(f'ZX_door_{tag}', parts + [trim, arm, stalk, mirror, mglass])
+    glow = prim('cube', 'dglow', AMBIENT, loc=(0.2, s * (TUB_W - .040), .706), scale=(.62, .003, .003))
+    door = join(f'ZX_door_{tag}', parts + [trim, arm, stalk, mirror, mglass, glow])
     smooth(door)
     set_origin(door, (DOOR_PIVOT[0], s * W * .97, DOOR_PIVOT[2]))
     door.rotation_mode = 'YXZ'
@@ -530,7 +534,7 @@ def interior():
     # driver-side spine: a fin that rises from the tunnel into the dash and separates the driver's cockpit
     spine = prism('ZX_spine', [(.02, .47), (.40, .50), (.63, .60), (.66, .80), (.58, .80), (.38, .60), (.10, .52)], 'y', .125, .150, ALCANTARA)
     obs.append(bevel_mod(spine, .008))
-    obs.append(prim('cube', 'ZX_spine_stitch', ACCENT, loc=(.40, .152, .56), rot=(0, -.42, 0), scale=(.22, .002, .003)))
+    obs.append(prim('cube', 'ZX_spine_stitch', AMBIENT, loc=(.40, .152, .56), rot=(0, -.42, 0), scale=(.22, .002, .003)))
     # start button and three drive toggles (R N D) on the console, angled to the driver
     obs.append(prim('cylinder', 'ZX_start_ring', METAL_TRIM, loc=(.30, .05, .51), rot=(0, -.12, 0), vertices=32, radius=.024, depth=.012))
     obs.append(prim('cylinder', 'ZX_start_button', ACCENT, loc=(.30, .05, .517), rot=(0, -.12, 0), vertices=32, radius=.018, depth=.008))
@@ -549,8 +553,9 @@ def interior():
     band = [(.625, .62), (.605, .64), (.605, .69), (.62, .705), (.66, .70), (.66, .62)]
     obs.append(loft_y('ZX_dash_band', [(y, band) for y in (-TUB_W + .02, -.2, .2, TUB_W - .02)], [LEATHER], sub=1))
     obs.append(prim('cube', 'ZX_dash_trim', METAL_TRIM, loc=(.618, 0, .712), scale=(.004, TUB_W - .04, .003)))
-    obs.append(prim('cube', 'ZX_dash_piping', ACCENT, loc=(.70, -.42, .768), scale=(.003, .40, .002)))
-    obs.append(prim('cube', 'ZX_hood_piping', ACCENT, loc=(.588, .40, .884), scale=(.004, .26, .002)))
+    obs.append(prim('cube', 'ZX_dash_piping', AMBIENT, loc=(.70, -.42, .768), scale=(.003, .40, .002)))
+    obs.append(prim('cube', 'ZX_hood_piping', AMBIENT, loc=(.588, .40, .884), scale=(.004, .26, .002)))
+    obs.append(prim('cube', 'ZX_footwell_glow', AMBIENT, loc=(.70, -.42, .548), scale=(.004, .32, .003)))
     # vents: long slot on the passenger side, round ones at the hood corners
     obs.append(prim('cube', 'ZX_vent_p', SATIN, loc=(.655, -.45, .728), scale=(.008, .30, .008), bevel=.003))
     for y_ in (.74, .085):
@@ -562,6 +567,21 @@ def interior():
     # centre-screen backing (screen itself is added below)
     return obs
 inter = interior()
+
+def strap(name, pts, w, t, mat):
+    """Flat webbing along a polyline; its broad face points up/back (away from the seat surface)."""
+    bm = bmesh.new(); rings = []
+    for i, p in enumerate(pts):
+        d = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
+        sv = d.cross(Vector((0, 0, 1)))
+        if sv.length < 1e-3: sv = Vector((0, 1, 0))
+        sv.normalize(); nv = sv.cross(d).normalized()
+        rings.append([bm.verts.new(p + sv * a * w / 2 + nv * b * t / 2) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+    for a, b in zip(rings, rings[1:]):
+        for i in range(4): bm.faces.new((a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i]))
+    bm.faces.new(rings[0][::-1]); bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return smooth(bm_to_obj(name, bm, [mat]))
 
 def seat(s):
     """Racing bucket seat: carbon shell outside, light leather wings, dark alcantara inserts, accent stitching."""
@@ -614,6 +634,19 @@ def seat(s):
     # side mount brackets
     for d in (-1, 1):
         obs.append(prim('cube', 'bracket', SATIN, loc=(-.20, y0 + d * .23, .29), scale=(.18, .006, .025), bevel=.004))
+    # four-point racing harness (user 2026-12-13): shoulder straps through the slots, lap belts from the sides, round cam-lock buckle
+    fwd = -back
+    buckle = Vector((-.08, y0, .392))
+    for d in (-1, 1):
+        sh = [base + up * .62 + side * (d * .075) + back * .06, base + up * .60 + side * (d * .075) + fwd * .03,
+              base + up * .38 + side * (d * .07) + fwd * .045, base + up * .16 + side * (d * .055) + fwd * .06,
+              buckle + Vector((-.06, d * .035, .012))]
+        obs.append(strap('harness_sh', sh, .045, .004, WEBBING))
+        obs.append(prim('cube', 'pad', ALCANTARA, loc=sh[2] + fwd * .006, rot=(0, -R, 0), scale=(.008, .03, .07), bevel=.006))
+        lap = [Vector((-.28, y0 + d * .215, .40)), Vector((-.20, y0 + d * .17, .378)), buckle + Vector((0, d * .03, 0))]
+        obs.append(strap('harness_lap', lap, .045, .004, WEBBING))
+    obs.append(prim('cylinder', 'buckle', METAL_TRIM, loc=buckle + Vector((0, 0, .01)), vertices=32, radius=.032, depth=.014))
+    obs.append(prim('cylinder', 'buckle_cap', ACCENT, loc=buckle + Vector((0, 0, .019)), vertices=32, radius=.02, depth=.006))
     return join(f'ZX_seat_{"L" if s > 0 else "R"}', obs)
 seats = [seat(1), seat(-1)]
 
@@ -654,38 +687,60 @@ steer = steering()
 # ------------------------------------------------------------------ screens (information only)
 SCREEN_BG, SCREEN_FG, SCREEN_DIM, SCREEN_ACC = (26, 29, 32), (232, 228, 218), (140, 146, 150), (111, 168, 200)
 def screen_tex(path, kind):
+    """kind: centre (landscape) | portrait | wide (cluster + centre in one strip) | cluster.
+    Every centre layout shows what the user asked for: speed, gear, rpm, map, campus/road, time, temperature, tyres, doors."""
     from PIL import Image, ImageDraw, ImageFont
     font = '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc'
     Fn = lambda s: ImageFont.truetype(font, s)
-    if kind == 'centre':
-        # every piece of information the user asked for: speed, gear, rpm, map, campus/road, time, temperature, tyres, doors
-        im = Image.new('RGB', (1200, 720), SCREEN_BG); d = ImageDraw.Draw(im)
-        d.rectangle([0, 0, 1200, 64], fill=(33, 37, 41))
-        d.text((24, 12), '燕巢校區 · 師大路', font=Fn(34), fill=SCREEN_FG)
-        d.text((880, 12), '21:04   24°C', font=Fn(34), fill=SCREEN_FG)
-        # left column: speed, gear, rpm bar
-        d.text((40, 100), '88', font=Fn(150), fill=SCREEN_FG); d.text((48, 262), 'km/h', font=Fn(30), fill=SCREEN_DIM)
-        d.rounded_rectangle([250, 110, 360, 250], 16, outline=SCREEN_ACC, width=5); d.text((278, 118), '3', font=Fn(110), fill=SCREEN_ACC)
-        d.text((40, 330), '轉速', font=Fn(26), fill=SCREEN_DIM); d.text((280, 326), '4800 rpm', font=Fn(28), fill=SCREEN_FG)
+    def top_bar(d, x0, y0, x1, h=64):
+        d.rectangle([x0, y0, x1, y0 + h], fill=(33, 37, 41))
+        d.text((x0 + 24, y0 + 12), '燕巢校區 · 師大路', font=Fn(34), fill=SCREEN_FG)
+        d.text((x1 - 290, y0 + 12), '21:04   24°C', font=Fn(34), fill=SCREEN_FG)
+    def speed(d, x, y):
+        d.text((x, y), '88', font=Fn(150), fill=SCREEN_FG); d.text((x + 8, y + 162), 'km/h', font=Fn(30), fill=SCREEN_DIM)
+        d.rounded_rectangle([x + 210, y + 10, x + 320, y + 150], 16, outline=SCREEN_ACC, width=5)
+        d.text((x + 238, y + 18), '3', font=Fn(110), fill=SCREEN_ACC)
+    def rpm(d, x, y):
+        d.text((x, y), '轉速', font=Fn(26), fill=SCREEN_DIM); d.text((x + 240, y - 4), '4800 rpm', font=Fn(28), fill=SCREEN_FG)
         for i in range(20):
-            on = i < 12
-            c = SCREEN_ACC if i < 12 else (70, 74, 78)
-            if on and i >= 10: c = (224, 176, 33)
-            d.rectangle([40 + i * 20, 370, 54 + i * 20, 400], fill=c)
-        # bottom-left: car from above with tyre pressures and door state
-        d.text((40, 440), '胎壓 bar', font=Fn(26), fill=SCREEN_DIM); d.text((240, 440), '車門 全關', font=Fn(26), fill=SCREEN_ACC)
-        d.rounded_rectangle([150, 500, 250, 690], 30, outline=SCREEN_FG, width=4)
-        d.line([(150, 575), (250, 575)], fill=SCREEN_DIM, width=2); d.line([(150, 615), (250, 615)], fill=SCREEN_DIM, width=2)
-        for (x, y, t) in ((40, 515, '2.4'), (270, 515, '2.4'), (40, 640, '2.6'), (270, 640, '2.6')):
-            d.text((x, y), t, font=Fn(34), fill=SCREEN_FG)
-        # right: map
-        d.rectangle([440, 84, 1180, 700], fill=(31, 35, 38))
-        for i in range(0, 1400, 70): d.line([(440 + i, 84), (440 + i - 300, 700)], fill=(38, 43, 46), width=2)
-        d.line([(500, 660), (720, 470), (860, 440), (1120, 140)], fill=(150, 170, 152), width=16)
-        d.line([(720, 470), (640, 300)], fill=(110, 120, 115), width=9)
-        d.polygon([(845, 455), (875, 440), (858, 470)], fill=SCREEN_ACC)
-        d.text((460, 100), '導航 · 往校門 1.2 km', font=Fn(28), fill=SCREEN_DIM)
-        d.text((1010, 650), '續航 412 km', font=Fn(26), fill=SCREEN_DIM)
+            c = SCREEN_ACC if i < 10 else (224, 176, 33) if i < 12 else (70, 74, 78)
+            d.rectangle([x + i * 20, y + 44, x + 14 + i * 20, y + 74], fill=c)
+    def tyres(d, x, y):
+        d.text((x, y), '胎壓 bar', font=Fn(26), fill=SCREEN_DIM); d.text((x + 200, y), '車門 全關', font=Fn(26), fill=SCREEN_ACC)
+        d.rounded_rectangle([x + 110, y + 60, x + 210, y + 250], 30, outline=SCREEN_FG, width=4)
+        d.line([(x + 110, y + 135), (x + 210, y + 135)], fill=SCREEN_DIM, width=2); d.line([(x + 110, y + 175), (x + 210, y + 175)], fill=SCREEN_DIM, width=2)
+        for (dx, dy, t) in ((0, 75, '2.4'), (230, 75, '2.4'), (0, 200, '2.6'), (230, 200, '2.6')):
+            d.text((x + dx, y + dy), t, font=Fn(34), fill=SCREEN_FG)
+    def map_(d, x0, y0, x1, y1):
+        d.rectangle([x0, y0, x1, y1], fill=(31, 35, 38))
+        for i in range(0, (x1 - x0) + 800, 70): d.line([(x0 + i, y0), (x0 + i - 300, y1)], fill=(38, 43, 46), width=2)
+        W, H = x1 - x0, y1 - y0
+        P = lambda u, v: (x0 + u * W, y0 + v * H)
+        d.line([P(.08, .93), P(.38, .62), P(.57, .58), P(.92, .1)], fill=(150, 170, 152), width=16)
+        d.line([P(.38, .62), P(.27, .35)], fill=(110, 120, 115), width=9)
+        cx, cy = P(.55, .59); d.polygon([(cx - 14, cy + 14), (cx + 16, cy), (cx, cy + 28)], fill=SCREEN_ACC)
+        d.text((x0 + 20, y0 + 16), '導航 · 往校門 1.2 km', font=Fn(28), fill=SCREEN_DIM)
+        d.text((x1 - 190, y1 - 50), '續航 412 km', font=Fn(26), fill=SCREEN_DIM)
+    if kind == 'centre':
+        im = Image.new('RGB', (1200, 720), SCREEN_BG); d = ImageDraw.Draw(im)
+        top_bar(d, 0, 0, 1200); speed(d, 40, 100); rpm(d, 40, 330); tyres(d, 40, 440); map_(d, 440, 84, 1180, 700)
+    elif kind == 'portrait':
+        im = Image.new('RGB', (760, 1200), SCREEN_BG); d = ImageDraw.Draw(im)
+        top_bar(d, 0, 0, 760); speed(d, 40, 90); rpm(d, 40, 310)
+        map_(d, 20, 420, 740, 880); tyres(d, 200, 910)
+    elif kind == 'wide':
+        # one strip from the driver's cluster (texture left = driver side) to the centre
+        im = Image.new('RGB', (2600, 400), (16, 18, 20)); d = ImageDraw.Draw(im)
+        for i in range(30):
+            a0 = 200 + i * 4.6
+            c = SCREEN_ACC if i < 17 else (224, 176, 33) if i < 22 else (90, 94, 98)
+            d.arc([60, 30, 900, 900], a0, a0 + 3.4, fill=c, width=34)
+        d.text((420, 120), '3', font=Fn(170), fill=SCREEN_FG)
+        d.text((120, 210), '88', font=Fn(90), fill=SCREEN_FG); d.text((130, 310), 'km/h', font=Fn(26), fill=SCREEN_DIM)
+        d.text((680, 220), '4800', font=Fn(60), fill=SCREEN_FG); d.text((700, 290), 'rpm', font=Fn(26), fill=SCREEN_DIM)
+        d.line([(980, 40), (980, 360)], fill=(50, 54, 58), width=3)
+        d.rectangle([1000, 0, 2600, 400], fill=SCREEN_BG)
+        top_bar(d, 1000, 0, 2600); tyres(d, 1040, 90); map_(d, 1400, 80, 2580, 390)
     else:
         # driver cluster under the hood: racing layout, rpm arc, gear, speed
         im = Image.new('RGB', (1000, 340), (16, 18, 20)); d = ImageDraw.Draw(im)
@@ -713,14 +768,39 @@ def quad(name, c, u, v, mat):
     return bm_to_obj(name, bm, [mat])
 def tilt(back):  # screen 'up' vector leaning back toward +x
     return Vector((math.sin(back), 0, math.cos(back)))
-# centre screen: free-standing above the passenger-side dash, turned 12 degrees toward the driver
-SC_C, SC_YAW = Vector((.72, -.10, .90)), -.21   # clear of the driver's hood, bottom edge above the passenger dash
-rz = Matrix.Rotation(SC_YAW, 3, 'Z')
-SC_U, SC_V, SC_N = rz @ Vector((0, -.15, 0)), rz @ (tilt(.22) * .09), rz @ Vector((-1, 0, 0))
-centre = quad('ZX_centre_screen', SC_C + SC_N * .004, SC_U, SC_V, screen_tex(f'{OUT}/tex-centre.png', 'centre'))
-bez = prim('cube', 'ZX_centre_bezel', SATIN, loc=SC_C + SC_N * -.006, rot=(0, .22, SC_YAW), scale=(.008, .158, .097), bevel=.006)
-stem = prim('cube', 'ZX_centre_stem', SATIN, loc=SC_C + Vector((.03, 0, -.10)), rot=(0, .22, SC_YAW), scale=(.012, .05, .04), bevel=.006)
-cluster = quad('ZX_cluster', (.628, .40, .79), (0, -.13, 0), tilt(.20) * .044, screen_tex(f'{OUT}/tex-cluster.png', 'cluster'))
+# centre screen styles (user 2026-12-13: lower than the first floating screen; four styles after this year's sports cars)
+#   S1 flush in the dash face above a row of physical climate keys, S2 small swivel screen on a ball joint,
+#   S3 portrait screen in the centre stack, S4 one wide strip joining the driver's cluster and the centre screen
+SCR = os.environ.get('ZX_SCR', 'S4')   # user 2026-12-13: S4 one wide strip
+def screen_frame(c, yaw, pitch, hw, hh, kind, depth=.010):
+    """Screen quad facing the driver (-x) at c, turned by yaw about z and leaning back by pitch; dark bezel behind."""
+    rz_ = Matrix.Rotation(yaw, 3, 'Z')
+    u, v, n = rz_ @ Vector((0, -hw, 0)), rz_ @ (tilt(pitch) * hh), rz_ @ (Matrix.Rotation(pitch, 3, 'Y') @ Vector((-1, 0, 0)))
+    scr = quad('ZX_centre_screen', c + n * .002, u, v, screen_tex(f'{OUT}/tex-{kind}.png', kind))
+    bz = prim('cube', 'ZX_centre_bezel', SATIN, loc=c - n * depth, rot=(0, pitch, yaw), scale=(depth, hw + .008, hh + .008), bevel=.005)   # front face just behind the glass
+    return scr, bz, n
+extras = []
+if SCR == 'S1':
+    SC_C = Vector((.600, -.02, .735))
+    centre, bez, SC_N = screen_frame(SC_C, -.12, .10, .14, .07, 'centre', .012)
+    for i in range(6):   # physical climate keys below it
+        extras.append(prim('cube', f'ZX_key_{i}', SATIN, loc=(.598, -.02 + (i - 2.5) * .042, .648), rot=(0, .25, -.12), scale=(.006, .017, .009), bevel=.003))
+    for d in (-1, 1):
+        extras.append(prim('cylinder', f'ZX_temp_knob_{d}', METAL_TRIM, loc=(.595, -.02 + d * .17, .648), rot=(0, math.pi / 2 - .25, 0), vertices=24, radius=.017, depth=.016))
+elif SCR == 'S2':
+    SC_C = Vector((.69, -.12, .842))
+    centre, bez, SC_N = screen_frame(SC_C, -.30, .14, .115, .068, 'centre', .009)
+    extras.append(prim('uv_sphere', 'ZX_swivel_ball', METAL_TRIM, loc=SC_C + Vector((.03, 0, -.055)), segments=24, ring_count=12, radius=.018))
+    extras.append(prim('cylinder', 'ZX_swivel_base', SATIN, loc=SC_C + Vector((.035, 0, -.072)), vertices=32, radius=.035, depth=.012))
+elif SCR == 'S3':
+    SC_C = Vector((.556, -.03, .685))   # above the tunnel nose
+    centre, bez, SC_N = screen_frame(SC_C, -.14, .15, .068, .105, 'portrait', .016)
+    extras.append(prim('cube', 'ZX_stack', ALCANTARA, loc=SC_C + Vector((.045, 0, 0)), rot=(0, .15, -.14), scale=(.03, .085, .118), bevel=.012))
+else:
+    SC_C = Vector((.622, .17, .80))
+    centre, bez, SC_N = screen_frame(SC_C, 0, .20, .40, .056, 'wide', .012)
+if SCR != 'S4':
+    cluster = quad('ZX_cluster', (.628, .40, .79), (0, -.13, 0), tilt(.20) * .044, screen_tex(f'{OUT}/tex-cluster.png', 'cluster'))
 
 # ------------------------------------------------------------------ studio
 def studio():
@@ -775,7 +855,7 @@ for shot in SHOTS:
     if shot == 'side': open_doors(0); shoot('zx-02-side', (0, -9.2, .75), (0, 0, .62), 50, (1600, 700))
     if shot == 'top': open_doors(0); shoot('zx-top', (0.01, 0, 9), (0, 0, 0), 50, (1200, 900))
     if shot == 'open': open_doors(80); shoot('zx-04-doors-open', (5.0, -4.6, 2.1), (0, 0, .8), 36)
-    if shot in ('interior', 'wheel', 'screen') and not CABIN_LIT:
+    if shot in ('interior', 'wheel', 'screen', 'night_in') and not CABIN_LIT:
         CABIN_LIT = True
         bpy.ops.object.light_add(type='AREA', location=(0.1, 0.2, 1.02)); L = bpy.context.object; L.data.size = .6; L.data.energy = 14
         bpy.ops.object.light_add(type='SUN', rotation=(math.radians(60), 0, math.radians(-90))); bpy.context.object.data.energy = 2.5
@@ -783,6 +863,13 @@ for shot in SHOTS:
         open_doors(0); scene.view_settings.exposure = 0.1
         shoot('zx-05-interior', (-.36, .40, 1.02), (1.6, .30, .78), 20)
     if shot == 'wheel': open_doors(0); scene.view_settings.exposure = 0.1; shoot('zx-07-wheel', (-.05, .36, .96), (.55, .30, .76), 26, (1200, 800))
-    if shot == 'screen': open_doors(0); scene.view_settings.exposure = 0.1; shoot('zx-08-screen', (.18, .28, .99), (.72, -.10, .90), 30, (1200, 800))
+    if shot == 'screen': open_doors(0); scene.view_settings.exposure = 0.1; shoot('zx-08-screen', tuple(SC_C + Vector((-.50, .30, .18))), tuple(SC_C), 30, (1200, 800))
+    if shot == 'night_in':
+        open_doors(0); scene.view_settings.exposure = 0.1
+        for L in [o for o in scene.objects if o.type == 'LIGHT']: L.data.energy *= .02
+        scene.world.node_tree.nodes['Background'].inputs['Strength'].default_value = .006
+        shoot('zx-10-night-interior', (-.36, .40, 1.02), (1.6, .30, .78), 20)
+        for L in [o for o in scene.objects if o.type == 'LIGHT']: L.data.energy /= .02
+        scene.world.node_tree.nodes['Background'].inputs['Strength'].default_value = .3
     if shot == 'seat': open_doors(80); scene.view_settings.exposure = 0; shoot('zx-09-seat', (.25, 2.0, 1.15), (-.30, .40, .62), 30, (1200, 900))
     if shot == 'cabin': scene.view_settings.exposure = 0; open_doors(80); shoot('zx-06-cabin', (.3, -2.6, 1.45), (0, .1, .55), 26)

@@ -13,7 +13,7 @@ python3.13 -m venv venv && ./venv/bin/pip install -r vehicles/zx/blender/require
 ./venv/bin/python -I vehicles/zx/blender/zx_car.py -- <輸出資料夾> glb,hero,side,rear,open,interior 64
 ```
 
-參數：`<輸出資料夾> [鏡頭清單] [取樣數] [車漆色碼] [車漆粗糙度]`。鏡頭可用 `glb,hero,side,rear,top,open,interior,cabin,swatch,hl,tl,rear2,side2,rlow`（`hl`／`tl` 各出白天與夜間）。
+參數：`<輸出資料夾> [鏡頭清單] [取樣數] [車漆色碼] [車漆粗糙度]`。鏡頭可用 `glb,hero,side,rear,top,open,interior,cabin,swatch,hl,tl,rear2,side2,rlow,wheel,screen,seat,night_in`（`hl`／`tl` 各出白天與夜間）。
 
 比較用的環境變數（預設值即定稿，不設也一樣）：`ZX_HL`（頭燈 seg|vbar|**split**|pixel）、`ZX_TL`（尾燈 bar|c|**twin**|dots）、`ZX_REAR`（車尾 R0–R3|**R4**）、`ZX_EXH`（排氣 twin|**trap**|quad|hidden）、`ZX_RFACE`（車尾下半部 plain|**black**|carbon）、`ZX_DIFF`（擴散器 **small**|large）。一次完整出圖在雲端 CPU 約 2–7 分鐘。
 
@@ -45,7 +45,7 @@ python3.13 -m venv venv && ./venv/bin/pip install -r vehicles/zx/blender/require
 | 擴散器 | **D1 小型** 5 片三角鰭片，底板後緣與車尾齊平（不再像層架凸出） | `DIFF`、`ZX_diffuser_roof` |
 | 尾翼 | 不要太大：低矮小尾翼 | `wing_prof` |
 
-### 內裝（2026-12-13，第二版，待使用者確認細節）
+### 內裝（2026-12-13，第三版）
 
 | 項目 | 決定 | 腳本中的位置 |
 |---|---|---|
@@ -53,7 +53,9 @@ python3.13 -m venv venv && ./venv/bin/pip install -r vehicles/zx/blender/require
 | 座椅 | **包覆式賽車桶椅**：碳纖維椅殼、安全帶孔、麂皮椅芯 | `seat()` |
 | 儀表板 | **不對稱**：駕駛側遮光罩包住儀表，副駕側低矮；中央立柱把駕駛艙隔開 | `interior()`、`ZX_spine` |
 | 方向盤 | **圓形平底賽車風**：換檔燈、旋鈕、碳纖維撥片 | `steering()` |
-| 中控 | 不可觸控，轉向駕駛約 12°；顯示時速、檔位、轉速、地圖、校區道路、時間、氣溫、胎壓、車門狀態 | `screen_tex()`、`SC_C` |
+| 中控 | **S4 一體寬幅**：儀表與中控連成一條長螢幕（使用者要求比第一版低）；不可觸控；顯示時速、檔位、轉速、地圖、校區道路、時間、氣溫、胎壓、車門狀態 | `SCR`／`ZX_SCR`（S1 嵌入、S2 旋轉、S3 直立僅為比較紀錄）、`screen_tex('wide')` |
+| 安全帶 | **賽車四點式**：肩帶穿過椅背孔，圓形快拆扣 | `strap()`、`seat()` |
+| 氣氛燈 | **冰川藍**：儀表板、遮光罩、中央立柱、車門內板、副駕腳邊 | `AMBIENT` |
 
 12 色消光比較（`previews/colour-options.jpg`）的其他顏色只是選色紀錄，不提供換色。
 
@@ -70,7 +72,7 @@ python3.13 -m venv venv && ./venv/bin/pip install -r vehicles/zx/blender/require
 
 - 車身摺線在消光漆下仍不夠明顯；骨架需要加線才能更銳利。A 柱底部黑／藍分色交界有鋸齒
 - 梯形尾管用拋光金屬，在攝影棚暗背景下偏灰；遊戲環境貼圖下再確認
-- 內裝第二版已出圖（`previews/12-interior-v2.jpg`），等使用者確認細節；座椅與儀表板仍偏方，可再加細節
+- 內裝第三版（`previews/14-interior-v3.jpg`）；座椅與儀表板仍偏方，車頂內襯等細節可再補
 - 接進遊戲前：程序紋理（碳纖維、皮革、網格）要烘焙成圖片；玻璃改用遊戲用半透明材質；調整陰影 bias；加入遠距簡化模型（目前約 7.9 萬三角形）
 - 尚未決定：誰能開、停放地點、能否開出校門
 - 尚未開始：上下車動畫、聲浪（Claude 聽不到聲音，需使用者以耳朵判斷）
