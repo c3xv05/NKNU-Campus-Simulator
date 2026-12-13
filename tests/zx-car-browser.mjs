@@ -1,0 +1,55 @@
+// ZX custom car (vehicles/zx): a developer summons it, the Blender-made ZX.glb loads and replaces the
+// placeholder, the wheels and the steering wheel follow the driving, V looks through its own modelled
+// cabin (no drive-cockpit.js overlay), T toggles the roof panel and the car may not leave the gate yet.
+// Needs a static server on 127.0.0.1:8000 and THREE_DIR pointing at an installed three@0.160.1 package.
+// Screenshots go to SHOT_DIR when it is set.
+import {createRequire} from 'node:module';
+const {chromium}=createRequire(import.meta.url)('playwright');   // run with NODE_PATH=$(npm root -g) if not installed locally
+import {readFileSync,existsSync} from 'node:fs';
+const base='http://127.0.0.1:8000/',threeDir=process.env.THREE_DIR||'/tmp/node_modules/three',shots=process.env.SHOT_DIR;
+const assert=(ok,msg)=>{if(!ok)throw new Error(msg);};
+const browser=await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const context=await browser.newContext({viewport:{width:1000,height:640}});
+await context.route('https://cdn.jsdelivr.net/npm/three@0.160.1/**',r=>{
+  const file=threeDir+new URL(r.request().url()).pathname.replace('/npm/three@0.160.1','');
+  return existsSync(file)?r.fulfill({path:file,contentType:'text/javascript'}):r.abort();
+});
+await context.route('https://api.github.com/**',r=>r.fulfill({json:[]}));
+const hook="window.__zx={s:()=>{const c=drivingCar,u=c?.mesh.userData;return{drv:c?.id??null,loaded:!!c?.mesh.getObjectByName('ZX_body'),cockpit:!!carCockpit,visible:!!c?.mesh.visible,roof:u?.zx?.roofOn,roofParts:u?.zx?.roofParts.length??0,pivots:u?.frontPivots.length??0,spin:u?.spinMeshes.map(m=>m.rotation.x)??[],steer:c?.steer??0,wheel:u?.zx?.steeringWheel?.quaternion.toArray()??null,speed:motion.speed,gate:gateVehicle(),cam:cam.position.toArray(),pos:player.position.toArray()};},spawn:id=>spawnLimitedCar(id),pose:(x,z,h)=>{player.position.set(x,walkHeight(x,z),z);yaw=h;motion.heading=h;player.rotation.y=h;},view:()=>toggleView()};let previous=performance.now();";
+const html=readFileSync(new URL('../index.html',import.meta.url),'utf8').replace('let previous=performance.now();',hook);
+await context.route(u=>u.pathname==='/'||u.pathname==='/index.html',r=>r.fulfill({body:html,contentType:'text/html'}));
+const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+await page.goto(base);await page.waitForFunction('window.__zx',null,{timeout:240000});
+await page.getByRole('button',{name:'開始探索',exact:true}).click();
+const s=()=>page.evaluate('window.__zx.s()');
+const until=async(test,ms=120000)=>{const end=Date.now()+ms;for(;;){const v=await s();if(test(v))return v;assert(Date.now()<end,'timeout '+JSON.stringify(v));await page.waitForTimeout(300);}};
+await page.evaluate("import('./developer-auth.js').then(a=>a.loginDeveloper('0315'))");
+await page.evaluate("window.__zx.spawn('zx')");
+let v=await until(x=>x.drv==='zx'&&x.loaded);
+assert(!v.cockpit,'ZX must not use the shared drive-cockpit overlay');
+assert(v.pivots===2&&v.spin.length===4,'wheels should be wired '+JSON.stringify(v));
+assert(v.roof===true&&v.roofParts>=2,'roof panel should be present '+JSON.stringify(v));
+assert(v.gate===null,'ZX may not leave the campus gate yet');
+await page.waitForTimeout(800);
+if(shots)await page.screenshot({path:shots+'/zx-game-chase.png'});
+// drive forward and steer: wheels spin, steering wheel turns
+await page.keyboard.down('w');await page.keyboard.down('d');await page.waitForTimeout(1500);
+v=await s();await page.keyboard.up('d');await page.keyboard.up('w');
+assert(v.speed>1,'ZX should accelerate '+v.speed);
+assert(v.spin.some(a=>Math.abs(a)>.5),'wheels should spin '+JSON.stringify(v.spin));
+assert(Math.abs(v.steer)>.05&&v.wheel&&Math.abs(v.wheel[3])<.999,'steering wheel should turn '+JSON.stringify(v));
+// roof toggle
+await page.keyboard.press('t');await page.waitForTimeout(200);
+assert((await s()).roof===false,'T should remove the roof');
+if(shots)await page.screenshot({path:shots+'/zx-game-open.png'});
+await page.keyboard.press('t');await page.waitForTimeout(200);
+assert((await s()).roof===true,'T should refit the roof');
+// first-person: own cabin, mesh stays visible, eye at the driver's seat
+await page.evaluate('window.__zx.view()');await page.waitForTimeout(1500);
+v=await s();
+assert(v.visible&&!v.cockpit,'first person should look through the ZX cabin');
+const dy=v.cam[1]-v.pos[1];assert(dy>.85&&dy<1.25,'eye height '+dy);
+if(shots)await page.screenshot({path:shots+'/zx-game-cockpit.png'});
+assert(!errors.length,'page errors: '+errors.join(' | '));
+await browser.close();
+console.log('ZX browser checks passed');

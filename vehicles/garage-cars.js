@@ -4,6 +4,7 @@
 // for regular cars, up to 85 km/h for sports cars).
 
 import { LIMITED_MODELS, buildLimitedCarMesh } from './limited-cars.js';
+import { ZX_SPEC, buildZxMesh } from './zx/zx-car.js';
 
 const KMH = 1 / 3.6;
 
@@ -477,7 +478,7 @@ export function createGarageCars(THREE, parent, campus, terrain) {
   parent.add(group);
   const cars = [];
   if (!data || !building) {
-    return { group, cars, nearest, blocked, stepCar, spawnLimited, spawnVisitor, removeLimited, spawnSuperTruck, removeSuperTruck: removeLimited, limitedModels: [SUPER_TRUCK, ...LIMITED_MODELS], updateVisibility: () => {} };
+    return { group, cars, nearest, blocked, stepCar, spawnLimited, spawnVisitor, removeLimited, spawnSuperTruck, removeSuperTruck: removeLimited, limitedModels: [ZX_SPEC, SUPER_TRUCK, ...LIMITED_MODELS], updateVisibility: () => {} };
   }
   const b1Y = terrain.platformHeight(building) + (data.floors[0]?.level ?? -3.6) + 0.08;
   // 地下 B1 的範圍（致理輪廓外推 6 m）：停在這裡的車從地面上看不到，鏡頭遠離時不必繪製。
@@ -572,6 +573,7 @@ export function createGarageCars(THREE, parent, campus, terrain) {
     const spin = -(motion.speed * dt) / car.mesh.userData.wheelR;
     for (const w of car.mesh.userData.spinMeshes) w.rotation.x += spin;
     car.mesh.userData.headMat.emissiveIntensity = 1.4;
+    car.mesh.userData.onStep?.(car);
     return {
       dx: -Math.sin(motion.heading) * motion.speed * dt,
       dz: -Math.cos(motion.heading) * motion.speed * dt,
@@ -581,12 +583,12 @@ export function createGarageCars(THREE, parent, campus, terrain) {
   // Developer-only limited models (超級卡車 and the named supercars). At most one is on the map:
   // summoning another removes the previous one; summoning the same one moves it to (x,y,z).
   function spawnLimited(id, x, y, z, yaw) {
-    const spec = [SUPER_TRUCK, ...LIMITED_MODELS].find(s => s.id === id);
+    const spec = [ZX_SPEC, SUPER_TRUCK, ...LIMITED_MODELS].find(s => s.id === id);
     if (!spec) return null;
     let car = cars.find(c => c.spec === spec && !c.secret);
     if (!car) {
       removeLimited();
-      const mesh = spec === SUPER_TRUCK ? buildSuperTruckMesh(THREE, spec) : buildLimitedCarMesh(THREE, spec);
+      const mesh = spec === ZX_SPEC ? buildZxMesh(THREE, spec) : spec === SUPER_TRUCK ? buildSuperTruckMesh(THREE, spec) : buildLimitedCarMesh(THREE, spec);
       group.add(mesh);
       car = { id: spec.id, label: `${spec.label}（開發者限定 · 極速 ${spec.maxKmh} km/h）`, spec, mesh, x, y, z, yaw, steer: 0 };
       cars.push(car);
@@ -643,7 +645,7 @@ export function createGarageCars(THREE, parent, campus, terrain) {
     }
   }
 
-  return { group, cars, nearest, blocked, stepCar, spawnLimited, spawnVisitor, spawnCampusBus, removeLimited, updateVisibility, spawnSuperTruck, removeSuperTruck: removeLimited, limitedModels: [SUPER_TRUCK, ...LIMITED_MODELS] };
+  return { group, cars, nearest, blocked, stepCar, spawnLimited, spawnVisitor, spawnCampusBus, removeLimited, updateVisibility, spawnSuperTruck, removeSuperTruck: removeLimited, limitedModels: [ZX_SPEC, SUPER_TRUCK, ...LIMITED_MODELS] };
 }
 
 export function buildSchoolBusMesh(THREE, spec = SCHOOL_BUS) {

@@ -38,6 +38,7 @@ body.phone-hud #hudThumbSlot{display:none}body.phone-hud #rideToggle,body.phone-
 <dialog id="mapDialog" aria-labelledby="mapTitle"><div class="map-heading"><div><h2 id="mapTitle">燕巢校園地圖</h2><p>北方朝上 · ▲ 目前位置 · 點建築或清單查看位置</p></div><button id="mapClose" type="button" aria-label="關閉地圖">✕</button></div><div class="map-tabs" role="group" aria-label="地圖顯示模式"><button id="buildingsMode" type="button" aria-pressed="true">建築地圖</button><button id="zonesMode" type="button" aria-pressed="false" hidden>道路植被分區</button><a id="vegetationEditorLink" href="./zones.html" hidden>開啟校正工作頁 ↗</a></div><div class="map-layout"><div class="map-drawing"><svg id="largeMap" viewBox="-455 -580 940 1160" role="img" aria-label="燕巢校區建築與目前位置"></svg></div><div class="map-sidebar"><p id="mapSelection" role="status">選擇建築，在地圖上標示位置</p><div id="buildingList"></div><div class="map-sources"><span id="mapKey">藍色：未探索 · 綠色：已探索<br>底色深淺表示近似高低起伏。</span><br>地形：<a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen Terrain Tiles</a> / USGS SRTM。衛星高程約 30 公尺級，道路、建築與場地平台經簡化平整及現場回饋校正，非測量成果。<br>建築位置參考 <a href="https://w3.nknu.edu.tw/images/files/yt_01_map.pdf" target="_blank" rel="noopener">高師大官方校區圖</a>及 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>。</div></div></div></dialog>
 <dialog id="roomDialog" aria-labelledby="roomTitle"><div class="room-head"><h2 id="roomTitle">🔍 找教室</h2><button id="roomClose" type="button" aria-label="關閉">✕</button></div><input id="roomQuery" type="search" placeholder="例：致理 B01、高斯 110、廁所" autocomplete="off" enterkeyhint="search" aria-label="輸入大樓與房號"><p id="roomHint"></p><ul id="roomResults"></ul></dialog>
 <div id="start"><div id="panel"><div style="font-size:44px">🏫</div><h2>燕巢校園模擬器</h2><p>從校門出發，沿山坡走訪 13 個地標。<span class="wide-guide"><br>電腦：WASD 移動、滑鼠拖曳視角、Shift 奔跑、V 第一／第三人稱、C 視角跟隨／自訂、E 互動、M 地圖、R 騎車／下車、F 找教室、1～5 傳送；進入室內會自動切換第一人稱。<br>手機：左手拖曳搖桿，右手滑動畫面調整視角；點小地圖查看全校，左上可傳送或切換騎車。騎車時向前推搖桿加速、左右推轉向。</span><span class="phone-guide"><br>左手拖曳搖桿，右手滑動畫面看四周。<br>右上小地圖看全校，左上 ☰ 傳送、找教室或切換校區，右下按鈕可跳、跑、騎車與查看；小地圖下方可切換第一／第三人稱與跟隨／自訂視角。</span></p><div id="loadBox"><div class="load-head"><span id="loadLabel">載入校園…</span><span id="loadPct">2%</span></div><div id="loadBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="2" aria-label="校園載入進度"><span id="loadFill"></span></div></div><button id="play" type="button" disabled>載入校園…</button><p id="notice">校園輪廓源自 OpenStreetMap；地形依 Mapzen／USGS SRTM 高程近似重建並依現場回饋校正，建築高度與場地平台為簡化模型。 <a href="./credits.html" target="_blank" rel="noopener">版權與資料來源</a></p></div></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js"}}</script>
 <script type="module">
 import {mountCampusSwitcher} from "./campus-switcher.js";
 mountCampusSwitcher("yanchao",[document.getElementById("tools"),document.getElementById("panel")]);
@@ -322,7 +323,7 @@ let toastUntil=0;
 // driven out, never summoned; the highway allows cars only, the surface routes (國10下 = default
 // and first, 德民新橋) cars and scooters. Turning back simply stays on campus.
 let gateOpen=false,gateRoute=null,gateLeaving=false,gateWarnAt=0;
-const gateVehicle=()=>drivingCar?drivingCar.spec.id:motion.riding?'scooter':null;
+const gateVehicle=()=>drivingCar?(drivingCar.spec.campusOnly?null:drivingCar.spec.id):motion.riding?'scooter':null;   // campusOnly (ZX): not decided yet whether it may leave the gate
 const shuttleUI=mountShuttleUI({campus:'yanchao',onBoard(slot){
  if(slot.hour!=null)saveTimePref('fixed',slot.hour);else saveTimePref(dayNight.state.mode,dayNight.state.hour);
  saveAudioPref(audio.state.enabled,audio.state.volume);
@@ -374,12 +375,11 @@ function enterCar(car){
  car.steerSmooth=0;
  drivingCar=car;motion.speed=0;motion.air=false;motion.vy=0;motion.heading=car.yaw;yaw=car.yaw;
  player.position.set(car.x,car.y,car.z);player.rotation.y=car.yaw;
- carCockpit=createCockpit(THREE,car.spec,car.color??car.spec.paint??car.spec.colors?.[0]??0x5c6f78);
- scene.add(carCockpit.group);
+ if(!car.spec.ownCockpit){carCockpit=createCockpit(THREE,car.spec,car.color??car.spec.paint??car.spec.colors?.[0]??0x5c6f78);scene.add(carCockpit.group);}   // ZX looks through its own modelled cabin
  steeringWheel.setVisible(useCampusWheel());
  document.getElementById('rideToggle').textContent='🚗 下車步行';document.getElementById('rideToggle').setAttribute('aria-pressed','true');
  document.getElementById('speed').hidden=false;updateInstructions();
- showToast('已上車駕駛：'+car.label+'（V 切換車內視角 · 左上「⚙ 設定」可切方向盤 · E/R 下車）',3200);
+ showToast('已上車駕駛：'+car.label+'（V 切換車內視角'+(car.mesh.userData.setRoof?' · T 切換敞篷':'')+' · 左上「⚙ 設定」可切方向盤 · E/R 下車）',3200);
 }
 function exitCar(){
  if(!drivingCar)return;
@@ -471,6 +471,7 @@ let yaw=0, pitch=.31, keys={},visited=new Set(),near=null,nearLake=null,interact
   if (!active || document.getElementById('mapDialog').open) return;
   if(event.code==='KeyR'&&!event.repeat){event.preventDefault();toggleRide();return;}
   if(event.code==='KeyV'&&!event.repeat){event.preventDefault();toggleView();return;}
+  if(event.code==='KeyT'&&!event.repeat&&drivingCar?.mesh.userData.setRoof){event.preventDefault();const on=drivingCar.mesh.userData.setRoof(!drivingCar.mesh.userData.zx.roofOn);showToast(on?'ZX 車頂已裝上':'ZX 敞篷：車頂已收起',1600);return;}
   if(event.code==='KeyC'&&!event.repeat&&active&&!aerial.enabled){event.preventDefault();setFollowView(!view.follow);return;}
   if(['Digit1','Digit2','Digit3','Digit4','Digit5'].includes(event.code)&&!event.repeat){event.preventDefault();teleport(destinations[Number(event.code.at(-1))-1].id);return;}
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(event.code))event.preventDefault();
@@ -946,7 +947,8 @@ function frame(now){
  if(inCarCockpit){
   const sp=drivingCar.spec,eyeH=sp.bus?2.15:sp.id==='super-truck'?1.48:(sp.limited||sp.style==='sports'||sp.style==='supercar')?1.16:1.32;
   const look=THREE.MathUtils.clamp(-(pitch-.31)*1.4,-.75,.75)+drivingCar.mesh.rotation.x;
-  cam.position.set(player.position.x,player.position.y+eyeH,player.position.z);
+  if(sp.eye){drivingCar.mesh.updateMatrixWorld(true);cam.position.copy(drivingCar.mesh.localToWorld(new THREE.Vector3(...sp.eye)));}   // ZX: driver's seat in its own cabin
+  else cam.position.set(player.position.x,player.position.y+eyeH,player.position.z);
   cam.lookAt(cam.position.x-Math.sin(yaw)*Math.cos(look),cam.position.y+Math.sin(look),cam.position.z-Math.cos(yaw)*Math.cos(look));
   if(carCockpit){
    carCockpit.group.visible=true;
@@ -968,7 +970,7 @@ function frame(now){
   cam.lookAt(aerial.center.x,base,aerial.center.z);
  }else if(eye){}else if(pitch<0)cam.lookAt(player.position.x,player.position.y+1.1-pitch*20,player.position.z);
  else cam.lookAt(player.position.x,player.position.y+1.1,player.position.z);
- coordinateDisplay.update(now);siteDetails.update(now,cam.position,focus);buildingRendering.update(viewCenter.x,viewCenter.z,now);garageCars.updateVisibility(cam.position.x,cam.position.z,drivingCar,!!aerial.floorInfo);if(inCarCockpit&&drivingCar)drivingCar.mesh.visible=false;landscapeGroup.userData.updateView?.(cam.position,focus);minimap();campusMap.update();renderer.render(scene,cam);perfStats();quality.tick(now);
+ coordinateDisplay.update(now);siteDetails.update(now,cam.position,focus);buildingRendering.update(viewCenter.x,viewCenter.z,now);garageCars.updateVisibility(cam.position.x,cam.position.z,drivingCar,!!aerial.floorInfo);if(inCarCockpit&&drivingCar&&!drivingCar.spec.ownCockpit)drivingCar.mesh.visible=false;landscapeGroup.userData.updateView?.(cam.position,focus);minimap();campusMap.update();renderer.render(scene,cam);perfStats();quality.tick(now);
 }
 requestAnimationFrame(frame);
 performance.measure('campus-load-ready');
