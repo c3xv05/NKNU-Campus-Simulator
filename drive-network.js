@@ -247,7 +247,41 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
         }
       }
     }
-    for (const Q of mainRoutes) Q.exitRamps.sort((a, b) => a.s - b.s);
+    for (const Q of mainRoutes) {
+      Q.exitRamps.sort((a, b) => a.s - b.s);
+      Q.overheadGantries = [];
+      for (const ex of Q.exitRamps) {
+        const pushG = (sAt, spec) => {
+          if (sAt > 40 && sAt < Q.length - 40) Q.overheadGantries.push({ s: sAt, dir: ex.dir, side: ex.side, ...spec });
+        };
+        if (isHighwayId(Q.id)) {
+          const toHeping = (Q.id === 'highway' && ex.dir > 0) || (Q.id === 'highway-north' && ex.dir < 0);
+          const mainDest = toHeping ? '高雄 · 左營' : '燕巢 · 旗山';
+          const mainEn = toHeping ? 'Kaohsiung / Zuoying' : 'Yanchao / Qishan';
+          const exitTitle = toHeping ? '仁武 · 大社' : '仁武 · 大樹';
+          pushG(ex.s - ex.dir * 1000, { kind: 'hw-advance', dist: '1 km', exitNo: '6', shield: '10', mainDest, mainEn, exitTitle, exitSub: '澄觀路（國10下）', exitEn: 'Renwu' });
+          pushG(ex.s - ex.dir * 500, { kind: 'hw-advance', dist: '500 m', exitNo: '6', shield: '10', mainDest, mainEn, exitTitle, exitSub: '澄觀路（國10下）', exitEn: 'Renwu' });
+          pushG(ex.s - ex.dir * 260, { kind: 'cms', shield: '10', lines: ['前方 仁武出口 250 m', toHeping ? '往市區／國10下 請靠右行駛' : '往仁武／國10下 請靠右行駛'] });
+          pushG(ex.s - ex.dir * 25, { kind: 'hw-exit', exitNo: '6', shield: '10', mainDest, mainEn, exitTitle, exitSub: '澄觀路（國10下）', exitEn: 'Renwu' });
+        } else {
+          const toHeping = ex.dir > 0;
+          const fwTitle = toHeping ? '國道10號 西向' : '國道10號 東向';
+          const fwSub = toHeping ? '往 左營 · 高雄' : '往 燕巢 · 旗山';
+          const sfTitle = '澄觀路（國10下）';
+          const sfSub = toHeping ? '往 民族一路 · 和平' : '往 鳳東路 · 燕巢';
+          pushG(ex.s - ex.dir * 300, { kind: 'sf-advance', dist: '300 m', shield: '10', fwTitle, fwSub, sfTitle, sfSub });
+          pushG(ex.s - ex.dir * 22, { kind: 'sf-enter', shield: '10', fwTitle, fwSub, sfTitle, sfSub });
+        }
+      }
+    }
+    for (const st of roads) {
+      if (st.full || !st.switchRamp) continue;
+      const isExit = st.y[0] > st.y[st.n - 1] + 2;
+      const sMid = Math.round(st.length * 0.44);
+      st.overheadGantries = [isExit
+        ? { kind: 'ramp-exit', s: sMid, dir: 1, title: '仁武出口匝道', sub: '前方匯入 澄觀路（國10下）', note: '減速慢行', speed: 40 }
+        : { kind: 'ramp-enter', s: sMid, dir: 1, title: '國道10號 入口匝道', sub: '前方匯入 國10 主線', note: '注意匯流 · 加速併入', shield: '10' }];
+    }
 
     const onLowerRoad = (px, pz, py) => {
       const near = nearSamples(px, pz, 40, (r, i) => r.y[i] < py - 2.5);
