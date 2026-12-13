@@ -208,9 +208,9 @@ export function createRoute(data, { terrain = null, network = false } = {}) {
       j.oppStopS = raw.s + boxHalf + 4.5;
     } else if (raw.kind === 'interchange') {
       for (const rel of raw.legs) {
-        const exit = Math.abs(rel) < 90;
-        if (exit) mark(fl.noRailR, raw.s - 10, raw.s + 170); else mark(fl.noRailR, raw.s - 170, raw.s + 10);
-        const [dx, dz] = legDirection(tx[i], tz[i], exit ? Math.max(6, rel) : Math.min(-6 + 180, Math.abs(rel)) * Math.sign(rel || 1));
+        const exit = Math.abs(rel) < 90, railFlag = rel < 0 ? fl.noRailL : fl.noRailR;
+        if (exit) mark(railFlag, raw.s - 10, raw.s + 170); else mark(railFlag, raw.s - 170, raw.s + 10);
+        const [dx, dz] = legDirection(tx[i], tz[i], exit ? Math.max(6, Math.abs(rel)) * Math.sign(rel || 1) : Math.min(-6 + 180, Math.abs(rel)) * Math.sign(rel || 1));
         j.legsGeo.push({ rel, exit, dx, dz });
         if (!network) for (let t = 0; t < 330; t += 8) addPoint(x[i] + dx * t, z[i] + dz * t, 8);
       }
@@ -511,10 +511,11 @@ function roadQuad(B, r, sA, sB, u0, u1, yOff, ox, oz) {
 function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
   const cs = r.cs, f = r.flags, Y = r.y, GY = r.groundY || new Float32Array(r.n);
   const clr = i => Y[i] - GY[i];
-  const elevated = i => clr(i) > 0.8;
+  const isSwitchRamp = !!r.switchRamp;
+  const elevated = i => clr(i) > (isSwitchRamp ? 0.15 : 0.8);
   const skipSurf = i => !!f.skipSurface[i];
   // surface
-  ribbon(opt.under ? B.under : (r.kind[i0] === 2 ? B.roadFreeway : B.road), r, i0, i1, i => cs.left[i], i => cs.outer[i], 0.02 + (r.roadOffset || 0), ox, oz, skipSurf);
+  ribbon(opt.under ? B.under : (r.kind[i0] === 2 || isSwitchRamp ? B.roadFreeway : B.road), r, i0, i1, i => cs.left[i], i => cs.outer[i], 0.02 + (isSwitchRamp ? -0.003 : (r.roadOffset || 0)), ox, oz, skipSurf);
   // sidewalks & curbs
   const noWalkR = i => cs.sidewalk[i] < 0.6 || f.noWalkR[i] || elevated(i) || skipSurf(i);
   const noWalkL = i => cs.sidewalk[i] < 0.6 || f.noWalkL[i] || elevated(i) || skipSurf(i);
@@ -539,6 +540,30 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
     const has = i => Math.round(r.lanes[i]) > k, atSep = i => hasSep(i) && k === cs.fast[i];
     line(B.white, i => laneLine(i, k), true, i => !has(i) || inBox(i) || atSep(i));
     line(B.white, i => -laneLine(i, k), true, i => !has(i) || !twoWay(i) || inBox(i) || atSep(i));
+  }
+  // Switchable ramp markings: directional forward arrows & deceleration transverse stripes (台灣國道匝道標線)
+  if (isSwitchRamp) {
+    for (let i = i0; i < i1; i++) {
+      if (skipSurf(i) || skipSurf(Math.min(r.n - 1, i + 2))) continue;
+      const sv = r.s[i];
+      if (sv > 20 && sv < r.length - 25 && sv % 64 < r.step) {
+        const sA = Math.max(0, sv - 2.2), sB = Math.min(r.length, sv + 1.8), sTip = Math.min(r.length, sv + 3.8);
+        roadQuad(B.white, r, sA, sB, -0.18, 0.18, 0.055, ox, oz);
+        const fBase = r.frame(sB), fTip = r.frame(sTip);
+        const p = (fr, u) => { const uc = r.clampU(fr.i, u); return [fr.x - fr.tz * uc - ox, fr.z + fr.tx * uc - oz]; };
+        const [lx, lz] = p(fBase, -0.75), [rx, rz] = p(fBase, 0.75), [tx2, tz2] = p(fTip, 0);
+        const va = B.white.vertex(lx, fBase.y + 0.055, lz, 0, 1, 0);
+        const vb = B.white.vertex(rx, fBase.y + 0.055, rz, 0, 1, 0);
+        const vc = B.white.vertex(tx2, fTip.y + 0.055, tz2, 0, 1, 0);
+        B.white.idx.push(va, vb, vc);
+      }
+      // Deceleration transverse stripes (減速標線) near the lower half of an exit ramp
+      if (r.y[0] > r.y[r.n - 1] + 2 && sv > r.length * 0.55 && sv < r.length * 0.85 && sv % 28 < r.step) {
+        for (const ds of [0, 1.4, 2.8]) {
+          if (sv + ds + 0.35 < r.length) roadQuad(B.white, r, sv + ds, sv + ds + 0.35, cs.ownA[i] + 0.25, cs.ownB[i] - 0.25, 0.055, ox, oz);
+        }
+      }
+    }
   }
   if (cs.sep) {   // separator island: kerbed planted strip with edge lines, open across junctions
     const noSep = i => !hasSep(i) || f.box[i] || skipSurf(i);
@@ -582,7 +607,7 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
   wall(B.concrete, r, i0, i1, () => -0.3, i => Y[i], i => Y[i] + 0.85, ox, oz, -1, noMedian);
   ribbon(B.concrete, r, i0, i1, () => -0.3, () => 0.3, 0.85, ox, oz, noMedian);
 
-  // guardrails at grade, concrete parapets on viaducts
+  // guardrails at grade, concrete parapets on viaducts & switchable ramps (with solid retaining wall to ground)
   const sides = [
     { u: i => cs.outer[i] + 0.3, sgn: 1, off: f.noRailR, on: opt.railR ?? true },
     { u: i => cs.left[i] - 0.3, sgn: -1, off: f.noRailL, on: opt.railL ?? true },
@@ -601,11 +626,24 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
     const uIn = i => sd.u(i) - sd.sgn * 0.2, uOut = i => sd.u(i) + sd.sgn * 0.1;
     wall(B.concrete, r, i0, i1, uIn, i => Y[i], i => Y[i] + 0.95, ox, oz, -sd.sgn, para);
     ribbon(B.concrete, r, i0, i1, sd.sgn > 0 ? uIn : uOut, sd.sgn > 0 ? uOut : uIn, 0.95, ox, oz, para);
-    // deck fascia (outer face) down to the deck underside, or to the ground on low ramps
-    wall(B.deck, r, i0, i1, uOut, i => Math.max(GY[i], Y[i] - DECK), i => Y[i] + 0.95, ox, oz, sd.sgn, i => clr(i) < 0.25 || sd.off[i] || skipSurf(i));
+    // deck fascia (outer face): on switchable ramps with clr <= DECK + 0.6, extend solid retaining wall to ground
+    const fasciaBot = i => isSwitchRamp && clr(i) <= DECK + 0.6 ? GY[i] - 0.5 : Math.max(GY[i] - 0.3, Y[i] - DECK);
+    wall(B.deck, r, i0, i1, uOut, fasciaBot, i => Y[i] + 0.95, ox, oz, sd.sgn, i => clr(i) < (isSwitchRamp ? 0.1 : 0.25) || sd.off[i] || skipSurf(i));
   }
   // deck underside
   ribbon(B.deckUnder, r, i0, i1, i => cs.left[i] - 0.4, i => cs.outer[i] + 0.4, -DECK, ox, oz, i => clr(i) < DECK + 0.4 || skipSurf(i), true);
+  // ramp street lamps along the outer parapet (every 36 m)
+  if (isSwitchRamp) {
+    for (let i = i0; i < i1; i++) {
+      if (skipSurf(i) || r.s[i] % 36 >= r.step) continue;
+      const sg = !f.noRailR[i] ? 1 : !f.noRailL[i] ? -1 : 0;
+      if (!sg) continue;
+      const uPole = sg > 0 ? cs.outer[i] + 0.25 : cs.left[i] - 0.25;
+      const [px, pz] = r.point(i, uPole), [hx, hz] = r.point(i, uPole - sg * 1.8);
+      inst.poles.push([px - ox, Y[i] + 0.6, pz - oz, 0, 1.3, 9.2, 1.3]);
+      inst.heads.push([hx - ox, Y[i] + 9.7, hz - oz, Math.atan2(-r.tz[i], r.tx[i]), 1, 1, 1]);
+    }
+  }
   // piers
   for (let i = i0; i < i1; i++) {
     if (f.noPier[i] || skipSurf(i) || clr(i) < DECK + 1.2 || (r.s[i] % PIER_SPACING) >= (r.s[i + 1] - r.s[i])) continue;
@@ -713,6 +751,120 @@ function textSign(THREE, lines, { bg = '#2f6b4f', fg = '#f4f1ea', width = 512, s
     g.fillText(lines[0], w / 2, sub ? 70 : hh / 2 - (lines[1] ? 32 : 0));
     if (lines[1]) { g.font = '40px "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif'; g.fillText(lines[1], w / 2, sub ? 140 : hh / 2 + 52); }
     if (sub) { g.font = 'bold 52px sans-serif'; g.fillText(sub, w / 2, 205); }
+  });
+  const mat = new THREE.MeshBasicMaterial({ map: tex });
+  mat.userData.ownMap = true;
+  return mat;
+}
+
+// Taiwan freeway 5-petal plum-blossom route shield (國道梅花標誌).
+function drawPlumShield(g, cx, cy, r, num) {
+  g.save();
+  g.fillStyle = '#f6f6f2';
+  g.strokeStyle = '#185436';
+  g.lineWidth = Math.max(2, r * 0.1);
+  for (let k = 0; k < 5; k++) {
+    const a = -Math.PI / 2 + (k * Math.PI * 2) / 5;
+    g.beginPath();
+    g.arc(cx + Math.cos(a) * r * 0.44, cy + Math.sin(a) * r * 0.44, r * 0.48, 0, Math.PI * 2);
+    g.fill(); g.stroke();
+  }
+  g.beginPath(); g.arc(cx, cy, r * 0.62, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#141a16';
+  g.font = `bold ${Math.round(r * 0.92)}px sans-serif`;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(String(num), cx, cy + r * 0.04);
+  g.restore();
+}
+
+// Taiwan red-ring speed limit circle (速限標誌).
+function drawSpeedCircle(g, cx, cy, r, num) {
+  g.save();
+  g.fillStyle = '#f8f8f5';
+  g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#d12c2c';
+  g.lineWidth = r * 0.22;
+  g.beginPath(); g.arc(cx, cy, r * 0.84, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = '#141414';
+  g.font = `bold ${Math.round(r * 0.95)}px sans-serif`;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(String(num), cx, cy + r * 0.05);
+  g.restore();
+}
+
+// Realistic Taiwan overhead gantry sign boards (green freeway, blue arterial, dark LED CMS, ramp boards).
+function makeOverheadPanelMat(THREE, kind, spec, part = 'main') {
+  const FONT = '"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif';
+  const w = kind === 'cms' ? 768 : 512;
+  const h = kind === 'cms' ? 192 : (kind === 'ramp-exit' || kind === 'ramp-enter') ? 224 : 288;
+  const tex = canvasTexture(THREE, w, h, (g, W, H) => {
+    g.textBaseline = 'middle';
+    if (kind === 'cms') {
+      // Taiwan Freeway Bureau LED Variable Message Sign (資訊可變標誌)
+      g.fillStyle = '#191d21'; g.fillRect(0, 0, W, H);
+      g.strokeStyle = '#5d656c'; g.lineWidth = 8; g.strokeRect(6, 6, W - 12, H - 12);
+      g.fillStyle = '#0e1114'; g.fillRect(148, 22, W - 170, H - 44);
+      g.strokeStyle = '#394046'; g.lineWidth = 3; g.strokeRect(148, 22, W - 170, H - 44);
+      drawPlumShield(g, 76, H / 2, 48, spec.shield || '10');
+      g.textAlign = 'center';
+      g.fillStyle = '#ffc13b';
+      g.font = `bold 44px ${FONT}`;
+      g.fillText(spec.lines[0] || '', 148 + (W - 170) / 2, H * 0.36);
+      g.fillStyle = '#53ea85';
+      g.font = `bold 38px ${FONT}`;
+      g.fillText(spec.lines[1] || '', 148 + (W - 170) / 2, H * 0.68);
+      return;
+    }
+    const isBlue = (kind === 'sf-advance' || kind === 'sf-enter') && part === 'surface';
+    g.fillStyle = isBlue ? '#1c5689' : '#1b6641';
+    g.fillRect(0, 0, W, H);
+    g.strokeStyle = '#f4f4ee'; g.lineWidth = 8; g.strokeRect(10, 10, W - 20, H - 20);
+    g.fillStyle = '#f6f6f0';
+
+    if ((kind === 'hw-advance' || kind === 'hw-exit') && part === 'main') {
+      drawPlumShield(g, 72, 74, 42, spec.shield || '10');
+      g.textAlign = 'center';
+      g.font = `bold 60px ${FONT}`; g.fillText(spec.mainDest, W * 0.57, 74);
+      g.font = `28px sans-serif`; g.fillStyle = '#dbe7df'; g.fillText(spec.mainEn || '', W * 0.57, 134);
+      g.fillStyle = '#f6f6f0'; g.font = `bold 74px sans-serif`;
+      g.fillText('↓     ↓', W / 2, 224);
+    } else if ((kind === 'hw-advance' || kind === 'hw-exit') && part === 'exit') {
+      // Yellow-accent EXIT tab at top-right (台灣國道出口編號牌)
+      g.fillStyle = '#f2d34c'; g.fillRect(W - 174, 14, 160, 56);
+      g.fillStyle = '#141816'; g.textAlign = 'center';
+      g.font = `bold 32px ${FONT}`; g.fillText(`出口 ${spec.exitNo || '6'}`, W - 94, 43);
+      g.fillStyle = '#f6f6f0'; g.textAlign = 'left';
+      g.font = `bold 58px ${FONT}`; g.fillText(spec.exitTitle, 32, 82);
+      g.font = `32px ${FONT}`; g.fillStyle = '#e0ebe4'; g.fillText(spec.exitSub || '', 32, 144);
+      g.fillStyle = '#f6f6f0'; g.textAlign = 'center';
+      if (kind === 'hw-exit') {
+        g.font = `bold 64px ${FONT}`; g.fillText('出口  ↗', W / 2, 224);
+      } else {
+        g.font = `bold 56px sans-serif`; g.fillText(`${spec.dist}   ↘`, W / 2, 224);
+      }
+    } else if ((kind === 'sf-advance' || kind === 'sf-enter') && part === 'freeway') {
+      drawPlumShield(g, 70, 74, 40, spec.shield || '10');
+      g.textAlign = 'left';
+      g.font = `bold 48px ${FONT}`; g.fillText(spec.fwTitle, 124, 68);
+      g.font = `32px ${FONT}`; g.fillStyle = '#dce8e0'; g.fillText(spec.fwSub, 124, 122);
+      g.fillStyle = '#f2d34c'; g.textAlign = 'center';
+      g.font = `bold 44px ${FONT}`;
+      g.fillText(kind === 'sf-enter' ? '↖ 靠左進入匝道（禁行機車）' : `↖ 靠左進入  ${spec.dist}`, W / 2, 218);
+    } else if ((kind === 'sf-advance' || kind === 'sf-enter') && part === 'surface') {
+      g.textAlign = 'center';
+      g.font = `bold 52px ${FONT}`; g.fillText(spec.sfTitle, W / 2, 76);
+      g.font = `32px ${FONT}`; g.fillStyle = '#d7e6f5'; g.fillText(spec.sfSub, W / 2, 134);
+      g.fillStyle = '#f6f6f0'; g.font = `bold 72px sans-serif`; g.fillText('↓   ↓', W / 2, 220);
+    } else if (kind === 'ramp-exit' || kind === 'ramp-enter') {
+      if (spec.speed) drawSpeedCircle(g, 78, 92, 46, spec.speed);
+      else drawPlumShield(g, 78, 92, 44, spec.shield || '10');
+      g.textAlign = 'left';
+      g.font = `bold 48px ${FONT}`; g.fillText(spec.title, 142, 68);
+      g.font = `30px ${FONT}`; g.fillStyle = '#dce8e0'; g.fillText(spec.sub, 142, 118);
+      g.fillStyle = '#f2d34c'; g.fillRect(14, H - 64, W - 28, 48);
+      g.fillStyle = '#141816'; g.textAlign = 'center';
+      g.font = `bold 34px ${FONT}`; g.fillText(spec.note, W / 2, H - 40);
+    }
   });
   const mat = new THREE.MeshBasicMaterial({ map: tex });
   mat.userData.ownMap = true;
@@ -849,9 +1001,61 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
 
     // --- our road --------------------------------------------------------------------------
     buildRoadBody(B, route, i0, i1, ox, oz, inst, { avoidPier: avoidMainPier });
-    if (roadOnly) return assemble();   // interchange ramps / mainlines: the road alone (scenery: the routes)
+    if (roadOnly) { addOverheadGantries(); return assemble(); }   // interchange ramps: road + overhead ramp gantry
     for (const sp of route.scooterPaths) buildScooterPath(B, route, sp, i0, i1, ox, oz, inst);
     for (const o of route.overhead) buildOverhead(B, route, o, i0, i1, ox, oz, inst);
+
+    // --- switchable interchange gore markings (台灣高速公路出入口白色楔形槽化線＋穿越虛線＋鼻端防撞桶)
+    for (const g of route.gores || []) {
+      if (g.sNose < route.s[i0] || g.sNose >= route.s[i1]) continue;
+      const fN = route.frame(Math.max(0, Math.min(route.length, g.sNose)));
+      const innerSide = fN.island > 0.6 && g.side < 0;
+      const uBase = innerSide ? g.dir * fN.ownA : g.dir * fN.ownB;
+      const uSign = innerSide ? -g.dir : g.dir * g.side;
+      const sDir = (g.isExit ? 1 : -1) * g.dir;   // direction from gore tip toward physical nose
+      const L = 32, W = 3.2, sTip = Math.max(0, Math.min(route.length, g.sNose - sDir * L));
+      const pAt = (sv, u) => {
+        const fr = route.frame(Math.max(0, Math.min(route.length, sv)));
+        const uc = route.clampU(fr.i, u);
+        return [fr.x - fr.tz * uc - ox, fr.y + 0.055, fr.z + fr.tx * uc - oz];
+      };
+      const quadW = (a, b, c, d) => {
+        const va = B.white.vertex(a[0], a[1], a[2], 0, 1, 0), vb = B.white.vertex(b[0], b[1], b[2], 0, 1, 0);
+        const vc = B.white.vertex(c[0], c[1], c[2], 0, 1, 0), vd = B.white.vertex(d[0], d[1], d[2], 0, 1, 0);
+        B.white.quad(va, vb, vc, vd);
+      };
+      // V-shaped 15 cm white border lines of the gore wedge
+      for (let t = 0; t < L; t += 4) {
+        const t1 = Math.min(L, t + 4), s0 = sTip + sDir * t, s1 = sTip + sDir * t1;
+        const w0 = (t / L) * W, w1 = (t1 / L) * W;
+        // Main-lane edge of wedge
+        quadW(pAt(s0, uBase - 0.08), pAt(s0, uBase + 0.08), pAt(s1, uBase + 0.08), pAt(s1, uBase - 0.08));
+        // Ramp-side slanted edge of wedge
+        quadW(pAt(s0, uBase + uSign * (w0 - 0.08)), pAt(s0, uBase + uSign * (w0 + 0.08)), pAt(s1, uBase + uSign * (w1 + 0.08)), pAt(s1, uBase + uSign * (w1 - 0.08)));
+      }
+      // 45° white chevron hatching stripes inside the gore wedge (寬 0.45 m，間距 2.0 m)
+      for (let t = 3; t <= L - 1.5; t += 2.0) {
+        const w = (t / L) * W;
+        if (w < 0.35) continue;
+        const sIn = sTip + sDir * t, sOut = sTip + sDir * Math.max(0, t - w * 0.75);
+        const ds = sDir * 0.45;
+        quadW(pAt(sIn, uBase + uSign * 0.12), pAt(sOut, uBase + uSign * (w - 0.12)), pAt(sOut + ds, uBase + uSign * (w - 0.12)), pAt(sIn + ds, uBase + uSign * 0.12));
+      }
+      // Thick white dashed diverge/merge line (穿越虛線) upstream of the gore tip
+      for (let d = 2; d < 52; d += 4) {
+        const sA = Math.max(0, Math.min(route.length, sTip - sDir * (d + 2)));
+        const sB = Math.max(0, Math.min(route.length, sTip - sDir * d));
+        if (Math.abs(sB - sA) > 0.5) roadQuad(B.white, route, Math.min(sA, sB), Math.max(sA, sB), uBase - 0.1, uBase + 0.1, 0.055, ox, oz);
+      }
+      // Yellow-black gore nose crash attenuator drums (鼻端防撞桶)
+      for (let k = 0; k < 3; k++) {
+        const [bx, by, bz] = pAt(g.sNose + sDir * (k * 1.1), uBase + uSign * (W * 0.45 + k * 0.18));
+        const drum = new THREE.Mesh(cylinder, mats.yellow);
+        drum.scale.set(3.2, 0.95, 3.2); drum.position.set(bx, by - 0.05, bz); group.add(drum);
+        const cap = new THREE.Mesh(cylinder, mats.signalBody);
+        cap.scale.set(3.3, 0.18, 3.3); cap.position.set(bx, by + 0.85, bz); group.add(cap);
+      }
+    }
 
     // --- ghost mainlines anchored in this chunk -------------------------------------------
     for (const g of route.ghosts) {
@@ -879,12 +1083,13 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
         if ((network && !network.singleRoute) || j.skipStub) continue;   // drawn from OSM as switchable ramp(s)
         for (const leg of j.legsGeo) {
           const base = route.frame(j.s);
-          const [sx, sz] = route.point(j.i, base.outer - 2.2);
+          const leftSide = leg.rel < 0;
+          const [sx, sz] = route.point(j.i, leftSide ? base.left + 2.2 : base.outer - 2.2);
           const L = 320;
           const height = leg.exit ? t => Math.max(jgy, jy - 0.045 * Math.max(0, t - 60)) : t => Math.max(jgy, jy - 0.045 * Math.max(0, L - t - 60));
           const x0 = leg.exit ? sx : sx + leg.dx * L, z0 = leg.exit ? sz : sz + leg.dz * L;
           const strip = makeStraight({ x0, z0, dx: leg.exit ? leg.dx : -leg.dx, dz: leg.exit ? leg.dz : -leg.dz, length: L, kindName: 'ramp', lanes: 1, height, groundHeight: () => jgy, roadOffset: -0.004 });
-          for (let i = 0; i < strip.n; i++) if (leg.exit ? strip.s[i] < 150 : strip.s[i] > L - 150) strip.flags.noRailL[i] = 1;
+          for (let i = 0; i < strip.n; i++) if (leg.exit ? strip.s[i] < 150 : strip.s[i] > L - 150) (leftSide ? strip.flags.noRailR : strip.flags.noRailL)[i] = 1;
           maskStripAgainstRoute(strip);
           buildRoadBody(B, strip, 0, strip.n - 1, ox, oz, inst, { under: true });
         }
@@ -1051,6 +1256,77 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
     // --- landmarks (schools, temples, hospitals, … from OSM) --------------------------------
     addLandmarks(c, group, ox, oz, rand);
 
+    // --- realistic steel truss overhead gantries (仁武交流道預告門架、LED CMS、平面入口門架、匝道上方提示板)
+    function addTrussFrame(sgn, f, a, b, yaw, topY = 7.6) {
+      const mid = (a + b) / 2, span = Math.abs(b - a);
+      for (const u of [a, b]) {
+        const [px, pz] = route.point(f.i, u);
+        const pole = new THREE.Mesh(cylinder, mats.post);
+        pole.scale.set(2.5, topY + 0.5, 2.5); pole.position.set(px - ox, f.y, pz - oz); sgn.add(pole);
+        const base = new THREE.Mesh(unitBox, mats.concrete);
+        base.scale.set(0.65, 0.9, 0.65); base.position.set(px - ox, f.y, pz - oz); sgn.add(base);
+      }
+      const [mx, mz] = route.point(f.i, mid);
+      // Upper and lower steel truss chords + vertical struts
+      for (const dy of [topY - 0.55, topY + 0.35]) {
+        const chord = new THREE.Mesh(new THREE.BoxGeometry(span, 0.24, 0.28), mats.post);
+        chord.position.set(mx - ox, f.y + dy, mz - oz); chord.rotation.y = yaw; sgn.add(chord);
+      }
+      const struts = Math.max(3, Math.round(span / 2.2));
+      for (let k = 1; k < struts; k++) {
+        const u = a + (b - a) * (k / struts), [sx, sz] = route.point(f.i, u);
+        const st = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.9, 0.14), mats.post);
+        st.position.set(sx - ox, f.y + topY - 0.1, sz - oz); st.rotation.y = yaw; sgn.add(st);
+      }
+    }
+    function mountPanel(sgn, f, u, yCenter, yaw, w, h, mat, backMat) {
+      const [px, pz] = route.point(f.i, u);
+      const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+      panel.position.set(px - ox, f.y + yCenter, pz - oz); panel.rotation.y = yaw; sgn.add(panel);
+      const back = new THREE.Mesh(new THREE.PlaneGeometry(w, h), backMat);
+      back.position.copy(panel.position); back.rotation.y = yaw + Math.PI; sgn.add(back);
+    }
+    function addOverheadGantries() {
+      for (const g of route.overheadGantries || []) {
+        if (g.s < route.s[i0] || g.s >= route.s[i1] || sh[route.indexAt(g.s)]) continue;
+        const f = route.frame(g.s), dir = g.dir || 1, yaw = Math.atan2(-f.tx * dir, -f.tz * dir);
+        const oneWay = f.opp < 0.5;
+        const a = oneWay ? f.left - 0.55 : (dir > 0 ? f.ownA - 0.55 : -(f.outer + 0.55));
+        const b = oneWay ? f.outer + 0.55 : (dir > 0 ? f.outer + 0.55 : -(f.ownA - 0.55));
+        const mid = (a + b) / 2, span = Math.abs(b - a);
+        const sgn = new THREE.Group();
+        sgn.name = 'overhead-gantry:' + g.kind;
+        const topY = oneWay ? 6.6 : 7.6;
+        addTrussFrame(sgn, f, a, b, yaw, topY);
+        if (g.kind === 'cms') {
+          const w = Math.min(span - 1.0, 8.2), h = 2.05;
+          const [mx, mz] = route.point(f.i, mid);
+          const cab = new THREE.Mesh(new THREE.BoxGeometry(w + 0.25, h + 0.2, 0.55), mats.signalBody);
+          cab.position.set(mx - ox, f.y + topY - 0.05, mz - oz); cab.rotation.y = yaw; sgn.add(cab);
+          const fwdOff = 0.29;
+          const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, h), makeOverheadPanelMat(THREE, 'cms', g));
+          panel.position.set(mx - ox + Math.sin(yaw) * fwdOff, f.y + topY - 0.05, mz - oz + Math.cos(yaw) * fwdOff);
+          panel.rotation.y = yaw; sgn.add(panel);
+        } else if (g.kind === 'hw-advance' || g.kind === 'hw-exit') {
+          const w = Math.min(span * 0.44, 5.0), h = 2.8;
+          const uMain = dir > 0 ? f.ownA + (f.ownB - f.ownA) * 0.32 : -(f.ownA + (f.ownB - f.ownA) * 0.32);
+          const uExit = dir > 0 ? f.ownB - 1.4 : -(f.ownB - 1.4);
+          mountPanel(sgn, f, uMain, topY + 0.3, yaw, w, h, makeOverheadPanelMat(THREE, g.kind, g, 'main'), mats.signGreen);
+          mountPanel(sgn, f, uExit, topY + 0.3, yaw, w, h, makeOverheadPanelMat(THREE, g.kind, g, 'exit'), mats.signGreen);
+        } else if (g.kind === 'sf-advance' || g.kind === 'sf-enter') {
+          const w = Math.min(span * 0.45, 4.4), h = 2.45;
+          const uFw = dir > 0 ? f.ownA + (f.ownB - f.ownA) * 0.26 : -(f.ownA + (f.ownB - f.ownA) * 0.26);
+          const uSf = dir > 0 ? f.ownA + (f.ownB - f.ownA) * 0.76 : -(f.ownA + (f.ownB - f.ownA) * 0.76);
+          mountPanel(sgn, f, uFw, topY + 0.2, yaw, w, h, makeOverheadPanelMat(THREE, g.kind, g, 'freeway'), mats.signGreen);
+          mountPanel(sgn, f, uSf, topY + 0.2, yaw, w, h, makeOverheadPanelMat(THREE, g.kind, g, 'surface'), mats.post);
+        } else if (g.kind === 'ramp-exit' || g.kind === 'ramp-enter') {
+          const w = Math.min(span - 0.6, 5.2), h = 2.25;
+          mountPanel(sgn, f, mid, topY + 0.2, yaw, w, h, makeOverheadPanelMat(THREE, g.kind, g), mats.signGreen);
+        }
+        group.add(sgn);
+      }
+    }
+
     // --- signs (southbound + northbound) ----------------------------------------------------
     function addSignList(list, dir) {
       for (const sg of list || []) {
@@ -1061,21 +1337,11 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
           const oneWay = f.opp < 0.5;
           const a = oneWay ? f.left - 0.6 : (dir > 0 ? f.ownA - 0.6 : -(f.outer + 0.6));
           const b = oneWay ? f.outer + 0.6 : (dir > 0 ? f.outer + 0.6 : -(f.ownA - 0.6));
-          const mid = (a + b) / 2, span = Math.abs(b - a);
-          for (const u of [a, b]) {
-            const [px, pz] = route.point(f.i, u);
-            const pole = new THREE.Mesh(cylinder, mats.post); pole.scale.set(2.2, 7.6, 2.2); pole.position.set(px - ox, f.y, pz - oz); sgn.add(pole);
-          }
-          const [mx, mz] = route.point(f.i, mid);
-          const beam = new THREE.Mesh(new THREE.BoxGeometry(span, 0.35, 0.35), mats.post);
-          beam.position.set(mx - ox, f.y + 7.3, mz - oz); beam.rotation.y = yaw; sgn.add(beam);
-          const [px, pz] = route.point(f.i, oneWay ? mid : dir * (f.ownB - 2.6));
-          const panelW = sg.kind === 'exit' ? 4.2 : 5.2, panelH = sg.kind === 'exit' ? 1.6 : 2.6;
+          const mid = (a + b) / 2;
+          addTrussFrame(sgn, f, a, b, yaw, 7.5);
+          const panelW = sg.kind === 'exit' ? 4.4 : 5.4, panelH = sg.kind === 'exit' ? 1.8 : 2.7;
           const mat = sg.kind === 'exit' ? textSign(THREE, ['出口 ' + sg.lines[0]], { width: 512 }) : textSign(THREE, sg.lines, { sub: sg.distance });
-          const panel = new THREE.Mesh(new THREE.PlaneGeometry(panelW, panelH), mat);
-          panel.position.set(px - ox, f.y + 7.3 + panelH / 2 - 0.4, pz - oz); panel.rotation.y = yaw; sgn.add(panel);
-          const back = new THREE.Mesh(new THREE.PlaneGeometry(panelW, panelH), mats.signGreen);
-          back.position.copy(panel.position); back.rotation.y = yaw + Math.PI; sgn.add(back);
+          mountPanel(sgn, f, oneWay ? mid : dir * (f.ownB - 2.6), 7.5 + 0.2, yaw, panelW, panelH, mat, mats.signGreen);
         } else if (sg.kind === 'street') {
           const edge = dir > 0 ? f.outer + Math.max(0.8, route.cs.sidewalk[f.i] * 0.5) : f.left - Math.max(0.8, route.cs.sidewalk[f.i] * 0.5);
           const [px, pz] = route.point(f.i, edge);
@@ -1086,6 +1352,7 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
         group.add(sgn);
       }
     }
+    addOverheadGantries();
     addSignList(signs, 1);
     addSignList(route.data.northSigns, -1);
 

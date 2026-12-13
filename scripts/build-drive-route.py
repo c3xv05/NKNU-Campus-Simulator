@@ -21,28 +21,26 @@ RULES = {
     'highway': [
         ('', 'urban', 1, 30),            # campus access road (unnamed depart step)
         ('深中路', 'urban', 2, 60), ('深興路', 'urban', 2, 60), ('大仁路', 'urban', 2, 60),
-        ('橫山路', 'urban', 2, 60), ('嘉保路', 'urban', 1, 50),
+        ('橫山路', 'urban', 2, 60), ('嘉保路', 'urban', 2, 50),
         ('燕巢交流道', 'ramp', 1, 50),
         ('高雄支線', 'freeway', 2, 100),
         ('鼎金系統交流道', 'ramp', 2, 60),
         ('中山高速公路', 'freeway', 3, 100),
         ('高雄交流道', 'ramp', 2, 50),
-        ('中正一路', 'urban', 3, 60), ('輔仁路', 'urban', 1, 40),
-        # 四維一路 (eastern section, OSM tertiary two-way, untagged lanes) and 四維二路: the
-        # NLSC 2024 orthophoto shows a narrow street, one lane each way plus kerb parking.
+        ('中正一路', 'urban', 3, 50), ('五福一路', 'urban', 2, 50), ('輔仁路', 'urban', 1, 40),
         ('四維一路', 'urban', 1, 50), ('四維二路', 'urban', 1, 50), ('和平一路', 'urban', 2, 50),
         ('和平校區入口', 'urban', 1, 20),
     ],
     'highway-north': [
         ('', 'urban', 1, 20),            # campus access road (Heping entrance / Yanchao gate)
-        ('和平一路', 'urban', 2, 50), ('四維二路', 'urban', 1, 50), ('四維一路', 'urban', 1, 50),
+        ('和平一路', 'urban', 2, 50), ('五福一路', 'urban', 2, 50), ('四維二路', 'urban', 1, 50), ('四維一路', 'urban', 1, 50),
         ('輔仁路', 'urban', 1, 40), ('中正一路', 'urban', 3, 50),
         ('高雄交流道', 'ramp', 2, 40),
         ('中山高速公路', 'freeway', 3, 100),
         ('鼎金系統交流道', 'ramp', 2, 60),
         ('高雄支線', 'freeway', 2, 100),
         ('燕巢交流道', 'ramp', 1, 40),
-        ('嘉保路', 'urban', 1, 50),
+        ('嘉保路', 'urban', 2, 50),
         ('橫山路', 'urban', 2, 60), ('大仁路', 'urban', 2, 60), ('深興路', 'urban', 2, 60), ('深中路', 'urban', 2, 60),
         ('燕巢校區入口', 'urban', 1, 30),
     ],
@@ -483,6 +481,9 @@ def lane_counts(route_id, points, attrs, lon0, lat0):
     n = len(points)
     vals = osm_values(route_id, points, attrs, lon0, lat0, _osm_lanes)
     out = [v if v is not None else rules[i] for i, v in enumerate(vals)]
+    for i, a in enumerate(attrs):
+        if a['name'] == '嘉保路' and out[i] < rules[i]:
+            out[i] = rules[i]
     flag = [1 if v is not None else 0 for v in vals]
     # merge runs shorter than LANES_MIN_RUN (tagging seams, junction nodes) into the run before
     arc = [0.0]

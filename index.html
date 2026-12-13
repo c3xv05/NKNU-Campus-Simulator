@@ -91,7 +91,7 @@ import {buildRoomIndex,prepareIndex,searchRooms,roomSpot,findRoom} from './room-
 import {createDayNight,formatHour} from './day-night.js';
 import {addStreetLamps} from './street-lamps.js';
 import {createAmbientAudio} from './ambient-audio.js';
-import {CAMPUS_ARRIVAL,ROUTES,routeAllows,gateSide,withinGate,departCampus,readFresh,saveTimePref,readTimePref,saveAudioPref,readAudioPref,formatTripSummary} from './campus-link.js';
+import {CAMPUS_ARRIVAL,ROUTES,SHUTTLE_READER_RADIUS,routeAllows,gateSide,withinGate,departCampus,readFresh,saveTimePref,readTimePref,saveAudioPref,readAudioPref,formatTripSummary} from './campus-link.js';
 import {mountShuttleUI} from './shuttle-ui.js';
 let active=false,loadPctNow=2;
 function setLoadProgress(pct,label){
@@ -329,9 +329,10 @@ const shuttleUI=mountShuttleUI({campus:'yanchao',onBoard(slot){
  saveAudioPref(audio.state.enabled,audio.state.volume);
  departCampus('yanchao','highway',{vehicle:'school-bus',color:0xf2f0ea,passenger:true,scheduleLabel:slot.label});
 }});
+function nearShuttleReader(){const r=siteDetails.gaussStop?.reader;if(!r)return false;const p=player.position;return Math.hypot(p.x-r.x,p.z-r.z)<SHUTTLE_READER_RADIUS&&Math.abs(p.y-r.y)<2.5;}
 function updateDepart(){const box=document.getElementById('departHeping');const p=player.position,side=gateSide('yanchao',p.x,p.z),veh=gateVehicle();
  const near=withinGate('yanchao',p.x,p.z,.4)&&side.out>-30&&side.out<8;
- shuttleUI.setVisible(active&&!aerial.enabled&&near&&!veh);
+ shuttleUI.setVisible(active&&!aerial.enabled&&nearShuttleReader()&&!veh);
  if(gateOpen&&(!near||!veh||!routeAllows(gateRoute,veh))){gateOpen=false;gateRoute=null;if(veh)showToast('已離開大門，大門關閉');}
  if(gateOpen&&!gateLeaving&&side.out>3&&withinGate('yanchao',p.x,p.z)){gateLeaving=true;saveTimePref(dayNight.state.mode,dayNight.state.hour);saveAudioPref(audio.state.enabled,audio.state.volume);departCampus('yanchao',gateRoute,{vehicle:veh,color:drivingCar?drivingCar.color??drivingCar.spec.colors[0]:null,x:p.x,z:p.z,heading:motion.heading,speed:motion.speed});return;}
  const show=active&&!aerial.enabled&&near&&!!veh;box.hidden=!show;if(!show)return;
@@ -345,17 +346,18 @@ function openGate(route){const veh=gateVehicle();if(!veh||!routeAllows(route,veh
 function gateBlocks(x0,z0,x1,z1){const a=gateSide('yanchao',x0,z0),b=gateSide('yanchao',x1,z1);
  if(!(a.out<=0&&b.out>0&&withinGate('yanchao',x1,z1,.08)))return false;
  const veh=gateVehicle();if(gateOpen&&veh&&routeAllows(gateRoute,veh))return false;
- if(performance.now()>gateWarnAt){gateWarnAt=performance.now()+2500;showToast(veh?'大門關閉中：靠近大門可選擇前往和平校區':'大門有空氣牆：步行無法離開校區，可搭乘校車');}
+ if(performance.now()>gateWarnAt){gateWarnAt=performance.now()+2500;showToast(veh?'大門關閉中：靠近大門可選擇前往和平校區':'大門有空氣牆：步行無法離開校區，可至高斯大樓前候車亭刷卡搭校車');}
  return true;}
 document.getElementById('departHepingButton').addEventListener('click',()=>openGate('highway'));
 document.getElementById('departSurfaceButton').addEventListener('click',()=>openGate('surface'));
 document.getElementById('departN10Button').addEventListener('click',()=>openGate('surface-n10'));
-// Arriving from the drive: the car comes in through the gate where it left the road.
+// Arriving from the drive: the car comes in through the gate where it left the road;
+// school-bus passengers alight at the Gauss Building waiting shelter (user 2026-12-13).
 const campusArrival=(()=>{const a=readFresh(CAMPUS_ARRIVAL);return a&&a.campus==='yanchao'?a:null;})();
 function arriveFromDrive(){const a=campusArrival;if(!a)return false;sessionStorage.removeItem(CAMPUS_ARRIVAL);
  const resumeAudio=()=>{audio.start();};addEventListener('pointerdown',resumeAudio,{once:true});addEventListener('keydown',resumeAudio,{once:true});
  const sum=formatTripSummary(a.trip);
- if(a.passenger){const [x,z]=a.pos;player.position.set(x,walkHeight(x,z),z);player.rotation.y=a.heading;yaw=a.heading;showToast('🚌 校車已抵達燕巢校區（已下車步行）'+(sum?' · '+sum:''),sum?5500:3000);return true;}
+ if(a.passenger){const gs=siteDetails.gaussStop,drop=gs?gs.at(gs.length*.5,0):null;const x=drop?drop.x:a.pos[0],z=drop?drop.z:a.pos[1],y=drop?drop.y:walkHeight(x,z),h=drop?Math.atan2(-drop.nx,-drop.nz):a.heading;player.position.set(x,y,z);player.rotation.y=h;yaw=h;showToast('🚌 校車已抵達燕巢校區（高斯大樓前候車亭下車）'+(sum?' · '+sum:''),sum?5500:3000);return true;}
  if(a.vehicle==='scooter'){const [x,z]=a.pos;player.position.set(x,walkHeight(x,z),z);player.rotation.y=a.heading;yaw=a.heading;if(!motion.riding)toggleRide();motion.heading=a.heading;player.rotation.y=a.heading;motion.speed=Math.max(0,a.speed||0);showToast('已騎入燕巢校區'+(sum?' · '+sum:''),sum?5200:2600);return true;}
  const [x,z]=a.pos,y=walkHeight(x,z),car=garageCars.spawnVisitor(a.vehicle,a.color,x,y,z,a.heading);if(!car)return false;
  enterCar(car);motion.speed=Math.max(0,a.speed||0);showToast('已駛入燕巢校區：'+car.label+(sum?' · '+sum:''),sum?5200:2600);return true;}
@@ -462,7 +464,7 @@ document.getElementById('floorCut').onchange=event=>{const i=event.target.value,
 document.getElementById('aerialHeight').oninput=event=>setAerialHeight(event.target.value);
 function refreshAerial(){document.getElementById('aerialControls').hidden=!isDeveloper();if(!isDeveloper()&&aerial.enabled)setAerial(false);}
 window.addEventListener('campus-developer-auth',refreshAerial);refreshAerial();
-let yaw=0, pitch=.31, keys={},visited=new Set(),near=null,nearLake=null,interactMsgUntil=0;const info=document.getElementById('info');const progress=document.getElementById('progress');function interact(){if(!active||aerial.enabled||document.getElementById('mapDialog').open)return;if(lakeGarage.nearKeypad(player.position)){clearInput();motion.speed=0;lakeGarage.openKeypad();return;}if(drivingCar){exitCar();return;}if(nearCar){if(!lakeGarage.canDrive(nearCar)){showToast('🔒 這台限定車僅限開發者駕駛 · 今日開放：'+lakeGarage.allowed.spec.label,2600);return;}enterCar(nearCar);return;}{const clue=lakeGarage.nearClue(player.position);if(clue&&!motion.riding){info.innerHTML=lakeGarage.readClue(clue);info.classList.remove('idle');interactMsgUntil=performance.now()+9000;return;}}if(near){visited.add(near.name);info.innerHTML='<strong>'+near.name+'</strong><div>'+near.desc+(near.floors?'（約 '+near.floors+' 層模型）':'')+'</div><small>已解鎖地標 '+visited.size+' / '+places.length+'</small>';progress.textContent='已探索 '+visited.size+' / '+places.length+' 個地標';interactMsgUntil=performance.now()+6500}}window.addEventListener('keydown',event=>{
+let yaw=0, pitch=.31, keys={},visited=new Set(),near=null,nearLake=null,interactMsgUntil=0;const info=document.getElementById('info');const progress=document.getElementById('progress');function interact(){if(!active||aerial.enabled||document.getElementById('mapDialog').open)return;if(!gateVehicle()&&nearShuttleReader()){clearInput();motion.speed=0;shuttleUI.open();return;}if(lakeGarage.nearKeypad(player.position)){clearInput();motion.speed=0;lakeGarage.openKeypad();return;}if(drivingCar){exitCar();return;}if(nearCar){if(!lakeGarage.canDrive(nearCar)){showToast('🔒 這台限定車僅限開發者駕駛 · 今日開放：'+lakeGarage.allowed.spec.label,2600);return;}enterCar(nearCar);return;}{const clue=lakeGarage.nearClue(player.position);if(clue&&!motion.riding){info.innerHTML=lakeGarage.readClue(clue);info.classList.remove('idle');interactMsgUntil=performance.now()+9000;return;}}if(near){visited.add(near.name);info.innerHTML='<strong>'+near.name+'</strong><div>'+near.desc+(near.floors?'（約 '+near.floors+' 層模型）':'')+'</div><small>已解鎖地標 '+visited.size+' / '+places.length+'</small>';progress.textContent='已探索 '+visited.size+' / '+places.length+' 個地標';interactMsgUntil=performance.now()+6500}}window.addEventListener('keydown',event=>{
   if (roomDialog.open) return;
   if (event.code==='KeyF' && !event.repeat && active && !document.getElementById('mapDialog').open && !window.campusDeveloper?.isOpen?.()) {event.preventDefault();openRoomSearch();return;}
   if (event.code==='KeyM' && !event.repeat && active) {event.preventDefault();campusMap.toggle();return;}
@@ -908,7 +910,7 @@ function frame(now){
   nearLake=lakeGarage.inside(player.position.x,player.position.z,player.position.y)?null:campus.water.find(lake=>distanceToRing(player.position.x,player.position.z,lake.ring)<8)||null;
   actionPad.setMode(aerial.enabled?'aerial':drivingCar?'drive':motion.riding?'ride':'walk');actionPad.setSpeed(motion.speed*3.6);
   steeringWheel.setVisible(!aerial.enabled&&!!drivingCar&&useCampusWheel());
-  actionPad.setAction(aerial.enabled?null:lakeGarage.nearKeypad(player.position)?'密碼':(!motion.riding&&!drivingCar&&lakeGarage.nearClue(player.position))?'閱讀':nearCar?(lakeGarage.canDrive(nearCar)?'上車':null):near&&!drivingCar?'查看':null);
+  actionPad.setAction(aerial.enabled?null:(!gateVehicle()&&nearShuttleReader())?'刷卡搭車':lakeGarage.nearKeypad(player.position)?'密碼':(!motion.riding&&!drivingCar&&lakeGarage.nearClue(player.position))?'閱讀':nearCar?(lakeGarage.canDrive(nearCar)?'上車':null):near&&!drivingCar?'查看':null);
   if(now>interactMsgUntil){const action=mobile.matches?'點右下角亮起的按鈕':'按 E';
    if(lakeGarage.nearKeypad(player.position)){info.innerHTML=`<strong>抽水站</strong> · 鐵門深鎖，${action} 輸入門禁密碼`;info.classList.remove('idle');}
    else if(drivingCar){info.innerHTML=`駕駛中：<strong>${drivingCar.label}</strong> · V 切換車內視角 · ${action} 或 R 下車`;info.classList.remove('idle');}

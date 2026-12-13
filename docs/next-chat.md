@@ -12,6 +12,46 @@
 - **已接進遊戲（第一版，使用者要先玩看看）**：`vehicles/zx/ZX.glb` + `vehicles/zx/zx-car.js`；`index.html` 加 importmap（`three`）供 GLTFLoader 使用。開發者限定車（「🚚 限定車種」→ ZX），`campusOnly` 不能開出校門；第一人稱看 ZX 自己的車廂（不用 `drive-cockpit.js`）。測試 `tests/zx-car-browser.mjs`；`tests/limited-cars-browser.mjs`、`tests/lake-garage-browser.mjs` 仍通過。
 - 尚未做：剪刀門與上下車動畫（需求已定：E 自動掀門 1.2 秒、切第三人稱跨進車內、不扣安全帶）、聲浪、紋理烘焙／減面／遠距模型、即時螢幕內容。誰能開、停放地點、能否出校門尚未決定。
 
+## 2026-12-13（三路線完全統一單一世界 + 仁武內側匝道修正 + 燕巢交流道重做）
+
+- **三條路線完全建立在同一個世界（`drive.js` `singleRoute: false`、`drive-network.js`）**：校門口選擇僅決定導航路線與出發位置，國道、`surface-n10`（國10下）、`surface`（德民新橋）永遠存在於同一個 3D 世界，自動於所有同高交會／分岔處（台22橫山路×嘉保路、鳳東路×鳳澄路、大中一路×民族一路、仁武交流道）建立 `switchZones` 放寬該側路緣與護欄缺口，隨時可臨時改道（機車仍維持禁上國道／匝道）；強化共線段去重與分岔防 Z-fighting。
+- **仁武交流道 4 支匝道修正（`drive-network.js`）**：修掉爬升段投影初始點 `hT = toHits[0].s` 造成的 388 m／294 m 折返畸形路面 Bug（改從 `null` 起算），並將 4 支匝道嚴格對齊在**國10橋緣與澄觀路內側（左側）之間的夾層**，零穿地板、外側平面車道保持暢通；統一世界同樣完整繪製龍門架提示板與槽化線。
+- **燕巢交流道（`scripts/build-drive-route.py` + 統一世界鑽石路網）**：強制 `嘉保路` 維持雙向 2+2 車道不被 OSM `tertiary_link` `lanes=1` 覆蓋（重建 `highway` / `highway-north`），統一世界同步繪出國道 10 號 3+3 高架跨越橋與鑽石匝道，北上轉進嘉保路可實際從國 10 高架橋下穿過。
+- **驗證**：`node tests/drive-route.mjs`（新增統一世界 `switchZones`、零折返跳躍、仁武內側匝道與嘉保路 2 車道斷言）與無頭 Chromium 3D 實景圖（零 pageerror）皆通過。
+
+## 2026-12-13（校車上下車地點更改：燕巢高斯大樓前候車亭、和平校門圓環左刷卡上車／右下車）
+
+依使用者要求更改兩校區校車上下車位置：
+- **燕巢校區（`index.html`）**：
+  - **上車刷卡**：改於既有高斯大樓前 S05 候車亭南端刷卡機（`siteDetails.gaussStop.reader`，`[-79.05, -183.79]`）半徑 4.5 m 內自動顯示「🚌 校車刷卡機 · 要搭校車嗎？」提示，點選按鈕或按 `E` 開啟校車時刻表刷卡上車；大門步行空氣牆提示同步改導引至高斯候車亭。
+  - **下車位置**：搭校車抵達燕巢（`a.passenger`）改於高斯大樓前候車亭中央人行道（`gaussStop.at(length * 0.5, 0)`，`[-83.22, -192.29]`）下車步行，面朝高斯大樓，避開長椅、柱位與刷卡機感應半徑。
+- **和平校區（`campus-link.js`、`heping-shuttle-stop.js`、`heping.js`）**：
+  - **左半邊上車（`HEPING_SHUTTLE_STOP.reader`）**：校門口附近圓環（中心 `[-95.22, -27.86]`）進校門方向左半邊人行道邊緣（`[-102.42, -45.23]`）新增與高斯候車亭同款 3D 刷卡機（基座／立柱／機身／「上車 刷卡」螢幕＋碰撞阻擋）；步行靠近 4.5 m 內顯示搭車提示，點選按鈕或按 `E` 即可開時刻表上車。
+  - **右半邊下車（`HEPING_SHUTTLE_STOP.alighting`）**：圓環右半邊人行道（`[-88.25, -11.04]`）設為校車抵達和平校區時的乘客下車點，旁設「🚌 校車 下車處」雙面立牌（`[-86.4, -12.6]`，含碰撞且不擋步道）。
+- **共用介面（`shuttle-ui.js`）**：更新提示文字為刷卡機搭車詢問，並匯出 `isVisible()`／`isOpen()` 支援 `E` 鍵互動。
+- **驗證**：新增 `tests/shuttle-stops.mjs`，並通過 `node --check`、`tests/gauss-stop.mjs`、`tests/heping.mjs`、`tests/heping-interiors.mjs`、`tests/cockpit-and-wheel.mjs`、`tests/drive-route.mjs` 與無頭 Chromium 3D 實機驗證。
+
+## 2026-12-13（兩校區路程：改走中正→五福、上匝道零穿地板、燕巢出口防卡死／逆向、對向匝道修正）
+
+- **下國道改走中正一路 → 五福一路 → 和平一路**：更新 `routes/source/highway-osrm.json`、`highway-north-osrm.json` 與 `scripts/build-drive-route.py`（新增 `五福一路` 2 線、拓寬 `嘉保路` 為 2 線），重建 `routes/highway/route.json`（24.53 km）與 `routes/highway-north/route.json`（24.70 km），不再走輔仁路／四維一、二路。
+- **上匝道不再穿過國道主道地板（`drive-network.js`）**：仁武入口匝道爬升段（`dy < -0.15 m`）平滑外移至國10橋面外緣之外，升至與橋面同高（`dy = 0`）後再水平併入主線，同時解決在對向看不到入口匝道的問題。
+- **燕巢交流道下交流道不再卡住與誤報逆向（`drive.js`）**：拓寬嘉保路為 2 線；急彎擦撞路緣不再反向翻轉車頭；單向匝道／過渡段（`f.opp < 0.8`）不反轉 `car.dir`；`wrongWay` 改為 `f.opp > 0.9` 才觸發。
+- **對向交流道匝道位置修正（`drive-world.js`）**：修正 `j.kind === 'interchange'` 在 `leg.rel < 0` 時原本誤放右側路緣與開錯側護欄的 bug。
+- **驗證**：`node --check`、`node tests/drive-route.mjs`（新增中正→五福與爬升匝道零穿橋面斷言）與 4 張無頭 Chromium 3D 實景圖（零 pageerror）皆通過。
+
+## 2026-12-12（新增使用者高度訂製限定車種 RMP4）
+
+使用者設計並選定全新限定車種 **RMP4**（旗艦雙門 GT，外觀與第一視角 3D 座艙皆高度訂製，座艙依核准的「選項 A：勃根地酒紅深韻訂製」1:1 打造）：
+- **專屬外觀 3D 模型（`vehicles/rmp4.js`、`vehicles/limited-cars.js` `id: 'rmp4'`，`maxKmh: 99`, `accel: 17.8`）**：
+  - 獨立 55 站硬朗雕塑雙門 GT 車身（長車頭、緊繃腰線與 Kammback 切尾）、深勃根地酒紅金屬漆（`0x5c0f1b`／`0x620c1b`）＋程式化攝影棚環境反光、`roofGlass: true` 全景深色玻璃車頂與深槍灰窗框。
+  - 車頭：極細貫穿式 LED 日行燈刀鋒＋燻黑隱藏主燈＋寬大梯形蜂巢進氣口與外露碳纖前下擾流；車側：微碳纖側裙與葉子板折線；車尾：碳纖小尾翼、立體發光酒紅刀鋒尾燈、6 片式碳纖擴散器與**中置雙出**拉絲鈦金屬排氣管；足下：內凹 10 幅分叉 Y 型鍛造槍灰輪圈＋鑽孔碟盤＋香檳金 6 活塞卡鉗。
+  - 透過 `LIMITED_MODELS`／`DRIVE_MODELS` 自動納入燕巢／和平開發者限定車種選單、碧茵湖底車庫（北排 8 台限定跑車之一）與校際路程（`drive.html`）。
+- **專屬 3D 座艙（`drive-cockpit.js` `cockpitTrim` 回傳 `'rmp4'`，視高 `1.16`）**：
+  - 水平低趴霧面深炭黑真皮上中控、雙梯形除霧網＋中置金屬機械計時碼錶、嵌入式寬螢幕導航與左側無遮擋三連儀表（中置 9,000+ RPM 類比轉速表＋左右數位資訊屏）水平齊平；細微斜紋碳纖飾帶＋極細消光暗香檳金水平線＋深勃根地酒紅下緣（無大面積象牙白）、5 顆鋼琴黑實體鍵、橫向中控出風口、下沉鋼琴黑鞍座與酒紅菱格縫線門板。
+  - 手工 GT 奢華方向盤：微碳纖上下弧＋10/2 點立體真皮握把、12 點倒角香檳金鑲酒紅回正環、消光香檳金幅條外框＋亮黑按鍵座（滾花金屬滾輪＋背光微鍵）、隱藏金屬換檔撥片、多層次圓形 Nappa 真皮氣囊蓋（酒紅縫線＋中央無標誌酒紅／香檳金雙環銘徽）、雙切面碳纖香檳金下支撐臂與 7:30／4:30 雙模式旋鈕，上半窗完整透視三連儀表不遮擋。
+  - 暖香檳金細線氣氛燈（隨轉速逼近紅線漸變深紅）、流線水滴酒紅即時外後視鏡、頂篷閱讀燈座與前方開放路面視野 HUD。
+- **驗證**：`node --check`、`node tests/cockpit-and-wheel.mjs`、`node tests/drive-route.mjs`、`node tests/heping.mjs` 通過，並以真實 WebGL 截圖驗證外觀四視角與 V5 座艙無遮擋儀表。
+
 ## 2026-12-12（兩校區路程改採方案 B：單一路線渲染＋可切換交流道匝道＋放寬轉彎邊界）
 
 使用者反映四條路線合併在同一張地圖在交匯處常破圖穿模、且道路邊緣限制很難轉彎切換路線，選定**方案 B**：
@@ -21,7 +61,12 @@
 - **改善切換路線轉彎手感**（`drive.js`）：
   - 在可切換匝道口（`nearbyExitRamp`）自動放寬該側路緣與分隔島邊界（`roadBounds`）、放寬 `rampAhead` 進入角度與靠邊判定、提高分岔口高速轉向反應，並在玩家轉向後短暫暫停 `keepLane` 避免把車拉回主線。
   - 距可切換交流道 500 m 內於 `#signalHint` 顯示靠右（D）／靠左（A）切換提示；機車仍禁上匝道。
-- **驗證**：`node --check drive.js drive-network.js drive-world.js`、`node tests/drive-route.mjs`（新增 `singleRoute` 斷言）與仁武進出匝道轉向模擬均通過（本環境未安裝 Playwright，`tests/drive-route-browser.mjs` 需在含 Playwright／three.module.js 環境跑）。
+- **匝道防穿模與實景標線構造（續修）**：
+  - `drive-network.js`：可切換匝道在脫離出發車道前（`0..iLeave`）與匯入目標車道後（`iJoin..n-1`）貼平主線高度（< 2 cm），中間段用 smoothstep 平滑過渡，徹底解決下匝道直接穿地板的問題；收緊 `skipSurface`（`dy < 0.15` 且僅限主線實際柏油車道）與 `noRail` 條件，解決匝道末端消失與無護欄浮空平面問題。
+  - `drive-world.js`：可切換匝道改為連續混凝土胸牆護欄＋落地段實體擋土牆直達地面＋外側單臂路燈＋路面方向箭頭與減速標線；主線出入口處依台灣高速公路規範新增白色楔形槽化線（45° 斜紋）、穿越虛線與鼻端黃黑防撞桶。
+- **交流道與匝道上方門架式提示板（2026-12-12）**：
+  - `drive-network.js`（`overheadGantries`）與 `drive-world.js`（雙橫梁鋼構桁架門架＋梅花 `10` 盾牌／黃底「出口 6」／LED CMS／紅圈速限 `40`）：國10 仁武出口前設 1 km、500 m、LED CMS 與分流門架；國10下澄觀路入口前設 300 m 與入口分流雙色門架（左綠國道、右藍平面）；4 段切換匝道中段各設上方提示板；既有國道門架同步升級為雙橫梁桁架。
+- **驗證**：`node --check drive.js drive-network.js drive-world.js`、`node tests/drive-route.mjs`（新增 `singleRoute`、4 段仁武匝道高程貼合 < 2 cm、完整路面／雙側護欄、槽化區與門架提示板斷言）均通過（本環境未安裝 Playwright，`tests/drive-route-browser.mjs` 需在含 Playwright／three.module.js 環境跑）。
 
 ## 2026-12-12（限定車種車內座艙與校內可旋轉方向盤）
 
