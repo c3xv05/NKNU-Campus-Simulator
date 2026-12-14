@@ -15,7 +15,7 @@ await context.route('https://cdn.jsdelivr.net/npm/three@0.160.1/**',r=>{
   return existsSync(file)?r.fulfill({path:file,contentType:'text/javascript'}):r.abort();
 });
 await context.route('https://api.github.com/**',r=>r.fulfill({json:[]}));
-const hook="window.__zx={s:()=>{const c=drivingCar,u=c?.mesh.userData;return{drv:c?.id??null,loaded:!!c?.mesh.getObjectByName('ZX_body'),cockpit:!!carCockpit,visible:!!c?.mesh.visible,roof:u?.zx?.roofOn,roofParts:u?.zx?.roofParts.length??0,pivots:u?.frontPivots.length??0,spin:u?.spinMeshes.map(m=>m.rotation.x)??[],steer:c?.steer??0,wheel:u?.zx?.steeringWheel?.quaternion.toArray()??null,speed:motion.speed,gate:gateVehicle(),cam:cam.position.toArray(),pos:player.position.toArray()};},spawn:id=>spawnLimitedCar(id),pose:(x,z,h)=>{player.position.set(x,walkHeight(x,z),z);yaw=h;motion.heading=h;player.rotation.y=h;},view:()=>toggleView()};let previous=performance.now();";
+const hook="window.__zx={door:()=>{const c=garageCars.cars.find(c=>c.spec.id==='zx');return c?{open:c.mesh.userData.doorOpen('L'),loaded:!!c.mesh.getObjectByName('ZX_body')}:null;},busy:()=>zxBoard.busy(),seated:()=>avatar.isSeated(),avatarVisible:()=>avatar.group.visible,s:()=>{const c=drivingCar,u=c?.mesh.userData;return{drv:c?.id??null,loaded:!!c?.mesh.getObjectByName('ZX_body'),cockpit:!!carCockpit,visible:!!c?.mesh.visible,roof:u?.zx?.roofOn,roofParts:u?.zx?.roofParts.length??0,pivots:u?.frontPivots.length??0,spin:u?.spinMeshes.map(m=>m.rotation.x)??[],steer:c?.steer??0,wheel:u?.zx?.steeringWheel?.quaternion.toArray()??null,speed:motion.speed,gate:gateVehicle(),cam:cam.position.toArray(),pos:player.position.toArray()};},spawn:id=>spawnLimitedCar(id),pose:(x,z,h)=>{player.position.set(x,walkHeight(x,z),z);yaw=h;motion.heading=h;player.rotation.y=h;},view:()=>toggleView()};let previous=performance.now();";
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8').replace('let previous=performance.now();',hook);
 await context.route(u=>u.pathname==='/'||u.pathname==='/index.html',r=>r.fulfill({body:html,contentType:'text/html'}));
 const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
@@ -25,6 +25,16 @@ const s=()=>page.evaluate('window.__zx.s()');
 const until=async(test,ms=120000)=>{const end=Date.now()+ms;for(;;){const v=await s();if(test(v))return v;assert(Date.now()<end,'timeout '+JSON.stringify(v));await page.waitForTimeout(300);}};
 await page.evaluate("import('./developer-auth.js').then(a=>a.loginDeveloper('0315'))");
 await page.evaluate("window.__zx.spawn('zx')");
+// ZX parks beside the player; E opens the scissor door (1.2 s), the character steps in, the door closes
+const doorState=()=>page.evaluate('window.__zx.door()');
+for(const end=Date.now()+120000;!(await doorState())?.loaded;){assert(Date.now()<end,'ZX model did not load');await page.waitForTimeout(300);}
+assert((await s()).drv===null,'ZX must not be boarded on spawn');
+await page.keyboard.press('e');
+let maxOpen=0,sawThird=false,sawSeated=false;
+for(const end=Date.now()+240000;;){const d=await doorState(),b=await page.evaluate('window.__zx.busy()');maxOpen=Math.max(maxOpen,d.open);if(await page.evaluate('window.__zx.seated()'))sawSeated=true;if(!b&&(await s()).drv==='zx')break;assert(Date.now()<end,'boarding did not finish');await page.waitForTimeout(250);}
+assert(maxOpen>.95,'driver door should open fully '+maxOpen);
+assert((await doorState()).open<.05,'door should be closed after boarding');
+assert(sawSeated&&await page.evaluate('window.__zx.avatarVisible()'),'driver should sit visibly in the seat');
 let v=await until(x=>x.drv==='zx'&&x.loaded);
 assert(!v.cockpit,'ZX must not use the shared drive-cockpit overlay');
 assert(v.pivots===2&&v.spin.length===4,'wheels should be wired '+JSON.stringify(v));
@@ -50,6 +60,16 @@ v=await s();
 assert(v.visible&&!v.cockpit,'first person should look through the ZX cabin');
 const dy=v.cam[1]-v.pos[1];assert(dy>.85&&dy<1.25,'eye height '+dy);
 if(shots)await page.screenshot({path:shots+'/zx-game-cockpit.png'});
+// back to third person, stop, and get out: door lifts, character steps out, door closes
+await page.evaluate('window.__zx.view()');await page.waitForTimeout(300);
+await page.keyboard.press('s');await page.waitForTimeout(100);
+await until(x=>Math.abs(x.speed)<.3,20000);
+await page.keyboard.press('e');
+maxOpen=0;
+for(const end=Date.now()+240000;;){const d=await doorState();maxOpen=Math.max(maxOpen,d.open);if(!(await page.evaluate('window.__zx.busy()'))&&(await s()).drv===null&&d.open<.05)break;assert(Date.now()<end,'getting out did not finish '+JSON.stringify(d));await page.waitForTimeout(250);}
+assert(maxOpen>.95,'door should open to get out');
+assert(!(await page.evaluate('window.__zx.seated()')),'character should be standing after getting out');
+if(shots)await page.screenshot({path:shots+'/zx-game-out.png'});
 assert(!errors.length,'page errors: '+errors.join(' | '));
 await browser.close();
 console.log('ZX browser checks passed');

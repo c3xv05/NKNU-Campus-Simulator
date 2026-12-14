@@ -24,6 +24,10 @@ const MODEL_YAW = Math.PI / 2;
 // steering-wheel column axis in the glTF frame (the wheel's face normal toward the driver)
 const COLUMN_AXIS = [-Math.cos(0.38), Math.sin(0.38), 0];
 const WHEEL_RATIO = 5.2;   // steering-wheel turns per front-wheel angle
+// scissor doors: Blender opens them with Euler YXZ (x = -s*9 deg, y = 80 deg) about the hinge; in the glTF
+// frame that is Rx(x) * Rz(-y). Opening takes 1.2 s (user 2026-12-13).
+const DOOR_OPEN = { lift: 80 * Math.PI / 180, splay: 9 * Math.PI / 180 };
+export const DOOR_SECONDS = 1.2;
 
 let gltfPromise = null;
 function loadGltf() {
@@ -42,11 +46,30 @@ export function buildZxMesh(THREE, spec = ZX_SPEC) {
   // headlight material placeholder until the model arrives (the driving code sets its emissive intensity)
   const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf6f4ee, emissiveIntensity: 0.4 });
   const frontPivots = [], spinMeshes = [];
-  const state = { roofOn: true, roofParts: [], steeringWheel: null, axis: new THREE.Vector3(...COLUMN_AXIS).normalize() };
+  const state = { roofOn: true, roofParts: [], steeringWheel: null, axis: new THREE.Vector3(...COLUMN_AXIS).normalize(),
+    doors: { L: { node: null, open: 0, target: 0, side: 1 }, R: { node: null, open: 0, target: 0, side: -1 } } };
+  const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
+  const poseDoor = d => {
+    if (!d.node) return;
+    const e = d.open * d.open * (3 - 2 * d.open);
+    qa.setFromAxisAngle(X, -d.side * DOOR_OPEN.splay * e);
+    qb.setFromAxisAngle(Z, -DOOR_OPEN.lift * e);
+    d.node.quaternion.copy(d.base).multiply(qa.multiply(qb));
+  };
   g.userData = {
     headMat, frontPivots, spinMeshes, wheelR: 0.35, zx: state,
     onStep(car) {
       if (state.steeringWheel) state.steeringWheel.quaternion.setFromAxisAngle(state.axis, (car.steer || 0) * WHEEL_RATIO);
+    },
+    setDoor(tag, open) { state.doors[tag].target = open ? 1 : 0; },
+    doorOpen: tag => state.doors[tag].open,
+    tickDoors(dt) {
+      for (const d of Object.values(state.doors)) {
+        if (d.open === d.target) continue;
+        const step = dt / DOOR_SECONDS;
+        d.open = d.target > d.open ? Math.min(d.target, d.open + step) : Math.max(d.target, d.open - step);
+        poseDoor(d);
+      }
     },
     setRoof(on) {
       state.roofOn = on;
@@ -109,6 +132,11 @@ export function buildZxMesh(THREE, spec = ZX_SPEC) {
     }
 
     state.steeringWheel = byName('ZX_steering_wheel');
+    for (const tag of ['L', 'R']) {
+      const d = state.doors[tag];
+      d.node = byName('ZX_door_' + tag);
+      if (d.node) { d.base = d.node.quaternion.clone(); poseDoor(d); }
+    }
     model.traverse(o => { if (/^ZX_roof_/.test(o.name)) state.roofParts.push(o); });
     g.userData.setRoof(state.roofOn);
   }).catch(() => {});
