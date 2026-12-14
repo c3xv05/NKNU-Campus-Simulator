@@ -297,3 +297,8 @@ python scripts/build-drive-interchanges.py       # 路線重建後再跑（匝�
 node tests/drive-route.mjs
 THREE_MODULE_PATH=<three@0.160.1/build/three.module.js> NODE_PATH=$(npm root -g) node tests/drive-route-browser.mjs   # 檔案由 tests/serve-repo.mjs 直接供應，不需靜態伺服器
 ```
+- **統一世界修正：轉向、路口、匝道匯入、效能（2026-12-13 晚）**：
+  - 「只供繪圖」與「可通行」分開：`flags.rampBox` 是匝道在分隔島的繪圖開口，`drive.js` `junctionBox(f)` 只把真正路口當成可穿越；邊界放寬永不越過中央分隔帶／分隔島，所以轉向不會變成回程。`rampAhead` 也接受正在離開本路、起點在車道旁的出口匝道。
+  - 匝道與道路同高處貼齊路肩，成為加速／減速車道（`drive-network.js` `flushU`），匯入處不再留空地。
+  - 兩條路線交會的號誌路口合併成一個（`j.mergedWith`，共用號誌時鐘；十字交會 `CROSS_SPLIT` 32/3/35 秒，綠燈互斥）。支道短段與斑馬線在另一條路線的路面上不重畫（`drive-world.js` `onOther`）；同一路線遮蔽的 40 m 內短暫中斷補齊。
+  - 效能：匝道小區塊依 800 m 格網、材質合併（`drive.js` `batchStrip`），區塊內巢狀靜態物件依材質合併（`flattenChunk`）。鼎金繪製呼叫 1133 → 405。

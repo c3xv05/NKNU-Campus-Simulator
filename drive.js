@@ -255,19 +255,129 @@ function updateChunks() {
     const dx = x - car.x, dz = z - car.z, d = Math.hypot(dx, dz);
     if (d < (dx * hx + dz * hz > 0 ? 1500 : 700)) want.set(r.idx + ':' + c, [d, r, c]);
   });
-  for (const [k, g] of chunks) if (!want.has(k)) { scene.remove(g); disposeGroup(g); chunks.delete(k); }
+  for (const [k, g] of chunks) if (!want.has(k)) { scene.remove(g); unbatch(k); disposeGroup(g); chunks.delete(k); }
   const maxBuild = car.autopilot && car.mult >= 5 ? 5 : 2;
   let built = 0;
   for (const [k, [d, r, c]] of [...want].sort((a, b) => a[1][0] - b[1][0])) {
     if (chunks.has(k)) continue;
     if (built >= maxBuild && d > 450) break;
     const g = builderFor(r)(c); if (!g) continue;
-    placeChunk(g); scene.add(g); chunks.set(k, g); built++;
+    if (!r.full) batchStrip(k, g, chunkCentres[r.idx][c]);
+    flattenChunk(g);
+    placeChunk(g); if (g.children.length) scene.add(g); chunks.set(k, g); built++;
   }
+  flushBatches();
 }
 function rebase(x, z) {
   world.ox = Math.round(x); world.oz = Math.round(z);
   for (const g of chunks.values()) placeChunk(g);
+  for (const b of batches.values()) placeBatch(b);
+}
+// Interchange strips are short: each is one chunk of a dozen small meshes, and near 鼎金 some 70 of
+// them stream at once. Their static meshes are merged per ~800 m cell and material (one draw call
+// each), rebuilt only when a strip enters or leaves the cell (user 2026-12-13: a lighter freeway on
+// an Intel MacBook Air). Signs and other objects stay in the strip's own group.
+const BATCH_CELL = 800, batches = new Map(), batchOf = new Map();
+function batchStrip(k, g, [cx, cz]) {
+  const key = Math.floor(cx / BATCH_CELL) + ':' + Math.floor(cz / BATCH_CELL);
+  const parts = [];
+  for (const o of [...g.children]) {
+    if (!(o.isMesh || o.isInstancedMesh) || o.material?.userData?.ownMap || !o.geometry.index && !o.isInstancedMesh) continue;
+    parts.push(o); g.remove(o);
+  }
+  if (!parts.length) return;
+  let b = batches.get(key);
+  if (!b) { b = { key, ox: Math.floor(cx / BATCH_CELL) * BATCH_CELL, oz: Math.floor(cz / BATCH_CELL) * BATCH_CELL, members: new Map(), group: null, dirty: true }; batches.set(key, b); }
+  b.members.set(k, { parts, ox: g.userData.ox, oz: g.userData.oz }); b.dirty = true; batchOf.set(k, b);
+  g.userData.batched = parts;   // disposed with the chunk
+}
+// A road chunk's nested static meshes (signal masts, gantries, landmark models, …) are merged per
+// material once, when the chunk is built; named placeholders keep the chunk's structure readable.
+function mergeGeometries(list) {   // [[geometry, Matrix4 | null]] sharing one attribute layout
+  let nv = 0, ni = 0;
+  for (const [geo] of list) { nv += geo.attributes.position.count; ni += geo.index ? geo.index.count : geo.attributes.position.count; }
+  const a0 = list[0][0].attributes, P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = a0.uv ? new Float32Array(nv * 2) : null, C = a0.color ? new Float32Array(nv * 3) : null, I = new Uint32Array(ni);
+  const v3 = new THREE.Vector3(), nm = new THREE.Matrix3();
+  let v = 0, w = 0;
+  for (const [geo, M] of list) {
+    const a = geo.attributes, cnt = a.position.count;
+    if (M) nm.getNormalMatrix(M);
+    for (let q = 0; q < cnt; q++) {
+      v3.fromBufferAttribute(a.position, q); if (M) v3.applyMatrix4(M); v3.toArray(P, (v + q) * 3);
+      v3.fromBufferAttribute(a.normal, q); if (M) v3.applyMatrix3(nm).normalize(); v3.toArray(N, (v + q) * 3);
+      if (U) { U[(v + q) * 2] = a.uv.getX(q); U[(v + q) * 2 + 1] = a.uv.getY(q); }
+      if (C) { C[(v + q) * 3] = a.color.getX(q); C[(v + q) * 3 + 1] = a.color.getY(q); C[(v + q) * 3 + 2] = a.color.getZ(q); }
+    }
+    if (geo.index) { const idx = geo.index.array; for (let q = 0; q < idx.length; q++) I[w + q] = idx[q] + v; w += idx.length; }
+    else { for (let q = 0; q < cnt; q++) I[w + q] = v + q; w += cnt; }
+    v += cnt;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  if (U) g.setAttribute('uv', new THREE.BufferAttribute(U, 2));
+  if (C) g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+  g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere();
+  return g;
+}
+const layoutOf = geo => geo.attributes.position && geo.attributes.normal && !geo.morphAttributes?.position
+  ? (geo.attributes.uv ? 'u' : '') + (geo.attributes.color ? 'c' : '') : null;
+function flattenChunk(g) {
+  g.updateMatrixWorld(true);
+  const sets = new Map(), victims = [];
+  g.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material) || !o.visible) return;
+    const lay = layoutOf(o.geometry); if (lay === null) return;
+    const id = o.material.uuid + '|' + lay;
+    if (!sets.has(id)) sets.set(id, { mat: o.material, name: o.name, list: [] });
+    sets.get(id).list.push([o.geometry, o.matrixWorld.clone()]); victims.push(o);
+  });
+  let before = victims.length;
+  if (before < 2) return;
+  for (const o of victims) {   // leave an empty stand-in with the name (tests and debugging look for them)
+    const stand = new THREE.Object3D(); stand.name = o.name; o.parent.add(stand); o.parent.remove(o);
+    if (!o.geometry.userData.shared) o.geometry.dispose();
+  }
+  for (const { mat, name, list } of sets.values()) {
+    const m = new THREE.Mesh(mergeGeometries(list), mat); m.name = 'merged:' + name; m.matrixAutoUpdate = false; g.add(m);
+  }
+}
+function unbatch(k) {
+  const b = batchOf.get(k); if (!b) return;
+  const m = b.members.get(k); b.members.delete(k); batchOf.delete(k); b.dirty = true;
+  for (const o of m.parts) if (!o.geometry.userData.shared) o.geometry.dispose();
+}
+function placeBatch(b) { if (b.group) { b.group.position.set(b.ox - world.ox, 0, b.oz - world.oz); b.group.updateMatrixWorld(true); } }
+function flushBatches() {
+  for (const [key, b] of batches) {
+    if (!b.dirty) continue;
+    b.dirty = false;
+    if (b.group) { scene.remove(b.group); b.group.traverse(o => { if (o.isMesh && !o.geometry.userData.shared) o.geometry.dispose(); }); b.group = null; }
+    if (!b.members.size) { batches.delete(key); continue; }
+    const plain = new Map(), inst = new Map();
+    for (const { parts, ox, oz } of b.members.values()) for (const o of parts) {
+      const dx = ox - b.ox, dz = oz - b.oz;
+      if (o.isInstancedMesh) {
+        const id = o.geometry.uuid + '|' + o.material.uuid;
+        if (!inst.has(id)) inst.set(id, { geo: o.geometry, mat: o.material, name: o.name, list: [] });
+        for (let n = 0; n < o.count; n++) { const M = new THREE.Matrix4(); o.getMatrixAt(n, M); M.elements[12] += dx; M.elements[14] += dz; inst.get(id).list.push(M); }
+      } else {
+        const lay = layoutOf(o.geometry); if (lay === null) continue;
+        const id = o.material.uuid + '|' + lay;
+        if (!plain.has(id)) plain.set(id, { mat: o.material, name: o.name, list: [] });
+        plain.get(id).list.push([o.geometry, dx, dz]);
+      }
+    }
+    const group = new THREE.Group(); group.name = 'strip-batch:' + key;
+    for (const { mat, name, list } of plain.values()) {
+      const m = new THREE.Mesh(mergeGeometries(list.map(([geo, dx, dz]) => [geo, new THREE.Matrix4().makeTranslation(dx, 0, dz)])), mat);
+      m.name = name; m.matrixAutoUpdate = false; group.add(m);
+    }
+    for (const { geo, mat, name, list } of inst.values()) {
+      const m = new THREE.InstancedMesh(geo, mat, list.length); m.name = name; m.matrixAutoUpdate = false;
+      list.forEach((M, n) => m.setMatrixAt(n, M)); m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); group.add(m);
+    }
+    b.group = group; placeBatch(b); scene.add(group);
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -648,7 +758,8 @@ function rampAhead(x, z, p, f, steer = 0) {
   const nearEx = nearbyExitRamp(route, p.s, car.dir);
   for (const c of net.roadsAt(x, z, route.heightAt(clampS(car.s), car.u), { margin: -1.2, exclude: route, dy: 1.5, allow })) {
     if (c.road.full || c.s > c.road.length * 0.55) continue;
-    if (!net.singleRoute && c.road.shadowBy[c.f.i] !== route.idx) continue;
+    // a ramp drawn by this road here, or the exit ramp leaving it here (its start may run beside the lanes)
+    if (!net.singleRoute && c.road.shadowBy[c.f.i] !== route.idx && !(nearEx && nearEx.ramp === c.road)) continue;
     if (c.f.tx * fx + c.f.tz * fz < 0.72 || !usable(c.road)) continue;   // its own way, cars/buses only
     const steeringToRamp = !!(nearEx && nearEx.ramp === c.road && steer && steer === nearEx.side);
     if (Math.abs(c.u) + 0.5 < dLane || (steeringToRamp && Math.abs(c.u) < 4.5 && c.s > 2)) return { ...c, dir: 1 };
@@ -967,12 +1078,22 @@ function roadBounds(f, u, s = null) {
         if (z.uSide > 0 && u <= 0) hi = Math.max(hi, 2);
       }
     }
+    // Never open a way across the median / planted island into the opposite carriageway (user
+    // 2026-12-13: steering toward an inner ramp crossed the 國10下 island and the far side and
+    // turned the trip back). Only a junction box lets a car cross to the other side.
+    if (f.opp > 0.5 && !junctionBox(f) && (f.median > 0.5 || f.island > 0.6)) {
+      const inner = f.island > 0.6 ? f.island / 2 + 0.05 + m : 0.3 + m;
+      if (u >= 0) lo = Math.max(lo, inner); else hi = Math.min(hi, -inner);
+    }
   }
   return [lo, hi];
 }
+// Driving vs drawing (user 2026-12-13): flags.box opens a median / island for drawing; only a real
+// junction box (not a ramp's drawing opening, flags.rampBox) lets a car cross it.
+function junctionBox(f) { return !!f.box && !f.rampBox; }
 function roadBoundsPlain(f, u, m) {
   const [lo, hi] = roadBoundsBase(f, u, m), sp = separator(f);
-  if (!sp || f.box) return [lo, hi];
+  if (!sp || junctionBox(f)) return [lo, hi];
   // separator island: fast and slow lanes join only across junctions
   const au = Math.abs(u), slow = au > (sp[0] + sp[1]) / 2;
   if (u >= 0) return slow ? [Math.max(lo, sp[1] + 0.1 + m), hi] : [lo, Math.min(hi, sp[0] - 0.1 - m)];
@@ -981,7 +1102,7 @@ function roadBoundsPlain(f, u, m) {
 function roadBoundsBase(f, u, m) {
   if (f.opp > 0.5 && f.median > 0.5) return u >= 0 ? [0.3 + m, f.outer - m] : [f.left + m, -0.3 - m];
   // planted median island: open only across junctions (turning / U-turn there)
-  if (f.opp > 0.5 && f.island > 0.6 && !f.box) { const e = f.island / 2 + 0.05; return u >= 0 ? [e + m, f.outer - m] : [f.left + m, -e - m]; }
+  if (f.opp > 0.5 && f.island > 0.6 && !junctionBox(f)) { const e = f.island / 2 + 0.05; return u >= 0 ? [e + m, f.outer - m] : [f.left + m, -e - m]; }
   return [f.left + m, f.outer - m];
 }
 
@@ -1001,7 +1122,7 @@ function tryAutopilotOvertake(f, lanes, target) {
   for (const delta of [-1, 1]) {
     const nl = car.lane + delta;
     if (nl < 0 || nl >= lanes.length) continue;
-    if (separator(f) && !f.box && (nl >= f.fast) !== (car.lane >= f.fast)) continue;   // not across the separator island
+    if (separator(f) && !junctionBox(f) && (nl >= f.fast) !== (car.lane >= f.fast)) continue;   // not across the separator island
     const uCand = lanes[nl];
     const clear = traffic.every(t => {
       if (t.dir !== car.dir) return true;
@@ -2037,7 +2158,7 @@ function drawMinimap() {
 }
 
 const debugView = { top: 0, cam: null };
-window.driveDebug = { debugView, get route() { return route; }, get nav() { return nav; }, net, setRoad, car, chunks, traffic, crossCars, jumpTo, start, setMultiplier, setAutopilot, turnBack, cycleWeather, get weather() { return weather; }, minimap, toggleMinimapMode, toggleMinimapHeading, openMapModal, closeMapModal, districtAt, look, resetLook, holdNavigation: false, entered: null, get world() { return world; } };
+window.driveDebug = { get stats() { const cnt = o => { let n = 0; o.traverse(q => { if ((q.isMesh || q.isInstancedMesh || q.isPoints || q.isLine) && q.visible) n++; }); return n; }; let inChunks = 0, inBatches = 0; for (const g of chunks.values()) inChunks += cnt(g); for (const b of batches.values()) if (b.group) inBatches += cnt(b.group); return { inChunks, inBatches, inScene: cnt(scene), chunks: chunks.size, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries }; }, debugView, get route() { return route; }, get nav() { return nav; }, net, setRoad, car, chunks, traffic, crossCars, jumpTo, start, setMultiplier, setAutopilot, turnBack, cycleWeather, get weather() { return weather; }, minimap, toggleMinimapMode, toggleMinimapHeading, openMapModal, closeMapModal, districtAt, look, resetLook, holdNavigation: false, entered: null, get world() { return world; } };
 
 if (handoff) start(handoff);
 else setupStart();

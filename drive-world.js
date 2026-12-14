@@ -46,7 +46,7 @@ function movingAverage(values, window) {
 }
 
 function flags(n) {
-  return { noRailL: new Uint8Array(n), noRailR: new Uint8Array(n), noWalkL: new Uint8Array(n), noWalkR: new Uint8Array(n), box: new Uint8Array(n), skipSurface: new Uint8Array(n), noMedian: new Uint8Array(n), noPier: new Uint8Array(n) };
+  return { noRailL: new Uint8Array(n), noRailR: new Uint8Array(n), noWalkL: new Uint8Array(n), noWalkR: new Uint8Array(n), box: new Uint8Array(n), rampBox: new Uint8Array(n), skipSurface: new Uint8Array(n), noMedian: new Uint8Array(n), noPier: new Uint8Array(n) };
 }
 
 // Rotate the forward vector clockwise (towards +u) by `deg` degrees.
@@ -57,8 +57,9 @@ function legDirection(tx, tz, deg) {
 
 // Signal state for a junction at simulated time t (seconds); same for both directions of our road.
 export function signalPhase(j, t) {
-  const [g, y, r] = SIGNAL_CYCLE, cycle = g + y + r;
-  const p = ((t + (j.phaseS ?? j.s) * 0.37) % cycle + cycle) % cycle;   // phaseS: the junction of the road that draws it
+  const k = j.phaseOf || j;   // a shadowed junction runs on the clock of the junction drawing it
+  const [g, y, r] = k.split || SIGNAL_CYCLE, cycle = g + y + r;
+  const p = ((t + (k.phaseS ?? k.s) * 0.37 + (k.phaseShift || 0)) % cycle + cycle) % cycle;   // phaseS: the junction of the road that draws it
   if (p < g) return { state: 'green', left: g - p };
   if (p < g + y) return { state: 'yellow', left: g + y - p };
   return { state: 'red', left: cycle - p };
@@ -306,7 +307,7 @@ export function createRoute(data, { terrain = null, network = false } = {}) {
       grade: (y[i + 1] - y[i]) / ((s[i + 1] - s[i]) || 1),
       curv: lerp(curv), ownA: lerp(cs.ownA), ownB: lerp(cs.ownB), outer: lerp(cs.outer), left: lerp(cs.left),
       opp: lerp(cs.opp), median: lerp(cs.median), rail: lerp(cs.rail), sidewalk: lerp(cs.sidewalk), laneW: lerp(cs.laneW), lanes: lanes[t < 0.5 ? i : i + 1],
-      island: lerp(cs.island), box: fl.box[t < 0.5 ? i : i + 1], sep: lerp(cs.sep), fast: cs.fast[t < 0.5 ? i : i + 1],
+      island: lerp(cs.island), box: fl.box[t < 0.5 ? i : i + 1], rampBox: fl.rampBox ? fl.rampBox[t < 0.5 ? i : i + 1] : 0, sep: lerp(cs.sep), fast: cs.fast[t < 0.5 ? i : i + 1],
       name: data.names[S.name[t < 0.5 ? i : i + 1]], env: S.env[i],
       limit: S.limit ? S.limit[t < 0.5 ? i : i + 1] : data.names[S.name[t < 0.5 ? i : i + 1]].limit,
     };
@@ -1095,17 +1096,25 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
         }
         continue;
       }
-      // urban cross streets
+      // urban cross streets (in the network, not where another route draws that street itself:
+      // user 2026-12-13, doubled pavement and markings where two routes meet)
+      const onOther = (px, pz, py) => !!network && !network.singleRoute && network.roadsAt(px, pz, py, { margin: 0.5, exclude: route, dy: 1.2 })
+        .some(c => c.road.full && !c.road.shadow[c.f.i]);
       for (const leg of j.legsGeo) {
         const t0 = Math.max(0, leg.t0 - CROSS_HALF * Math.abs(leg.cn / leg.sn) - 1.5);
         const strip = makeStraight({ x0: route.x[j.i] + leg.dx * t0, z0: route.z[j.i] + leg.dz * t0, dx: leg.dx, dz: leg.dz, length: 64, kindName: 'urban', lanes: 2, height: () => jy, groundHeight: () => jgy, roadOffset: -0.004 });
         const markFrom = leg.t0 - t0 + 1.5, walkFrom = markFrom + CROSS_WALK / leg.sn;
         for (let i = 0; i < strip.n; i++) if (strip.s[i] < walkFrom) { strip.flags.noWalkL[i] = 1; strip.flags.noWalkR[i] = 1; }
+        for (let i = 0; i < strip.n; i++) {
+          const [px, pz] = strip.point(i, 0);
+          if (strip.s[i] > markFrom && onOther(px, pz, jy)) { strip.flags.skipSurface[i] = 1; strip.flags.noWalkL[i] = 1; strip.flags.noWalkR[i] = 1; }
+        }
         buildRoadBody(B, strip, 0, strip.n - 1, ox, oz, inst, { under: true, markFrom: markFrom + 4 });
         // crosswalk across the side street at its mouth
         const zs = markFrom + 1.2;
         for (let u = -CROSS_HALF + 0.6; u < CROSS_HALF - 0.4; u += 1.0) {
           const a = strip.point(0, u), b = strip.point(0, u + 0.5);
+          if (onOther((a[0] + b[0]) / 2 + leg.dx * (zs + 1.5), (a[1] + b[1]) / 2 + leg.dz * (zs + 1.5), jy)) continue;
           const v = [[a, zs], [b, zs], [b, zs + 3], [a, zs + 3]].map(([[px, pz], t]) => B.white.vertex(px + leg.dx * t - ox, jy + 0.05, pz + leg.dz * t - oz, 0, 1, 0));
           B.white.quad(v[0], v[1], v[2], v[3]);
         }
@@ -1114,7 +1123,12 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
       // zebra crossings across our road on both sides, stop lines, signal masts
       const f = route.frame(j.s);
       for (const sz of [j.s - j.boxHalf - 1.8, j.s + j.boxHalf + 1.8]) {
-        for (let u = f.left + 0.6; u < f.outer - 0.5; u += 1.0) roadQuad(B.white, route, sz - 1.5, sz + 1.5, u, u + 0.5, 0.05, ox, oz);
+        const fz = route.frame(Math.max(0, Math.min(route.length, sz)));
+        for (let u = f.left + 0.6; u < f.outer - 0.5; u += 1.0) {
+          const uc = u + 0.25;
+          if (onOther(fz.x - fz.tz * uc, fz.z + fz.tx * uc, jy)) continue;
+          roadQuad(B.white, route, sz - 1.5, sz + 1.5, u, u + 0.5, 0.05, ox, oz);
+        }
       }
       roadQuad(B.white, route, j.stopS, j.stopS + 0.4, f.ownA, f.ownB, 0.05, ox, oz);
       roadQuad(B.white, route, j.oppStopS - 0.4, j.oppStopS, -f.ownB, -f.ownA, 0.05, ox, oz);

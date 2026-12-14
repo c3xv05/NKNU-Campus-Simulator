@@ -9,6 +9,9 @@
 
 import { createRoute } from './drive-world.js';
 
+// a junction shared by two crossing routes: green 32 s, yellow 3 s, red 35 s (green never overlaps)
+const CROSS_SPLIT = [32, 3, 35];
+
 export const ROUTE_ORDER = ['highway', 'highway-north', 'surface-n10', 'surface'];
 const FREEWAY_REF = { 中山高速公路: '國道1號', 高雄支線: '國道10號' };
 
@@ -278,7 +281,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
               for (let k = Math.max(0, qi - 4); k <= Math.min(Q.n - 1, qi + 4); k++) Q.flags.noRailL[k] = 1;
             }
             if (f.island > 0.6 && Math.abs(u) < f.island / 2 + stripHalf + 0.8 && Math.abs(u) > f.island / 2 - 4.5) {
-              for (let k = Math.max(0, qi - 3); k <= Math.min(Q.n - 1, qi + 3); k++) Q.flags.box[k] = 1;
+              for (let k = Math.max(0, qi - 3); k <= Math.min(Q.n - 1, qi + 3); k++) { if (!Q.flags.box[k]) Q.flags.rampBox[k] = 1; Q.flags.box[k] = 1; }
             }
           }
         }
@@ -344,7 +347,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
         if (s < -0.5 || s > r.length + 0.5) continue;
         const [a, b] = extent(f);
         if (u < a + margin || u > b - margin) continue;
-        if (f.island > 0.6 && !f.box && Math.abs(u) < f.island / 2 + margin) continue;
+        if (f.island > 0.6 && (!f.box || f.rampBox) && Math.abs(u) < f.island / 2 + margin) continue;
         if (y !== null && Math.abs(r.heightAt(Math.max(0, Math.min(r.length, s)), u) - y) > dy) continue;
         out.push({ road: r, s, u, f, d: Math.abs(u) });
       }
@@ -446,12 +449,20 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
         const p = toQ.project(st.x[i], st.z[i], hT); hT = p.s;
         const fq = toQ.frame(Math.max(0, Math.min(toQ.length, p.s)));
         const stHalf = Math.max(-st.cs.left[i], st.cs.outer[i]);
-        const minU = fq.outer + stHalf + 0.5;
+        // beside the deck while the heights differ; where the ramp has reached the road's height it
+        // runs flush over the shoulder as an acceleration / deceleration lane (user 2026-12-13: the
+        // merge left a strip of open ground between ramp and road)
+        const dyMain = Math.abs(st.y[i] - fq.y), kLift = Math.min(1, Math.max(0, (dyMain - 0.3) / 1.5));
+        const flushU = fq.ownB + stHalf - 0.3;
+        const minU = flushU + (fq.outer + stHalf + 0.5 - flushU) * kLift;
         const sg = p.u >= 0 ? 1 : -1;
-        if (Math.abs(p.u) < minU) {
+        // also drawn in from just outside once level with the road, so no open strip remains
+        const pullIn = Math.abs(p.u) >= minU && kLift < 1 && Math.abs(p.u) < minU + 8;
+        if (Math.abs(p.u) < minU || pullIn) {
           let w = 1;
           if (i < iLeave + 4) { const a = (i - iLeave) / 4; w = a * a * (3 - 2 * a); }
           else if (i > iJoin) { const a = 1 - (i - iJoin) / mergeSpan; w = a * a * (3 - 2 * a); }
+          if (pullIn) w *= 1 - kLift;
           let wantU = p.u + (sg * minU - p.u) * w;
           if (fromQ && fromQ !== toQ) {
             const pf = fromQ.project(st.x[i], st.z[i], hF); hF = pf.s;
@@ -566,10 +577,10 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
             for (let m = Math.max(0, qiF - 4); m <= Math.min(Q.n - 1, qiF + 4); m++) Q.flags.noRailL[m] = 1;
           }
           if (f.island > 0.6 && Math.abs(u) < f.island / 2 + rHalf + 1.0) {
-            for (let m = Math.max(0, qiF - 3); m <= Math.min(Q.n - 1, qiF + 3); m++) Q.flags.box[m] = 1;
+            for (let m = Math.max(0, qiF - 3); m <= Math.min(Q.n - 1, qiF + 3); m++) { Q.flags.box[m] = 1; Q.flags.rampBox[m] = 0; }
           }
           if (R.cs.island[i] > 0.6) {
-            for (let m = Math.max(0, i - 3); m <= Math.min(R.n - 1, i + 3); m++) R.flags.box[m] = 1;
+            for (let m = Math.max(0, i - 3); m <= Math.min(R.n - 1, i + 3); m++) { R.flags.box[m] = 1; R.flags.rampBox[m] = 0; }
           }
           // Suppress duplicate overlapping asphalt inside Q's paved carriageway on diverge wedges
           if (Math.abs(R.y[i] - f.y) < 0.35 && onPaved(f, u, -0.5) && par > 0.78) {
@@ -582,6 +593,28 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
           if (pr.u <= 0) R.switchZones.push({ s: R.s[i], uSide: -1, targetRoad: Q });
         }
       }
+    }
+  }
+  // A route shadowed by one road with short breaks (two centre lines a few metres apart wander in
+  // and out of the test) would draw its surface and markings over the other road in each break
+  // (user 2026-12-13: overlapping pavement and markings on the surface roads): close breaks up to
+  // ~40 m between runs drawn by the same road.
+  for (const R of roads) {
+    if (!R.full || R.idx === 0) continue;
+    let last = -1;
+    for (let i = 0; i < R.n; i++) {
+      if (!R.shadow[i]) continue;
+      if (last >= 0 && i - last > 1 && i - last <= 11 && R.shadowBy[i] === R.shadowBy[last]) {
+        const Q = roads[R.shadowBy[i]];
+        let ok = true;
+        for (let j = last + 1; j < i && ok; j++) {
+          const p = Q.project(R.x[j], R.z[j], null);
+          const f = Q.frame(Math.max(0, Math.min(Q.length, p.s)));
+          ok = Math.abs(R.y[j] - f.y) <= 1.0 && p.u >= f.left - 1 && p.u <= f.outer + 1;
+        }
+        if (ok) for (let j = last + 1; j < i; j++) { R.shadow[j] = 1; R.shadowBy[j] = R.shadowBy[i]; R.flags.skipSurface[j] = 1; R.flags.noPier[j] = 1; }
+      }
+      last = i;
     }
   }
   // Merge adjacent switchZones per road into compact [s0, s1] intervals
@@ -613,7 +646,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
           lo = Math.min(lo, s); hi = Math.max(hi, s);
         }
         if (hi - lo < 4) continue;
-        for (let i = Q.indexAt(lo - 12); i < Q.n && Q.s[i] <= hi + 12; i++) Q.flags.box[i] = 1;
+        for (let i = Q.indexAt(lo - 12); i < Q.n && Q.s[i] <= hi + 12; i++) { Q.flags.box[i] = 1; Q.flags.rampBox[i] = 0; }
       }
     }
   }
@@ -652,7 +685,8 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
               for (let m = Math.max(0, qiF - 4); m <= Math.min(Q.n - 1, qiF + 4); m++) Q.flags.noRailL[m] = 1;
             }
             if (f.island > 0.6 && Math.abs(u) < f.island / 2 + stripHalf + 0.8 && Math.abs(u) > f.island / 2 - 4.5) {
-              for (let m = Math.max(0, qiF - 3); m <= Math.min(Q.n - 1, qiF + 3); m++) Q.flags.box[m] = 1;
+              // the island opens under the ramp for drawing only: a car may not cross it here (rampBox)
+              for (let m = Math.max(0, qiF - 3); m <= Math.min(Q.n - 1, qiF + 3); m++) { if (!Q.flags.box[m]) Q.flags.rampBox[m] = 1; Q.flags.box[m] = 1; }
             }
           }
         } else {
@@ -726,7 +760,32 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
     const Q = roads[q], p = Q.project(R.x[j.i], R.z[j.i], null);
     let best = null;
     for (const qj of Q.junctions) if (qj.signal && (!best || Math.abs(qj.s - p.s) < Math.abs(best.s - p.s))) best = qj;
-    if (best && Math.abs(best.s - p.s) < 40) j.phaseS = best.phaseS ?? best.s;
+    if (best && Math.abs(best.s - p.s) < 40) { j.phaseS = best.phaseS ?? best.s; j.phaseOf = best; }
+  }
+
+  // --- one junction where two routes meet (user 2026-12-13): a junction of a later route at the
+  // place of an earlier route's junction runs on that junction's signal clock; the crossing road
+  // gets the opposite phase, so the two routes never show green into each other
+  for (const R of roads) {
+    if (!R.full) continue;
+    for (const j of R.junctions) {
+      if (!j.signal || j.shadowed) continue;
+      for (const Q of roads) {
+        if (!Q.full || Q.idx >= R.idx) continue;
+        const p = Q.project(R.x[j.i], R.z[j.i], null);
+        if (p.s < 0 || p.s > Q.length || Math.abs(p.u) > 40) continue;
+        let best = null;
+        for (const qj of Q.junctions) if (qj.signal && !qj.shadowed && (!best || Math.abs(qj.s - p.s) < Math.abs(best.s - p.s))) best = qj;
+        if (!best || Math.hypot(Q.x[best.i] - R.x[j.i], Q.z[best.i] - R.z[j.i]) > 30) continue;
+        const par = Math.abs(R.tx[j.i] * Q.tx[best.i] + R.tz[j.i] * Q.tz[best.i]);
+        j.mergedWith = { road: Q.id, s: best.s };
+        j.phaseS = best.phaseS ?? best.s;
+        if (par < 0.7) { best.split = j.split = CROSS_SPLIT; }
+        else if (best.split) j.split = best.split;
+        j.phaseShift = (best.phaseShift || 0) + (par < 0.7 ? CROSS_SPLIT[0] + CROSS_SPLIT[1] : 0);
+        break;
+      }
+    }
   }
 
   // --- the 國10 deck over the corridor is the freeway itself where a freeway road runs there --
@@ -762,7 +821,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       if (s < -0.5 || s > r.length + 0.5) continue;
       const [a, b] = extent(f);
       if (u < a + margin || u > b - margin) continue;
-      if (f.island > 0.6 && !f.box && Math.abs(u) < f.island / 2 + margin) continue;   // on the planted median island
+      if (f.island > 0.6 && (!f.box || f.rampBox) && Math.abs(u) < f.island / 2 + margin) continue;   // on the planted median island
       if (y !== null && Math.abs(r.heightAt(Math.max(0, Math.min(r.length, s)), u) - y) > dy) continue;
       out.push({ road: r, s, u, f, d: Math.abs(u) });
     }
