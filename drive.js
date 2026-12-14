@@ -724,6 +724,14 @@ function findTransfer(x, z, y, off, fi, margin = off ? -0.8 : 1.5, side = 0) {
     // (two routes both drawn here by a third one are twins too, e.g. every route at the Yanchao gate)
     if (off && ((c.road.full && (c.road.shadowBy[c.f.i] === route.idx || (route.shadowBy[fi] >= 0 && c.road.shadowBy[c.f.i] === route.shadowBy[fi]))) || route.shadowBy[fi] === c.road.idx)) continue;
     if (!off && c.road.idx !== route.shadowBy[fi]) continue;
+    // on a ramp's first half (still beside the road it leaves) back onto that road only by holding the wheel
+    if (off && !route.full && c.road.full && car.s < route.length * 0.5 && car.dir * (Math.sign(car.v) || 1) > 0
+      && !(car.steerSide && now() - (car.steerSince || 0) >= RAMP_HOLD_MS)) continue;
+    // a ramp leaving our road here (仁武) is a choice: only while the wheel is held toward it
+    if (route.full && !c.road.full) {
+      const ex = (route.exitRamps || []).find(e => e.ramp === c.road && e.dir === car.dir);
+      if (ex && !(car.steerSide === ex.side && now() - (car.steerSince || 0) >= RAMP_HOLD_MS)) continue;
+    }
     // over a kerb (side -1 / +1 across our u): only a ramp moving away across that kerb is taken, not
     // one leaving the other way where it is wide enough to reach this edge (its start covering a
     // lane next to a median)
@@ -746,23 +754,22 @@ function findTransfer(x, z, y, off, fi, margin = off ? -0.8 : 1.5, side = 0) {
   }
   return options[0] || null;
 }
-// Manual driving on a route: a ramp that leaves it from inside its lanes (e.g. 仁武 exits/entrances)
-// is taken smoothly once the driver steers toward it or moves nearer the ramp's centre line than any
-// lane centre of the road; a car keeping its lane drives on past it.
+// Manual driving on a route: a ramp that leaves it from inside its lanes (e.g. the 仁武 entrances
+// from 國10下, whose start lies over the inner lane) is taken only when the driver holds the wheel
+// toward the ramp's side for a moment while the car is on the ramp's lane (user 2026-12-14: a
+// lane-change tap, either way, pulled the car onto the freeway); a car keeping or changing lanes
+// drives on past it.
+const RAMP_HOLD_MS = 600;
 function rampAhead(x, z, p, f, steer = 0) {
   if (!route.full || car.v <= 0) return null;
-  const lanes = laneCentres(f, car.dir);
-  const dLane = Math.min(...lanes.map(u => Math.abs(u - p.u)));
-  const sg = Math.sign(car.v) || 1, fx = -Math.sin(car.heading) * sg, fz = -Math.cos(car.heading) * sg;
-  const allow = activeTransferSet();
   const nearEx = nearbyExitRamp(route, p.s, car.dir);
-  for (const c of net.roadsAt(x, z, route.heightAt(clampS(car.s), car.u), { margin: -1.2, exclude: route, dy: 1.5, allow })) {
-    if (c.road.full || c.s > c.road.length * 0.55) continue;
-    // a ramp drawn by this road here, or the exit ramp leaving it here (its start may run beside the lanes)
-    if (!net.singleRoute && c.road.shadowBy[c.f.i] !== route.idx && !(nearEx && nearEx.ramp === c.road)) continue;
+  if (!nearEx || !steer || car.steerSide !== nearEx.side || now() - (car.steerSince || 0) < RAMP_HOLD_MS) return null;
+  const sg = Math.sign(car.v) || 1, fx = -Math.sin(car.heading) * sg, fz = -Math.cos(car.heading) * sg;
+  const y = route.heightAt(clampS(car.s), car.u);
+  for (const c of net.roadsAt(x, z, y, { margin: -1.2, exclude: route, dy: 0.8, allow: activeTransferSet() })) {
+    if (c.road !== nearEx.ramp || c.s > c.road.length * 0.55 || c.s < 2) continue;
     if (c.f.tx * fx + c.f.tz * fz < 0.72 || !usable(c.road)) continue;   // its own way, cars/buses only
-    const steeringToRamp = !!(nearEx && nearEx.ramp === c.road && steer && steer === nearEx.side);
-    if (Math.abs(c.u) + 0.5 < dLane || (steeringToRamp && Math.abs(c.u) < 4.5 && c.s > 2)) return { ...c, dir: 1 };
+    if (Math.abs(c.u) < 3.0) return { ...c, dir: 1 };
   }
   return null;
 }
@@ -1210,6 +1217,9 @@ function step(realDt) {
   const absV = Math.abs(car.v);
   const nearEx = route.full ? nearbyExitRamp(route, car.s, car.dir) : null;
   if (Math.abs(steer) >= 0.01) car.lastSteerAt = now();
+  // how long the driver has held the wheel to one side (a lane-change tap is not a ramp choice)
+  const steerSide = steer > 0.3 ? 1 : steer < -0.3 ? -1 : 0;
+  if (steerSide !== car.steerSide) { car.steerSide = steerSide; car.steerSince = now(); }
   car.steerSmooth = car.steerSmooth ?? 0;
   car.steerSmooth += (steer - car.steerSmooth) * Math.min(1, realDt * (absV > 12 ? 8 : 12));
   if (absV > 0.15) {
@@ -1228,14 +1238,19 @@ function step(realDt) {
   const offRoad = p.u < lo || p.u > hi || p.s < -0.5 || p.s > route.length + 0.5;
   const overEdge = p.u < baseLo || p.u > baseHi;
   const diverging = !route.full && p.s < route.length * 0.5 && car.dir * (Math.sign(car.v) || 1) > 0;   // leaving a road along a ramp (stripTransfer)
-  const ramp = !offRoad && rampAhead(nx, nz, p, f, steer);
+  // over the lane edge beside an exit ramp: onto it only while the driver holds the wheel that way
+  const intoRamp = !!(nearEx && overEdge && car.steerSide === nearEx.side && now() - (car.steerSince || 0) >= RAMP_HOLD_MS);
+  // (held against the island kerb the next point is off the road: judge from where the car is)
+  const ramp = offRoad ? rampAhead(car.x, car.z, route.project(car.x, car.z, car.s), f, steer) : rampAhead(nx, nz, p, f, steer);
   if (ramp) {
-    setRoad(ramp.road, ramp.s, ramp.u, ramp.dir);
+    // chosen: follow the ramp (heading along it, the wheel's turn spent), not slide off its far edge
+    setRoad(ramp.road, ramp.s, Math.max(-1, Math.min(1, ramp.u)), ramp.dir);
+    { const fr = route.frame(clampS(car.s)), uc = route.clampU(fr.i, car.u); car.x = fr.x - fr.tz * uc; car.z = fr.z + fr.tx * uc; car.heading = headingFor(fr, 1); car.steerSmooth = 0; }
     p = { s: car.s, u: car.u }; f = route.frame(clampS(p.s)); [lo, hi] = roadBounds(f, car.u, p.s);
-  } else if (offRoad || (nearEx && overEdge) || (!route.full && route.shadowBy[f.i] >= 0 && !diverging)) {
+  } else if (offRoad || intoRamp || (!route.full && route.shadowBy[f.i] >= 0 && !diverging)) {
     const atEnd = !route.full && p.s > route.length + 0.5;
     const edgeSide = p.u < baseLo ? -1 : p.u > baseHi ? 1 : 0;
-    const tr = findTransfer(nx, nz, route.heightAt(clampS(car.s), car.u), offRoad || overEdge, f.i, atEnd ? -4.5 : (nearEx ? -1.5 : undefined), edgeSide);
+    const tr = findTransfer(nx, nz, route.heightAt(clampS(car.s), car.u), offRoad || intoRamp, f.i, atEnd ? -4.5 : (nearEx ? -1.5 : undefined), edgeSide);
     if (tr) {
       setRoad(tr.road, tr.s, tr.u, tr.dir);
       p = { s: car.s, u: car.u }; f = route.frame(clampS(p.s)); [lo, hi] = roadBounds(f, car.u, p.s);
