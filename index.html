@@ -70,6 +70,7 @@ import {mountActionPad} from './action-pad.js';
 import {mountViewControls,loadFollow,easeAngle} from './view-controls.js';
 import {createScooter} from './scooter.js';
 import {createGarageCars} from './vehicles/garage-cars.js';
+import {createZxBoarding,ZX_SEAT} from './vehicles/zx/zx-boarding.js';
 import {createLakeGarage,LAKE_GARAGE_CUT} from './vehicles/lake-garage.js';
 import {createCockpit} from './drive-cockpit.js';
 import {mountDriveSettings,mountSteeringWheel} from './drive-controls.js';
@@ -417,7 +418,8 @@ function teleport(id){
 function toggleRide(){
  if(aerial.enabled)return;
  if(!active||document.getElementById('mapDialog').open)return;
- if(drivingCar){exitCar();return;}
+ if(zxBoard.busy())return;
+ if(drivingCar){if(drivingCar.mesh.userData.setDoor){zxBoard.exit(drivingCar);return;}exitCar();return;}
  clearInput();motion.riding=!motion.riding;motion.heading=player.rotation.y;motion.speed=0;scooter.visible=motion.riding;
  avatar.setRiding(motion.riding);
  document.getElementById('rideToggle').textContent=motion.riding?'🚶 下車步行':'🛵 騎機車';document.getElementById('rideToggle').setAttribute('aria-pressed',String(motion.riding));
@@ -432,6 +434,7 @@ document.getElementById('rideToggle').addEventListener('click',toggleRide);
 // walking turns the avatar (A/D or stick left/right); custom (自訂) keeps the dragged camera angle.
 const view={first:false,indoor:false,beforeIndoor:false,auto:true,follow:loadFollow()};
 const viewControls=mountViewControls({onPerson:on=>{if(on!==view.first)toggleView();},onFollow:setFollowView});
+const zxBoard=createZxBoarding(THREE,{player,avatar,motion,groundAt,enterCar,exitCar,showToast,isFirstPerson:()=>view.first,setFirstPerson});
 document.getElementById('mapbox').insertBefore(viewControls.element,document.getElementById('legend'));
 viewControls.setFollow(view.follow,{remember:false});
 // The hint box sits under the minimap, whose height now includes the view panel.
@@ -464,7 +467,7 @@ document.getElementById('floorCut').onchange=event=>{const i=event.target.value,
 document.getElementById('aerialHeight').oninput=event=>setAerialHeight(event.target.value);
 function refreshAerial(){document.getElementById('aerialControls').hidden=!isDeveloper();if(!isDeveloper()&&aerial.enabled)setAerial(false);}
 window.addEventListener('campus-developer-auth',refreshAerial);refreshAerial();
-let yaw=0, pitch=.31, keys={},visited=new Set(),near=null,nearLake=null,interactMsgUntil=0;const info=document.getElementById('info');const progress=document.getElementById('progress');function interact(){if(!active||aerial.enabled||document.getElementById('mapDialog').open)return;if(!gateVehicle()&&nearShuttleReader()){clearInput();motion.speed=0;shuttleUI.open();return;}if(lakeGarage.nearKeypad(player.position)){clearInput();motion.speed=0;lakeGarage.openKeypad();return;}if(drivingCar){exitCar();return;}if(nearCar){if(!lakeGarage.canDrive(nearCar)){showToast('🔒 這台限定車僅限開發者駕駛 · 今日開放：'+lakeGarage.allowed.spec.label,2600);return;}enterCar(nearCar);return;}{const clue=lakeGarage.nearClue(player.position);if(clue&&!motion.riding){info.innerHTML=lakeGarage.readClue(clue);info.classList.remove('idle');interactMsgUntil=performance.now()+9000;return;}}if(near){visited.add(near.name);info.innerHTML='<strong>'+near.name+'</strong><div>'+near.desc+(near.floors?'（約 '+near.floors+' 層模型）':'')+'</div><small>已解鎖地標 '+visited.size+' / '+places.length+'</small>';progress.textContent='已探索 '+visited.size+' / '+places.length+' 個地標';interactMsgUntil=performance.now()+6500}}window.addEventListener('keydown',event=>{
+let yaw=0, pitch=.31, keys={},visited=new Set(),near=null,nearLake=null,interactMsgUntil=0;const info=document.getElementById('info');const progress=document.getElementById('progress');function interact(){if(!active||aerial.enabled||document.getElementById('mapDialog').open)return;if(!gateVehicle()&&nearShuttleReader()){clearInput();motion.speed=0;shuttleUI.open();return;}if(lakeGarage.nearKeypad(player.position)){clearInput();motion.speed=0;lakeGarage.openKeypad();return;}if(zxBoard.busy())return;if(drivingCar){if(drivingCar.mesh.userData.setDoor){zxBoard.exit(drivingCar);return;}exitCar();return;}if(nearCar){if(!lakeGarage.canDrive(nearCar)){showToast('🔒 這台限定車僅限開發者駕駛 · 今日開放：'+lakeGarage.allowed.spec.label,2600);return;}if(nearCar.mesh.userData.setDoor){zxBoard.enter(nearCar);return;}enterCar(nearCar);return;}{const clue=lakeGarage.nearClue(player.position);if(clue&&!motion.riding){info.innerHTML=lakeGarage.readClue(clue);info.classList.remove('idle');interactMsgUntil=performance.now()+9000;return;}}if(near){visited.add(near.name);info.innerHTML='<strong>'+near.name+'</strong><div>'+near.desc+(near.floors?'（約 '+near.floors+' 層模型）':'')+'</div><small>已解鎖地標 '+visited.size+' / '+places.length+'</small>';progress.textContent='已探索 '+visited.size+' / '+places.length+' 個地標';interactMsgUntil=performance.now()+6500}}window.addEventListener('keydown',event=>{
   if (roomDialog.open) return;
   if (event.code==='KeyF' && !event.repeat && active && !document.getElementById('mapDialog').open && !window.campusDeveloper?.isOpen?.()) {event.preventDefault();openRoomSearch();return;}
   if (event.code==='KeyM' && !event.repeat && active) {event.preventDefault();campusMap.toggle();return;}
@@ -712,7 +715,12 @@ function spawnLimitedCar(id){
  if(!isDeveloper()||!active||aerial.enabled||document.getElementById('mapDialog').open)return;
  if(drivingCar)exitCar();
  if(motion.riding){motion.riding=false;scooter.visible=false;avatar.setRiding(false);}
- const heading=player.rotation.y,p=player.position,car=garageCars.spawnLimited(id,p.x,p.y,p.z,heading);
+ const heading=player.rotation.y,p=player.position;
+ if(id==='zx'){   // ZX parks beside you with its driver's door facing you; walk up and press E (scissor door + get-in animation)
+  const x=p.x+Math.cos(heading)*2.6,z=p.z-Math.sin(heading)*2.6,car=garageCars.spawnLimited(id,x,groundAt(x,z),z,heading);
+  if(car)showToast('ZX 已停在你右邊 · 靠近駕駛座車門按 E 上車',2600);return;
+ }
+ const car=garageCars.spawnLimited(id,p.x,p.y,p.z,heading);
  if(car)enterCar(car);
 }
 function spawnSuperTruck(){spawnLimitedCar('super-truck');}
@@ -856,7 +864,8 @@ function frame(now){
   if(stamina.rest>0)stamina.rest=Math.max(0,stamina.rest-dt);
   if(!stamina.ran)stamina.run=Math.max(0,stamina.run-dt);stamina.ran=false;
   if(motion.air&&!aerial.enabled)stepVertical(dt);
-  if(aerial.enabled){
+  if(zxBoard.update(dt)){}   // ZX door / get-in sequence owns the player
+  else if(aerial.enabled){
    const dir=new THREE.Vector3(side,0,-f);if(dir.lengthSq()>1)dir.normalize();dir.applyAxisAngle(new THREE.Vector3(0,1,0),yaw);
    aerial.center.x=THREE.MathUtils.clamp(aerial.center.x+dir.x*35*dt,bounds.west,bounds.east);
    aerial.center.z=THREE.MathUtils.clamp(aerial.center.z+dir.z*35*dt,bounds.north,bounds.south);
@@ -932,7 +941,10 @@ function frame(now){
  // Campus name boards would show through walls from an interior eye view.
  const indoorEye=(view.indoor&&firstPerson())||lakeGarage.underground(player.position.x,player.position.z,player.position.y);for(const label of labelMeshes)label.visible=!indoorEye&&Math.hypot(label.position.x-viewCenter.x,label.position.z-viewCenter.z)<110;
  if(active)updateIndoorView();
- const eye=firstPerson(),inCarCockpit=!!drivingCar&&eye;avatar.group.visible=!eye&&!drivingCar;
+ for(const c of garageCars.cars)c.mesh.userData.tickDoors?.(dt);
+ const eye=firstPerson(),inCarCockpit=!!drivingCar&&eye,ownCabin=!!drivingCar?.spec.ownCockpit;avatar.group.visible=!eye&&(!drivingCar||ownCabin);
+ if(ownCabin)avatar.setSeated(true);avatar.backpack.visible=!avatar.isSeated();   // ZX: the driver stays visible in the seat (open roof, glass)
+ avatar.group.position.set(ownCabin?ZX_SEAT[0]:0,avatar.isSeated()?-.6:0,ownCabin?ZX_SEAT[2]:0);
  if(active&&inCarCockpit&&!lookPointer&&now-lastLookAt>900){yaw=easeAngle(yaw,motion.heading,dt,4);pitch+=(.31-pitch)*Math.min(1,dt*4);}
  // Fix 3 (2026-12-12): speed-adaptive chase camera follow so turns stay tightly tracked at high speed.
  if(active&&view.follow&&!eye&&!aerial.enabled&&!lookPointer&&now-lastLookAt>600){

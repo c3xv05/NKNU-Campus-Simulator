@@ -37,9 +37,14 @@ export function createAvatar(THREE){
   limbs[s]={shoulder,elbow,hip,knee,ankle,upper,thigh};
  }
 
- let riding=false,phase=0,swing=0;
+ let riding=false,seated=false,phase=0,swing=0;
  function pose(){
   const legSwing=Math.sin(phase)*.55*swing,armSwing=Math.sin(phase)*.42*swing;
+  if(seated){   // low sports-car seat (ZX): legs stretched forward into the footwell, hands on the wheel
+   torso.position.set(0,0,0);torso.rotation.x=-.18;
+   for(const s of [-1,1]){const L=limbs[s];L.hip.rotation.set(1.62,0,s*.08);L.knee.rotation.set(-.38,0,0);L.ankle.rotation.set(.35,0,0);L.shoulder.rotation.set(1.05,0,s*.12);L.elbow.rotation.set(.55,0,0);}
+   return;
+  }
   torso.position.set(0,riding?-.07:Math.abs(Math.cos(phase))*.025*swing,0);torso.rotation.x=riding?.12:-.04*swing;
   for(const s of [-1,1]){const L=limbs[s];
    if(riding){L.hip.rotation.set(1.4,0,s*.06);L.knee.rotation.set(-1.45,0,0);L.ankle.rotation.set(.1,0,0);L.shoulder.rotation.set(.95,0,s*.08);L.elbow.rotation.set(.4,0,0);continue;}
@@ -48,8 +53,9 @@ export function createAvatar(THREE){
   }
  }
  function setRiding(value){riding=value;helmet.visible=riding;pose();}
+ function setSeated(value){if(seated===value)return;seated=value;pose();}
  // speed in m/s; stride length ~1.4m so the cycle matches ground speed.
- function update(dt,speed=0){const target=riding?0:Math.min(1,speed/4);swing+=(target-swing)*Math.min(1,dt*10);if(swing>.01)phase+=dt*Math.max(speed,1)/1.4*Math.PI;else phase=0;pose();}
+ function update(dt,speed=0){const target=riding||seated?0:Math.min(1,speed/4);swing+=(target-swing)*Math.min(1,dt*10);if(swing>.01)phase+=dt*Math.max(speed,1)/1.4*Math.PI;else phase=0;pose();}
  pose();
- return{group,body,head,backpack,setRiding,update,height:1.76};
+ return{group,body,head,backpack,setRiding,setSeated,update,height:1.76,isSeated:()=>seated};
 }
