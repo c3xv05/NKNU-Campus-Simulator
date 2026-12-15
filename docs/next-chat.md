@@ -28,6 +28,7 @@
 - 方向盤定案 **L1**（使用者給參考照片）：上圓弧下切平、深灰皮革四段、冰川藍 12 點標記與調暗縫線、槍鐵灰內側飾板、圓潤素面盾形氣囊蓋、大片碳纖維撥片。中控台 A+B+F（細修交給 Claude，方向「跑車＋科技＋傳統按鍵」）：掀蓋啟動鈕、飛機式 R/N/D 撥桿、三顆滾花旋鈕、懸空下層托盤（無線充電、杯架）。螢幕移到遮光罩前方、儀表對準方向盤，資訊區避開方向盤。敞篷：Targa 可拆車頂板，遊戲按 T 切換。
 - **已接進遊戲（第一版，使用者要先玩看看）**：`vehicles/zx/ZX.glb` + `vehicles/zx/zx-car.js`；`index.html` 加 importmap（`three`）供 GLTFLoader 使用。開發者限定車（「🚚 限定車種」→ ZX），`campusOnly` 不能開出校門；第一人稱看 ZX 自己的車廂（不用 `drive-cockpit.js`）。測試 `tests/zx-car-browser.mjs`；`tests/limited-cars-browser.mjs`、`tests/lake-garage-browser.mjs` 仍通過。
 - 2026-12-14 剪刀門與上下車動畫已接進遊戲（`vehicles/zx/zx-boarding.js`、`avatar.setSeated`）：靠近按 E 門 1.2 秒上掀、第三人稱走到門邊跨進座位、門關上才開車；停車按 E/R 反向下車；開發者叫出的 ZX 停在玩家右側。
+- 2026-12-15 敞篷收折動畫（使用者選 A，不限車速）：按 T 或手機「敞篷」鈕（`action-pad.js` `padRoof`，只在駕駛 ZX 時出現），約 3 秒收蓋掀起、車頂兩片收進座椅後方再闔上；見 `vehicles/zx/README.md` 敞篷一節。
 - 尚未做：聲浪、紋理烘焙／減面／遠距模型、即時螢幕內容。誰能開、停放地點、能否出校門尚未決定。
 
 ## 2026-12-13（三路線完全統一單一世界 + 仁武內側匝道修正 + 燕巢交流道重做）

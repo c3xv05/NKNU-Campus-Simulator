@@ -429,13 +429,25 @@ for s, tag in ((1, 'L'), (-1, 'R')):
 ROOF = os.environ.get('ZX_ROOF', 'T')
 roof_parts = []
 if ROOF == 'T':
-    box = lambda: prism('roofbox', [(.17, -W * .70), (.17, W * .70), (-.60, W * .70), (-.60, -W * .70)], 'z', 1.04, 1.6, GAP)
-    for src, nm in ((gh, 'panel'), (glass, 'panel_glass')):
-        piece = copy(src, f'ZX_roof_{nm}')
-        boolean(piece, box(), 'INTERSECT'); boolean(src, box())
-        roof_parts.append(piece)
-    # seal lip around the opening
-    roof_parts.append(prim('cube', 'ZX_roof_seal', GAP, loc=(-.215, 0, 1.12), scale=(.39, W * .70, .004)))
+    # user 2026-12-15 (option A): the panel folds in two and drops into the space behind the seats under
+    # the black roof bar, which lifts as a stowage lid (ZX_tonneau, hinged at its rear edge); the game animates it
+    def box(x0, x1, z0=1.04, w=.70): return prism('roofbox', [(x0, -W * w), (x0, W * w), (x1, W * w), (x1, -W * w)], 'z', z0, 1.6, GAP)
+    for half, (x0, x1) in (('front', (.17, -.215)), ('rear', (-.215, -.60))):
+        for src, nm in ((gh, ''), (glass, '_glass')):
+            piece = copy(src, f'ZX_roof_{half}{nm}')
+            boolean(piece, box(x0 - .002, x1 + .002), 'INTERSECT')
+            roof_parts.append(piece)
+    for src in (gh, glass):
+        boolean(src, box(.17, -.60))
+    # stowage lid: the roof-bar faces behind the opening, split off by face selection (a boolean here leaves a sliver)
+    def split_faces(src, name, keep):
+        part = copy(src, name)
+        for ob, inside in ((part, True), (src, False)):
+            bm = bmesh.new(); bm.from_mesh(ob.data)
+            bmesh.ops.delete(bm, geom=[f for f in bm.faces if keep(f.calc_center_median()) != inside], context='FACES')
+            bm.to_mesh(ob.data); bm.free()
+        return part
+    tonneau = split_faces(gh, 'ZX_tonneau', lambda c: -.99 < c.x < -.59 and c.z > 1.0 and abs(c.y) < W * .72)
 else:
     BELT = .905
     box = lambda: prism('roofbox', [(.19, -W * 1.5), (.19, W * 1.5), (-.64, W * 1.5), (-.64, -W * 1.5)], 'z', BELT, 1.6, GAP)
