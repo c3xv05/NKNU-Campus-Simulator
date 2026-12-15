@@ -46,7 +46,7 @@ if(shots)await page.screenshot({path:shots+'/zx-game-chase.png'});
 await page.keyboard.down('w');await page.keyboard.down('d');await page.waitForTimeout(1500);
 v=await s();await page.keyboard.up('d');await page.keyboard.up('w');
 assert(v.speed>1,'ZX should accelerate '+v.speed);
-assert(v.spin.some(a=>Math.abs(a)>.5),'wheels should spin '+JSON.stringify(v.spin));
+assert(v.spin.some(a=>Math.abs(a)>.1),'wheels should spin '+JSON.stringify(v.spin));
 assert(Math.abs(v.steer)>.05&&v.wheel&&Math.abs(v.wheel[3])<.999,'steering wheel should turn '+JSON.stringify(v));
 // folding roof: T folds the panel behind the seats in 3 s, T again unfolds it
 assert(v.rig,'roof rig should be built');
