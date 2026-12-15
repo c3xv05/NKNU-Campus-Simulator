@@ -68,7 +68,8 @@ python3.13 -m venv venv && ./venv/bin/pip install -r vehicles/zx/blender/require
 
 ### 敞篷（2026-12-13 使用者要求可切換）
 
-- 預設 **T（Targa）**：座位上方的車頂板（`ZX_roof_*`）可拆，車門框與側窗保留；遊戲中駕駛時按 **T** 切換
+- 預設 **T（Targa）**：座位上方的車頂板可收，車門框與側窗保留
+- **收折動畫（2026-12-15，使用者選 A）**：駕駛時按 **T**（手機／觸控為動作鍵旁的「敞篷」按鈕，只在駕駛 ZX 時出現）；約 3 秒：座椅後方的收納蓋（`ZX_tonneau`）掀起 → 後片（`ZX_roof_rear*`）退進去 → 前片（`ZX_roof_front*`）翻轉 180° 疊上 → 蓋子闔上；再按一次反向關上。不限車速。關鍵影格在 `zx-car.js` 的 `ROOF_KEYS`（`ROOF_SECONDS`）；`previews/24-in-game-roof-fold.jpg`
 - `ZX_ROOF=S` 會建出全敞篷（腰線以上連車門框一起拿掉，車頂後段保留成防滾結構），只是選項，尚未給使用者看
 
 12 色消光比較（`previews/colour-options.jpg`）的其他顏色只是選色紀錄，不提供換色。
@@ -80,7 +81,7 @@ python3.13 -m venv venv && ./venv/bin/pip install -r vehicles/zx/blender/require
 - `ZX_door_L`／`ZX_door_R`：剪刀門，原點在前下方鉸鏈。Blender 中繞 y 軸往上掀約 80°，並往外傾約 9°（`open_doors()`）
 - `ZX_steering_wheel`、`ZX_wheel_FL/FR/RL/RR`（輪子＋卡鉗分開，卡鉗不跟著轉）
 - `ZX_centre_screen`：資訊螢幕；目前貼圖是示意畫面（之後再改由程式即時繪製）
-- `ZX_roof_panel`、`ZX_roof_panel_glass`、`ZX_roof_seal`：可拆車頂（Targa），遊戲按 T 隱藏／顯示
+- `ZX_roof_front(_glass)`、`ZX_roof_rear(_glass)`：分成前後兩片的可收車頂；`ZX_tonneau`：座椅後方收納蓋（以 bmesh 面選取從車頂分出，不用布林）
 - 其餘為車身、玻璃、內裝等靜態網格
 
 ## 遊戲接入（2026-12-13 第一版，使用者要先玩看看）

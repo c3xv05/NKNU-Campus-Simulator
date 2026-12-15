@@ -28,6 +28,23 @@ const WHEEL_RATIO = 5.2;   // steering-wheel turns per front-wheel angle
 // frame that is Rx(x) * Rz(-y). Opening takes 1.2 s (user 2026-12-13).
 const DOOR_OPEN = { lift: 80 * Math.PI / 180, splay: 9 * Math.PI / 180 };
 export const DOOR_SECONDS = 1.2;
+// folding targa (user 2026-12-15, option A): the black roof bar behind the seats lifts as a stowage lid,
+// the rear half of the panel slides back under it, the front half folds over on top, the lid closes.
+// Keyframes in the glTF frame (x forward, y up): [t, dx, dy, rotZ] relative to each part's rest pose.
+export const ROOF_SECONDS = 3.0;
+const ROOF_KEYS = {
+  lid:   [[0, 0, 0, 0], [0.18, 0, 0, 0.66], [0.80, 0, 0, 0.66], [1, 0, 0, 0]],
+  rear:  [[0, 0, 0, 0], [0.18, 0, 0.035, 0], [0.50, -0.385, -0.20, 0], [1, -0.385, -0.20, 0]],
+  front: [[0, 0, 0, 0], [0.18, 0, 0.035, 0], [0.45, -0.39, 0.06, 0], [0.62, -0.60, 0.22, -Math.PI / 2],
+          [0.80, -0.78, -0.12, -Math.PI], [1, -0.78, -0.12, -Math.PI]],
+};
+function sampleKeys(keys, t) {
+  let i = 0;
+  while (i < keys.length - 2 && t > keys[i + 1][0]) i++;
+  const a = keys[i], b = keys[i + 1], u = Math.min(1, Math.max(0, (t - a[0]) / (b[0] - a[0] || 1)));
+  const e = u * u * (3 - 2 * u);
+  return [1, 2, 3].map(k => a[k] + (b[k] - a[k]) * e);
+}
 
 let gltfPromise = null;
 function loadGltf() {
@@ -46,9 +63,17 @@ export function buildZxMesh(THREE, spec = ZX_SPEC) {
   // headlight material placeholder until the model arrives (the driving code sets its emissive intensity)
   const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf6f4ee, emissiveIntensity: 0.4 });
   const frontPivots = [], spinMeshes = [];
-  const state = { roofOn: true, roofParts: [], steeringWheel: null, axis: new THREE.Vector3(...COLUMN_AXIS).normalize(),
+  const state = { roofOn: true, roof: 0, roofRig: null, roofParts: [], steeringWheel: null, axis: new THREE.Vector3(...COLUMN_AXIS).normalize(),
     doors: { L: { node: null, open: 0, target: 0, side: 1 }, R: { node: null, open: 0, target: 0, side: -1 } } };
   const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
+  const poseRoof = () => {
+    if (!state.roofRig) return;
+    for (const [name, rig] of Object.entries(state.roofRig)) {
+      const [dx, dy, rz] = sampleKeys(ROOF_KEYS[name], state.roof);
+      rig.pivot.position.set(rig.rest.x + dx, rig.rest.y + dy, rig.rest.z);
+      rig.pivot.rotation.set(0, 0, rz);
+    }
+  };
   const poseDoor = d => {
     if (!d.node) return;
     const e = d.open * d.open * (3 - 2 * d.open);
@@ -64,6 +89,11 @@ export function buildZxMesh(THREE, spec = ZX_SPEC) {
     setDoor(tag, open) { state.doors[tag].target = open ? 1 : 0; },
     doorOpen: tag => state.doors[tag].open,
     tickDoors(dt) {
+      const goal = state.roofOn ? 0 : 1;
+      if (state.roof !== goal) {
+        state.roof = goal > state.roof ? Math.min(goal, state.roof + dt / ROOF_SECONDS) : Math.max(goal, state.roof - dt / ROOF_SECONDS);
+        poseRoof();
+      }
       for (const d of Object.values(state.doors)) {
         if (d.open === d.target) continue;
         const step = dt / DOOR_SECONDS;
@@ -72,8 +102,7 @@ export function buildZxMesh(THREE, spec = ZX_SPEC) {
       }
     },
     setRoof(on) {
-      state.roofOn = on;
-      for (const o of state.roofParts) o.visible = on;
+      state.roofOn = on;   // the fold animation runs in tickDoors
       return on;
     },
   };
@@ -137,9 +166,35 @@ export function buildZxMesh(THREE, spec = ZX_SPEC) {
       d.node = byName('ZX_door_' + tag);
       if (d.node) { d.base = d.node.quaternion.clone(); poseDoor(d); }
     }
-    model.traverse(o => { if (/^ZX_roof_/.test(o.name)) state.roofParts.push(o); });
-    g.userData.setRoof(state.roofOn);
-  }).catch(() => {});
+    model.traverse(o => { if (/^ZX_roof_/.test(o.name) || o.name === 'ZX_tonneau') state.roofParts.push(o); });
+    // roof rig: one pivot per moving part, in the model (glTF) frame
+    const rigFor = (names, pivotAt) => {
+      const meshes = names.map(byName).filter(Boolean);
+      if (!meshes.length) return null;
+      const box = new THREE.Box3();
+      model.updateMatrixWorld(true);
+      const toModel = model.matrixWorld.clone().invert();
+      for (const m of meshes) m.traverse(o => {   // a multi-material part loads as a group of meshes
+        if (!o.isMesh) return;
+        o.geometry.computeBoundingBox();
+        box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld).applyMatrix4(toModel));
+      });
+      const pivot = new THREE.Group(), rest = pivotAt(box);
+      pivot.position.copy(rest);
+      model.add(pivot);
+      model.updateMatrixWorld(true);
+      for (const m of meshes) pivot.attach(m);
+      return { pivot, rest };
+    };
+    const centre = b => b.getCenter(new THREE.Vector3());
+    const rig = {
+      lid: rigFor(['ZX_tonneau'], b => new THREE.Vector3(b.min.x, b.min.y + (b.max.y - b.min.y) * 0.6, 0)),   // hinge on its rear edge
+      rear: rigFor(['ZX_roof_rear', 'ZX_roof_rear_glass'], centre),
+      front: rigFor(['ZX_roof_front', 'ZX_roof_front_glass'], centre),
+    };
+    if (rig.lid && rig.rear && rig.front) state.roofRig = rig;
+    poseRoof();
+  }).catch(err => console.error('ZX model setup failed', err));
 
   return g;
 }

@@ -8,7 +8,8 @@ const ICONS={
   run:'<path d="M6 6l6 6-6 6M13 6l6 6-6 6"/>',
   act:'<circle cx="12" cy="12" r="8"/><path d="M12 8v5M12 16h0"/>',
   ride:'<circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M9 17h6l-2-7h4"/>',
-  leave:'<path d="M14 5h4v14h-4M10 8l-4 4 4 4M6 12h9"/>'
+  leave:'<path d="M14 5h4v14h-4M10 8l-4 4 4 4M6 12h9"/>',
+  roof:'<path d="M3 16h18M5 16l2-5h10l2 5M8 11l2-3h4l2 3"/>'
 };
 const icon=name=>`<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 
@@ -23,6 +24,8 @@ const STYLE=`#actionPad{position:relative;width:calc(190px*var(--pad,1));height:
 #padRun{right:calc(92px*var(--pad,1));bottom:calc(-4px*var(--pad,1));width:calc(60px*var(--pad,1));height:calc(60px*var(--pad,1));font-size:calc(14px*var(--pad,1))}
 #padAct{right:calc(82px*var(--pad,1));bottom:calc(70px*var(--pad,1));width:calc(60px*var(--pad,1));height:calc(60px*var(--pad,1));font-size:calc(13px*var(--pad,1))}
 #padRide{right:calc(12px*var(--pad,1));bottom:calc(96px*var(--pad,1));width:calc(52px*var(--pad,1));height:calc(52px*var(--pad,1));font-size:calc(12px*var(--pad,1))}
+#padRoof{right:calc(82px*var(--pad,1));bottom:calc(70px*var(--pad,1));width:calc(60px*var(--pad,1));height:calc(60px*var(--pad,1));font-size:calc(13px*var(--pad,1))}
+#padRoof[aria-pressed=true]{background:#8fb3c4;border-color:#e3eef3}
 #padRun[aria-pressed=true]{background:#b49c94;border-color:#ecdccb}
 #padAct{opacity:.55}#padAct.lit{opacity:1;background:#e8cfc2;color:#4d5752;border-color:#fff}
 #padRide.lit{background:#e8cfc2;color:#4d5752;border-color:#fff}
@@ -33,7 +36,7 @@ body.phone-hud #shuttlePrompt,body.phone-hud #departHeping,body.phone-hud #depar
 @media(max-height:500px){body.phone-hud #shuttlePrompt,body.phone-hud #departHeping,body.phone-hud #departBox{bottom:max(64px,calc(env(safe-area-inset-bottom) + 56px));max-width:calc(100vw - 360px)}}`;
 // Prompts that pop up near the bottom centre (校車候車處, gate departure) sit above the pad on touch screens.
 
-// handlers: {jump, run, act, ride} — each called once per tap (pointerdown, or keyboard click).
+// handlers: {jump, run, act, ride, roof} — each called once per tap (pointerdown, or keyboard click).
 export function mountActionPad(container,handlers){
   if(!document.getElementById('actionPadStyle')){const style=document.createElement('style');style.id='actionPadStyle';style.textContent=STYLE;document.head.append(style);}
   const pad=document.createElement('div');pad.id='actionPad';
@@ -41,10 +44,11 @@ export function mountActionPad(container,handlers){
     +`<button type="button" id="padRide" aria-label="騎機車">${icon('ride')}<span>騎車</span></button>`
     +`<button type="button" id="padAct" aria-label="互動">${icon('act')}<span>互動</span></button>`
     +`<button type="button" id="padRun" aria-pressed="false" aria-label="跑步">${icon('run')}<span>跑</span></button>`
-    +`<button type="button" id="padJump" aria-label="跳躍">${icon('jump')}<span>跳</span></button>`;
+    +`<button type="button" id="padJump" aria-label="跳躍">${icon('jump')}<span>跳</span></button>`
+    +`<button type="button" id="padRoof" aria-pressed="false" aria-label="切換敞篷" hidden>${icon('roof')}<span>敞篷</span></button>`;
   container.replaceChildren(pad);
   const $=id=>pad.querySelector('#'+id);
-  const map={padJump:'jump',padRun:'run',padAct:'act',padRide:'ride'};
+  const map={padJump:'jump',padRun:'run',padAct:'act',padRide:'ride',padRoof:'roof'};
   for(const [id,name] of Object.entries(map)){
     const button=$(id);
     button.addEventListener('pointerdown',event=>{
@@ -73,6 +77,8 @@ export function mountActionPad(container,handlers){
       $('padSpeed').hidden=!moving;
     });},
     setSpeed(kmh){const text=String(Math.round(Math.abs(kmh)));set('speed',text,v=>{$('padSpeed').firstChild.textContent=v;});},
+    // a car with a folding roof (ZX): show the 敞篷 button while driving it; open = roof folded away
+    setRoof(available,open){set('roof',available?(open?'open':'shut'):'',v=>{const b=$('padRoof');b.hidden=!v;b.setAttribute('aria-pressed',String(v==='open'));});},
     setRideEnabled(on){set('rideEnabled',!!on,v=>{$('padRide').disabled=!v;});}
   };
 }
