@@ -9,6 +9,7 @@ import {addZhiliInterior,createPlanSurface} from './buildings/zhili/interior.js'
 import {createFloorCut,buildingFloors} from './developer-floorcut.js';
 import {buildRoomIndex,searchRooms,findRoom,roomSpot} from './room-search.js';
 import {createDayNight,formatHour} from './day-night.js';
+import {mountStoryEvents} from './campus-events.js';
 import {createAmbientAudio} from './ambient-audio.js';
 import {isDeveloper} from './developer-auth.js';
 import {mountDeveloperCoordinates} from './developer-coordinates.js';
@@ -163,7 +164,7 @@ async function start(){
  const loadSettings=()=>{try{return JSON.parse(localStorage.getItem(ENV_KEY)||'{}');}catch{return{};}};
  const saveSettings=patch=>{try{localStorage.setItem(ENV_KEY,JSON.stringify({...loadSettings(),...patch}));}catch{}};
  const settings=loadSettings(),urlParams=new URLSearchParams(location.search);
- const dayNight=createDayNight(THREE,{scene,hemi,sun,camera});dayNight.collectGlow(scene);
+ const dayNight=createDayNight(THREE,{scene,hemi,sun,camera,skyClarity:.45});dayNight.collectGlow(scene);
  {const t=urlParams.get('time'),tp=readTimePref();if(t!==null&&Number.isFinite(+t))dayNight.setMode('fixed',+t);else if(tp)dayNight.setMode(tp.mode,tp.hour);else dayNight.setMode(settings.timeMode||'real',settings.hour??14.5);}
  function refreshTimeUI(){clockAt=0;if(dayNight.state.mode!=='real')$('timeNow').textContent='';$('timeMode').value=dayNight.state.mode;$('timeHour').value=dayNight.state.hour;$('timeHourValue').value=formatHour(dayNight.state.hour);$('timeFixed').hidden=dayNight.state.mode!=='fixed';}
  refreshTimeUI();
@@ -575,6 +576,9 @@ async function start(){
   if(dayNight.state.mode==='real'&&now>clockAt){clockAt=now+15000;$('timeNow').textContent='目前校園時間 '+formatHour(dayNight.hour())+'（依你的裝置時鐘）';}
   $('speed').textContent=aerial?`飛行 ${Math.round(aerialHeight)} m`:driving||riding?`${Math.abs(speed*3.6).toFixed(0)} km/h`:firstPerson()?'第一人稱':'步行';
   coordinates.update(now);drawMaps();renderer.render(scene,camera);perfStats();quality.tick(now);
+  storyEvents.update(now);
  }
+ // 2026-12-17 校園事件卡（和平）：從燕巢抵達時可出現 YC_12；空中觀察與對話框開啟時暫停。
+ const storyEvents=mountStoryEvents({campus:'heping',arrivedFrom:arrival?'yanchao':null,getState:()=>({x:player.position.x,z:player.position.z,y:player.position.y,hour:dayNight.hour(),mode:driving?'car':riding?'scooter':'walk',blocked:!active||aerial||mapDialog.open||roomDialog.open||!!window.campusDeveloper?.isOpen?.()})});
  drawMaps();requestAnimationFrame(animate);
 }

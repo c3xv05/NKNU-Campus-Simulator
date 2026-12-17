@@ -90,6 +90,7 @@ import {attachMapGestures} from './map-gestures.js';
 import {roadLabels} from './road-names.js';
 import {buildRoomIndex,prepareIndex,searchRooms,roomSpot,findRoom} from './room-search.js';
 import {createDayNight,formatHour} from './day-night.js';
+import {mountStoryEvents} from './campus-events.js';
 import {addStreetLamps} from './street-lamps.js';
 import {createAmbientAudio} from './ambient-audio.js';
 import {CAMPUS_ARRIVAL,ROUTES,SHUTTLE_READER_RADIUS,routeAllows,gateSide,withinGate,departCampus,readFresh,saveTimePref,readTimePref,saveAudioPref,readAudioPref,formatTripSummary} from './campus-link.js';
@@ -985,7 +986,10 @@ function frame(now){
  }else if(eye){}else if(pitch<0)cam.lookAt(player.position.x,player.position.y+1.1-pitch*20,player.position.z);
  else cam.lookAt(player.position.x,player.position.y+1.1,player.position.z);
  coordinateDisplay.update(now);siteDetails.update(now,cam.position,focus);buildingRendering.update(viewCenter.x,viewCenter.z,now);garageCars.updateVisibility(cam.position.x,cam.position.z,drivingCar,!!aerial.floorInfo);if(inCarCockpit&&drivingCar&&!drivingCar.spec.ownCockpit)drivingCar.mesh.visible=false;landscapeGroup.userData.updateView?.(cam.position,focus);minimap();campusMap.update();renderer.render(scene,cam);perfStats();quality.tick(now);
+storyEvents.update(now);
 }
+// 2026-12-17 校園事件卡：只在步行／騎車／開車遊玩中觸發，空中觀察、地圖、開發者面板開啟時暫停。
+const storyEvents=mountStoryEvents({campus:'yanchao',getState:()=>({x:player.position.x,z:player.position.z,y:player.position.y,hour:dayNight.hour(),mode:drivingCar?'car':motion.riding?'scooter':'walk',blocked:!active||aerial.enabled||document.getElementById('mapDialog').open||!!window.campusDeveloper?.isOpen?.()})});
 requestAnimationFrame(frame);
 performance.measure('campus-load-ready');
 setLoadProgress(100,'載入完成');
