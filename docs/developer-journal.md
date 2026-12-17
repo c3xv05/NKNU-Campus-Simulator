@@ -826,3 +826,7 @@ floor_spaces 在每個空間遮罩做小閉運算（走廊5格、其他3格，0.
 ## 2026-12-12：S07／S22 人行道尖角修圓
 
 使用者：還是有尖角，把轉角修一下。scripts/round-s22-wedge-tip.py 新增 junction fillet `yongji-s22-wedge-tip`：0.3 m 寬的人行道細條改成瀝青；fillet-17 的路緣弧到 S07 路緣之間改成切線連續的三次曲線；填補用肥的凸四邊形，再拆成扇形三角形。只從已提交的資料跑一次，再用 REBUILD_WINDOW=-252,-29.5,-242,-25 局部重建 sidewalk／motor plan，最後重跑 build-yongji-corner-lines.py。
+
+## 2026-12-17：自動導覽模式
+
+見 docs/next-chat.md 同日條目。技術要點：campus-tour.js 的 planTour 是純函式（node 可測）；orbitPose 以等角速度繞行，transitionPose 用 Hermite 曲線接上前後兩段的速度，再加 sin² 抬升（兩端導數為零），所以銜接處沒有頓點；相機高度最後再夾在地面以上 8 m。導覽時 frame() 跳過角色更新，最後用 tour.apply(cam) 覆蓋相機，並把 viewCenter／siteDetails／landscape 的焦點改成導覽焦點。
