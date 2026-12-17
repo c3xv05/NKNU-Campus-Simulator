@@ -1,0 +1,20 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>校園事件預覽｜開發者</title><link rel="stylesheet" href="./story-events.css"></head><body>
+<header class="top"><div class="top-inner"><a href="./" class="back">← 回校園模擬器</a><h1>校園事件預覽</h1><p class="lede">使用者提供的事件草稿（尚未加入遊戲）。可行性與待查證註記見 <a href="https://github.com/c3xv05/NKNU-Campus-Simulator/blob/main/docs/research/story-events.md" target="_blank" rel="noopener">story-events.md ↗</a>。</p><div id="summary" class="summary" aria-live="polite"></div></div></header>
+<main id="app" hidden>
+<section class="filters" aria-label="篩選">
+<div class="seg" role="group" aria-label="校區"><button type="button" data-campus="all" aria-pressed="true">全部</button><button type="button" data-campus="heping" aria-pressed="false">和平</button><button type="button" data-campus="yanchao" aria-pressed="false">燕巢</button></div>
+<div class="seg" role="group" aria-label="可行性"><button type="button" data-grade="A" aria-pressed="true" title="可直接接現有場景／系統">A</button><button type="button" data-grade="B" aria-pressed="true" title="需補一項系統或道具">B</button><button type="button" data-grade="C" aria-pressed="true" title="校外或需大型系統">C</button></div>
+<label class="field"><span>分類</span><select id="category"><option value="">全部分類</option></select></label>
+<label class="check"><input type="checkbox" id="verifyOnly"> 只看待查證</label>
+<label class="field grow"><span>搜尋</span><input type="search" id="query" placeholder="標題、內容、地點…" autocomplete="off"></label>
+</section>
+<p id="count" class="count"></p>
+<section id="grid" class="grid" aria-label="事件列表"></section>
+</main>
+<dialog id="detail" aria-labelledby="dTitle">
+<div class="d-head"><span id="dId" class="mono"></span><span id="dCampus" class="tag"></span><span id="dCat" class="tag"></span><span id="dGrade" class="grade"></span><span class="spacer"></span><button type="button" id="prev" aria-label="上一則">‹</button><button type="button" id="next" aria-label="下一則">›</button><button type="button" id="close" aria-label="關閉">✕</button></div>
+<div class="d-body">
+<section class="preview" aria-label="遊戲內事件卡預覽"><div class="p-label">遊戲內預覽（示意）</div><div class="ecard"><h2 id="dTitle"></h2><p id="dDesc"></p><div id="dChoices" class="choices"></div><div id="dResult" class="result" aria-live="polite"></div><button type="button" id="replay" class="ghost" hidden>重新選擇</button></div></section>
+<section class="review" aria-label="可行性註記"><h3>可行性註記</h3><dl><dt>建議地點</dt><dd id="rPlace"></dd><dt>觸發建議</dt><dd id="rTrigger"></dd><dt>備註</dt><dd id="rNote"></dd></dl><p id="rVerify" class="verify" hidden>⚠ 內容含待查證事實，正式加入前需核對。</p><h3>選項效果</h3><table class="effects"><thead><tr><th>選項</th><th>精力</th><th>心情</th><th>學業</th><th>金錢</th><th>社交</th></tr></thead><tbody id="rEffects"></tbody></table><p class="hint">數值系統尚未實作，數字只是草稿。</p></section>
+</div></dialog>
+<script type="module" src="./story-events.js"></script></body></html>
