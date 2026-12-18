@@ -20,3 +20,16 @@
 - **支路**：399908546 改走到南側凹口，與建物距離約 3.2 m，`facilities/wencui-arrival/layout.json` 的 `restoredLine` 同步。柏油路面以 `REBUILD_WINDOW=-268,-62,-244,-36` 局部重建。
 - 檢查：`tests/wencui-site.mjs`。
 - 外觀（陽台、紅磚基部、分區屋頂）仍沿用舊的 guesthouse 樣式，待照片校正。
+
+## 2026-12-18 矩形主體與有屋頂的下車處（使用者更正）
+
+使用者：「實際上文萃樓是一個矩形建築，往馬路凸出來的部分是有屋頂的下車點」。
+- **主體**：`geometry.ring` 改為矩形，約 46.0×18.3 m。矩形的長邊與兩端取自 BUILDX 框；2026-12-12 的 BUILDX 輪廓保留於 `beforeRectangleRing`。
+- **下車處**：BUILDX 往東南（馬路方向）凸出的部分改為 `data/wencui-site.js` 的 `wencuiCanopy`，約 10.6×12.4 m，由 `facilities/wencui-site/renderer.js` 的 `addWencuiCanopy` 繪製：
+  - 平屋頂淨高 3.6 m，外側兩根柱；
+  - 建築面設入口門，屋頂外緣立「文萃樓」招牌；
+  - 建築本身的通用入口雨遮已關閉（`appearance.showEntrance:false`）。
+  - 柱子已加入 `walkObstacles`。
+- **車道**：399908546 從西南側駛入下車處，停在屋頂下，與建築面相距約 6.3 m。
+- **平台**：`platformAnchor` 改在下車處的建築面，地坪＝下車處車道路面＋0.12 m，約海拔 141.6 m，比光達 140 m 線高約 1.5 m（模型近似）。
+- 淨高、柱數與入口寬度都是模型近似。

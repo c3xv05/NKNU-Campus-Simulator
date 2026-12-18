@@ -3,6 +3,66 @@
     "osm": 381735221,
     "ring": [
       [
+        -266.96,
+        -51.97
+      ],
+      [
+        -241.21,
+        -90.09
+      ],
+      [
+        -256.37,
+        -100.33
+      ],
+      [
+        -282.13,
+        -62.22
+      ]
+    ],
+    "name": "文萃樓",
+    "desc": "校園宿舍。",
+    "height": 9.9,
+    "floors": 3,
+    "floorHeight": 3.3,
+    "beforeBuildxRing": [
+      [
+        -253.1,
+        -89
+      ],
+      [
+        -240.8,
+        -80.5
+      ],
+      [
+        -255.6,
+        -55.8
+      ],
+      [
+        -262.6,
+        -49
+      ],
+      [
+        -268.3,
+        -53
+      ],
+      [
+        -266.1,
+        -56.2
+      ],
+      [
+        -272.6,
+        -60.6
+      ]
+    ],
+    "platformAnchor": [
+      -263.54,
+      -59.19
+    ],
+    "footprintSource": "使用者 2026-12-18：文萃樓是矩形建築，往馬路凸出的部分是有屋頂的下車處。矩形取 BUILDX 分棟框長邊與兩端（2026-12-12 判讀，保留於 beforeRectangleRing）；凸出部分改為 data/wencui-site.js 的 wencuiCanopy。舊 OSM 輪廓保留於 beforeBuildxRing。",
+    "platformOffset": 2.09,
+    "platformNote": "2026-12-18：平台錨點改在東南面下車處中央；地坪＝下車處車道路面（約海拔 141.5 m）＋0.12 m，與光達 140 m 等高線差約 1.5 m（模型近似）。",
+    "beforeRectangleRing": [
+      [
         -253.5,
         -98.5
       ],
@@ -66,49 +126,7 @@
         -255.7,
         -95.1
       ]
-    ],
-    "name": "文萃樓",
-    "desc": "校園宿舍。",
-    "height": 9.9,
-    "floors": 3,
-    "floorHeight": 3.3,
-    "beforeBuildxRing": [
-      [
-        -253.1,
-        -89
-      ],
-      [
-        -240.8,
-        -80.5
-      ],
-      [
-        -255.6,
-        -55.8
-      ],
-      [
-        -262.6,
-        -49
-      ],
-      [
-        -268.3,
-        -53
-      ],
-      [
-        -266.1,
-        -56.2
-      ],
-      [
-        -272.6,
-        -60.6
-      ]
-    ],
-    "platformAnchor": [
-      -258.0,
-      -56.5
-    ],
-    "footprintSource": "國土測繪中心通用電子地圖加值分棟建物框（BUILDX）判讀，2026-12-12；舊 OSM 輪廓保留於 beforeBuildxRing。",
-    "platformOffset": -1.3,
-    "platformNote": "入口（南側凹口）位於光達 140 m 等高線上：平台約海拔 140.0 m（遊戲 49.4），比原 SRTM 值低 1.3 m。"
+    ]
   },
   "appearance": {
     "id": "wencui",
@@ -116,8 +134,8 @@
     "name": "文萃樓",
     "style": "guesthouse",
     "frontHint": [
-      -258.0,
-      -55.0
+      -260.04,
+      -63.47
     ],
     "sign": "文萃樓",
     "english": " ",
@@ -133,6 +151,7 @@
       "https://newtalk.tw/news/view/2020-02-10/364753",
       "https://www.atanews.net/?news=65274"
     ],
-    "confidence": "published-photo"
+    "confidence": "published-photo",
+    "showEntrance": false
   }
 }

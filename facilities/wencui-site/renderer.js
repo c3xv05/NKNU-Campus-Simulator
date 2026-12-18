@@ -1,5 +1,5 @@
 // 文萃樓東北側瀝青停車場（data/wencui-site.js）：鋪面貼地形、白色停車格線與東北／東南側路緣。
-import {wencuiLot,wencuiLotStalls,wencuiLotTriangles} from '../../data/wencui-site.js';
+import {wencuiLot,wencuiLotStalls,wencuiLotTriangles,wencuiCanopy} from '../../data/wencui-site.js';
 export function addWencuiLot(THREE,group,terrain){
  const pos=[];for(const t of wencuiLotTriangles)for(const [x,z] of t)pos.push(x,terrain.height(x,z)+.035,z);
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();
@@ -12,4 +12,23 @@ export function addWencuiLot(THREE,group,terrain){
  // Low concrete kerb along the north-east and south-east edges (white in the 2023 orthophoto).
  const kerb=new THREE.MeshStandardMaterial({color:0xd8d4c8,roughness:.9});
  for(const [a,b] of [[wencuiLot[0],wencuiLot[1]],[wencuiLot[1],wencuiLot[2]],[wencuiLot[2],wencuiLot[3]]]){const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2,y=Math.min(terrain.height(a[0],a[1]),terrain.height(b[0],b[1]),terrain.height(mx,mz));const m=new THREE.Mesh(new THREE.BoxGeometry(len,.45,.18),kerb);m.position.set(mx,y+.1,mz);m.rotation.y=-Math.atan2(dz,dx);m.name='wencui-lot-kerb';group.add(m);}
+}
+// 文萃樓東南面有屋頂的下車處（使用者 2026-12-18）：外側兩根柱、平屋頂貼建築東南面；淨高 3.6 m 為模型近似。
+export function addWencuiCanopy(THREE,group,terrain){
+ const [a,b,c,d]=wencuiCanopy,ground=Math.max(...wencuiCanopy.map(([x,z])=>terrain.height(x,z))),under=ground+3.6,thick=.35;
+ const ux=b[0]-a[0],uz=b[1]-a[1],len=Math.hypot(ux,uz),vx=d[0]-a[0],vz=d[1]-a[1],depth=Math.hypot(vx,vz),cx=(a[0]+c[0])/2,cz=(a[1]+c[1])/2,yaw=-Math.atan2(uz,ux);
+ const mat=new THREE.MeshStandardMaterial({color:0xdfd9ce,roughness:.85}),edge=new THREE.MeshStandardMaterial({color:0xad7763,roughness:.9});
+ const roof=new THREE.Mesh(new THREE.BoxGeometry(len,thick,depth),mat);roof.position.set(cx,under+thick/2,cz);roof.rotation.y=yaw;roof.castShadow=roof.receiveShadow=true;roof.name='wencui-canopy-roof';group.add(roof);
+ // Fascia band in the building's brick colour along the three free edges.
+ const fascia=new THREE.Mesh(new THREE.BoxGeometry(len+.1,.28,depth+.1),edge);fascia.position.set(cx,under+thick+.14,cz);fascia.rotation.y=yaw;fascia.scale.set(1,1,1);fascia.name='wencui-canopy-fascia';group.add(fascia);
+ const cap=new THREE.Mesh(new THREE.BoxGeometry(len-.3,.3,depth-.3),mat);cap.position.set(cx,under+thick+.16,cz);cap.rotation.y=yaw;group.add(cap);
+ // Entrance doors on the facade under the canopy and the name sign standing on the outer edge
+ // (the building's generic porch is turned off with showEntrance:false because it would sit at the facade midpoint, not here).
+ const doorBase=Math.max(terrain.height(a[0],a[1]),terrain.height(b[0],b[1])),nx=vx/depth,nz=vz/depth,mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+ const door=new THREE.Mesh(new THREE.BoxGeometry(5.2,2.7,.2),new THREE.MeshStandardMaterial({color:0x2f3a3d,roughness:.4,metalness:.2}));door.position.set(mid[0]+nx*.12,doorBase+1.35,mid[1]+nz*.12);door.rotation.y=yaw;door.name='wencui-entrance-door';group.add(door);
+ for(const t of [-3,3]){const post=new THREE.Mesh(new THREE.BoxGeometry(.4,3.2,.5),mat);post.position.set(mid[0]+ux/len*t+nx*.25,doorBase+1.6,mid[1]+uz/len*t+nz*.25);post.rotation.y=yaw;group.add(post);}
+ if(typeof document!=='undefined'){const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=256;const ctx=canvas.getContext('2d');ctx.fillStyle='#8e8d80';ctx.fillRect(0,0,1024,256);ctx.fillStyle='#e9cb83';ctx.textAlign='center';ctx.font='bold 120px serif';ctx.fillText('文萃樓',512,170);const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;
+  const sign=new THREE.Mesh(new THREE.PlaneGeometry(4.8,1.2),new THREE.MeshBasicMaterial({map:tex}));const ox=(d[0]+c[0])/2+nx*.08,oz=(d[1]+c[1])/2+nz*.08;sign.position.set(ox,under+thick+.95,oz);sign.rotation.y=Math.atan2(nx,nz);sign.name='wencui-canopy-sign';group.add(sign);
+  const back=new THREE.Mesh(new THREE.BoxGeometry(5,1.3,.12),mat);back.position.set(ox-nx*.08,under+thick+.95,oz-nz*.08);back.rotation.y=yaw;group.add(back);}
+ for(const t of [.03,.97]){const x=d[0]+ux*t-vx/depth*.3,z=d[1]+uz*t-vz/depth*.3,y0=terrain.height(x,z)-.2,h=under-y0;const col=new THREE.Mesh(new THREE.BoxGeometry(.4,h,.4),mat);col.position.set(x,y0+h/2,z);col.rotation.y=yaw;col.castShadow=true;col.name='wencui-canopy-column';group.add(col);}
 }
