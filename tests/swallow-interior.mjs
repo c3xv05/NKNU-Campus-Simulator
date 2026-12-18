@@ -155,14 +155,19 @@ for(const fl of d.floors){
   for(const k of vis){const[gx,gy]=k.split(',').map(Number);const x=gx*STEP,yy=gy*STEP;assert(x>=st.rect[0]-.5&&x<=st.rect[2]+.5&&yy>=st.rect[1]-.5&&yy<=st.rect[3]+.5,`B1 ${st.id}: closed door must keep walkers in the stair hall (reached ${x},${yy})`);}
  }
 }
-// Sunken loading yard (卸貨區): ramp from grade down to the closed rolling shutter; yard sealed; parapets at grade.
+// Sunken loading yard (卸貨區): ramp from the road kerb down to the closed rolling shutter; yard sealed; parapets.
+// User 2026-12-11: the ramp runs on to the kerb of road 381735518 and ends at the road / sidewalk height (~1.6 m below
+// the restaurant platform), no longer standing above the road.
 {
- let y=base+ZHILI_CLEARANCE;
- for(let dy=-27.6;dy<=-15.75;dy+=.1){const [wx,wz]=toW(31,dy),h=surf.supportAt(wx,wz,y);assert(h!==null&&!surf.blocked(wx,wz,R,h),`ramp walkable at ${dy.toFixed(1)}`);assert(Math.abs(h-y)<.1,`ramp smooth at ${dy.toFixed(1)}: ${h-base} after ${y-base}`);y=h;}
+ const edge=d.site.walk.flat().filter(q=>q[2]>-2).reduce((m,q)=>Math.max(m,q[2]),-9);
+ assert(edge<-1.2&&edge>-1.7,'ramp top meets the road below the platform, got '+edge);
+ let y=null;
+ for(let dy=-30.2;dy<=-15.75;dy+=.1){const [wx,wz]=toW(31.5,dy),h=surf.supportAt(wx,wz,y??base-1.55);if(y===null&&h===null)continue;assert(h!==null&&!surf.blocked(wx,wz,R,h),`ramp walkable at ${dy.toFixed(1)}`);if(y!==null)assert(Math.abs(h-y)<.1,`ramp smooth at ${dy.toFixed(1)}: ${h-base} after ${y-base}`);y=h;}
  assert(Math.abs(y-(base-4+ZHILI_CLEARANCE))<.25,'ramp reaches B1 at the shutter, got '+(y-base));
  {const [wx,wz]=toW(31,-15.2);assert(surf.blocked(wx,wz,R,y),'closed rolling shutter blocks');}
- {const [wx,wz]=toW(31,-27.55);assert(Math.abs(surf.supportAt(wx,wz,base+ZHILI_CLEARANCE)-(base+ZHILI_CLEARANCE))<.05,'ramp top flush with grade');}
+ {const [wx,wz]=toW(32,-29.8);const h=surf.supportAt(wx,wz,base-1.6);assert(h!==null&&Math.abs(h-ZHILI_CLEARANCE-(base-1.62))<.05,'ramp top at road height, got '+(h-base));}
  for(const [dx,dy] of [[28.9,-20],[35.2,-20],[32,-15.2]]){const [wx,wz]=toW(dx,dy);assert(surf.blocked(wx,wz,R,base+ZHILI_CLEARANCE),`ramp parapet at ${dx},${dy}`);}
+ for(const b of d.site.boxes.filter(b=>b.block&&b.m==='outer'&&(b.r[0]===28.73||b.r[0]===35.03)&&b.r[3]-b.r[1]<1))assert(b.y[1]<=1.001&&b.y[1]>-0.4,'stepped parapet top '+b.y[1]);
  // user 2026-12-03: the yard is roofed; the deck is flush with the ground and can be walked over.
  assert(d.site.boxes.some(b=>b.y[1]>=0&&b.y[1]<.05&&b.r[0]<=29&&b.r[2]>=38.3&&b.r[1]<=-14.9&&b.r[3]>=-3.4),'yard roof deck');
  for(const [dx,dy] of [[33,-9],[37,-5]]){const [wx,wz]=toW(dx,dy);assert(!surf.blocked(wx,wz,R,base+ZHILI_CLEARANCE),`yard roof deck walkable at ${dx},${dy}`);}
