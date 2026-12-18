@@ -2,10 +2,13 @@
 // the player stays put, keys steer the tour only, Esc hands the camera back; ?tour=loop autostarts and wraps.
 // Needs a static server on 127.0.0.1:8000 and THREE_DIR pointing at an installed three@0.160.1 package.
 // Screenshots go to SHOT_DIR when it is set.
+// Without Playwright or the server (e.g. the plain-node CI job) it reports SKIP instead of failing.
 import {createRequire} from 'node:module';
-const {chromium}=createRequire(import.meta.url)('playwright');   // run with NODE_PATH=$(npm root -g) if not installed locally
 import {readFileSync,existsSync} from 'node:fs';
 const base='http://127.0.0.1:8000/',threeDir=process.env.THREE_DIR||'/tmp/node_modules/three',shots=process.env.SHOT_DIR;
+let chromium;
+try{({chromium}=createRequire(import.meta.url)('playwright'));await fetch(base+'campus-tour.js');}   // run with NODE_PATH=$(npm root -g) if not installed locally
+catch{console.log('SKIP campus-tour-browser: needs Playwright and a static server on '+base);process.exit(0);}
 const assert=(ok,msg)=>{if(!ok)throw new Error(msg);};
 const browser=await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const hook="window.__tour={s:()=>({active:tour.active,paused:tour.state.paused,index:tour.state.index,phase:tour.state.phase,time:tour.state.time,n:tour.shots.length,title:document.querySelector('#tourOverlay .tour-title').textContent,overlay:!document.getElementById('tourOverlay').hidden,touring:document.body.classList.contains('touring'),tools:getComputedStyle(document.getElementById('tools')).display,cam:cam.position.toArray(),pos:player.position.toArray(),fogFar:scene.fog.far,camFar:cam.far}),jump:(i,t)=>tour.goTo(i,t??0)};let previous=performance.now();";
