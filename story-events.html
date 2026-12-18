@@ -1,6 +1,8 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>校園事件預覽｜開發者</title><link rel="stylesheet" href="./story-events.css"></head><body>
-<header class="top"><div class="top-inner"><a href="./" class="back">← 回校園模擬器</a><h1>校園事件預覽</h1><p class="lede">使用者提供的事件草稿；標「● 上線」的已加入遊戲。可行性與待查證註記見 <a href="https://github.com/c3xv05/NKNU-Campus-Simulator/blob/main/docs/research/story-events.md" target="_blank" rel="noopener">story-events.md ↗</a>。</p><div id="summary" class="summary" aria-live="polite"></div></div></header>
+<header class="top"><div class="top-inner"><a href="./" class="back">← 回校園模擬器</a><h1>校園事件</h1><p class="lede">已上線事件的分類總覽，以及使用者提供的全部事件草稿（標「● 上線」的已加入遊戲）。可行性與待查證註記見 <a href="https://github.com/c3xv05/NKNU-Campus-Simulator/blob/main/docs/research/story-events.md" target="_blank" rel="noopener">story-events.md ↗</a>。</p><div id="summary" class="summary" aria-live="polite"></div><nav class="tabs" aria-label="檢視"><button type="button" data-view="live" aria-pressed="true">已上線總覽</button><button type="button" data-view="drafts" aria-pressed="false">全部草稿（60 則）</button></nav></div></header>
 <main id="app" hidden>
+<section id="liveView" aria-label="已上線事件總覽"><p class="lede">依類別整理已加入遊戲的事件：地點、出現時段與一句話故事。地圖上的數字對應下方清單，點事件可預覽遊戲內卡片。</p><div id="legend" class="legend"></div><div class="maps"><figure class="map-card"><figcaption>燕巢校區</figcaption><svg id="mapYanchao" role="img" aria-label="燕巢校區事件地點"></svg></figure><figure class="map-card"><figcaption>和平校區</figcaption><svg id="mapHeping" role="img" aria-label="和平校區事件地點"></svg></figure></div><p class="hint">會移動的動物／NPC 標在平常出沒的位置；沒有標點的事件發生在整個校區或校外。</p><div id="liveGroups"></div></section>
+<section id="draftView" hidden>
 <section class="filters" aria-label="篩選">
 <div class="seg" role="group" aria-label="校區"><button type="button" data-campus="all" aria-pressed="true">全部</button><button type="button" data-campus="heping" aria-pressed="false">和平</button><button type="button" data-campus="yanchao" aria-pressed="false">燕巢</button></div>
 <div class="seg" role="group" aria-label="可行性"><button type="button" data-grade="A" aria-pressed="true" title="可直接接現有場景／系統">A</button><button type="button" data-grade="B" aria-pressed="true" title="需補一項系統或道具">B</button><button type="button" data-grade="C" aria-pressed="true" title="校外或需大型系統">C</button></div>
@@ -10,6 +12,7 @@
 </section>
 <p id="count" class="count"></p>
 <section id="grid" class="grid" aria-label="事件列表"></section>
+</section>
 </main>
 <dialog id="detail" aria-labelledby="dTitle">
 <div class="d-head"><span id="dId" class="mono"></span><span id="dCampus" class="tag"></span><span id="dCat" class="tag"></span><span id="dGrade" class="grade"></span><span class="spacer"></span><button type="button" id="prev" aria-label="上一則">‹</button><button type="button" id="next" aria-label="下一則">›</button><button type="button" id="close" aria-label="關閉">✕</button></div>

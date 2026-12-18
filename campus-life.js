@@ -1,6 +1,6 @@
 // 校園裡的動物、固定站點 NPC 與奶蛙立牌（2026-12-18 使用者同意：先動物、再固定站點 NPC，人群最後做）。
 // 動物只遠看：玩家太靠近時會走開或飛走，沒有餵食互動。NPC 只在自己的時段出現，事件卡用 anchor 名稱找到他們的位置。
-// 全部是卡通近似模型，沒有真人、真實店家或品牌。奶蛙立牌是使用者要求的期末專案彩蛋，外觀為示意畫法。
+// 全部是卡通近似模型，沒有真人、真實店家或品牌。奶蛙立牌是使用者要求的期末專案彩蛋，依使用者提供的參考圖以 canvas 重畫（示意）。
 import {createToonKit} from './toon.js';
 import {createAvatar} from './avatar.js';
 import {createScooter} from './scooter.js';
@@ -46,24 +46,36 @@ function pigeonModel(THREE,kit){const {part,pivot}=kit,g=new THREE.Group(),ball=
  part(g,ball(.045),0x7d8a7f,{y:.16,z:-.06,outline:false});for(const s of [-1,1])part(g,ball(.05),0x7c8392,{x:s*.06,y:.13,z:.02,sx:.4,sz:1.5});part(g,new THREE.BoxGeometry(.06,.01,.08),0x5d6472,{y:.11,z:.15,outline:false});
  g.userData={head};return g;}
 
-function milkFrogTexture(THREE,back=false){
- const c=document.createElement('canvas');c.width=256;c.height=384;const x=c.getContext('2d');
- {x.clearRect(0,0,256,384);
-  // A milky-white round cartoon frog (示意畫法): body, belly, big eyes, blush, smile, little feet.
-  const ell=(cx,cy,rx,ry,f,s)=>{x.beginPath();x.ellipse(cx,cy,rx,ry,0,0,Math.PI*2);x.fillStyle=f;x.fill();if(s){x.lineWidth=5;x.strokeStyle=s;x.stroke();}};
-  ell(128,250,96,104,'#fbf6ea','#6b5f55');ell(128,272,62,66,'#fde9b8');
-  for(const s of [-1,1]){ell(128+s*52,120,40,40,'#fbf6ea','#6b5f55');ell(128+s*52,122,20,22,'#2f2a27');ell(128+s*46,114,7,7,'#ffffff');ell(128+s*70,200,16,9,'#f4b4a8');
-   ell(128+s*62,348,30,14,'#fbf6ea','#6b5f55');ell(128+s*100,250,16,30,'#fbf6ea','#6b5f55');}
-  x.beginPath();x.arc(128,196,22,.15*Math.PI,.85*Math.PI);x.lineWidth=5;x.strokeStyle='#6b5f55';x.stroke();
-  if(back){for(const [cx,cy,rx,ry] of [[128,250,96,104],[76,120,40,40],[180,120,40,40],[66,348,30,14],[190,348,30,14],[28,250,16,30],[228,250,16,30]])ell(cx,cy,rx,ry,'#e9e3d8','#9b9086');
-   x.fillStyle='#5d5650';x.textAlign='center';x.font='bold 19px "PingFang TC","Noto Sans TC",sans-serif';
-   ['我是流動奶蛙','合照後請把我','搬到下一個地方！','⚠ 勿放消防通道','勿放教室與宿舍內'].forEach((t,i)=>x.fillText(t,128,200+i*30));}
-  else{x.fillStyle='#8a7d70';x.font='bold 30px "PingFang TC","Noto Sans TC",sans-serif';x.textAlign='center';x.fillText('奶蛙',128,290);}}
+export function milkFrogTexture(THREE,back=false){
+ // 2026-12-18 依使用者提供的奶蛙參考圖重畫（示意畫法，非原圖）：黃色西洋梨形身體、頭頂兩側的綠色圓眼、
+ // 米色大肚子、橄欖褐色的手捧著肚子、短腿和橄欖褐色扁腳。背面同輪廓，印「搬到下一個地方」的提醒。
+ const c=document.createElement('canvas');c.width=256;c.height=384;const x=c.getContext('2d');x.clearRect(0,0,256,384);
+ const ink='#7a5a1e',olive='#8b7a44',oliveDark='#6b5c30';
+ const ell=(cx,cy,rx,ry,f,st,lw=4,rot=0)=>{x.beginPath();x.ellipse(cx,cy,rx,ry,rot,0,Math.PI*2);if(f){x.fillStyle=f;x.fill();}if(st){x.lineWidth=lw;x.strokeStyle=st;x.stroke();}};
+ const body=()=>{x.beginPath();x.moveTo(128,22);x.bezierCurveTo(88,22,76,70,74,118);x.bezierCurveTo(70,170,26,220,30,268);x.bezierCurveTo(34,318,80,336,128,336);
+  x.bezierCurveTo(176,336,222,318,226,268);x.bezierCurveTo(230,220,186,170,182,118);x.bezierCurveTo(180,70,168,22,128,22);x.closePath();};
+ // legs and feet (behind the body)
+ for(const s of [-1,1]){x.beginPath();x.roundRect(128+s*38-18,318,36,42,12);x.fillStyle=back?'#e6c560':'#f0c640';x.fill();x.lineWidth=4;x.strokeStyle=ink;x.stroke();
+  ell(128+s*44,364,30,11,back?'#a89a6a':olive,oliveDark);}
+ const g=x.createLinearGradient(0,22,0,336);g.addColorStop(0,back?'#f2d77c':'#f7d55a');g.addColorStop(1,back?'#e6c35c':'#efbd34');
+ body();x.fillStyle=g;x.fill();x.lineWidth=5;x.strokeStyle=ink;x.stroke();
+ if(back){x.fillStyle='#5d4a1c';x.textAlign='center';x.font='bold 18px "PingFang TC","Noto Sans TC",sans-serif';
+  ['我是流動奶蛙','合照後請把我','搬到下一個地方！','⚠ 勿放消防通道','勿放教室與宿舍內'].forEach((t,i)=>x.fillText(t,128,170+i*28));}
+ else{
+  ell(128,248,70,62,'#f6e3b0','#d9b866',3);                       // cream belly
+  for(const s of [-1,1]){                                          // eyes on the sides of the head
+   ell(128+s*34,70,19,19,'#b9d37c',ink,4);ell(128+s*36,71,10,11,'#1f1b17');ell(128+s*32,66,3.5,3.5,'#ffffff');}
+  x.beginPath();x.moveTo(116,104);x.quadraticCurveTo(128,108,140,104);x.lineWidth=3.5;x.strokeStyle=ink;x.stroke();   // small mouth
+  for(const s of [-1,1]){                                          // arms curving down to hold the belly
+   x.beginPath();x.moveTo(128+s*62,150);x.bezierCurveTo(128+s*92,178,128+s*92,222,128+s*58,236);x.lineWidth=20;x.lineCap='round';x.strokeStyle='#efc23e';x.stroke();
+   x.lineWidth=3;x.strokeStyle='#c99a2a';x.stroke();
+   ell(128+s*52,240,17,13,olive,oliveDark,3,s*.5);for(let k=0;k<3;k++)ell(128+s*(40-k*2),232+k*7,7,4.5,olive,oliveDark,2,s*.3);}
+  x.fillStyle='#b48a2c';x.font='bold 22px "PingFang TC","Noto Sans TC",sans-serif';x.textAlign='center';x.fillText('奶蛙',128,262);}
  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
 }
 function milkFrogStandee(THREE){
  const g=new THREE.Group();g.name='milk-frog-standee';
- const front=new THREE.Mesh(new THREE.PlaneGeometry(1.1,1.65),new THREE.MeshLambertMaterial({map:milkFrogTexture(THREE),transparent:true,alphaTest:.5,side:THREE.FrontSide}));front.position.y=.98;
+ const front=new THREE.Mesh(new THREE.PlaneGeometry(1.1,1.65),new THREE.MeshLambertMaterial({map:milkFrogTexture(THREE),emissive:0x3a2c08,transparent:true,alphaTest:.5,side:THREE.FrontSide}));front.position.y=.98;
  const back=new THREE.Mesh(new THREE.PlaneGeometry(1.1,1.65),new THREE.MeshLambertMaterial({map:milkFrogTexture(THREE,true),transparent:true,alphaTest:.5}));back.position.set(0,.98,-.012);back.rotation.y=Math.PI;
  const foot=new THREE.Mesh(new THREE.BoxGeometry(.5,.04,.35),new THREE.MeshLambertMaterial({color:0xb8ab98}));foot.position.y=.02;
  const prop=new THREE.Mesh(new THREE.BoxGeometry(.04,.9,.03),new THREE.MeshLambertMaterial({color:0xb8ab98}));prop.position.set(0,.5,-.18);prop.rotation.x=-.35;

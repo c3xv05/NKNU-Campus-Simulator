@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
 import {createStoryDirector,inHours,readStore,effectChips} from '../campus-events.js';
 import {STORY_TRIGGERS,STORY_TIMING,IMPLEMENTED_IDS} from '../data/story-event-triggers.js';
+import {STORY_GROUPS,STORY_EVENT_CATALOG} from '../data/story-event-catalog.js';
 const draft=JSON.parse(readFileSync(new URL('../docs/research/story-events-draft.json',import.meta.url)));
 const review=JSON.parse(readFileSync(new URL('../docs/research/story-events-review.json',import.meta.url))).events;
 const ids=new Set(Object.values(draft.campuses).flat().map(e=>e.id));
@@ -9,6 +10,9 @@ assert.equal(new Set(IMPLEMENTED_IDS).size,IMPLEMENTED_IDS.length,'each event tr
 const USER_EXCEPTIONS=['HP_13','YC_29'];   // 2026-12-18 使用者：奶蛙立牌未查證，但要做出來（期末專案）
 for(const id of IMPLEMENTED_IDS){assert(ids.has(id),id);assert(!review[id].verify||USER_EXCEPTIONS.includes(id),id+' 待查證事件不上線');}
 for(const id of ['HP_27','HP_30','HP_23','HP_24','HP_07','HP_14','YC_14','YC_04','YC_16'])assert(!IMPLEMENTED_IDS.includes(id),id+' 不在這一批');
+// 開發者頁的已上線總覽必須和實際觸發條件同步
+assert.deepEqual(STORY_EVENT_CATALOG.map(c=>c.id).sort(),[...IMPLEMENTED_IDS].sort(),'catalog lists exactly the live events');
+for(const c of STORY_EVENT_CATALOG){assert(STORY_GROUPS.some(g=>g.key===c.group),c.id);assert(c.place&&c.time&&c.story,c.id);const campus=Object.entries(STORY_TRIGGERS).find(([,l])=>l.some(t=>t.id===c.id))[0];assert.equal(c.campus,campus,c.id+' campus');}
 assert(inHours(23,[22,2])&&inHours(1,[22,2])&&!inHours(12,[22,2])&&inHours(16.8,[16.75,17.5]));
 const today='2026-12-17',S=(o)=>({x:0,z:0,y:0,hour:12,mode:'walk',blocked:false,today,...o});
 { // place + hours + gap + once per day
