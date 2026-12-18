@@ -5,6 +5,7 @@
 - CI（只有 node、沒有伺服器與 Playwright）原本 7 個失敗：
   - 6 個瀏覽器測試改用 `tests/browser-skip.mjs`：沒有 Playwright 或 127.0.0.1:8000 伺服器時回報 SKIP 並結束 0。本機開伺服器仍照常執行。
   - `lake-garage-browser`：限定車數改為「DRIVE_MODELS 裡的限定車全部停在車庫」，不再寫死 8 台（ZX 加入後是 9 台）。本機通過。
+  - `limited-cars-browser`：本機有伺服器時在「live acceleration 0」失敗（按住 W 車速一直是 0）；main 原版 e2e2f26 同樣失敗，非本次造成，尚未查。
   - `zones`：道路分區 12 → 13。2026-12-02 cf478bb 移動環手星月大道避開燕窩時多切出 R14（沒有 R13）。
   - `jiyuan-interior`：2026-12-02 起在 main 一直失敗，列入 `tests/known-failures.txt` 等使用者決定。它要求地形、道路端點高與種子植物在搬遷範圍外與 2026-11 的基準 8f9d50d 完全相同；之後燕窩道路淨空、生科坡地到 S01、S01 端點（約 7 cm）與約 1270 株雜草都在範圍外改變。選項：改用較新的基準 commit，或為每次修改補範圍。
 - 新手引導：`onboarding.js`（`ONBOARDING_STEPS`：走路 4 m → 拖曳視角 → 開地圖 → 找教室 → 完成），`index.html` 在 frame 中回報 move／look／map／room。第一次「開始探索」顯示，完成或略過記在 localStorage `nknu-onboarding-v1`；「❓ 操作說明」重開；`?tutorial=always` 強制顯示；循環導覽被結束後也顯示。手機版位置在 ☰ 下方、小地圖左側，不遮擋。測試 `tests/onboarding-browser.mjs`。
