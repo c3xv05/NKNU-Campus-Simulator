@@ -1665,33 +1665,60 @@ top = INDOOR_OUTLINE[ORDER[-1]]
 # ---- Sunken loading yard (卸貨區) and its ramp, floor-B1.pdf 2026-12 (user 2026-12: "做下沉卸貨區+斜坡", shutter closed) ----
 # The yard floor is at B1 (-4.0 m) under a concrete roof deck flush with the ground (user 2026-12-03: the yard has a
 # ceiling; floor-1F.pdf draws it dashed below the grade); a 6 m wide ramp climbs north from the rolling shutter (drawn at
-# y -15.44..-14.93) to grade.  The drawing ends the ramp at y -27.66, but in the game road 381735518 (OSM position,
-# unchanged) already covers the ramp's north-east corner, so the ramp top follows that road edge there.  The road
-# edge (where the 7 m road ends) and its walk height (= the restaurant-quarter platform, 0.0 m here) were measured
-# from the live road network: edge y = -27.62 + 1.595 * (x - 33.5) for x > 33.48.  Heights are relative to the
-# building base (restaurant-quarter platform); the terrain there is flat at the base.
+# y -15.44..-14.93) to grade.  Heights are relative to the building base (restaurant-quarter platform, 50.286 m).
+# User 2026-12-11: the ramp top stood ~1.5 m above the road with a grass wedge in between ("地下車道銜接上馬路").  The
+# ground falls north of the building, so the ramp now runs on to the kerb of road 381735518 and the S-corner sidewalk
+# tip (x < 30.65) and ends at their surface heights.  RAMP_EDGE was measured in the live game (roadNetwork.walkHeight /
+# siteDetails.sidewalkAt, 2026-12-11): drawing x, kerb y, surface height.  The road and sidewalk are unchanged.
 YARD = [29.03, -14.93, 38.33, -3.38]
-RAMP_X = [29.03, 30.03, 31.03, 32.03, 33.03, 33.48, 34.25, 35.03]
-RAMP_Y0, RAMP_TOP, RAMP_N = -15.44, -27.66, 16
-def ramp_top_y(x): return max(RAMP_TOP, -27.62 + 1.595 * (x - 33.5))
-def ramp_point(x, t): return [x, RAMP_Y0 + (ramp_top_y(x) - RAMP_Y0) * t, -FLOOR_H + FLOOR_H * t]
+RAMP_EDGE = [(29.03, -29.20, -1.270), (29.5, -29.57, -1.309), (30.0, -29.98, -1.352), (30.6, -30.50, -1.413),
+             (31.0, -30.31, -1.580), (31.5, -30.41, -1.616), (32.0, -29.89, -1.623), (32.5, -29.23, -1.622),
+             (33.0, -28.43, -1.611), (33.5, -27.63, -1.590), (34.0, -26.83, -1.555), (34.5, -26.03, -1.488),
+             (35.03, -25.18, -1.380)]
+RAMP_Y0, RAMP_N = -15.44, 16
+def ramp_point(e, t): return [e[0], RAMP_Y0 + (e[1] - RAMP_Y0) * t, -FLOOR_H + (FLOOR_H + e[2]) * t]
 site_walk = []
-for x0, x1 in zip(RAMP_X, RAMP_X[1:]):
+for e0, e1 in zip(RAMP_EDGE, RAMP_EDGE[1:]):
     for i in range(RAMP_N):
-        a, b = ramp_point(x0, i / RAMP_N), ramp_point(x1, i / RAMP_N)
-        c, d = ramp_point(x1, (i + 1) / RAMP_N), ramp_point(x0, (i + 1) / RAMP_N)
+        a, b = ramp_point(e0, i / RAMP_N), ramp_point(e1, i / RAMP_N)
+        c, d = ramp_point(e1, (i + 1) / RAMP_N), ramp_point(e0, (i + 1) / RAMP_N)
         site_walk += [[a, b, c], [a, c, d]]
+# A 0.35 m lip just below the kerb tucks under the road / sidewalk edge, so no sliver opens between the straight
+# RAMP_EDGE chords (the terrain cut follows them) and the curved kerb.
+for e0, e1 in zip(RAMP_EDGE, RAMP_EDGE[1:]):
+    a, b = [e0[0], e0[1], e0[2]], [e1[0], e1[1], e1[2]]
+    c, d = [e1[0], e1[1] - .35, e1[2] - .05], [e0[0], e0[1] - .35, e0[2] - .05]
+    site_walk += [[a, b, c], [a, c, d]]
 for t in tris(box(28.80, YARD[1], YARD[2], YARD[3])):
     site_walk.append([to_drawing(q) + [-FLOOR_H] for q in t])
 site_walk += [[[29.03, -14.93, -FLOOR_H], [35.03, -14.93, -FLOOR_H], [35.03, RAMP_Y0, -FLOOR_H]], [[29.03, -14.93, -FLOOR_H], [35.03, RAMP_Y0, -FLOOR_H], [29.03, RAMP_Y0, -FLOOR_H]]]
+# Ground just outside the ramp walls (walk height in the live game 2026-12-11, drawing y -> height): the parapets stay
+# 1.0 m above it, so they step down with the hillside instead of standing 2.4 m tall at the road.
+WEST_GROUND = [(-10.3, 0.0), (-15.0, -.02), (-16.0, -.05), (-17.0, -.19), (-18.0, -.36), (-19.0, -.54), (-20.0, -.71),
+               (-21.0, -.88), (-22.0, -1.05), (-23.0, -1.14), (-24.0, -1.23), (-25.0, -1.31), (-26.0, -1.33),
+               (-27.0, -1.36), (-28.0, -1.38), (-28.98, -1.25)]
+EAST_GROUND = [(-14.93, 0.0), (-17.0, 0.0), (-18.0, -.05), (-19.0, -.08), (-20.0, -.14), (-21.0, -.23), (-22.0, -.38),
+               (-23.0, -.59), (-24.0, -1.16), (-24.70, -1.30)]
+def ground_at(table, y):
+    for (y0, h0), (y1, h1) in zip(table, table[1:]):
+        if y1 <= y <= y0: return h0 + (h1 - h0) * (y - y0) / (y1 - y0)
+    return table[0][1] if y > table[0][0] else table[-1][1]
 site_walk = [[[round(v, 3) for v in q] for q in t] for t in site_walk]
 PARAPET, FOOT = 1.0, -FLOOR_H - .25
 site_boxes = []
 def wall_box(r, y0=FOOT, y1=PARAPET):
     site_boxes.append({'r': r, 'y': [y0, y1], 'm': 'outer', 'block': True})
     site_boxes.append({'r': [r[0] - .03, r[1] - .03, r[2] + .03, r[3] + .03], 'y': [y1, y1 + .06], 'm': 'trim'})
-wall_box([28.73, RAMP_TOP, 29.03, -10.30])                  # ramp / yard west retaining wall (colonnade side)
-wall_box([35.03, -24.70, 35.33, -14.93])                    # ramp east retaining wall, stops at the road edge
+def stepped_wall(x0, x1, table, seg=1.0):
+    """Retaining wall with a 1.0 m parapet over the outside ground, in short steps following the hillside."""
+    y_top, y_end = table[0][0], table[-1][0]
+    n = max(1, round((y_top - y_end) / seg))
+    for k in range(n):
+        ya, yb = y_top - (y_top - y_end) * k / n, y_top - (y_top - y_end) * (k + 1) / n
+        top = max(ground_at(table, ya), ground_at(table, yb)) + PARAPET
+        wall_box([x0, round(yb, 3), x1, round(ya, 3)], FOOT, round(top, 3))
+stepped_wall(28.73, 29.03, WEST_GROUND)                      # ramp / yard west retaining wall (colonnade side), to the sidewalk
+stepped_wall(35.03, 35.33, EAST_GROUND)                      # ramp east retaining wall, to the road kerb
 wall_box([35.03, -15.20, 38.58, -14.93], FOOT, 0.0)         # yard north (under the roof deck)
 wall_box([38.33, -15.20, 38.58, -3.12], FOOT, 0.0)          # yard east
 wall_box([28.80, -3.38, 38.58, -3.12], FOOT, 0.0)           # yard south
@@ -1718,7 +1745,7 @@ for r, y0, y1, m in (([-3.575, 10.30, 3.575, 11.90], FLOOR_H - SLAB, FLOOR_H, 'o
                      ([-3.60, 11.68, 3.60, 11.92], FLOOR_H + 1.10, FLOOR_H + 1.16, 'trim')):
     site_boxes.append({'r': r, 'y': [y0, y1], 'm': m})
 # Terrain is cut over the yard and ramp (convex pieces, outer wall faces).
-cut_polys = [box(28.73, -15.40, 38.58, -3.12), Polygon([(28.73, -15.40), (35.33, -15.40), (35.33, -24.70), (33.48, -27.66), (28.73, -27.66)])]
+cut_polys = [box(28.73, -15.40, 38.58, -3.12), Polygon([(28.73, -15.40), (35.33, -15.40), (35.33, -24.62)] + [(x, y) for x, y, _ in reversed(RAMP_EDGE)] + [(28.73, -28.98)])]
 site_cuts = [[world(q) for q in list(t.exterior.coords)[:-1]] for P in cut_polys for t in constrained_delaunay_triangles(P).geoms if t.area > 1e-4]
 
 out = {
