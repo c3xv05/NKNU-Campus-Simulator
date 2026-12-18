@@ -91,6 +91,7 @@ import {roadLabels} from './road-names.js';
 import {buildRoomIndex,prepareIndex,searchRooms,roomSpot,findRoom} from './room-search.js';
 import {createDayNight,formatHour} from './day-night.js';
 import {mountStoryEvents} from './campus-events.js';
+import {mountCampusLife,findFreeSpot} from './campus-life.js';
 import {addStreetLamps} from './street-lamps.js';
 import {createAmbientAudio} from './ambient-audio.js';
 import {CAMPUS_ARRIVAL,ROUTES,SHUTTLE_READER_RADIUS,routeAllows,gateSide,withinGate,departCampus,readFresh,saveTimePref,readTimePref,saveAudioPref,readAudioPref,formatTripSummary} from './campus-link.js';
@@ -986,10 +987,26 @@ function frame(now){
  }else if(eye){}else if(pitch<0)cam.lookAt(player.position.x,player.position.y+1.1-pitch*20,player.position.z);
  else cam.lookAt(player.position.x,player.position.y+1.1,player.position.z);
  coordinateDisplay.update(now);siteDetails.update(now,cam.position,focus);buildingRendering.update(viewCenter.x,viewCenter.z,now);garageCars.updateVisibility(cam.position.x,cam.position.z,drivingCar,!!aerial.floorInfo);if(inCarCockpit&&drivingCar&&!drivingCar.spec.ownCockpit)drivingCar.mesh.visible=false;landscapeGroup.userData.updateView?.(cam.position,focus);minimap();campusMap.update();renderer.render(scene,cam);perfStats();quality.tick(now);
-storyEvents.update(now);
+campusLife.update(now,dayNight.hour(),player.position);storyEvents.update(now);
 }
 // 2026-12-17 校園事件卡：只在步行／騎車／開車遊玩中觸發，空中觀察、地圖、開發者面板開啟時暫停。
-const storyEvents=mountStoryEvents({campus:'yanchao',getState:()=>({x:player.position.x,z:player.position.z,y:player.position.y,hour:dayNight.hour(),mode:drivingCar?'car':motion.riding?'scooter':'walk',blocked:!active||aerial.enabled||document.getElementById('mapDialog').open||!!window.campusDeveloper?.isOpen?.()})});
+// 2026-12-18 動物與固定站點 NPC（campus-life.js）：校犬夜間沿詠霽路巡邏、映月湖畔青蛙、大門外送員、圖資大樓前奶蛙立牌。
+const campusLife=(()=>{
+ const free=(x,z)=>!obstacles.some(b=>distanceToRing(x,z,b.ring)<2.2)&&!campus.water.some(w=>distanceToRing(x,z,w.ring)<1.5);
+ const ref=roadNetwork.nearest(-225.76,-33.59,true),route=ref?.segment.route,segs=route?roadNetwork.segments.filter(s=>s.route===route):[];
+ const line=segs.flatMap((s,i)=>i?[[s.b.x,s.b.z]]:[[s.a.x,s.a.z],[s.b.x,s.b.z]]).filter(p=>Math.hypot(p[0]+225.76,p[1]+33.59)<90);
+ const dogPath=line.length>1?[...line,...line.slice(1,-1).reverse()]:null;
+ const lake=campus.water.find(w=>w.name==='映月湖'),frogHomes=[];
+ if(lake){const cx=lake.ring.reduce((a,p)=>a+p[0],0)/lake.ring.length,cz=lake.ring.reduce((a,p)=>a+p[1],0)/lake.ring.length;
+  for(const p of lake.ring){const d=Math.hypot(p[0]-cx,p[1]-cz)||1,x=p[0]+(p[0]-cx)/d*2.2,z=p[1]+(p[1]-cz)/d*2.2;if(free(x,z)&&frogHomes.length<4)frogHomes.push([x,z]);}}
+ const g=roadNetwork.nearest(-279,505,true),seg=g?.segment,gx=seg?seg.a.x+seg.dx*g.t:-279,gz=seg?seg.a.z+seg.dz*g.t:505,len=seg?Math.hypot(seg.dx,seg.dz)||1:1,off=seg?seg.width/2-1.2:0;
+ const delivery={at:[gx-(seg?seg.dz/len:0)*off,gz+(seg?seg.dx/len:0)*off],heading:seg?Math.atan2(-seg.dx,-seg.dz):0,hours:[22,2]};
+ const lib=findFreeSpot(-14.75,-44.25,free,{min:2.5,max:12,prefer:Math.atan2(-44.25+57,-14.75-45)})||[-12,-42];
+ return mountCampusLife(THREE,{scene,campus:'yanchao',groundAt:walkHeight,spots:{dogPath,frogHomes,delivery,
+  milkFrog:{default:'library',spots:{library:[lib[0],lib[1],Math.atan2(-(lib[0]-45),-(lib[1]+57))+Math.PI]}}}});
+})();
+const storyEvents=mountStoryEvents({campus:'yanchao',getState:()=>({x:player.position.x,z:player.position.z,y:player.position.y,hour:dayNight.hour(),mode:drivingCar?'car':motion.riding?'scooter':'walk',blocked:!active||aerial.enabled||document.getElementById('mapDialog').open||!!window.campusDeveloper?.isOpen?.()}),getAnchor:campusLife.anchor,
+ onChoice:(id,i)=>{if(id==='YC_29'&&i===1)campusLife.moveMilkFrog(null,.35);}});
 requestAnimationFrame(frame);
 performance.measure('campus-load-ready');
 setLoadProgress(100,'載入完成');

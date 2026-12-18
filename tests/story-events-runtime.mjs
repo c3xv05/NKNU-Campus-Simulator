@@ -6,8 +6,9 @@ const draft=JSON.parse(readFileSync(new URL('../docs/research/story-events-draft
 const review=JSON.parse(readFileSync(new URL('../docs/research/story-events-review.json',import.meta.url))).events;
 const ids=new Set(Object.values(draft.campuses).flat().map(e=>e.id));
 assert.equal(new Set(IMPLEMENTED_IDS).size,IMPLEMENTED_IDS.length,'each event triggers once');
-for(const id of IMPLEMENTED_IDS){assert(ids.has(id),id);assert(!review[id].verify,id+' 待查證事件不上線');}
-for(const id of ['HP_27','HP_30','HP_23','HP_24','HP_03','HP_26','HP_13','YC_29','YC_14'])assert(!IMPLEMENTED_IDS.includes(id),id+' 不在這一批');
+const USER_EXCEPTIONS=['HP_13','YC_29'];   // 2026-12-18 使用者：奶蛙立牌未查證，但要做出來（期末專案）
+for(const id of IMPLEMENTED_IDS){assert(ids.has(id),id);assert(!review[id].verify||USER_EXCEPTIONS.includes(id),id+' 待查證事件不上線');}
+for(const id of ['HP_27','HP_30','HP_23','HP_24','HP_07','HP_14','YC_14','YC_04','YC_16'])assert(!IMPLEMENTED_IDS.includes(id),id+' 不在這一批');
 assert(inHours(23,[22,2])&&inHours(1,[22,2])&&!inHours(12,[22,2])&&inHours(16.8,[16.75,17.5]));
 const today='2026-12-17',S=(o)=>({x:0,z:0,y:0,hour:12,mode:'walk',blocked:false,today,...o});
 { // place + hours + gap + once per day
@@ -24,8 +25,10 @@ const today='2026-12-17',S=(o)=>({x:0,z:0,y:0,hour:12,mode:'walk',blocked:false,
  assert.equal(d.step(S({t:30,x:-279,z:512,mode:'walk'})),null,'scooter only');
  assert.equal(d.step(S({t:31,x:-279,z:512,mode:'scooter'})).id,'YC_03');
  const d2=createStoryDirector({campus:'yanchao',triggers:STORY_TRIGGERS.yanchao.filter(t=>t.id==='YC_07')});
- for(let t=30;t<60;t++)assert.equal(d2.step(S({t,y:(t-30)*.2})),null);
- assert.equal(d2.step(S({t:80,y:11})).id,'YC_07','10 m climb on foot');
+ for(let t=30;t<80;t++)assert.equal(d2.step(S({t,x:t-30,y:(t-30)*.2})),null);
+ assert.equal(d2.step(S({t:80,x:50,y:10.2})).id,'YC_07','10 m climb on foot');
+ const d4=createStoryDirector({campus:'yanchao',triggers:STORY_TRIGGERS.yanchao.filter(t=>t.id==='YC_07')});
+ d4.step(S({t:30,y:0}));assert.equal(d4.step(S({t:31,x:200,y:20})),null,'teleport is not a climb');assert.equal(d4.step(S({t:32,x:200.5,y:20.1})),null);
  const d3=createStoryDirector({campus:'yanchao',triggers:STORY_TRIGGERS.yanchao.filter(t=>t.id==='YC_07')});
  d3.step(S({t:30,y:0,mode:'scooter'}));assert.equal(d3.step(S({t:40,y:12,mode:'scooter'})),null,'riding does not count');
 }
@@ -34,6 +37,11 @@ const today='2026-12-17',S=(o)=>({x:0,z:0,y:0,hour:12,mode:'walk',blocked:false,
  const d2=createStoryDirector({campus:'yanchao',store:d.store});assert.notEqual(d2.step(S({t:3.5,today:'2027-01-01'}))?.id,'YC_02','first visit only once ever');
  const h=createStoryDirector({campus:'heping',arrivedFrom:'yanchao'});assert.equal(h.step(S({t:4,hour:3})).id,'YC_12');
  const r=createStoryDirector({campus:'heping',random:()=>0});assert.equal(r.step(S({t:STORY_TIMING.randomAfter+1,hour:3,blocked:true})),null);assert.equal(r.step(S({t:STORY_TIMING.randomAfter+1,hour:3})).id,'HP_25');
+}
+{ // anchors: moving / time-limited NPCs and animals
+ let dog=null;const d=createStoryDirector({campus:'yanchao',triggers:STORY_TRIGGERS.yanchao.filter(t=>t.id==='YC_08'),getAnchor:n=>n==='dog'?dog:null});
+ assert.equal(d.step(S({t:30,x:10,z:10})),null,'dog not out');dog=[100,100];assert.equal(d.step(S({t:31,x:10,z:10})),null,'too far');
+ dog=[12,13];assert.equal(d.step(S({t:32,x:10,z:10,mode:'scooter'})),null,'walk only');assert.equal(d.step(S({t:33,x:10,z:10})).id,'YC_08');
 }
 assert.deepEqual(readStore({getItem:()=>'{bad'}),{seen:{},log:[]});
 assert.deepEqual(effectChips({money:-45,mood:15,energy:0}).map(c=>c.text),['心情 +15','金錢 -45']);

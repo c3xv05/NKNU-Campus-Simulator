@@ -11,19 +11,23 @@ export function writeStore(storage,store){try{storage?.setItem(STORY_STORE_KEY,J
 
 // Pure director: call step(state) every frame or so; returns the trigger to show, or null.
 // state = {t: seconds since play started, x, z, y, hour, mode: 'walk'|'scooter'|'car', blocked, today}
-export function createStoryDirector({campus,triggers=STORY_TRIGGERS[campus]||[],store={seen:{},log:[]},timing=STORY_TIMING,arrivedFrom=null,random=Math.random}){
+export function createStoryDirector({campus,triggers=STORY_TRIGGERS[campus]||[],store={seen:{},log:[]},timing=STORY_TIMING,arrivedFrom=null,random=Math.random,getAnchor=()=>null}){
  let lastCard=-Infinity,arrivalDone=false;const climb=[];
  const seenToday=(t,today)=>t.kind==='first'?!!store.seen[t.id]:store.seen[t.id]===today;
  function matches(t,s){
   if(t.mode&&t.mode!==s.mode)return false;
   if(t.hours&&!inHours(s.hour,t.hours))return false;
-  if(t.at&&Math.hypot(s.x-t.at[0],s.z-t.at[1])>t.r)return false;
+  const at=t.anchor?getAnchor(t.anchor):t.at;   // anchor = a moving or time-limited NPC / animal / standee (campus-life.js)
+  if(t.anchor&&!at)return false;
+  if(at&&Math.hypot(s.x-at[0],s.z-at[1])>t.r)return false;
   if(t.kind==='climb'){const lo=Math.min(...climb.map(c=>c.y));return climb.length>1&&s.y-lo>=(t.rise||10);}
   return true;
  }
  function step(s){
   const today=s.today||dayKey();
-  if(s.mode==='walk'&&!s.blocked){climb.push({t:s.t,y:s.y});}else climb.length=0;
+  // A teleport (fast travel, map jump) is not walking uphill: drop the climb history on any jump.
+  const prev=climb[climb.length-1];if(prev&&(Math.hypot(s.x-prev.x,s.z-prev.z)>12||Math.abs(s.y-prev.y)>3))climb.length=0;
+  if(s.mode==='walk'&&!s.blocked){climb.push({t:s.t,x:s.x,z:s.z,y:s.y});}else climb.length=0;
   const win=(triggers.find(t=>t.kind==='climb')?.seconds)||90;while(climb.length&&s.t-climb[0].t>win)climb.shift();
   if(s.blocked)return null;
   const open=triggers.filter(t=>!seenToday(t,today));
@@ -50,8 +54,8 @@ const CSS=`.story-card{position:fixed;left:50%;top:64px;transform:translate(-50%
 @media(max-width:600px){.story-card{top:auto;bottom:calc(env(safe-area-inset-bottom) + 190px);font-size:13.5px}.story-card h3{font-size:16px}}`;
 
 // Browser side: loads the drafts, runs the director and shows the card.
-export function mountStoryEvents({campus,getState,arrivedFrom=null,storage=globalThis.localStorage,draftUrl='./docs/research/story-events-draft.json'}){
- const store=readStore(storage),director=createStoryDirector({campus,store,arrivedFrom});
+export function mountStoryEvents({campus,getState,arrivedFrom=null,getAnchor,onChoice,storage=globalThis.localStorage,draftUrl='./docs/research/story-events-draft.json'}){
+ const store=readStore(storage),director=createStoryDirector({campus,store,arrivedFrom,getAnchor});
  let events=null,card=null,showing=null,lastStep=0,playTime=0;
  fetch(draftUrl).then(r=>r.ok?r.json():null).then(d=>{if(!d)return;events=new Map();for(const list of Object.values(d.campuses||{}))for(const e of list)events.set(e.id,e);}).catch(()=>{});
  if(!document.getElementById('story-card-css')){const st=document.createElement('style');st.id='story-card-css';st.textContent=CSS;document.head.append(st);}
@@ -67,7 +71,7 @@ export function mountStoryEvents({campus,getState,arrivedFrom=null,storage=globa
   e.choices.forEach((c,i)=>{const b=el('button',null,c.text);b.type='button';b.setAttribute('aria-pressed','false');b.onclick=()=>{
    [...choices.children].forEach((o,j)=>{o.disabled=true;o.setAttribute('aria-pressed',String(i===j));});
    const chips=effectChips(c.effects);result.replaceChildren(...(chips.length?chips.map(f=>el('span','sc-chip '+(f.value>0?'plus':'minus'),f.text)):[el('span','sc-chip','沒有數值變化')]));
-   director.markSeen(e.id,i);writeStore(storage,store);const id=e.id;setTimeout(()=>{if(showing===id)close();},4200);};choices.append(b);});
+   director.markSeen(e.id,i);writeStore(storage,store);try{onChoice?.(e.id,i);}catch{}const id=e.id;setTimeout(()=>{if(showing===id)close();},4200);};choices.append(b);});
   card.append(top,el('h3',null,e.title),el('p',null,e.description),choices,result);document.body.append(card);requestAnimationFrame(()=>card?.classList.add('show'));return true;
  }
  function update(now=performance.now()){

@@ -10,6 +10,7 @@ import {createFloorCut,buildingFloors} from './developer-floorcut.js';
 import {buildRoomIndex,searchRooms,findRoom,roomSpot} from './room-search.js';
 import {createDayNight,formatHour} from './day-night.js';
 import {mountStoryEvents} from './campus-events.js';
+import {mountCampusLife,findFreeSpot} from './campus-life.js';
 import {createAmbientAudio} from './ambient-audio.js';
 import {isDeveloper} from './developer-auth.js';
 import {mountDeveloperCoordinates} from './developer-coordinates.js';
@@ -576,9 +577,25 @@ async function start(){
   if(dayNight.state.mode==='real'&&now>clockAt){clockAt=now+15000;$('timeNow').textContent='目前校園時間 '+formatHour(dayNight.hour())+'（依你的裝置時鐘）';}
   $('speed').textContent=aerial?`飛行 ${Math.round(aerialHeight)} m`:driving||riding?`${Math.abs(speed*3.6).toFixed(0)} km/h`:firstPerson()?'第一人稱':'步行';
   coordinates.update(now);drawMaps();renderer.render(scene,camera);perfStats();quality.tick(now);
-  storyEvents.update(now);
+  campusLife.update(now,dayNight.hour(),player.position);storyEvents.update(now);
  }
  // 2026-12-17 校園事件卡（和平）：從燕巢抵達時可出現 YC_12；空中觀察與對話框開啟時暫停。
- const storyEvents=mountStoryEvents({campus:'heping',arrivedFrom:arrival?'yanchao':null,getState:()=>({x:player.position.x,z:player.position.z,y:player.position.y,hour:dayNight.hour(),mode:driving?'car':riding?'scooter':'walk',blocked:!active||aerial||mapDialog.open||roomDialog.open||!!window.campusDeveloper?.isOpen?.()})});
+ // 2026-12-18 動物與固定站點 NPC（campus-life.js）：文學大樓旁松鼠與鴿子、教育大樓前教程生、活動中心社團攤位、校門外送員、愛閱館奶蛙立牌。
+ const campusLife=(()=>{
+  const used=[],at=name=>data.places.find(p=>p.name===name)?.position;
+  // People and the standee stand on paved walkways (tile); animals on grass or paving; never on a road.
+  const free=kinds=>(x,z)=>!world.blocked(x,z,1.6)&&kinds.includes(world.groundKind(x,z))&&used.every(u=>Math.hypot(x-u[0],z-u[1])>4);
+  const pick=(name,opts={},kinds=['tile'])=>{const c=at(name);if(!c)return null;const p=findFreeSpot(c[0],c[1],free(kinds),{min:8,max:40,...opts})||findFreeSpot(c[0],c[1],free(['tile','soft']),{min:8,max:40,...opts});if(p)used.push(p);return p;};
+  // away/toward: headings for avatars (front = -z); the standee's printed face is +z, hence +π for it.
+  const away=(p,name)=>{const c=at(name);return Math.atan2(-(p[0]-c[0]),-(p[1]-c[1]));},toward=(p,name)=>away(p,name)+Math.PI;
+  const squirrel=pick('文學大樓',{},['soft']),pigeons=pick('文學大樓',{prefer:Math.PI},['tile','soft']),trainee=pick('教育大樓'),booth=pick('活動中心'),aiyue=pick('愛閱館'),activity=pick('活動中心',{prefer:Math.PI});
+  const gateSpot=findFreeSpot(-128,-8,free(['tile','soft']),{min:1,max:14});if(gateSpot)used.push(gateSpot);
+  return mountCampusLife(THREE,{scene,campus:'heping',groundAt:()=>0,spots:{squirrelHome:squirrel,pigeonHome:pigeons,
+   trainee:trainee&&{at:trainee,face:toward(trainee,'教育大樓')},booth:booth&&{at:booth,face:away(booth,'活動中心')},
+   delivery:gateSpot&&{at:gateSpot,heading:Math.atan2(-.924,.383),hours:[22.5,1]},
+   milkFrog:aiyue&&{default:'aiyue',spots:{aiyue:[aiyue[0],aiyue[1],away(aiyue,'愛閱館')+Math.PI],...(activity?{activity:[activity[0],activity[1],away(activity,'活動中心')+Math.PI]}:{})}}}});
+ })();
+ const storyEvents=mountStoryEvents({campus:'heping',arrivedFrom:arrival?'yanchao':null,getState:()=>({x:player.position.x,z:player.position.z,y:player.position.y,hour:dayNight.hour(),mode:driving?'car':riding?'scooter':'walk',blocked:!active||aerial||mapDialog.open||roomDialog.open||!!window.campusDeveloper?.isOpen?.()}),getAnchor:campusLife.anchor,
+  onChoice:(id,i)=>{if(id==='HP_13'&&i===1)campusLife.moveMilkFrog('activity');}});
  drawMaps();requestAnimationFrame(animate);
 }

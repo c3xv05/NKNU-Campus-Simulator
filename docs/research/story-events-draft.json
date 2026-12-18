@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "status": "draft-not-implemented",
   "received": "2026-12-17",
-  "note": "使用者提供的事件草稿原文（僅將排版改為一則一行）。尚未實作、尚未查證；整理與可行性見 story-events.md。",
+  "note": "使用者提供的事件草稿原文（僅將排版改為一則一行；2026-12-18 依使用者同意把 HP_15 選項一「分牠一小塊餅皮，獲得松鼠的祝福」改為不餵食）。尚未實作、尚未查證；整理與可行性見 story-events.md。",
   "total_events": 60,
   "campuses": {
     "heping": [
@@ -21,7 +21,7 @@
       {"id":"HP_12","campus":"和平校區","category":"校園日常","title":"學生證「一卡通萬能鑰匙」遺忘危機","description":"走到教室門口刷卡才發現今天出門忘記帶學生證，沒有它連借教室和圖書館印講義都成問題。","choices":[{"text":"拜託同班同學幫忙刷卡救急","effects":{"social":5,"mood":-5}},{"text":"衝回宿舍拿證順便補眠十分鐘","effects":{"energy":-10,"academic":-5}}]},
       {"id":"HP_13","campus":"和平校區","category":"校園迷因","title":"「流動奶蛙」立牌校園尋寶","description":"最近全台大學最紅的巨型「奶蛙」人形立牌竟然出現在和平校區愛閱館門口！","choices":[{"text":"立刻合照發限動跟上時事","effects":{"social":15,"mood":15}},{"text":"跟同學合力把奶蛙搬去活動中心藏起來","effects":{"energy":-10,"social":20,"mood":10}}]},
       {"id":"HP_14","campus":"和平校區","category":"校園地標","title":"校門口大字石碑的拍照儀式感","description":"平常路過都不會多看一眼的校門口「國立高雄師範大學」石碑，今天突然擠滿了穿著學士服排隊拍照的人。","choices":[{"text":"主動幫學長姐拍一張完美構圖合照","effects":{"social":10,"mood":10}},{"text":"默默走過並期待自己畢業的那天","effects":{"academic":5,"mood":5}}]},
-      {"id":"HP_15","campus":"和平校區","category":"校園生態","title":"和平校區真．校霸：胖松鼠與鴿子","description":"早晨走在文學大樓旁，一隻圓滾滾的松鼠直接擋在人行道中央，眼神死死盯著你手裡的蛋餅。","choices":[{"text":"分牠一小塊餅皮，獲得松鼠的祝福","effects":{"mood":15,"energy":-2}},{"text":"護食快步通過，被松鼠瞪了一眼","effects":{"energy":5,"mood":-3}}]},
+      {"id":"HP_15","campus":"和平校區","category":"校園生態","title":"和平校區真．校霸：胖松鼠與鴿子","description":"早晨走在文學大樓旁，一隻圓滾滾的松鼠直接擋在人行道中央，眼神死死盯著你手裡的蛋餅。","choices":[{"text":"拍張照，保持距離從旁邊繞過去","effects":{"mood":15,"energy":-2}},{"text":"護食快步通過，被松鼠瞪了一眼","effects":{"energy":5,"mood":-3}}]},
       {"id":"HP_16","campus":"和平校區","category":"社團活動","title":"椰林大道「社團傳單轟炸」走位考驗","description":"開學初的社團博覽會，熱舞社、吉他社與各地友會的學長姐夾道歡迎，傳單像雪片般飛來。","choices":[{"text":"施展S型走位與「我已經大四了」結界","effects":{"energy":-5,"mood":5}},{"text":"熱情接下傳單並加入社團體驗","effects":{"social":20,"money":-100}}]},
       {"id":"HP_17","campus":"和平校區","category":"天氣與環境","title":"高雄「物理性防曬」大作戰","description":"即使日曆已經翻到 12 月，高雄中午的太陽依然毒辣，校園裡撐著陽傘的男同學隨處可見。","choices":[{"text":"跟上在地文化，大方撐起抗UV陽傘","effects":{"energy":5,"mood":5}},{"text":"硬漢不撐傘，直接接受南台灣陽光洗禮","effects":{"energy":-10,"mood":-5}}]},
       {"id":"HP_18","campus":"和平校區","category":"校園吉祥物","title":"遇見官方吉祥物「平平」彩蛋","description":"在校園活動攤位上看到代表和平校區的燕子吉祥物「平平」周邊，跟官網上的『AI 平平燕燕』長得一模一樣。","choices":[{"text":"拍照打卡解鎖隱藏校園吉祥物圖鑑","effects":{"mood":12,"social":8}},{"text":"研究一下學校的 AI 系統怎麼用","effects":{"academic":8}}]},
