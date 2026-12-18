@@ -9,6 +9,7 @@
   - 399908546 改為駛入屋頂下；平台地坪對齊下車處路面（約 141.6 m）。
   - 詳見 `buildings/wencui/README.md`。
 - 柏油與 road-regions 以 `REBUILD_WINDOW=-270,-68,-240,-36` 局部重建，`sidewalk-sections` 與 `wencui-arrival` 的 `restoredLine` 同步更新。
+- 合併最新 main 後，以 `scripts/build-yongji-corner-lines.py` 重新產生路口轉角白線；只有 399908546 路口的兩條白線改變。
 - 驗證：`tests/wencui-site.mjs` 增加矩形、車道終點在屋頂下、柱子障礙的檢查；node 測試只剩原本就失敗的 3 個。瀏覽器截圖已檢查俯瞰、車道與屋頂下。
 
 ## 2026-12-12（文萃樓實際輪廓、光達地形修正、東北停車場）
