@@ -31,6 +31,7 @@
 | 項目 | 用在哪裡 | 授權／條款 | 義務與提醒 | 風險 |
 |---|---|---|---|---|
 | OpenStreetMap（燕巢、和平輪廓；道路標記；沿路地標；國道速限） | `data/`、`campuses/heping/source/osm.json`、`routes/` | ODbL 1.0 | 標示「© OpenStreetMap contributors」；**衍生資料庫須以相同授權提供**。本倉庫為公開倉庫，與此方向一致；若日後改為不公開或附加限制，需先確認。 | 中 |
+| Overture Maps Foundation（transportation、base、divisions；衍生自 OpenStreetMap） | `routes/basemap.json`（兩校區路程的 2D 地圖底圖） | 這三個主題為 ODbL 1.0 | 地圖上標示「© OpenStreetMap contributors · Overture Maps」；衍生資料庫義務同 OSM。 | 低 |
 | Mapzen Terrain Tiles（AWS）／USGS SRTM | `data/elevation.json` | 美國政府資料＋Mapzen 標示要求（見 tilezen/joerd attribution.md） | 保留標示文字（已在 SOURCES.md 與 credits.html）。 | 低 |
 | OSRM 公開示範伺服器 | `routes/source/*-osrm.json`（一次性取回後存檔） | 資料為 OSM（ODbL）；示範伺服器有使用政策 | 路線已存檔，遊戲執行時不連線。若要做成需大量重新查詢的功能，需改用自架或付費服務。 | 低 |
 | 國土測繪中心（NLSC）通用版電子地圖與 2023 正射影像 | 對位建築與道路的**參考**；`routes/overview.jpg` 等預覽圖可能含 EMAP 底圖 | **待確認**：需讀該服務的使用條款，確認是否允許描繪對位、以及能否把含底圖的截圖放進公開倉庫 | 倉庫內未找到正射影像檔本身。預覽圖若含底圖，建議先確認條款，或換成不含底圖的截圖。 | 中 |

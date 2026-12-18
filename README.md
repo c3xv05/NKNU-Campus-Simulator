@@ -14,6 +14,15 @@
 
 新增驗證：`node tests/room-search.mjs`、`node tests/day-night.mjs`。
 
+## 自動導覽（2026-12-17）
+
+- 封面按「🎬 觀看自動導覽」、遊戲中按左側「🎬 自動導覽」或 **G** 開始。相機從校門出發，依序飛過映月湖、霽遠樓、歸燕食巢、詠絮樓、致理／高斯／寰宇廣場、生科 A／B 館、科技大樓、燕窩、操場、碧茵湖、圖資大樓，最後拉到全校全景，共 13 站、約 3 分鐘；每站有字卡介紹。
+- 導覽中：空白鍵暫停、←／→ 上一站／下一站、Esc 或 G 結束；手機用右下角按鈕。角色不會移動，結束後鏡頭回到原位。
+- 展示用網址：`?tour=1` 開頁直接播一次，`?tour=loop` 重複播放（展場待機畫面）；可加 `&time=15` 固定白天，例如 `index.html?tour=loop&time=15`。自動播放時音效要等觀眾點一下畫面才會開。
+- 站點與字卡在 `campus-tour.js` 的 `TOUR_STOPS`，依名稱從 `data/campus.json` 找位置，建築搬動後會跟著走。字卡描述的是模擬器的建模方式，不是校方資料。
+
+新增驗證：`node tests/campus-tour.mjs`、`node tests/campus-tour-browser.mjs`（需 `THREE_DIR`，見檔案開頭）。
+
 ## 本機執行
 
 ```sh

@@ -6,12 +6,13 @@ export const s06Planter={
  road:293423729,
  side:-1,
  from:182.5,   // end of the Huanyu T platform bar (154.5-182.5 m); the sidewalk meets it unshifted
- taper:10,     // smooth ease from 0 to the full setback so the walkway edge never jumps
+ taper:16,     // smooth ease from 0 to the full setback so the walkway edge never jumps (10 m until 2026-12-11)
  to:285,       // inside the S21 mouth (S21 meets S06 at 286.6 m; the asphalt there removes the sidewalk 282.9-287.2 m)
  width:1,
  rise:.11      // grass top above the road surface; the walkway is 0.15 above, so its curb face shows 4 cm
 };
-const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+// Smootherstep (zero slope and curvature at both ends, user 2026-12-11: no corner where the walkway leaves the kerb).
+const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*t*(t*(6*t-15)+10);};
 // Setback of the sidewalk inner edge at both ends of a route segment. A segment that crosses `to` holds its start value so
 // the cut falls on a single section, inside the junction asphalt.
 export function setbackPair(osm,aDistance,bDistance,config=s06Planter){

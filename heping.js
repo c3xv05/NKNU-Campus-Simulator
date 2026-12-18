@@ -18,8 +18,11 @@ import {mountActionPad} from './action-pad.js';
 import {mountViewControls,loadFollow,easeAngle} from './view-controls.js';
 import {ringDistance} from './planar.js';
 import {buildVehicleMesh,SCHOOL_BUS} from './vehicles/garage-cars.js';
-import {CAMPUS_ARRIVAL,ROUTES,routeAllows,gateSide,withinGate,departCampus,readFresh,saveTimePref,readTimePref,saveAudioPref,readAudioPref,formatTripSummary} from './campus-link.js';
+import {createCockpit} from './drive-cockpit.js';
+import {mountDriveSettings,mountSteeringWheel} from './drive-controls.js';
+import {CAMPUS_ARRIVAL,ROUTES,HEPING_SHUTTLE_STOP,SHUTTLE_READER_RADIUS,routeAllows,gateSide,withinGate,departCampus,readFresh,saveTimePref,readTimePref,saveAudioPref,readAudioPref,formatTripSummary} from './campus-link.js';
 import {mountShuttleUI} from './shuttle-ui.js';
+import {addHepingShuttleStop} from './heping-shuttle-stop.js';
 
 const $=id=>document.getElementById(id);
 const INTERIOR_OSMS=[179221556,179221553,179221555];
@@ -101,11 +104,12 @@ async function start(){
  }
  // Main gate (和平一路側入口) and a visiting car (user 2026-12-04): the boundary is the air wall;
  // a driver near the gate may agree to go to Yanchao, which opens it for that car.
+ const shuttleStop=addHepingShuttleStop(THREE,scene,HEPING_SHUTTLE_STOP);
  const gate={open:false,leaving:false,route:null};let vcar=null,driving=false;
  const gateVehicle=()=>driving&&vcar?vcar.spec.id:riding?'scooter':null;
  const world=createHepingWorld(data,planSurfaces,{
   outsideOk:(x,z)=>gate.open&&!!gateVehicle()&&routeAllows(gate.route,gateVehicle())&&withinGate('heping',x,z)&&gateSide('heping',x,z).out<6,
-  extraBlocked:(x,z,r)=>!!vcar&&!driving&&Math.hypot(x-vcar.x,z-vcar.z)<vcar.spec.len/2+r,
+  extraBlocked:(x,z,r)=>(!!vcar&&!driving&&Math.hypot(x-vcar.x,z-vcar.z)<vcar.spec.len/2+r)||shuttleStop.blocked(x,z,r),
  });
  const hasInterior=new Set(planSurfaces.map(s=>String(s.osm)));
 
@@ -182,13 +186,18 @@ async function start(){
  mountMobileHud({tools:$('tools'),touchRight:$('touchright'),mobileControls:[],sheetItems:[$('top').querySelector('.campus-switcher')],travelMenu:$('travelMenu')});
  window.addEventListener('campus-developer-dialog',()=>stop());
 
- const stop=()=>{keys.clear();stick.x=stick.y=0;speed=0;$('knob').style.transform='';};
+ let carCockpit=null;
+ const driveSettings=mountDriveSettings($('tools'));
+ const steeringWheel=mountSteeringWheel({showPedals:true});
+ const useCampusWheel=()=>driveSettings.getSettings().campus==='wheel';
+ function disposeCarCockpit(){if(!carCockpit)return;scene.remove(carCockpit.group);carCockpit.dispose();carCockpit=null;}
+ const stop=()=>{keys.clear();stick.x=stick.y=0;speed=0;$('knob').style.transform='';steeringWheel.reset();};
  const updateProgress=()=>{$('progress').textContent=`已探索 ${visits.size} / ${data.buildings.length} 個地標`;};updateProgress();
 
  // First-person & indoor auto-switch
- const firstPerson=()=>view.first&&!aerial&&!riding&&!driving;
- function setFirstPerson(on){view.first=on;viewControls.setPerson(on);}
- function toggleView(){if(!active||aerial||$('mapDialog').open)return;if(riding||driving){showToast('駕駛時固定第三人稱');return;}setFirstPerson(!view.first);showToast(view.first?'第一人稱 · 拖曳環看':'第三人稱');}
+ const firstPerson=()=>view.first&&!aerial&&!riding;
+ function setFirstPerson(on){view.first=on;if(on&&driving){yaw=carMotion.heading;pitch=0;}viewControls.setPerson(on);}
+ function toggleView(){if(!active||aerial||$('mapDialog').open)return;if(riding){showToast('騎機車時固定第三人稱');return;}setFirstPerson(!view.first);showToast(view.first?(driving?'車內第一人稱 · 拖曳環看':'第一人稱 · 拖曳環看'):'第三人稱');}
  // Follow (跟隨前方): the camera swings back behind the walker/vehicle and walking turns the avatar;
  // custom (自訂) keeps the dragged camera angle and walking moves relative to the camera.
  view.follow=loadFollow();
@@ -253,13 +262,19 @@ async function start(){
  function saveCar(){try{if(vcar)sessionStorage.setItem(PARK_KEY,JSON.stringify({vehicle:vcar.spec.id,color:vcar.color,x:vcar.x,z:vcar.z,yaw:vcar.yaw}));else sessionStorage.removeItem(PARK_KEY);}catch{}}
  function enterCar(){
   if(!vcar||aerial)return;if(riding)toggleRide();
+  disposeCarCockpit();
+  vcar.steerSmooth=0;
   driving=true;carMotion.speed=0;carMotion.heading=vcar.yaw;player.position.set(vcar.x,0,vcar.z);yaw=vcar.yaw;
-  if(view.first)setFirstPerson(false);stop();
+  carCockpit=createCockpit(THREE,vcar.spec,vcar.color??vcar.spec.paint??vcar.spec.colors?.[0]??0x5c6f78);
+  scene.add(carCockpit.group);
+  steeringWheel.setVisible(useCampusWheel());
+  stop();
   $('ride').textContent='🚗 下車步行';$('ride').setAttribute('aria-pressed','true');
-  showToast(`已上車駕駛：${vcar.spec.label}（W/S 加減速 · A/D 轉向 · E 下車）`,3000);
+  showToast(`已上車駕駛：${vcar.spec.label}（V 切換車內視角 · 左上「⚙ 設定」可切方向盤 · E 下車）`,3200);
  }
  function exitCar(){
-  if(!driving)return;driving=false;carMotion.speed=0;gate.open=false;stop();
+  if(!driving)return;driving=false;carMotion.speed=0;gate.open=false;
+  vcar.mesh.visible=true;vcar.steerSmooth=0;disposeCarCockpit();steeringWheel.setVisible(false);stop();
   vcar.mesh.userData.headMat&&(vcar.mesh.userData.headMat.emissiveIntensity=.4);
   const lx=-Math.cos(vcar.yaw),lz=Math.sin(vcar.yaw),fx=-Math.sin(vcar.yaw),fz=-Math.cos(vcar.yaw),d=vcar.spec.len/2+.9;
   for(const [ox,oz] of [[lx*2.4,lz*2.4],[-lx*2.4,-lz*2.4],[-fx*d,-fz*d],[fx*d,fz*d]]){
@@ -274,11 +289,17 @@ async function start(){
   else if(throttle<-.05){if(m.speed>.4)m.speed=Math.max(0,m.speed+18*throttle*dt);else m.speed=Math.max(-5.5,m.speed+7.5*throttle*dt);}
   else m.speed-=Math.sign(m.speed)*Math.min(Math.abs(m.speed),5.5*dt);
   if(m.speed>maxF)m.speed=Math.max(maxF,m.speed-6*dt);
-  if(Math.abs(m.speed)>.15)m.heading-=steerIn*1.95*Math.min(1,Math.abs(m.speed)/3.2)*(m.speed>=0?1:-1)*dt;
+  const absV=Math.abs(m.speed);
+  vcar.steerSmooth=vcar.steerSmooth??0;
+  vcar.steerSmooth+=(steerIn-vcar.steerSmooth)*Math.min(1,dt*(absV>12?7.5:11.5));
+  if(absV>.15){
+   const speedSoften=Math.min(1,12.5/Math.max(12.5,absV));
+   m.heading-=vcar.steerSmooth*1.95*Math.min(1,absV/3.2)*speedSoften*(m.speed>=0?1:-1)*dt;
+  }
   if(!world.move(player.position,-Math.sin(m.heading)*m.speed*dt,-Math.cos(m.heading)*m.speed*dt,1.0,true))m.speed=0;
   vcar.x=player.position.x;vcar.z=player.position.z;vcar.yaw=m.heading;
   vcar.mesh.position.set(vcar.x,player.position.y,vcar.z);vcar.mesh.rotation.y=m.heading;player.rotation.y=m.heading;
-  vcar.steer+=(-steerIn*.42-vcar.steer)*Math.min(1,dt*10);const ud=vcar.mesh.userData;
+  vcar.steer+=(-vcar.steerSmooth*.42-vcar.steer)*Math.min(1,dt*10);const ud=vcar.mesh.userData;
   for(const p of ud.frontPivots||[])p.rotation.y=vcar.steer;for(const w of ud.spinMeshes||[])w.rotation.x-=m.speed*dt/(ud.wheelR||.33);
   if(ud.headMat)ud.headMat.emissiveIntensity=1.4;
  }
@@ -289,9 +310,10 @@ async function start(){
   saveAudioPref(audio.state.enabled,audio.state.volume);
   departCampus('heping','highway',{vehicle:'school-bus',color:0xf2f0ea,passenger:true,scheduleLabel:slot.label});
  }});
+ function nearShuttleReader(){const p=player.position,r=shuttleStop.reader;return Math.hypot(p.x-r.x,p.z-r.z)<SHUTTLE_READER_RADIUS&&Math.abs(p.y)<2.5;}
  function updateGate(){
   const p=player.position,side=gateSide('heping',p.x,p.z),near=withinGate('heping',p.x,p.z,.4)&&side.out>-30&&side.out<8,veh=gateVehicle();
-  shuttleUI.setVisible(active&&!aerial&&near&&!veh);
+  shuttleUI.setVisible(active&&!aerial&&nearShuttleReader()&&!veh);
   if(gate.open&&(!near||!veh||!routeAllows(gate.route,veh))){gate.open=false;gate.route=null;}
   if(gate.open&&!gate.leaving&&side.out>3&&withinGate('heping',p.x,p.z)){
    gate.leaving=true;
@@ -375,7 +397,7 @@ async function start(){
   sessionStorage.removeItem(CAMPUS_ARRIVAL);active=true;$('start').hidden=true;stop();
   const resumeAudio=()=>{audio.start();};addEventListener('pointerdown',resumeAudio,{once:true});addEventListener('keydown',resumeAudio,{once:true});
   const sum=formatTripSummary(arrival.trip);
-  if(arrival.passenger){const [x,z]=arrival.pos;player.position.set(x,0,z);orbit.set(x,0,z);yaw=arrival.heading;player.rotation.y=yaw;makeCar(SCHOOL_BUS.id,SCHOOL_BUS.colors[0],-122,-10,1.933);showToast('🚌 校車已抵達和平校區（已下車步行）'+(sum?' · '+sum:''),sum?5500:3000);}
+  if(arrival.passenger){const drop=shuttleStop.alighting;player.position.set(drop.x,0,drop.z);orbit.set(drop.x,0,drop.z);yaw=drop.heading;player.rotation.y=yaw;makeCar(SCHOOL_BUS.id,SCHOOL_BUS.colors[0],-122,-10,1.933);showToast('🚌 校車已抵達和平校區（校門圓環右半邊下車）'+(sum?' · '+sum:''),sum?5500:3000);}
   else if(arrival.vehicle==='scooter'){const [x,z]=arrival.pos;player.position.set(x,0,z);orbit.set(x,0,z);if(!riding)toggleRide();yaw=arrival.heading;player.rotation.y=yaw;speed=Math.min(10,Math.max(0,arrival.speed||0));showToast('已騎入和平校區'+(sum?' · '+sum:''),sum?5200:2600);}
   else if(makeCar(arrival.vehicle,arrival.color,arrival.pos[0],arrival.pos[1],arrival.heading)){enterCar();carMotion.speed=Math.max(0,arrival.speed||0);saveCar();showToast('已駛入和平校區：'+vcar.spec.label+(sum?' · '+sum:''),sum?5200:2600);}
  }else{
@@ -423,7 +445,7 @@ async function start(){
   keys.add(event.code);
  });
  function nearCar(){return vcar&&!driving&&!riding&&Math.hypot(player.position.x-vcar.x,player.position.z-vcar.z)<4;}
- function interact(){if(!active||aerial||mapDialog.open)return;if(driving)exitCar();else if(nearCar())enterCar();}
+ function interact(){if(!active||aerial||mapDialog.open)return;if(!gateVehicle()&&nearShuttleReader()){stop();shuttleUI.open();return;}if(driving)exitCar();else if(nearCar())enterCar();}
  function jump(){if(!active||aerial||air||driving||mapDialog.open||roomDialog.open)return;air=true;vy=riding?5.5:6.2;}
  addEventListener('keyup',event=>keys.delete(event.code));addEventListener('blur',stop);document.addEventListener('visibilitychange',stop);
  let drag=null;renderer.domElement.addEventListener('pointerdown',event=>{if(!active||mapDialog.open||roomDialog.open)return;drag={id:event.pointerId,x:event.clientX,y:event.clientY};renderer.domElement.setPointerCapture(event.pointerId);});
@@ -448,7 +470,17 @@ async function start(){
     if(keys.has('KeyQ')||keys.has('KeyE'))setAerialHeight(aerialHeight+((keys.has('KeyE')?1:0)-(keys.has('KeyQ')?1:0))*35*dt);
     speed=0;
    }else if(driving){
-    stepCar(dt,THREE.MathUtils.clamp(forward,-1,1),THREE.MathUtils.clamp(side+(keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0),-1,1));speed=carMotion.speed;
+    const wheelMode=useCampusWheel();
+    const keySteer=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0);
+    let carThrottle=THREE.MathUtils.clamp(forward,-1,1),carSteer=THREE.MathUtils.clamp(side+(keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0),-1,1);
+    if(wheelMode){
+     const sw=steeringWheel.step(dt,keySteer);
+     carSteer=sw.steer;
+     carThrottle=THREE.MathUtils.clamp((keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0)+sw.throttle,-1,1);
+    }
+    const prevHeading=carMotion.heading;
+    stepCar(dt,carThrottle,carSteer);speed=carMotion.speed;
+    if(firstPerson())yaw+=carMotion.heading-prevHeading;
    }else if(riding){
     speed=THREE.MathUtils.clamp(speed+forward*dt*5,-3,10);if(Math.abs(forward)<.05)speed*=Math.exp(-dt*2);player.rotation.y-=side*dt*1.4*Math.min(1,Math.abs(speed)/2);
     const h=player.rotation.y,dx=-Math.sin(h)*speed*dt,dz=-Math.cos(h)*speed*dt;
@@ -470,12 +502,13 @@ async function start(){
     speed=0;avatar.update?.(dt,walkSpeed);
    }
    updateIndoorView();updateGate();
-   actionPad.setMode(aerial?'aerial':driving?'drive':riding?'ride':'walk');actionPad.setSpeed((driving?carMotion.speed:speed)*3.6);actionPad.setAction(nearCar()?'上車':null);
+   actionPad.setMode(aerial?'aerial':driving?'drive':riding?'ride':'walk');actionPad.setSpeed((driving?carMotion.speed:speed)*3.6);actionPad.setAction(!gateVehicle()&&nearShuttleReader()?'刷卡搭車':nearCar()?'上車':null);
+   steeringWheel.setVisible(!aerial&&driving&&useCampusWheel());
    if(!aerial){
     const near=data.buildings.find(b=>ringDistance(player.position.x,player.position.z,b.ring)<12);
     if(near&&!visits.has(near.id)){visits.add(near.id);try{localStorage.setItem('nknu-heping-visited-v1',JSON.stringify([...visits]));}catch{}updateProgress();}
     const carNear=vcar&&!driving&&Math.hypot(player.position.x-vcar.x,player.position.z-vcar.z)<4;
-    if(time<=0&&driving)$('info').textContent=`駕駛中：${vcar.spec.label} · E 或 R 下車`;
+    if(time<=0&&driving)$('info').textContent=`駕駛中：${vcar.spec.label} · V 切換車內視角 · E 或 R 下車`;
     else if(time<=0&&carNear)$('info').textContent=`${vcar.spec.label} · 按 E 上車`;
     else if(time<=0)$('info').textContent=near?`${near.name} · ${hasInterior.has(String(near.osm??near.id))?'可步行進入室內':'外部量體'}`:'靠近建築查看名稱';
    }
@@ -493,19 +526,41 @@ async function start(){
   }
 
   // Camera
-  if(active&&view.follow&&!firstPerson()&&!aerial&&!drag&&now-lastLookAt>600)yaw=easeAngle(yaw,driving?carMotion.heading:player.rotation.y,dt,3);
-  viewControls.setPersonLocked(aerial||riding||driving);
+  const inCarCockpit=driving&&firstPerson();
+  if(active&&inCarCockpit&&!drag&&now-lastLookAt>900){yaw=easeAngle(yaw,carMotion.heading,dt,4);pitch+=(-pitch)*Math.min(1,dt*4);}
+  if(active&&view.follow&&!firstPerson()&&!aerial&&!drag&&now-lastLookAt>600){
+   const followRate=driving?THREE.MathUtils.lerp(3.5,7.5,Math.min(1,Math.abs(carMotion.speed)/22)):3;
+   yaw=easeAngle(yaw,driving?carMotion.heading:player.rotation.y,dt,followRate);
+  }
+  viewControls.setPersonLocked(aerial||riding);
   avatar.group.visible=!firstPerson()&&!driving;scooter.visible=riding&&!firstPerson();
+  if(vcar)vcar.mesh.visible=!inCarCockpit;
   if(aerial){
+   if(carCockpit)carCockpit.group.visible=false;
    target.set(orbit.x,0,orbit.z);
    const distance=aerialHeight*1.15;
    cameraTarget.set(orbit.x+Math.sin(yaw)*distance*.55,aerialHeight,orbit.z+Math.cos(yaw)*distance*.55);
    camera.position.copy(cameraTarget);camera.lookAt(target);
+  }else if(inCarCockpit){
+   const sp=vcar.spec,eyeH=sp.bus?2.15:sp.id==='super-truck'?1.48:(sp.limited||sp.style==='sports'||sp.style==='supercar')?1.16:1.32;
+   const eyeY=player.position.y+eyeH;
+   camera.position.set(player.position.x,eyeY,player.position.z);
+   camera.lookAt(player.position.x-Math.sin(yaw)*Math.cos(pitch),eyeY-Math.sin(pitch),player.position.z-Math.cos(yaw)*Math.cos(pitch));
+   if(carCockpit){
+    carCockpit.group.visible=true;
+    carCockpit.group.position.copy(camera.position);
+    carCockpit.group.rotation.order='YXZ';
+    carCockpit.group.rotation.set(0,carMotion.heading,0);
+    const gear=carMotion.speed<-.1?'R':Math.abs(carMotion.speed)<.05?'P':'D';
+    carCockpit.update({steer:vcar.steer,kmh:Math.abs(carMotion.speed)*3.6,limit:0,autopilot:false,gear,roadName:'和平校區',rain:false,night:dayNight.state.daylight<.45,dt});
+   }
   }else if(firstPerson()){
+   if(carCockpit)carCockpit.group.visible=false;
    const eyeY=player.position.y+1.6;
    camera.position.set(player.position.x,eyeY,player.position.z);
    camera.lookAt(player.position.x-Math.sin(yaw)*Math.cos(pitch),eyeY-Math.sin(pitch),player.position.z-Math.cos(yaw)*Math.cos(pitch));
   }else{
+   if(carCockpit)carCockpit.group.visible=false;
    target.set(player.position.x,player.position.y+1.6,player.position.z);
    const distance=driving?10.5:riding?8:5;
    cameraTarget.set(target.x+Math.sin(yaw)*distance*Math.cos(pitch),target.y+2+Math.sin(pitch)*distance,target.z+Math.cos(yaw)*distance*Math.cos(pitch));

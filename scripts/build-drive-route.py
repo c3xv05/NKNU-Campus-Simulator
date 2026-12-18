@@ -9,7 +9,7 @@ APPROXIMATIONS keyed by road name (see routes/README.md); OSRM only gives the li
 
 Usage: python scripts/build-drive-route.py highway
 """
-import json
+import base64, json
 import re, math, sys
 from pathlib import Path
 
@@ -21,28 +21,26 @@ RULES = {
     'highway': [
         ('', 'urban', 1, 30),            # campus access road (unnamed depart step)
         ('深中路', 'urban', 2, 60), ('深興路', 'urban', 2, 60), ('大仁路', 'urban', 2, 60),
-        ('橫山路', 'urban', 2, 60), ('嘉保路', 'urban', 1, 50),
+        ('橫山路', 'urban', 2, 60), ('嘉保路', 'urban', 2, 50),
         ('燕巢交流道', 'ramp', 1, 50),
         ('高雄支線', 'freeway', 2, 100),
         ('鼎金系統交流道', 'ramp', 2, 60),
         ('中山高速公路', 'freeway', 3, 100),
         ('高雄交流道', 'ramp', 2, 50),
-        ('中正一路', 'urban', 3, 60), ('輔仁路', 'urban', 1, 40),
-        # 四維一路 (eastern section, OSM tertiary two-way, untagged lanes) and 四維二路: the
-        # NLSC 2024 orthophoto shows a narrow street, one lane each way plus kerb parking.
+        ('中正一路', 'urban', 3, 50), ('五福一路', 'urban', 2, 50), ('輔仁路', 'urban', 1, 40),
         ('四維一路', 'urban', 1, 50), ('四維二路', 'urban', 1, 50), ('和平一路', 'urban', 2, 50),
         ('和平校區入口', 'urban', 1, 20),
     ],
     'highway-north': [
         ('', 'urban', 1, 20),            # campus access road (Heping entrance / Yanchao gate)
-        ('和平一路', 'urban', 2, 50), ('四維二路', 'urban', 1, 50), ('四維一路', 'urban', 1, 50),
+        ('和平一路', 'urban', 2, 50), ('五福一路', 'urban', 2, 50), ('四維二路', 'urban', 1, 50), ('四維一路', 'urban', 1, 50),
         ('輔仁路', 'urban', 1, 40), ('中正一路', 'urban', 3, 50),
         ('高雄交流道', 'ramp', 2, 40),
         ('中山高速公路', 'freeway', 3, 100),
         ('鼎金系統交流道', 'ramp', 2, 60),
         ('高雄支線', 'freeway', 2, 100),
         ('燕巢交流道', 'ramp', 1, 40),
-        ('嘉保路', 'urban', 1, 50),
+        ('嘉保路', 'urban', 2, 50),
         ('橫山路', 'urban', 2, 60), ('大仁路', 'urban', 2, 60), ('深興路', 'urban', 2, 60), ('深中路', 'urban', 2, 60),
         ('燕巢校區入口', 'urban', 1, 30),
     ],
@@ -216,6 +214,52 @@ ROUTE_TITLE = {
 }
 
 R = 6371008.8
+# Common frame of every drive route and ramp (user 2026-12-11: highway and surface roads on one
+# map): local tangent plane at the Yanchao gate, x east, z south, metres.
+FRAME_ORIGIN = (120.40432, 22.78178)
+ROAD_VCURVE = 30.0   # m, Gaussian vertical curve of every road's ground along it (model)
+ROAD_MAX_GRADE = 0.12
+_TERRAIN = None
+
+
+def terrain_height(x, z):
+    """Ground height (m) from routes/terrain.json, Catmull-Rom bicubic like drive-terrain.js."""
+    global _TERRAIN
+    if _TERRAIN is None:
+        d = json.loads((ROOT / 'routes/terrain.json').read_text())
+        nx, nz = d['nx'], d['nz']
+        grid, filled = [[0.0] * nx for _ in range(nz)], [False] * nz
+        for r, (a, b64) in enumerate(d['rows']):
+            if not b64:
+                continue
+            raw = base64.b64decode(b64)
+            vals = [int.from_bytes(raw[2 * i:2 * i + 2], 'little', signed=True) / 100 for i in range(len(raw) // 2)]
+            if not vals:
+                continue
+            filled[r] = True
+            grid[r] = [vals[max(0, min(len(vals) - 1, c - a))] for c in range(nx)]
+        for r in range(nz):
+            if filled[r]:
+                continue
+            k = 1
+            while not (r - k >= 0 and filled[r - k]) and not (r + k < nz and filled[r + k]) and k < nz:
+                k += 1
+            src = r - k if r - k >= 0 and filled[r - k] else r + k
+            if 0 <= src < nz:
+                grid[r] = list(grid[src])
+        _TERRAIN = (d, grid)
+    d, grid = _TERRAIN
+    nx, nz, cell = d['nx'], d['nz'], d['cell']
+    gx, gz = (x - d['x0']) / cell, (z - d['z0']) / cell
+    c, r = math.floor(gx), math.floor(gz)
+    def w(t):
+        return [((-0.5 * t + 1) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1, ((-1.5 * t + 2) * t + 0.5) * t, (0.5 * t - 0.5) * t * t]
+    wx, wz = w(gx - c), w(gz - r)
+    h = 0.0
+    for j in range(4):
+        row = grid[max(0, min(nz - 1, r - 1 + j))]
+        h += wz[j] * sum(wx[i] * row[max(0, min(nx - 1, c - 1 + i))] for i in range(4))
+    return h
 
 # Landmarks along the routes (user 2026-12-05): named OSM features from
 # routes/source/landmarks-osm.json (scripts/fetch-drive-landmarks.py) within LANDMARK_RANGE m of
@@ -437,6 +481,9 @@ def lane_counts(route_id, points, attrs, lon0, lat0):
     n = len(points)
     vals = osm_values(route_id, points, attrs, lon0, lat0, _osm_lanes)
     out = [v if v is not None else rules[i] for i, v in enumerate(vals)]
+    for i, a in enumerate(attrs):
+        if a['name'] == '嘉保路' and out[i] < rules[i]:
+            out[i] = rules[i]
     flag = [1 if v is not None else 0 for v in vals]
     # merge runs shorter than LANES_MIN_RUN (tagging seams, junction nodes) into the run before
     arc = [0.0]
@@ -640,6 +687,145 @@ def median_osm(route_id, points, attrs, lon0, lat0):
         ds = math.hypot(points[i + 1][0] - points[i][0], points[i + 1][1] - points[i][1])
         v[i] = min(v[i], v[i + 1] + ds * MEDIAN_OSM_RATE)
     return [v[i] if res[i] is not None else None for i in range(n)]
+
+
+# One map (user 2026-12-11): 國道北上 runs the same roads as 國道 the other way, but OSRM follows the
+# other carriageway, so its smoothed line lies 0-20 m beside 國道's and both drew a full two-way road
+# there (overlapping lanes, user 2026-12-12). Where the same named road (not a ramp) runs the other
+# way within TWIN_MAX m, the line is moved onto the twin's centre line and the heights follow it
+# (TWIN_FADE m transitions; both routes end on the same gate points, TWIN_END), so drive-network.js draws
+# that stretch once. Interchange ramps stay each route's own.
+TWIN = {'highway-north': 'highway'}
+TWIN_MAX = 20.0
+TWIN_FADE = 80.0
+TWIN_END = 20.0
+TWIN_ALIAS = {'燕巢校區入口': '校區聯絡道'}
+
+
+def twin_snap(route_id, points, attrs):
+    """Returns (points, attrs) with attrs['twin'] = the snap weight (0..1)."""
+    tid = TWIN.get(route_id)
+    if not tid:
+        return points, attrs
+    T = json.loads((ROOT / f'routes/{tid}/route.json').read_text())
+    tx_, tz_ = T['samples']['x'], T['samples']['z']
+    tname = [T['names'][k] for k in T['samples']['name']]
+    grid = {}
+    for i in range(len(tx_) - 1):
+        grid.setdefault((int(tx_[i] // 50), int(tz_[i] // 50)), []).append(i)
+    n = len(points)
+    hit = [None] * n
+    beside_ramp = [False] * n   # the twin route is on one of its ramps close by
+    for j in range(n):
+        x, z = points[j]
+        a, b = points[max(0, j - 3)], points[min(n - 1, j + 3)]
+        dx, dz = b[0] - a[0], b[1] - a[1]
+        L = math.hypot(dx, dz) or 1.0
+        best = None
+        for gx in range(int(x // 50) - 1, int(x // 50) + 2):
+            for gz in range(int(z // 50) - 1, int(z // 50) + 2):
+                for i in grid.get((gx, gz), []):
+                    ex, ez = tx_[i + 1] - tx_[i], tz_[i + 1] - tz_[i]
+                    el = math.hypot(ex, ez) or 1.0
+                    t = max(0.0, min(1.0, ((x - tx_[i]) * ex + (z - tz_[i]) * ez) / el / el))
+                    px, pz = tx_[i] + ex * t, tz_[i] + ez * t
+                    d = math.hypot(x - px, z - pz)
+                    if best is None or d < best[0]:
+                        best = (d, i + t, px, pz, (dx * ex + dz * ez) / L / el, i)
+        if best and best[0] < 60.0 and tname[best[5]]['kind'] == 'ramp':
+            beside_ramp[j] = True
+        if not best or best[0] > TWIN_MAX or best[4] > -0.9:
+            continue
+        tn = tname[best[5]]
+        if attrs[j]['kind'] == 'ramp' or tn['kind'] == 'ramp':
+            continue
+        # the same road: same name (the campus access road is named per direction), or two urban
+        # streets whose names change at slightly different points near a junction
+        same = TWIN_ALIAS.get(attrs[j]['name'], attrs[j]['name']) == TWIN_ALIAS.get(tn['name'], tn['name'])
+        if not same and not (attrs[j]['kind'] == tn['kind'] == 'urban' and best[0] < 8.0):
+            continue
+        hit[j] = best
+    # fade from the nearest snapped point over TWIN_FADE m (1 m samples)
+    arc = [0.0]
+    for i in range(1, n):
+        arc.append(arc[-1] + math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]))
+    last = [None] * n
+    k = None
+    for j in range(n):
+        if hit[j]:
+            k = j
+        last[j] = k
+    nxt = [None] * n
+    k = None
+    for j in range(n - 1, -1, -1):
+        if hit[j]:
+            k = j
+        nxt[j] = k
+    # interchange ramps keep their own line and heights (their ends are solved against them), and
+    # so does the road beside the twin's ramps: there the transition lies on the snapped side
+    ramp_d = [math.inf] * n
+    k = None
+    for j in range(n):
+        if attrs[j]['kind'] == 'ramp' or (beside_ramp[j] and not hit[j]):
+            k = j
+        if k is not None:
+            ramp_d[j] = arc[j] - arc[k]
+    k = None
+    for j in range(n - 1, -1, -1):
+        if attrs[j]['kind'] == 'ramp' or (beside_ramp[j] and not hit[j]):
+            k = j
+        if k is not None:
+            ramp_d[j] = min(ramp_d[j], arc[k] - arc[j])
+    res, out_attr = [], []
+    for j in range(n):
+        cands = [k for k in (last[j], nxt[j]) if k is not None and abs(arc[k] - arc[j]) < TWIN_FADE]
+        if not cands:
+            res.append(points[j]); out_attr.append(dict(attrs[j], twin=0.0))
+            continue
+        k = min(cands, key=lambda k: abs(arc[k] - arc[j]))
+        t = 1.0 - abs(arc[k] - arc[j]) / TWIN_FADE
+        w = t * t * (3 - 2 * t)
+        e = max(0.0, min(1.0, min(arc[j], arc[-1] - arc[j]) / TWIN_END))
+        w *= e * e * (3 - 2 * e)
+        r = max(0.0, min(1.0, ramp_d[j] / TWIN_FADE))
+        w *= r * r * (3 - 2 * r)
+        ox, oz = hit[k][2] - points[k][0], hit[k][3] - points[k][1]
+        res.append((points[j][0] + ox * w, points[j][1] + oz * w))
+        out_attr.append(dict(attrs[j], twin=w))
+    return res, out_attr
+
+
+def twin_heights(route_id, out, out_attr, samples):
+    """Where twin_snap moved the line onto the twin route, take the twin's road and ground heights."""
+    tid = TWIN.get(route_id)
+    if not tid:
+        return
+    T = json.loads((ROOT / f'routes/{tid}/route.json').read_text())
+    tx_, tz_, ty, tg = T['samples']['x'], T['samples']['z'], T['samples']['y'], T['samples']['groundY']
+    grid = {}
+    for i in range(len(tx_) - 1):
+        grid.setdefault((int(tx_[i] // 50), int(tz_[i] // 50)), []).append(i)
+    for j, (x, z) in enumerate(out):
+        w = out_attr[j].get('twin') or 0.0
+        if w <= 0:
+            continue
+        best = None
+        for gx in range(int(x // 50) - 1, int(x // 50) + 2):
+            for gz in range(int(z // 50) - 1, int(z // 50) + 2):
+                for i in grid.get((gx, gz), []):
+                    ex, ez = tx_[i + 1] - tx_[i], tz_[i + 1] - tz_[i]
+                    el = math.hypot(ex, ez) or 1.0
+                    t = max(0.0, min(1.0, ((x - tx_[i]) * ex + (z - tz_[i]) * ez) / el / el))
+                    d = math.hypot(x - tx_[i] - ex * t, z - tz_[i] - ez * t)
+                    if best is None or d < best[0]:
+                        best = (d, i, t)
+        if not best:
+            continue
+        _, i, t = best
+        y = ty[i] + (ty[i + 1] - ty[i]) * t
+        g = tg[i] + (tg[i + 1] - tg[i]) * t
+        samples['y'][j] = round(samples['y'][j] + (y - samples['y'][j]) * w, 3)
+        samples['groundY'][j] = round(samples['groundY'][j] + (g - samples['groundY'][j]) * w, 3)
 
 
 def align_carriageway(route_id, points, attrs):
@@ -973,7 +1159,7 @@ def build(route_id):
     src = json.loads((ROOT / f'routes/source/{route_id}-osrm.json').read_text())
     route = src['routes'][0]
     steps = [s for leg in route['legs'] for s in leg['steps']]
-    lon0, lat0 = steps[0]['geometry']['coordinates'][0]
+    lon0, lat0 = FRAME_ORIGIN   # one frame for every route (user 2026-12-11: one map)
 
     pts, attrs = [], []
     for si, st in enumerate(steps):
@@ -1012,6 +1198,7 @@ def build(route_id):
     med_osm = median_osm(route_id, sm, fine_attr, lon0, lat0)
     fine_attr = [dict(a, median=med_osm[i]) for i, a in enumerate(fine_attr)]
     sm, align_d = align_carriageway(route_id, sm, fine_attr)
+    sm, fine_attr = twin_snap(route_id, sm, fine_attr)
     out, out_attr = resample(sm, fine_attr, STEP)
 
     n = len(out)
@@ -1067,61 +1254,29 @@ def build(route_id):
         samples['island'] = [round(a['median'] if a.get('median') is not None else (MEDIAN.get(route_id, {}).get(a['name']) or 0.0), 2)
                              for a in out_attr]
 
-    # --- terrain elevation from Mapzen Terrarium / USGS SRTM DEM (routes/source/drive-elevation.json) ---
-    # Real elevation (~92 m at Yanchao gate, descending steeply along 校區聯絡道 to ~55 m at 深中路,
-    # rolling down 橫山路 to ~30 m, then across the Kaohsiung plain ~6-15 m to Heping campus).
-    # South of 橫山 (lat < 22.76), positive DSM spikes (tall buildings / overpasses) are suppressed
-    # with a 25th-percentile lower envelope before Gaussian vertical-curve smoothing.
-    elev_path = ROOT / 'routes/source/drive-elevation.json'
-    if elev_path.exists():
-        elev_routes = json.loads(elev_path.read_text()).get('routes', {})
-    else:
-        elev_routes = {}
-    if route_id in elev_routes:
-        dpts = [(project(lo, la, lon0, lat0), e) for lo, la, e in elev_routes[route_id]]
-        raw_gy, cur = [], 0
-        for x, z in out:
-            best, bk, bf = 1e18, cur, 0.0
-            for k in range(max(0, cur - 5), min(len(dpts) - 1, cur + 40)):
-                (ax, az), _ = dpts[k]
-                (bx, bz), _ = dpts[k + 1]
-                dx, dz = bx - ax, bz - az
-                L = dx * dx + dz * dz or 1.0
-                f = max(0.0, min(1.0, ((x - ax) * dx + (z - az) * dz) / L))
-                dd = (ax + dx * f - x) ** 2 + (az + dz * f - z) ** 2
-                if dd < best:
-                    best, bk, bf = dd, k, f
-            cur = bk
-            raw_gy.append(dpts[bk][1] + (dpts[bk + 1][1] - dpts[bk][1]) * bf)
-        lats = [lat0 - math.degrees(z / R) for _, z in out]
-        W = int(200 / STEP)
-        despiked = list(raw_gy)
-        for i in range(n):
-            t = max(0.0, min(1.0, (22.760 - lats[i]) / 0.015))
-            if t <= 0:
-                continue
-            w = sorted(raw_gy[max(0, i - W):min(n, i + W + 1)])
-            low = w[int(0.25 * (len(w) - 1))]
-            if raw_gy[i] > low:
-                despiked[i] = raw_gy[i] + (low - raw_gy[i]) * t
-        ground_y = list(despiked)
-        for i in range(1, n - 1):
-            sg = 70.0 if lats[i] > 22.75 else 120.0
-            k = min(int(3 * sg / STEP), i, n - 1 - i)
-            if k <= 0:
-                continue
-            sv = sw = 0.0
-            for j in range(i - k, i + k + 1):
-                w = math.exp(-0.5 * ((j - i) * STEP / sg) ** 2)
-                sv += despiked[j] * w; sw += w
-            ground_y[i] = sv / sw
-        ground_y = blend(ground_y, 4)
-    else:
-        ground_y = []
-        for x, z in out:
-            lat = lat0 - math.degrees(z / R)
-            t = max(0.0, min(1.0, (lat - 22.725) / (22.785 - 22.725)))
-            ground_y.append(36.0 * t * t * (3.0 - 2.0 * t))
+    # --- ground: the shared terrain grid (routes/terrain.json, scripts/fetch-drive-terrain.py) ----------
+    # Real elevation (SRTM; ~93 m at the Yanchao gate, ~55 m at 深中路, ~30 m on 橫山路, 6-15 m on
+    # the Kaohsiung plain), the same field for every route and ramp, so shared places agree.
+    field = [terrain_height(x, z) for x, z in out]
+    # vertical curve along the road (ROAD_VCURVE m Gaussian, one-sided kernels kept symmetric at
+    # the ends so the gate heights stay); the terrain beside the road blends into the grid
+    ground_y = list(field)
+    kv = int(3 * ROAD_VCURVE / STEP)
+    for i in range(n):
+        k = min(kv, i, n - 1 - i)
+        if k <= 0:
+            continue
+        sv = sw = 0.0
+        for j in range(i - k, i + k + 1):
+            w = math.exp(-0.5 * ((j - i) * STEP / ROAD_VCURVE) ** 2)
+            sv += field[j] * w; sw += w
+        ground_y[i] = sv / sw
+    # grade cap (ROAD_MAX_GRADE): forward then backward envelope keeping both ends (the gates)
+    for rng_ in (range(1, n), range(n - 2, -1, -1)):
+        for i in rng_:
+            j = i - 1 if rng_.step == 1 else i + 1
+            lim = ROAD_MAX_GRADE * STEP
+            ground_y[i] = min(max(ground_y[i], ground_y[j] - lim), ground_y[j] + lim)
     samples['groundY'] = [round(v, 3) for v in ground_y]
 
     # --- vertical clearance profile above ground (viaducts & bridges) ----------------------
@@ -1131,7 +1286,9 @@ def build(route_id):
     win = int(VIADUCT_WINDOW / STEP)
     viaduct = []
     for i in range(n):
-        known = [bridge[k] for k in range(max(0, i - win), min(n, i + win + 1)) if bridge[k] is not None]
+        # mainline samples only, so both freeway routes (one per carriageway side) agree on the deck
+        # where one of them is on its ramp (user 2026-12-11: one map)
+        known = [bridge[k] for k in range(max(0, i - win), min(n, i + win + 1)) if bridge[k] is not None and out_attr[k]['kind'] == 'freeway']
         viaduct.append(True if not known else sum(known) >= VIADUCT_SHARE * len(known))
     target = [0.0] * n
     for i, a in enumerate(out_attr):
@@ -1181,6 +1338,7 @@ def build(route_id):
     elev = blend(elev, 6)          # ~50 m vertical curves
     elev = [0.0 if target[i] == 0 and out_attr[i]['kind'] == 'urban' and v < 0.05 else max(0.0, v) for i, v in enumerate(elev)]
     samples['y'] = [round(ground_y[i] + elev[i], 3) for i in range(n)]
+    twin_heights(route_id, out, out_attr, samples)
 
     # --- junctions from OSRM intersections (real locations and leg bearings) --------------
     def bearing_at(i):
@@ -1268,7 +1426,7 @@ def build(route_id):
         ftx, ftz = tangent_at(far)
         gx, gz = out[far][0] + ftx * (s[i] - s[far]), out[far][1] + ftz * (s[i] - s[far])
         ghosts.append({'s': round(s[i], 1), 'mode': mode, 'x': round(gx, 2), 'z': round(gz, 2), 'tx': round(tx, 5), 'tz': round(tz, 5),
-                       'y': round(ground_y[i] + elev[i], 2), 'groundY': round(ground_y[i], 2), 'lanes': src['lanesFull'], 'length': GHOST_LENGTH, 'name': src['name']})
+                       'y': round(samples['y'][i], 2), 'groundY': round(samples['groundY'][i], 2), 'lanes': src['lanesFull'], 'length': GHOST_LENGTH, 'name': src['name']})
 
     # Sections (first sample of each new road name) for HUD and street signs.
     sections = []
@@ -1314,7 +1472,7 @@ def build(route_id):
         'id': route_id,
         'title': ROUTE_TITLE.get(route_id, route_id),
         'origin': [lon0, lat0],
-        'frame': 'local tangent plane at origin; x east, z south, metres; terrain samples.groundY, road height samples.y (model)',
+        'frame': 'common drive frame: local tangent plane at the Yanchao gate (origin), x east, z south, metres; ground samples.groundY from routes/terrain.json, road height samples.y (model)',
         'step': STEP,
         'length': round(s[-1], 1),
         'source': 'routes/source/%s-osrm.json (OSRM, © OpenStreetMap contributors, ODbL 1.0)' % route_id,
@@ -1326,7 +1484,7 @@ def build(route_id):
         'junctions': junctions,
         'ghosts': ghosts,
         'gore': GORE,
-        'elevation': 'Mapzen Terrarium / USGS SRTM DEM (routes/source/drive-elevation.json, smoothed) + freeway viaducts %s where OSM tags most of +-%g m as bridge (else on the ground), ramp/bridge peaks %s, max ramp grade %.1f%%' % (ELEVATION.get(route_id), VIADUCT_WINDOW, ELEVATION_PEAK.get(route_id), GRADE * 100),
+        'elevation': 'shared ground grid routes/terrain.json (Mapzen Terrarium / USGS SRTM, smoothed) + freeway viaducts %s where OSM tags most of +-%g m as bridge (else on the ground), ramp/bridge peaks %s, max ramp grade %.1f%%' % (ELEVATION.get(route_id), VIADUCT_WINDOW, ELEVATION_PEAK.get(route_id), GRADE * 100),
         'campusLinks': campus_links(route_id, out, lon0, lat0),
         'landmarks': build_landmarks(route_id, out, s, lon0, lat0),
         'scooterPaths': scooter_paths(route_id, out, s, lanes, out_attr, elev, lon0, lat0),
