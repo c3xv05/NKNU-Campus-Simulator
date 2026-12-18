@@ -46,37 +46,34 @@ function pigeonModel(THREE,kit){const {part,pivot}=kit,g=new THREE.Group(),ball=
  part(g,ball(.045),0x7d8a7f,{y:.16,z:-.06,outline:false});for(const s of [-1,1])part(g,ball(.05),0x7c8392,{x:s*.06,y:.13,z:.02,sx:.4,sz:1.5});part(g,new THREE.BoxGeometry(.06,.01,.08),0x5d6472,{y:.11,z:.15,outline:false});
  g.userData={head};return g;}
 
-export function milkFrogTexture(THREE,back=false){
- // 2026-12-18 依使用者提供的奶蛙參考圖重畫（示意畫法，非原圖）：黃色西洋梨形身體、頭頂兩側的綠色圓眼、
- // 米色大肚子、橄欖褐色的手捧著肚子、短腿和橄欖褐色扁腳。背面同輪廓，印「搬到下一個地方」的提醒。
- const c=document.createElement('canvas');c.width=256;c.height=384;const x=c.getContext('2d');x.clearRect(0,0,256,384);
- const ink='#7a5a1e',olive='#8b7a44',oliveDark='#6b5c30';
- const ell=(cx,cy,rx,ry,f,st,lw=4,rot=0)=>{x.beginPath();x.ellipse(cx,cy,rx,ry,rot,0,Math.PI*2);if(f){x.fillStyle=f;x.fill();}if(st){x.lineWidth=lw;x.strokeStyle=st;x.stroke();}};
- const body=()=>{x.beginPath();x.moveTo(128,22);x.bezierCurveTo(88,22,76,70,74,118);x.bezierCurveTo(70,170,26,220,30,268);x.bezierCurveTo(34,318,80,336,128,336);
-  x.bezierCurveTo(176,336,222,318,226,268);x.bezierCurveTo(230,220,186,170,182,118);x.bezierCurveTo(180,70,168,22,128,22);x.closePath();};
- // legs and feet (behind the body)
- for(const s of [-1,1]){x.beginPath();x.roundRect(128+s*38-18,318,36,42,12);x.fillStyle=back?'#e6c560':'#f0c640';x.fill();x.lineWidth=4;x.strokeStyle=ink;x.stroke();
-  ell(128+s*44,364,30,11,back?'#a89a6a':olive,oliveDark);}
- const g=x.createLinearGradient(0,22,0,336);g.addColorStop(0,back?'#f2d77c':'#f7d55a');g.addColorStop(1,back?'#e6c35c':'#efbd34');
- body();x.fillStyle=g;x.fill();x.lineWidth=5;x.strokeStyle=ink;x.stroke();
- if(back){x.fillStyle='#5d4a1c';x.textAlign='center';x.font='bold 18px "PingFang TC","Noto Sans TC",sans-serif';
-  ['我是流動奶蛙','合照後請把我','搬到下一個地方！','⚠ 勿放消防通道','勿放教室與宿舍內'].forEach((t,i)=>x.fillText(t,128,170+i*28));}
- else{
-  ell(128,248,70,62,'#f6e3b0','#d9b866',3);                       // cream belly
-  for(const s of [-1,1]){                                          // eyes on the sides of the head
-   ell(128+s*34,70,19,19,'#b9d37c',ink,4);ell(128+s*36,71,10,11,'#1f1b17');ell(128+s*32,66,3.5,3.5,'#ffffff');}
-  x.beginPath();x.moveTo(116,104);x.quadraticCurveTo(128,108,140,104);x.lineWidth=3.5;x.strokeStyle=ink;x.stroke();   // small mouth
-  for(const s of [-1,1]){                                          // arms curving down to hold the belly
-   x.beginPath();x.moveTo(128+s*62,150);x.bezierCurveTo(128+s*92,178,128+s*92,222,128+s*58,236);x.lineWidth=20;x.lineCap='round';x.strokeStyle='#efc23e';x.stroke();
-   x.lineWidth=3;x.strokeStyle='#c99a2a';x.stroke();
-   ell(128+s*52,240,17,13,olive,oliveDark,3,s*.5);for(let k=0;k<3;k++)ell(128+s*(40-k*2),232+k*7,7,4.5,olive,oliveDark,2,s*.3);}
-  x.fillStyle='#b48a2c';x.font='bold 22px "PingFang TC","Noto Sans TC",sans-serif';x.textAlign='center';x.fillText('奶蛙',128,262);}
- const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
+// 2026-12-18 使用者要求「完全照我給的圖」：立牌正面直接印使用者提供的奶蛙圖（assets/milk-frog.webp，
+// 去背原圖、不重畫），外加立牌常見的白邊；背面是同輪廓的紙板色，印「搬到下一個地方」的提醒。
+export const MILK_FROG_IMAGE=new URL('./assets/milk-frog.webp',import.meta.url).href;
+export const MILK_FROG_ASPECT=359/720;            // source image width / height
+export function milkFrogTexture(THREE,back=false,{src=MILK_FROG_IMAGE}={}){
+ const W=420,H=800,pad=30,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
+ const img=new Image();img.decoding='async';
+ img.onload=()=>{
+  const w=W-pad*2,h=H-pad*2;
+  // silhouette = the image's alpha, grown by a ring of copies (white standee border)
+  const sil=document.createElement('canvas');sil.width=W;sil.height=H;const sx=sil.getContext('2d');
+  for(let k=0;k<24;k++){const a=k/24*Math.PI*2;sx.drawImage(img,pad+Math.cos(a)*12,pad+Math.sin(a)*12,w,h);}
+  sx.drawImage(img,pad,pad,w,h);sx.globalCompositeOperation='source-in';sx.fillStyle=back?'#d8c9a8':'#ffffff';sx.fillRect(0,0,W,H);
+  x.clearRect(0,0,W,H);x.drawImage(sil,0,0);
+  if(back){x.save();x.translate(W,0);x.scale(-1,1);x.globalAlpha=.18;x.drawImage(img,pad,pad,w,h);x.restore();   // faint print-through, mirrored like the back of a board
+   x.fillStyle='#5d4a1c';x.textAlign='center';x.font='bold 26px "PingFang TC","Noto Sans TC",sans-serif';
+   ['我是流動奶蛙','合照後請把我','搬到下一個地方！','⚠ 勿放消防通道','勿放教室與宿舍內'].forEach((s,i)=>x.fillText(s,W/2-10,300+i*40));}
+  else x.drawImage(img,pad,pad,w,h);
+  t.needsUpdate=true;};
+ img.src=src;return t;
 }
 function milkFrogStandee(THREE){
- const g=new THREE.Group();g.name='milk-frog-standee';
- const front=new THREE.Mesh(new THREE.PlaneGeometry(1.1,1.65),new THREE.MeshLambertMaterial({map:milkFrogTexture(THREE),emissive:0x3a2c08,transparent:true,alphaTest:.5,side:THREE.FrontSide}));front.position.y=.98;
- const back=new THREE.Mesh(new THREE.PlaneGeometry(1.1,1.65),new THREE.MeshLambertMaterial({map:milkFrogTexture(THREE,true),transparent:true,alphaTest:.5}));back.position.set(0,.98,-.012);back.rotation.y=Math.PI;
+ // 1.75 m tall board, width follows the image's proportions (plus the white border)
+ const g=new THREE.Group();g.name='milk-frog-standee';const H=1.75,W=H*420/800;
+ const tex=milkFrogTexture(THREE);   // emissiveMap keeps the printed colours close to the source image in shade
+ const front=new THREE.Mesh(new THREE.PlaneGeometry(W,H),new THREE.MeshLambertMaterial({map:tex,emissiveMap:tex,emissive:0x666666,transparent:true,alphaTest:.5,side:THREE.FrontSide}));front.position.y=H/2+.03;
+ const back=new THREE.Mesh(new THREE.PlaneGeometry(W,H),new THREE.MeshLambertMaterial({map:milkFrogTexture(THREE,true),transparent:true,alphaTest:.5}));back.position.set(0,H/2+.03,-.012);back.rotation.y=Math.PI;
  const foot=new THREE.Mesh(new THREE.BoxGeometry(.5,.04,.35),new THREE.MeshLambertMaterial({color:0xb8ab98}));foot.position.y=.02;
  const prop=new THREE.Mesh(new THREE.BoxGeometry(.04,.9,.03),new THREE.MeshLambertMaterial({color:0xb8ab98}));prop.position.set(0,.5,-.18);prop.rotation.x=-.35;
  g.add(front,back,foot,prop);front.castShadow=true;return g;
