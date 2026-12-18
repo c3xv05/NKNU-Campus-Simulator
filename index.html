@@ -81,6 +81,7 @@ import {addBuildings,loadBuildingProfiles} from './buildings/renderer.js';
 import {stairHeightAt} from './connections.js';
 import {parkingSupportAt} from './facilities/basketball-parking/surface.js';
 import {gradeCampusCorridors,corridorSupportAt} from './facilities/campus-corridors/surface.js';
+import {gradeWencuiLot,wencuiLotWalk} from './facilities/wencui-site/surface.js';
 import {lakeAt,bridgeHeight,platformHeightAt,groundKindAt} from './site-physics.js';
 import {sidegateWalls} from './facilities/s24-sidegate/renderer.js';
 import {addWelcomeBoard} from './facilities/welcome-board/renderer.js';
@@ -159,8 +160,10 @@ roadNetwork.gradeTerrain(terrain.mesh,protectedPlatforms);
 gradeCampusCorridors(terrain,campus,roadNetwork);
 // The restored S05 stair apron keeps priority over the nearby plaza soil blend.
 gradeTeachingAccess(terrain,campus,roadNetwork);
+// 文萃樓車道與停車場：S06 整坡之後再拉回車道高度（facilities/wencui-site/surface.js）。
+gradeWencuiLot(terrain);
 let siteDetails=null;
-const walkHeight=(x,z)=>{const court=campus.courts.find(a=>distanceToRing(x,z,a.ring)===0);return court?terrain.platformHeight(court)+.15:siteDetails?.planterAt?.(x,z)??siteDetails?.courtAccess.heightAt(x,z)??siteDetails?.sidewalkAt(x,z)??siteDetails?.corridorGroundAt(x,z)??roadNetwork.walkHeight(x,z,terrainHeight(x,z));};
+const walkHeight=(x,z)=>{const court=campus.courts.find(a=>distanceToRing(x,z,a.ring)===0);return court?terrain.platformHeight(court)+.15:siteDetails?.planterAt?.(x,z)??siteDetails?.courtAccess.heightAt(x,z)??siteDetails?.sidewalkAt(x,z)??siteDetails?.corridorGroundAt(x,z)??(roadNetwork.onMotorRoad(x,z)?null:wencuiLotWalk(x,z,terrainHeight(x,z),terrain.datum))??roadNetwork.walkHeight(x,z,terrainHeight(x,z));};
 const terrainGeometry = new THREE.BufferGeometry();
 const terrainPositions = [], terrainIndices = [];
 const tm = terrain.mesh;

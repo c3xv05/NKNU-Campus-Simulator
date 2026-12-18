@@ -1,17 +1,25 @@
-// 文萃樓東北側瀝青停車場（data/wencui-site.js）：鋪面貼地形、白色停車格線與東北／東南側路緣。
-import {wencuiLot,wencuiLotStalls,wencuiLotTriangles,wencuiCanopy} from '../../data/wencui-site.js';
+// 文萃樓停車場（data/wencui-site.js）：下車處往東北的車道與東北端停車場，鋪面貼地形、白色停車格線、東南與東北側路緣。
+import {wencuiLot,wencuiLotStalls,wencuiLotTriangles,wencuiLotKerbs,wencuiCanopy} from '../../data/wencui-site.js';
+import {lotSurface,lotLevel} from './surface.js';
 export function addWencuiLot(THREE,group,terrain){
- const pos=[];for(const t of wencuiLotTriangles)for(const [x,z] of t)pos.push(x,terrain.height(x,z)+.035,z);
+ const top=(x,z)=>lotSurface(x,z,terrain.height(x,z),terrain.datum),pos=[];for(const t of wencuiLotTriangles)for(const [x,z] of t)pos.push(x,top(x,z),z);
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();
  const asphalt=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0x3f4446,roughness:.95,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1}));asphalt.name='wencui-lot';asphalt.receiveShadow=true;group.add(asphalt);
- const strip=[],stripe=(a,b,w,lift)=>{const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),nx=-dz/len*w/2,nz=dx/len*w/2,n=Math.max(1,Math.ceil(len));for(let i=0;i<n;i++){const p=[a[0]+dx*i/n,a[1]+dz*i/n],q=[a[0]+dx*(i+1)/n,a[1]+dz*(i+1)/n],v=[[p[0]+nx,p[1]+nz],[p[0]-nx,p[1]-nz],[q[0]-nx,q[1]-nz],[q[0]+nx,q[1]+nz]].map(([x,z])=>[x,terrain.height(x,z)+lift,z]);strip.push(...v[0],...v[1],...v[2],...v[0],...v[2],...v[3]);}};
+ const strip=[],stripe=(a,b,w,lift)=>{const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),nx=-dz/len*w/2,nz=dx/len*w/2,n=Math.max(1,Math.ceil(len));for(let i=0;i<n;i++){const p=[a[0]+dx*i/n,a[1]+dz*i/n],q=[a[0]+dx*(i+1)/n,a[1]+dz*(i+1)/n],v=[[p[0]+nx,p[1]+nz],[p[0]-nx,p[1]-nz],[q[0]-nx,q[1]-nz],[q[0]+nx,q[1]+nz]].map(([x,z])=>[x,top(x,z)-.035+lift,z]);strip.push(...v[0],...v[1],...v[2],...v[0],...v[2],...v[3]);}};
  // Stall lines: the two long sides of every bay, and the back line.
  for(const [a,b,c,d] of wencuiLotStalls){stripe(a,b,.12,.05);stripe(d,c,.12,.05);stripe(a,d,.12,.05);}
  const lines=new THREE.BufferGeometry();lines.setAttribute('position',new THREE.Float32BufferAttribute(strip,3));lines.computeVertexNormals();
  const paint=new THREE.Mesh(lines,new THREE.MeshStandardMaterial({color:0xe8e4d8,roughness:.8,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2}));paint.name='wencui-lot-lines';group.add(paint);
- // Low concrete kerb along the north-east and south-east edges (white in the 2023 orthophoto).
+ // Low concrete kerb along the south-east edge of the lane and the north-east end (white in the 2023 orthophoto).
  const kerb=new THREE.MeshStandardMaterial({color:0xd8d4c8,roughness:.9});
- for(const [a,b] of [[wencuiLot[0],wencuiLot[1]],[wencuiLot[1],wencuiLot[2]],[wencuiLot[2],wencuiLot[3]]]){const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2,y=Math.min(terrain.height(a[0],a[1]),terrain.height(b[0],b[1]),terrain.height(mx,mz));const m=new THREE.Mesh(new THREE.BoxGeometry(len,.45,.18),kerb);m.position.set(mx,y+.1,mz);m.rotation.y=-Math.atan2(dz,dx);m.name='wencui-lot-kerb';group.add(m);}
+ for(const [a,b] of wencuiLotKerbs){const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2,y=lotLevel(mx,mz,terrain.datum);const m=new THREE.Mesh(new THREE.BoxGeometry(len,.45,.18),kerb);m.position.set(mx,y+.1,mz);m.rotation.y=-Math.atan2(dz,dx);m.name='wencui-lot-kerb';group.add(m);}
+ // White retaining face wherever the ground outside an edge falls below the paved top (the 2023 orthophoto shows white walls/kerbs there).
+ const face=[],level=lotLevel(0,0,terrain.datum);
+ for(let i=0;i<wencuiLot.length;i++){const a=wencuiLot[i],b=wencuiLot[(i+1)%wencuiLot.length],len=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.ceil(len/.5)),ox=(b[1]-a[1])/len*.12,oz=-(b[0]-a[0])/len*.12;
+  for(let k=0;k<n;k++){const p=[a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n],q=[a[0]+(b[0]-a[0])*(k+1)/n,a[1]+(b[1]-a[1])*(k+1)/n];
+   const low=Math.min(terrain.height(p[0]+ox,p[1]+oz),terrain.height(q[0]+ox,q[1]+oz),terrain.height(p[0]-ox,p[1]-oz),terrain.height(q[0]-ox,q[1]-oz))-.1;if(low>level-.02)continue;
+   const t=level+.035;face.push(p[0],low,p[1],q[0],low,q[1],q[0],t,q[1],p[0],low,p[1],q[0],t,q[1],p[0],t,p[1]);}}
+ if(face.length){const fg=new THREE.BufferGeometry();fg.setAttribute('position',new THREE.Float32BufferAttribute(face,3));fg.computeVertexNormals();const fm=new THREE.Mesh(fg,new THREE.MeshStandardMaterial({color:0xd8d4c8,roughness:.9,side:THREE.DoubleSide}));fm.name='wencui-lot-edge';group.add(fm);}
 }
 // 文萃樓東南面有屋頂的下車處（使用者 2026-12-18）：外側兩根柱、平屋頂貼建築東南面；淨高 3.6 m 為模型近似。
 export function addWencuiCanopy(THREE,group,terrain){

@@ -1,6 +1,7 @@
 import {yongjiTerrain as config} from './data/yongji-terrain.js';
 import {wencuiTerrain as wencui} from './data/wencui-terrain.js';
 import {wencuiRing,wencuiLot} from './data/wencui-site.js';
+import {lotLevel} from './facilities/wencui-site/surface.js';
 const clamp=v=>Math.max(0,Math.min(1,v));const ease=(a,b,v)=>{const t=clamp((v-a)/(b-a));return t*t*(3-2*t);};
 function prepare(line){let station=0;const segments=[];for(let i=1;i<line.length;i++){const a=line[i-1],b=line[i],dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);segments.push({a,b,dx,dz,length,station});station+=length;}return{segments,length:station};}
 const s06=prepare(config.s06),combined=prepare([...config.s06,...config.s07.slice(1)]);
@@ -35,9 +36,11 @@ const wencuiBox=(()=>{const xs=wencuiRing.map(p=>p[0]),zs=wencuiRing.map(p=>p[1]
 export function wencuiHeight(x,z,h,datum){
  if(x<wencuiBox[0]||x>wencuiBox[2]||z<wencuiBox[1]||z>wencuiBox[3])return h;
  const region=1-ease(wencui.inner,wencui.outer,ringGap(x,z,wencuiRing));if(region<=0)return h;
- const road=ease(wencui.roadKeep[0],wencui.roadKeep[1],Math.min(...wencuiRoads.map(l=>lineDist(x,z,l))))*ease(wencui.keepAreaFade[0],wencui.keepAreaFade[1],Math.min(...wencui.keepAreas.map(r=>ringGap(x,z,r))));if(road<=0)return h;
+ const roadGap=Math.min(...wencuiRoads.map(l=>lineDist(x,z,l))),road=ease(wencui.roadKeep[0],wencui.roadKeep[1],roadGap)*ease(wencui.keepAreaFade[0],wencui.keepAreaFade[1],Math.min(...wencui.keepAreas.map(r=>ringGap(x,z,r))));
  const s=side140(x,z);
- if(s>0){const d130=lineDist(x,z,wencui.contour130),target=wencui.upper-(wencui.upper-wencui.lower)*s/(s+d130)-datum;h+=(target-h)*region*road*ease(0,wencui.lineBlend,s);}
- const lot=ease(0,wencui.lotBlend,ringGap(x,z,wencuiLot));if(lot<1)h+=(wencui.lotLevel-datum-h)*(1-lot)*road;
+ if(road>0&&s>0){const d130=lineDist(x,z,wencui.contour130),target=wencui.upper-(wencui.upper-wencui.lower)*s/(s+d130)-datum;h+=(target-h)*region*road*ease(0,wencui.lineBlend,s);}
+ // The lot is levelled whole (2026-12-18: it reaches 16 m from S06's centre line); only S06's own strip (lotRoadKeep) stays untouched.
+ // Lane level falls from the drop-off road (lotLevel[0]) to the lot on the 140 m contour (lotLevel[1]) along the building axis.
+ const lot=ease(0,wencui.lotBlend,ringGap(x,z,wencuiLot));if(lot<1)h+=(lotLevel(x,z,datum)-h)*(1-lot)*ease(wencui.lotRoadKeep[0],wencui.lotRoadKeep[1],roadGap);
  return h;
 }
