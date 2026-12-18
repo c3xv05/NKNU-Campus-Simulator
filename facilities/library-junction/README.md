@@ -66,3 +66,11 @@ node tests/library-junction.mjs
 結果：S13 均勻約 20～21.5%（原 17～25% 且有平段），路口柏油最陡處由約 59% 降到約 40%（S05 與 S13 之間本身約 25～27% 的高差無法再降，除非改動西南路口降幅或路口高度）。S05、S04、扇形廣場 approach、西南路口核心高度都不變，所以不需重跑本路口的建置流程或 `build-library-interior.py`。
 
 測試：`tests/library-junction-grade.mjs`；`junction-half-floor.mjs` 兩個比較網路都關掉本修正（`libraryJunctionGrade:false`），只檢驗西南路口降層本身。
+
+### 2026-12-18 續：扇形停車帶轉進 S13 的彎道（鼓起的彎）
+
+使用者：那個鼓起的彎要更平順。沿東側路緣弧線（`eastCurb`，扇形北角繞到 S13）量測，路面先以約 5～9% 上升，在 z≈−85 約 6 m 內轉成 −15～−20% 下降，每 3 m 坡度變化達 7～9%。
+
+`data/library-junction-grade.js` 的 `kerbsAfter`（最後套用）：從 (−11.6,−74) 到 S13 的 (0.91,−100.15)，每一條與路緣平行的線各自改成一條三次 Hermite 豎曲線，兩端高度與坡度維持原樣（停車帶約 +5%、S13 約 −20%），也就是兩端坡度所允許最長、最圓的頂。路面側 8 m 內全量、14 m 淡出；路緣外（白磚）側 4 m 全量、7 m 淡出，不把草坡拉進來。結果：每 3 m 坡度變化 ≤4%（原 7～9%），頂點約降 0.5～0.9 m；S13 接進路口那段也一起順成 21% → 18 → 16 → 15 → 13 → 9%。
+
+因為扇形廣場 approach 南端與 S04/S05 交點附近高度有變，改完要重跑 `python3 scripts/build-library-interior.py`（B1 仍是 10.21，`tests/library-interior.mjs` 檢查）；`tests/library-junction.mjs` 檢查 approach 與白磚齊平。

@@ -14,13 +14,21 @@ for(let s=20;s<=84;s+=2)assert(n.surfaceHeight(...g.pointAt(s+2))>n.surfaceHeigh
 // Junction asphalt: the island-nose fold (formerly up to ~59 %) is evened out.
 const steepest=net=>{let m=0;for(let z=-112;z<=-80;z+=.5)for(let x=-34;x<=4;x+=.5){if(!net.onMotorRoad(x,z)||!net.onMotorRoad(x+.5,z)||!net.onMotorRoad(x,z+.5))continue;const h=net.surfaceHeight(x,z);m=Math.max(m,Math.hypot(net.surfaceHeight(x+.5,z)-h,net.surfaceHeight(x,z+.5)-h)/.5);}return m;};
 const before=steepest(base),after=steepest(n);assert(before>.5&&after<.45,`junction steepest ${before.toFixed(2)} -> ${after.toFixed(2)}`);
+// The kerb corner from the fan-plaza bay into S13 (user 2026-12-18 follow-up: the bulging bend) is one long rounded
+// crest: along the kerb, 1 m inside the road, the grade changes by at most 4.5 % per 3 m (formerly 8 %, rising then dropping).
+const K=c.libraryJunction.eastCurb.slice(7),ks=[0];for(let i=1;i<K.length;i++)ks.push(ks.at(-1)+Math.hypot(K[i][0]-K[i-1][0],K[i][1]-K[i-1][1]));
+const onKerb=s=>{let i=1;while(i<K.length-1&&ks[i]<s)i++;const t=(s-ks[i-1])/(ks[i]-ks[i-1]),[ax,az]=K[i-1],[bx,bz]=K[i],l=Math.hypot(bx-ax,bz-az);return[ax+(bx-ax)*t+(bz-az)/l,az+(bz-az)*t-(bx-ax)/l];};
+const kerbChange=net=>{let prev=null,m=0;for(let s=0;s<=36;s+=3){const g=(net.surfaceHeight(...onKerb(s+3))-net.surfaceHeight(...onKerb(s)))/3;if(prev!==null)m=Math.max(m,Math.abs(g-prev));prev=g;}return m;};
+const crestBefore=kerbChange(base),crestAfter=kerbChange(n);assert(crestBefore>.07&&crestAfter<=.045,`kerb crest ${crestBefore.toFixed(3)} -> ${crestAfter.toFixed(3)}`);
 // Unchanged: S05 centre line, the southwest junction core, the S04 arm / fan-plaza approach, far away.
-for(const r of n.routes.filter(r=>r.osm===218881800))for(const p of r.points)assert(Math.abs(n.surfaceHeight(p.x,p.z)-base.surfaceHeight(p.x,p.z))<.005,`S05 moved at (${p.x},${p.z})`);
+for(const r of n.routes.filter(r=>r.osm===218881800))for(const p of r.points)if(Math.hypot(p.x+22.7,p.z+81.5)>6)assert(Math.abs(n.surfaceHeight(p.x,p.z)-base.surfaceHeight(p.x,p.z))<.005,`S05 moved at (${p.x},${p.z})`);
 for(let a=0;a<6.3;a+=.5)for(const r of [0,6,12])assert.equal(n.surfaceHeight(34.4+Math.cos(a)*r,-136.6+Math.sin(a)*r),base.surfaceHeight(34.4+Math.cos(a)*r,-136.6+Math.sin(a)*r),'southwest core moved');
-for(let z=-80;z<=-44;z+=2)for(let x=-24;x<=0;x+=2)assert(Math.abs(n.surfaceHeight(x,z)-base.surfaceHeight(x,z))<.005,`S04 arm / approach moved at (${x},${z})`);
+// (South of z -72 the kerb corner rounding reaches the S04/S05 node and the fan-plaza approach tip, which
+// build-library-interior.py re-fits; the library B1 stays at 10.21, tests/library-interior.mjs.)
+for(let z=-72;z<=-44;z+=2)for(let x=-24;x<=0;x+=2)assert(Math.abs(n.surfaceHeight(x,z)-base.surfaceHeight(x,z))<.005,`S04 arm / approach moved at (${x},${z})`);
 for(const [x,z] of [[-60,-150],[40,-80],[-22,-40],[60,-150]])assert.equal(n.surfaceHeight(x,z),base.surfaceHeight(x,z));
 // Continuous surface where it changed (no step, no gap): over 1 cm the height changes by less than 1 cm, or no more than
 // before where the hillside beside the library was already that steep.
 let jump=0,changed=0;const step=(net,x,z)=>{const h=net.surfaceHeight(x,z);return Math.max(Math.abs(h-net.surfaceHeight(x+.01,z)),Math.abs(h-net.surfaceHeight(x,z+.01)));};
 for(let z=-140;z<=-70;z+=.5)for(let x=-45;x<=40;x+=.7){if(Math.abs(n.surfaceHeight(x,z)-base.surfaceHeight(x,z))<.001)continue;changed++;const j=step(n,x,z);jump=Math.max(jump,j);assert(j<Math.max(.01,step(base,x,z)+.002),`surface step ${j} at (${x},${z})`);}assert(changed>500,'changed area '+changed);
-console.log('PASS: 圖資 Y junction grade',{s13:[lo,hi].map(v=>+v.toFixed(3)),steepest:[+before.toFixed(2),+after.toFixed(2)],jump:+jump.toFixed(4)});
+console.log('PASS: 圖資 Y junction grade',{s13:[lo,hi].map(v=>+v.toFixed(3)),steepest:[+before.toFixed(2),+after.toFixed(2)],kerbCrest:[+crestBefore.toFixed(3),+crestAfter.toFixed(3)],jump:+jump.toFixed(4)});

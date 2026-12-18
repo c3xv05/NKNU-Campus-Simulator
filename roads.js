@@ -203,7 +203,7 @@ export function createRoadNetwork(roads,height,tags={},options={}) {
   const junctionOffset=options.localJunctionGrade===false||!hasLocalJunction(roads)?()=>0:options.sharedGradeGrid?gradeGrid(localJunctionOffset):localJunctionOffset;
   const junctionCarriageway=(x,z)=>previousSurface(x,z)+junctionOffset(x,z);
   // 圖資大樓 Y junction (S04/S05/S13): one junction plane and one even S13 grade (user 2026-12-18, facilities/library-junction).
-  const libraryGrade=options.observedGrade===false||options.libraryJunctionGrade===false?null:createLibraryJunctionGrade(routes,junctionCarriageway);
+  const libraryGrade=options.observedGrade===false||options.libraryJunctionGrade===false?null:createLibraryJunctionGrade(routes,junctionCarriageway,undefined,onMotorRoad);
   const libraryOffset=libraryGrade?(options.sharedGradeGrid?gradeGrid(libraryGrade.offset):libraryGrade.offset):()=>0;
   libraryGradeRef.grade=libraryGrade;
   const carriagewayHeight=libraryGrade?(x,z)=>junctionCarriageway(x,z)+libraryOffset(x,z):junctionCarriageway;
