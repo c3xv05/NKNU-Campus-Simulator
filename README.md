@@ -23,6 +23,14 @@
 
 新增驗證：`node tests/campus-tour.mjs`、`node tests/campus-tour-browser.mjs`（需 `THREE_DIR`，見檔案開頭）。
 
+## 新手引導（2026-12-18）
+
+- 第一次按「開始探索」時，畫面上方出現引導卡，依序教走路、轉視角、開地圖、找教室，做到就自動進入下一步，也可按「下一步」或「略過引導」。電腦和手機顯示不同的操作說明。
+- 完成或略過後記在瀏覽器（localStorage `nknu-onboarding-v1`），下次不再出現；左側（手機在 ☰ 裡）「❓ 操作說明」可以再看一次。
+- 展場：`?tutorial=always` 每次開始都顯示；`?tour=loop` 循環導覽被觀眾結束後也會顯示引導。
+
+新增驗證：`node tests/onboarding-browser.mjs`。瀏覽器測試在沒有 Playwright 或本機伺服器時會顯示 SKIP（`tests/browser-skip.mjs`），要在本機開伺服器跑才算真的驗證。
+
 ## 本機執行
 
 ```sh
