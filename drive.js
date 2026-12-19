@@ -150,6 +150,8 @@ function setupStart() {
       const a = document.createElement('a');
       a.className = 'button secondary'; a.href = './drive.html?route=' + other; a.textContent = '改測' + ROUTES[other].label; list.append(a);
     }
+    const ov = document.createElement('a');
+    ov.className = 'button secondary'; ov.href = './drive-overview.html'; ov.textContent = '🗺 路線總覽／空中觀察'; list.append(ov);
   };
   refreshDev();
   window.addEventListener('campus-developer-auth', refreshDev);
@@ -253,12 +255,14 @@ function placeChunk(g) { g.position.set(g.userData.ox - world.ox, 0, g.userData.
 function updateChunks() {
   const hx = -Math.sin(car.heading) * (car.v < 0 ? -1 : 1), hz = -Math.cos(car.heading) * (car.v < 0 ? -1 : 1);
   const want = new Map();
+  // 空中觀察: every road around the point under the camera, farther the higher it flies
+  const ox = aerial.on ? aerial.x : car.x, oz = aerial.on ? aerial.z : car.z, aerialR = aerialRadius();
   for (const r of net.activeRoadsFor(route, nav, car.s)) chunkCentres[r.idx].forEach(([x, z], c) => {
-    const dx = x - car.x, dz = z - car.z, d = Math.hypot(dx, dz);
-    if (d < (dx * hx + dz * hz > 0 ? 1500 : 700)) want.set(r.idx + ':' + c, [d, r, c]);
+    const dx = x - ox, dz = z - oz, d = Math.hypot(dx, dz);
+    if (d < (aerial.on ? aerialR : dx * hx + dz * hz > 0 ? 1500 : 700)) want.set(r.idx + ':' + c, [d, r, c]);
   });
   for (const [k, g] of chunks) if (!want.has(k)) { scene.remove(g); unbatch(k); disposeGroup(g); chunks.delete(k); }
-  const maxBuild = car.autopilot && car.mult >= 5 ? 5 : 2;
+  const maxBuild = aerial.on ? 3 : car.autopilot && car.mult >= 5 ? 5 : 2;
   let built = 0;
   for (const [k, [d, r, c]] of [...want].sort((a, b) => a[1][0] - b[1][0])) {
     if (chunks.has(k)) continue;
@@ -847,11 +851,13 @@ let timeIdx = (() => {
 const look = { yaw: 0, pitch: 0, dragging: false, pid: null, x: 0, y: 0, releasedAt: 0 };
 function resetLook() { look.yaw = 0; look.pitch = 0; look.dragging = false; look.pid = null; }
 renderer.domElement.addEventListener('pointerdown', e => {
+  if (aerial.on && started) { aerialPointerDown(e); return; }
   if (!started || car.done || (e.pointerType === 'mouse' && e.button !== 0)) return;
   look.dragging = true; look.pid = e.pointerId; look.x = e.clientX; look.y = e.clientY;
   try { renderer.domElement.setPointerCapture(e.pointerId); } catch {}
 });
 renderer.domElement.addEventListener('pointermove', e => {
+  if (aerial.drag) { aerialPointerMove(e); return; }
   if (!look.dragging || e.pointerId !== look.pid) return;
   const dx = e.clientX - look.x, dy = e.clientY - look.y;
   look.x = e.clientX; look.y = e.clientY;
@@ -862,6 +868,7 @@ renderer.domElement.addEventListener('pointermove', e => {
 });
 for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
   renderer.domElement.addEventListener(ev, e => {
+    if (aerial.drag && (e.pointerId == null || e.pointerId === aerial.drag.id)) aerial.drag = null;
     if (!look.dragging || (e.pointerId != null && e.pointerId !== look.pid)) return;
     look.dragging = false; look.pid = null; look.releasedAt = now();
   });
@@ -986,6 +993,8 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape' && $('mapModal') && !$('mapModal').hidden) { closeMapModal(); return; }
   keys[e.code] = true;
   if (e.repeat) return;
+  if (e.code === 'KeyO' && !car.passenger) { toggleAerial(); return; }
+  if (aerial.on) { if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault(); if (e.code === 'KeyM') toggleMinimapMode(); return; }
   if (e.code === 'KeyC' && !car.passenger) setAutopilot(!car.autopilot);
   if (e.code === 'KeyB' && !car.passenger) turnBack();
   if (e.code === 'KeyV') toggleView();
@@ -1037,7 +1046,8 @@ const now = () => performance.now();
 
 function loop(t) {
   const realDt = Math.min(0.05, (t - last) / 1000); last = t;
-  if (!car.done) step(realDt);
+  if (aerial.on) stepAerial(realDt);
+  else if (!car.done) step(realDt);
   render(realDt);
   if (!car.done) requestAnimationFrame(loop);
 }
@@ -1397,7 +1407,10 @@ function placeMesh(mesh, s, u, heading, dir) {
 
 function render(realDt) {
   const f = placeMesh(car.mesh, car.s, car.u, car.heading, car.dir * Math.sign(car.v || 1));
-  if (Math.hypot(car.x - world.ox, car.z - world.oz) > 800) { rebase(car.x, car.z); placeMesh(car.mesh, car.s, car.u, car.heading, car.dir); }
+  const viewX = aerial.on ? aerial.x : car.x, viewZ = aerial.on ? aerial.z : car.z;
+  if (Math.hypot(viewX - world.ox, viewZ - world.oz) > 800) { rebase(viewX, viewZ); placeMesh(car.mesh, car.s, car.u, car.heading, car.dir); }
+  // what the scene follows: the car, or the point under the aerial camera
+  const focus = aerial.on ? aerialFocus.set(aerial.x - world.ox, aerialGround(), aerial.z - world.oz) : car.mesh.position;
   const ud = car.mesh.userData, mult = car.autopilot ? car.mult : 1;
   if (ud.spinMeshes) for (const w of ud.spinMeshes) w.rotation.x -= (car.v * realDt * mult) / ud.wheelR;
   const keySteer = (keys.KeyD || keys.ArrowRight || touch.right ? 1 : 0) - (keys.KeyA || keys.ArrowLeft || touch.left ? 1 : 0);
@@ -1421,7 +1434,7 @@ function render(realDt) {
   updateChunks();
   for (const g of chunks.values()) updateSignals(g, car.simTime);
 
-  dayNight.update(car.mesh.position, f.y);
+  dayNight.update(focus, aerial.on ? focus.y : f.y);
   // Weather adjustments: tint sky/fog, animate 3D rain streaks, trigger distant thunder
   if (weather === 'cloudy') {
     scene.background.lerp(cloudyTint, 0.42); scene.fog.color.copy(scene.background); scene.fog.near = 200; scene.fog.far = 1150;
@@ -1433,6 +1446,7 @@ function render(realDt) {
   } else {
     scene.fog.near = 260; scene.fog.far = 1500;
   }
+  if (aerial.on) { scene.fog.near = Math.max(scene.fog.near, 350 + aerial.h * 1.6); scene.fog.far = Math.max(scene.fog.far, aerialRadius() + aerial.h * 1.5); }
   rainSystem.mesh.visible = weather === 'rain';
   if (weather === 'rain') {
     const pos = rainSystem.pos, drop = realDt * 28;
@@ -1442,14 +1456,15 @@ function render(realDt) {
       pos[i * 6 + 1] = y; pos[i * 6 + 4] = y - 1.15;
     }
     rainSystem.mesh.geometry.attributes.position.needsUpdate = true;
-    rainSystem.mesh.position.set(car.mesh.position.x, f.y, car.mesh.position.z);
+    rainSystem.mesh.position.set(focus.x, aerial.on ? focus.y : f.y, focus.z);
   }
-  audio.update({ dt: realDt, daylight: dayNight.state.daylight, indoor: false, height: f.y, nearWater: null, rain: weather === 'rain' ? 1 : 0, walkSpeed: 0, ground: 'road', vehicle: car.spec.scooter ? 'scooter' : 'car', speed: car.v });
+  audio.update({ dt: realDt, daylight: dayNight.state.daylight, indoor: false, height: f.y, nearWater: null, rain: weather === 'rain' ? 1 : 0, walkSpeed: 0, ground: 'road', vehicle: car.spec.scooter ? 'scooter' : 'car', speed: aerial.on ? 0 : car.v });
 
   groundMat.color.lerp(groundColours[f.env], Math.min(1, realDt * 0.6));
   // Far backdrop plane stays well below per-chunk sloping terrain so it never slices hillside roads.
-  ground.position.set(Math.round(car.mesh.position.x / 50) * 50, Math.min(-10, f.groundY - 12), Math.round(car.mesh.position.z / 50) * 50);
-  hills.position.set(car.mesh.position.x, 0, car.mesh.position.z);
+  ground.position.set(Math.round(focus.x / 50) * 50, Math.min(-10, (aerial.on ? focus.y : f.groundY) - 12), Math.round(focus.z / 50) * 50);
+  hills.position.set(focus.x, 0, focus.z);
+  ground.scale.setScalar(aerial.on ? 2 : 1);
 
   // Smooth auto-recenter after releasing drag-to-look
   if (!look.dragging && (Math.abs(look.yaw) > 1e-3 || Math.abs(look.pitch) > 1e-3) && now() - look.releasedAt > 1200) {
@@ -1462,8 +1477,14 @@ function render(realDt) {
   const fwd = new THREE.Vector3(-Math.sin(car.heading), 0, -Math.cos(car.heading));
   const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
   const hasDebugCam = !!(debugView.cam || (debugView.eye && debugView.target) || debugView.top);
-  const showCockpit = car.view === 'driver' && !hasDebugCam;
-  if ((car.view === 'window' || car.view === 'windowL') && car.spec.bus) {
+  const showCockpit = car.view === 'driver' && !hasDebugCam && !aerial.on;
+  if (aerial.on) {
+    // orbit over the focus point: pitch is the camera's angle below the horizon
+    const back = aerial.h / Math.tan(aerial.pitch);
+    camPos.set(focus.x + Math.sin(aerial.yaw) * back, focus.y + aerial.h, focus.z + Math.cos(aerial.yaw) * back);
+    camera.position.copy(camPos); camLook.copy(focus);
+    car.mesh.visible = !aerial.only;
+  } else if ((car.view === 'window' || car.view === 'windowL') && car.spec.bus) {
     // Panoramic bus passenger window view (right or left side) with free-look
     const side = car.view === 'windowL' ? -1 : 1;
     const baseHeading = car.heading - side * 0.57 + look.yaw;
@@ -1496,7 +1517,8 @@ function render(realDt) {
     camera.position.copy(camPos);
     camLook.copy(car.mesh.position).addScaledVector(fwd, look.yaw ? 1.5 : 6).add(new THREE.Vector3(0, car.spec.bus ? 2.0 : 1.2, 0));
   }
-  const wantNear = showCockpit ? 0.05 : 0.5;
+  const wantNear = showCockpit ? 0.05 : aerial.on ? 1.5 : 0.5, wantFar = aerial.on ? 9000 : 4000;
+  if (camera.far !== wantFar) { camera.far = wantFar; camera.updateProjectionMatrix(); }
   // Driver's seat: a slightly wider view so the cluster and the top of the wheel both show.
   const wantFov = showCockpit && !car.spec.scooter ? 68 : 60;
   if (camera.near !== wantNear || camera.fov !== wantFov) { camera.near = wantNear; camera.fov = wantFov; camera.updateProjectionMatrix(); }
@@ -1545,7 +1567,7 @@ function render(realDt) {
   if (showCockpit && car.cockpit) car.cockpit.renderMirrors(renderer, scene, { heading: car.heading, show: [car.mesh], enabled: renderer.getPixelRatio() > 0.76 });
   renderer.render(scene, camera);
   perfStats(); quality.tick(performance.now());
-  updateHud(f);
+  if (aerial.on) updateAerialHud(); else updateHud(f);
   drawMinimap();
 }
 
@@ -2174,8 +2196,131 @@ function drawMinimap() {
   if (minimap.modalOpen && now() - minimap.modalAt > 350) { minimap.modalAt = now(); drawBigMap(); }
 }
 
-const debugView = { top: 0, cam: null };
-window.driveDebug = { get stats() { const cnt = o => { let n = 0; o.traverse(q => { if ((q.isMesh || q.isInstancedMesh || q.isPoints || q.isLine) && q.visible) n++; }); return n; }; let inChunks = 0, inBatches = 0; for (const g of chunks.values()) inChunks += cnt(g); for (const b of batches.values()) if (b.group) inBatches += cnt(b.group); return { inChunks, inBatches, inScene: cnt(scene), chunks: chunks.size, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries }; }, debugView, get route() { return route; }, get nav() { return nav; }, net, setRoad, car, chunks, traffic, crossCars, jumpTo, start, setMultiplier, setAutopilot, turnBack, cycleWeather, get weather() { return weather; }, minimap, toggleMinimapMode, toggleMinimapHeading, openMapModal, closeMapModal, districtAt, look, resetLook, holdNavigation: false, entered: null, get world() { return world; } };
+// ---------------------------------------------------------------------------------------------
+// 空中觀察 (user 2026-12-19: look at the routes from the air while developing). From the car (O or
+// 🛰) the trip pauses and the camera flies freely over the streamed scenery; O again returns to the
+// car where it stopped. drive-overview.html opens it directly (?fly=x,z,heading&road=id) without
+// any car: nothing can be driven then (cars are still never summoned), and leaving returns to the
+// overview. Roads stream around the point under the camera, every road of the network, out to a
+// radius that grows with the height (capped for slower GPUs).
+// ---------------------------------------------------------------------------------------------
+const AERIAL_MIN = 20, AERIAL_MAX = 650;
+const aerial = { on: false, only: false, x: 0, z: 0, h: 140, yaw: 0, pitch: 0.9, drag: null, hudAt: 0 };
+const aerialFocus = new THREE.Vector3();
+function aerialRadius() { return Math.max(900, Math.min(2300, 700 + aerial.h * 2.6)); }
+function aerialGround() { return terrain ? terrain.heightAt(aerial.x, aerial.z) : 0; }
+const NET_BOX = (() => {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const r of net.roads) for (let i = 0; i < r.n; i += 8) { x0 = Math.min(x0, r.x[i]); x1 = Math.max(x1, r.x[i]); z0 = Math.min(z0, r.z[i]); z1 = Math.max(z1, r.z[i]); }
+  return [x0 - 2000, x1 + 2000, z0 - 2000, z1 + 2000];
+})();
+function setAerialUi(on) {
+  $('aerialBox').hidden = !on; $('aerialCross').hidden = !on;
+  $('hud').hidden = on; $('hint').hidden = on || car.passenger || matchMedia('(pointer:coarse)').matches;
+  $('touch').hidden = on || car.passenger || !matchMedia('(pointer:coarse)').matches;
+  $('minimapBox').hidden = on && aerial.only;
+  $('aerialExit').textContent = aerial.only ? '返回路線總覽' : '回到車上';
+  if (on) steeringWheel.setVisible(false);
+}
+function toggleAerial(on = !aerial.on) {
+  if (!started || car.done || car.passenger || aerial.only && !on) { if (aerial.only && !on) leaveAerialOnly(); return; }
+  if (on === aerial.on) return;
+  aerial.on = on; aerial.drag = null;
+  if (on) {
+    aerial.x = car.x; aerial.z = car.z; aerial.yaw = car.heading; aerial.h = 140; aerial.pitch = 0.9;
+    for (const k of Object.keys(keys)) keys[k] = false;
+    toast('🛰 空中觀察 · 車子已暫停<br>W A S D 移動 · 滾輪調高度 · O 回到車上', 2600);
+  } else {
+    rebase(car.x, car.z); camReady = false; last = performance.now();
+    for (const k of Object.keys(keys)) keys[k] = false;
+    toast('回到車上', 1200);
+  }
+  setAerialUi(on);
+}
+function leaveAerialOnly() {
+  location.href = `./drive-overview.html#${aerial.x.toFixed(0)},${aerial.z.toFixed(0)},1.2`;
+}
+function stepAerial(dt) {
+  const fast = keys.ShiftLeft || keys.ShiftRight ? 3 : 1, sp = Math.max(30, aerial.h * 1.2) * fast * dt;
+  const mf = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+  const mr = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+  const fx = -Math.sin(aerial.yaw), fz = -Math.cos(aerial.yaw);
+  aerial.x = Math.max(NET_BOX[0], Math.min(NET_BOX[1], aerial.x + (fx * mf - fz * mr) * sp));
+  aerial.z = Math.max(NET_BOX[2], Math.min(NET_BOX[3], aerial.z + (fz * mf + fx * mr) * sp));
+  aerial.yaw += ((keys.KeyQ ? 1 : 0) - (keys.KeyE ? 1 : 0)) * 1.3 * dt;
+  const climb = (keys.KeyR || keys.PageUp ? 1 : 0) - (keys.KeyF || keys.PageDown ? 1 : 0);
+  if (climb) setAerialHeight(aerial.h * Math.exp(climb * 1.1 * dt));
+  if (aerial.only) car.simTime = (car.simTime || 0) + dt;   // signals keep cycling
+}
+function setAerialHeight(h) { aerial.h = Math.max(AERIAL_MIN, Math.min(AERIAL_MAX, h)); }
+function aerialPointerDown(e) {
+  aerial.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey };
+  try { renderer.domElement.setPointerCapture(e.pointerId); } catch {}
+}
+function aerialPointerMove(e) {
+  const d = aerial.drag; if (e.pointerId !== d.id) return;
+  const dx = e.clientX - d.x, dy = e.clientY - d.y; d.x = e.clientX; d.y = e.clientY;
+  if (d.pan) {
+    // ground metres per screen pixel at the focus distance
+    const dist = aerial.h / Math.sin(aerial.pitch), mpp = 2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / innerHeight;
+    const fx = -Math.sin(aerial.yaw), fz = -Math.cos(aerial.yaw);
+    aerial.x -= (-fz * dx - fx * dy / Math.sin(aerial.pitch)) * mpp;
+    aerial.z -= (fx * dx - fz * dy / Math.sin(aerial.pitch)) * mpp;
+  } else {
+    aerial.yaw -= dx * 0.005;
+    aerial.pitch = Math.max(0.3, Math.min(1.53, aerial.pitch + dy * 0.004));
+  }
+}
+renderer.domElement.addEventListener('wheel', e => {
+  if (!aerial.on) return;
+  e.preventDefault(); setAerialHeight(aerial.h * Math.exp(e.deltaY * (e.deltaMode ? 0.04 : 0.0012)));
+}, { passive: false });
+renderer.domElement.addEventListener('contextmenu', e => { if (aerial.on) e.preventDefault(); });
+function updateAerialHud() {
+  if (now() - aerial.hudAt < 200) return;
+  aerial.hudAt = now();
+  $('aerialAlt').textContent = `高度 ${Math.round(aerial.h)} m · 地面海拔 ${aerialGround().toFixed(0)} m`;
+  let best = null;
+  for (const [ri, [i, d2]] of net.nearSamples(aerial.x, aerial.z, 120)) if (!best || d2 < best[2]) best = [ri, i, d2];
+  if (best) {
+    const r = net.roads[best[0]], nm = r.full ? r.info.short : r.data.names[0].name;
+    const f = r.frame(r.s[best[1]]);
+    $('aerialWhere').textContent = `${nm} · ${(r.s[best[1]] / 1000).toFixed(2)} km${f.name && f.name.name && f.name.name !== nm ? ' · ' + f.name.name : ''} · 路面高 ${f.y.toFixed(1)} m`;
+  } else $('aerialWhere').textContent = (districtAt(aerial.x, aerial.z) || '') + '（附近沒有路線）';
+  $('aerialOverview').href = `./drive-overview.html#${aerial.x.toFixed(0)},${aerial.z.toFixed(0)},1.2`;
+}
+$('aerialButton').onclick = () => toggleAerial();
+$('aerialExit').onclick = () => toggleAerial(false);
+$('aerialUp').onclick = () => setAerialHeight(aerial.h * 1.5);
+$('aerialDown').onclick = () => setAerialHeight(aerial.h / 1.5);
+// Opened from the route overview: no car to drive, only the camera (a hidden placeholder keeps the
+// scene code that follows a car working).
+function startAerialOnly(spec, roadId) {
+  const [x, z, yaw] = String(spec).split(',').map(Number);
+  if (!Number.isFinite(x) || !Number.isFinite(z)) { setupStart(); return; }
+  const m = DRIVE_MODELS.find(m => !m.limited) || DRIVE_MODELS[0];
+  const built = buildVehicleMesh(THREE, m.id, m.colors[0]); if (!built) { setupStart(); return; }
+  started = true;
+  car.spec = built.spec; car.mesh = built.mesh; car.mesh.visible = false; scene.add(car.mesh);
+  car.developerTest = true; car.v = 0; car.simTime = 0;
+  let r = net.byId[roadId];
+  if (!r) { let best = null; for (const [ri, [, d2]] of net.nearSamples(x, z, 400)) if (!best || d2 < best[1]) best = [ri, d2]; r = best ? net.roads[best[0]] : nav; }
+  if (r.full) setNav(r);
+  route = r; data = r.data;
+  const p = route.project(x, z, null); car.s = clampS(p.s); car.u = 0; car.dir = 1;
+  const f = route.frame(car.s); car.x = f.x; car.z = f.z; car.heading = Math.atan2(-f.tx, -f.tz); car.lane = 0;
+  aerial.on = true; aerial.only = true; aerial.x = x; aerial.z = z; aerial.yaw = Number.isFinite(yaw) ? yaw : car.heading;
+  rebase(x, z); updateChunks(); updateChunks();
+  $('start').hidden = true;
+  setAerialUi(true);
+  if ($('loadBox')) $('loadBox').hidden = true;
+  last = performance.now();
+  requestAnimationFrame(loop);
+}
 
-if (handoff) start(handoff);
+const debugView = { top: 0, cam: null };
+window.driveDebug = { get stats() { const cnt = o => { let n = 0; o.traverse(q => { if ((q.isMesh || q.isInstancedMesh || q.isPoints || q.isLine) && q.visible) n++; }); return n; }; let inChunks = 0, inBatches = 0; for (const g of chunks.values()) inChunks += cnt(g); for (const b of batches.values()) if (b.group) inBatches += cnt(b.group); return { inChunks, inBatches, inScene: cnt(scene), chunks: chunks.size, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries }; }, debugView, aerial, toggleAerial, get route() { return route; }, get nav() { return nav; }, net, setRoad, car, chunks, traffic, crossCars, jumpTo, start, setMultiplier, setAutopilot, turnBack, cycleWeather, get weather() { return weather; }, minimap, toggleMinimapMode, toggleMinimapHeading, openMapModal, closeMapModal, districtAt, look, resetLook, holdNavigation: false, entered: null, get world() { return world; } };
+
+if (params.has('fly')) startAerialOnly(params.get('fly'), params.get('road'));
+else if (handoff) start(handoff);
 else setupStart();
