@@ -21,6 +21,7 @@ ROAD_CLASSES = {'motorway': 4, 'trunk': 4, 'primary': 5, 'secondary': 6, 'tertia
 RAIL = {'standard_gauge', 'narrow_gauge', 'light_rail'}
 WATER_AREA = {'ocean', 'sea', 'lake', 'reservoir', 'river', 'canal', 'basin', 'lagoon', 'bay', 'harbour', 'dock', 'moat'}
 WATER_LINE = {'river', 'canal', 'stream', 'drain'}
+RIVER_MIN_NAMED = 8000                        # m, named waterway kept on the map (keep_rivers)
 s3 = pafs.S3FileSystem(anonymous=True, region='us-west-2')
 
 
@@ -116,6 +117,21 @@ def clip(ring, m=0.02):
     return ring
 
 
+def length(p):
+    return sum(math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]) for i in range(1, len(p)))
+
+
+def keep_rivers(lines):
+    """User 2026-12-19: the map showed too many rivers. Keep only OSM rivers (pieces over 300 m) and
+    the named waterways at least RIVER_MIN_NAMED long in all (荖濃溪, 曹公圳, 大遼排水 ...); the
+    hundreds of small streams and drains are left out."""
+    total = {}
+    for cls, nm, line in lines:
+        if nm: total[nm] = total.get(nm, 0) + length(line)
+    return [flat(simplify(line, 8)) for cls, nm, line in lines
+            if (cls == 'river' and length(line) > 300) or (nm and total[nm] >= RIVER_MIN_NAMED)]
+
+
 def area(p):
     return abs(sum(p[i][0] * p[i - 1][1] - p[i - 1][0] * p[i][1] for i in range(len(p)))) / 2
 
@@ -135,7 +151,7 @@ def main():
                         names.append([nm, round(m[0]), round(m[1]), round(math.atan2(c[1] - a[1], c[0] - a[0]), 2), r['class'], round(L)])
             elif r['subtype'] == 'rail' and r['class'] in RAIL:
                 rail.append(flat(simplify(line, 6)))
-    water, rivers = [], []
+    water, lines = [], []
     for r in rows('theme=base/type=water/', ['subtype', 'class', 'names', 'geometry']):
         for kind, parts in wkb(r['geometry']):
             if kind == 'poly' and (r['subtype'] in WATER_AREA or r['class'] in WATER_AREA):
@@ -143,7 +159,8 @@ def main():
                 if area(ring) > 6000: water.append(flat(simplify(ring, 8)))
             elif kind == 'line' and r['class'] in WATER_LINE:
                 line = [project(*q) for q in parts[0]]
-                if r['class'] in ('river', 'canal') or len(line) > 8: rivers.append(flat(simplify(line, 8)))
+                lines.append((r['class'], (r.get('names') or {}).get('primary'), line))
+    rivers = keep_rivers(lines)
     districts, land = [], []
     for r in rows('theme=divisions/type=division_area/', ['subtype', 'class', 'names', 'region', 'country', 'geometry']):
         nm = (r.get('names') or {}).get('primary') or ''

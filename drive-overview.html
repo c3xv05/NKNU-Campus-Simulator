@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>路線總覽（開發用）· 燕巢 ⇄ 和平</title>
+<link rel="stylesheet" href="./drive-overview.css"></head>
+<body>
+<main id="mapArea"><canvas id="map" aria-label="路線總覽圖（拖曳移動、滾輪縮放、點選道路看資訊）"></canvas>
+ <div id="tip" hidden></div>
+ <div id="loading">讀取路線資料…</div>
+ <div class="zoom"><button id="zoomIn" type="button" title="放大">＋</button><button id="zoomOut" type="button" title="縮小">－</button><button id="fitAll" type="button" title="顯示全部路網">全部</button></div>
+ <div id="scaleBar"><span></span><small>—</small></div>
+</main>
+<aside id="side">
+ <header><h1>路線總覽</h1><p>開發用俯視圖：只畫路網資料，不畫實景。拖曳移動、滾輪縮放，點道路看資訊。</p></header>
+ <section id="info" hidden>
+  <h2 id="infoTitle">—</h2>
+  <dl id="infoList"></dl>
+  <div class="actions"><button id="copyBtn" type="button">複製位置</button><a id="flyBtn" class="button" target="_blank" rel="noopener">空中實景 ↗</a></div>
+ </section>
+ <details open><summary>圖層</summary><div id="layers"></div></details>
+ <details open><summary>自動檢查 <span id="issueCount"></span></summary>
+  <label class="check"><input type="checkbox" id="showMinor"> 顯示可忽略項目</label>
+  <ol id="issues"></ol>
+ </details>
+ <footer><a href="./drive.html">← 回開車頁</a> · <span>底圖 © OpenStreetMap contributors · Overture Maps</span></footer>
+</aside>
+<script type="module" src="./drive-overview.js"></script>
+</body>
+</html>

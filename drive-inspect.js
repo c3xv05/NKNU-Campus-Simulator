@@ -1,0 +1,131 @@
+// Developer checks of the drive road network (drive-overview.html, user 2026-12-19: a top view of
+// the whole route network for finding and fixing problems). Pure data: it reads the roads that
+// drive-network.js built and lists suspicious places, each with a road, distance and frame point.
+// The thresholds are review hints, not rules of the road; a listed place is something to look at.
+
+const KIND = {
+  gap: { label: '取樣斷開', level: 3 },
+  dangling: { label: '端點未接上其他道路', level: 3 },
+  overlap: { label: '路面重疊（兩條都畫）', level: 2 },
+  grade: { label: '坡度過陡／高度跳動', level: 2 },
+  curve: { label: '急彎', level: 1 },
+};
+export const ISSUE_KINDS = KIND;
+
+export function roadLabel(r) {
+  if (r.full) return r.info && r.info.label || r.id;
+  const nm = r.data.names && r.data.names[0] && r.data.names[0].name;
+  return (nm || '匝道') + '（' + r.id + '）';
+}
+
+// Is the point (x, z, y) on the paved surface of road Q (within `pad` m of its edge and `dy` m height)?
+function onPaved(Q, x, z, y, i, pad, dy) {
+  const a = Math.max(0, i - 3), b = Math.min(Q.n - 2, i + 3);
+  for (let k = a; k <= b; k++) {
+    const dx = Q.x[k + 1] - Q.x[k], dz = Q.z[k + 1] - Q.z[k], L2 = dx * dx + dz * dz || 1;
+    let f = ((x - Q.x[k]) * dx + (z - Q.z[k]) * dz) / L2;
+    if (f < -0.05 || f > 1.05) continue;
+    f = Math.max(0, Math.min(1, f));
+    const L = Math.sqrt(L2), qx = Q.x[k] + dx * f, qz = Q.z[k] + dz * f;
+    const u = ((x - qx) * -dz + (z - qz) * dx) / L;
+    const fr = Q.frame(Q.s[k] + f * L);
+    if (u >= fr.left - pad && u <= fr.outer + pad && Math.abs(fr.y - y) <= dy) return true;
+  }
+  return false;
+}
+
+export function inspectNetwork(net) {
+  const issues = [];
+  const add = (kind, r, i0, i1, detail) => {
+    const im = Math.round((i0 + i1) / 2);
+    issues.push({ kind, label: KIND[kind].label, level: KIND[kind].level, road: r.id, roadLabel: roadLabel(r),
+      s0: r.s[i0], s1: r.s[i1], x: r.x[im], z: r.z[im], y: r.y[im], detail });
+  };
+  // Runs of flagged samples → one issue each (gaps of up to `join` samples joined).
+  const runs = (r, test, kind, detail, join = 3) => {
+    let start = -1, last = -1, worst = 0;
+    const flush = () => { if (start >= 0) add(kind, r, start, last, detail(worst)); start = -1; worst = 0; };
+    for (let i = 0; i < r.n; i++) {
+      const v = test(i);
+      if (v) { if (start >= 0 && i - last > join) flush(); if (start < 0) start = i; last = i; worst = Math.max(worst, v); }
+    }
+    flush();
+  };
+
+  for (const r of net.roads) {
+    const step = r.step || 4;
+    // 1. sample spacing gaps (a break in the centre line)
+    runs(r, i => i > 0 && r.s[i] - r.s[i - 1] > step * 3 ? r.s[i] - r.s[i - 1] : 0, 'gap', v => `相鄰取樣相距 ${v.toFixed(0)} m`, 0);
+    // 2. grade: height change per metre over ±2 samples (ramps may be steeper)
+    const maxG = r.full ? 0.08 : 0.10;
+    runs(r, i => {
+      if (i < 2 || i > r.n - 3) return 0;
+      const g = Math.abs(r.y[i + 2] - r.y[i - 2]) / ((r.s[i + 2] - r.s[i - 2]) || 1);
+      return g > maxG ? g : 0;
+    }, 'grade', v => `最大坡度 ${(v * 100).toFixed(1)}%`);
+    for (const it of issues) if (it.kind === 'grade' && it.road === r.id && r.full && (it.s1 < 400 || r.length - it.s0 < 400)) { it.level = 1; it.detail += '（校門出入口段）'; }
+    // 3. tight curves (outside junction boxes, where a route turns at the crossing)
+    const minR = r.full ? 30 : 22;
+    runs(r, i => {
+      if (r.flags.box[i]) return 0;
+      const k = Math.abs(r.curv[i]);
+      return k > 1 / minR ? k : 0;
+    }, 'curve', v => `最小半徑約 ${(1 / v).toFixed(0)} m`);
+  }
+
+  // 4. strip ends that land on no other road (mainline continuations end at the data edge; ramps
+  // to surface streets the drive does not model end in the open)
+  const modelledNames = new Set();
+  for (const r of net.roads) if (r.full) for (const nm of r.data.names || []) if (nm.name) modelledNames.add(nm.name);
+  for (const st of net.roads) {
+    if (st.full) continue;
+    for (const end of [0, st.n - 1]) {
+      const x = st.x[end], z = st.z[end], y = st.y[end];
+      let ok = false;
+      for (const [ri, [i]] of net.nearSamples(x, z, 60)) {
+        if (ri === st.idx) continue;
+        if (onPaved(net.roads[ri], x, z, y, i, 1.5, 1.5)) { ok = true; break; }
+      }
+      if (!ok) {
+        const main = st.strip && st.strip.kind === 'mainline';
+        const surf = (st.strip && (end ? st.strip.toSurface : st.strip.fromSurface) || []).filter(n => n && !/^(tertiary|secondary|primary|residential|unclassified|機慢車道)$/.test(n));
+        const modelled = surf.some(n => modelledNames.has(n));
+        const note = main ? '（主線延伸段，資料範圍邊界可忽略）' : surf.length && !modelled ? `（接到未建模的地面道路：${surf.join('、')}）` : '';
+        add('dangling', st, end, end, (end ? '終點' : '起點') + note);
+        if (main || (surf.length && !modelled)) issues[issues.length - 1].level = 0;
+      }
+    }
+  }
+
+  // 5. two drawn surfaces on top of each other (neither shadowed nor a junction box)
+  const drawn = (r, i) => !r.shadow[i] && !r.flags.box[i] && !r.flags.skipSurface[i];
+  const seen = new Set();
+  for (const r of net.roads) {
+    let start = -1, last = -1, other = -1;
+    const flush = () => {
+      if (start >= 0 && r.s[last] - r.s[start] >= 8) {
+        const key = [r.idx, other].sort().join(':') + ':' + Math.round(r.x[start] / 50) + ':' + Math.round(r.z[start] / 50);
+        if (!seen.has(key)) { seen.add(key); add('overlap', r, start, last, '與 ' + roadLabel(net.roads[other]) + ' 的路面重疊'); }
+      }
+      start = -1;
+    };
+    for (let i = 0; i < r.n; i += 2) {
+      let hit = -1;
+      const nearEnd = !r.full && (r.s[i] < 40 || r.length - r.s[i] < 40);   // ramps fork and merge at their ends
+      if (drawn(r, i) && !nearEnd) {
+        const f = r.frame(r.s[i]), half = (f.outer - f.left) / 2, cu = (f.outer + f.left) / 2;
+        const cx = r.x[i] - r.tz[i] * cu, cz = r.z[i] + r.tx[i] * cu;   // centre of the paved width
+        for (const [qi, [k]] of net.nearSamples(cx, cz, 45)) {
+          if (qi === r.idx) continue;
+          const Q = net.roads[qi]; if (!drawn(Q, k) || (!Q.full && (Q.s[k] < 40 || Q.length - Q.s[k] < 40))) continue;
+          if (onPaved(Q, cx, cz, r.y[i], k, -Math.min(1.5, half * 0.4), 1.0)) { hit = qi; break; }
+        }
+      }
+      if (hit >= 0 && (start < 0 || hit === other) && (start < 0 || i - last <= 6)) { if (start < 0) { start = i; other = hit; } last = i; }
+      else { flush(); if (hit >= 0) { start = i; last = i; other = hit; } }
+    }
+    flush();
+  }
+  issues.sort((a, b) => b.level - a.level || a.road.localeCompare(b.road) || a.s0 - b.s0);
+  return issues;
+}
