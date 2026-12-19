@@ -1,5 +1,19 @@
 # 新對話接續摘要
 
+## 2026-12-19（歸燕食巢入口步道 P06 加寬到門廊寬）
+
+使用者：「對面歸燕路口到人行道的步道也加寬到跟其入口處一樣寬」。
+- P06（`facilities/campus-plazas/layout.json` 與 `data/campus.json` 的 `pedestrianLinks`）：
+  - 寬 3→12.4 m，＝門廊寬，1F 平面圖 x −6.2～6.2；
+  - 中線不變（門廊前緣中心沿正門軸線到路緣），平頭；
+  - 原寬存在 `beforeWidening`。
+- 只在窗口內局部重建（`REBUILD_WINDOW=-238,-46,-216,-24`）：`build-pedestrian-patches.py` → `build-sidewalk-plan.py` → `build-motor-pavement-plan.py`；窗口外的已提交資料不動。
+- 驗證：
+  - `tests/swallow-frontage-width.mjs` 增加檢查：P06 寬 12.4 m，門廊寬度內離門 2 m 處都有鋪面。
+  - node 測試只剩原本就失敗的 jiyuan-interior、photo-buildings。
+  - Python 幾何測試失敗的 7 個在 main 上也同樣失敗。
+  - 空拍與地面截圖連續。
+
 ## 2026-12-19（再續：文萃樓階梯移到離 S06 4 m，歇腳平台 3 m；PR #223 已合併）
 
 - PR #223 合併文萃樓整修到 main（矩形主體、下車處、停車場、抬高 1 m、階梯）。

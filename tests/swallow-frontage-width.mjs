@@ -8,6 +8,7 @@ import {widthAtDistance} from '../road-width.js';
 import {sidewalkSections} from '../site-physics.js';
 import {roadMarkings} from '../data/road-markings.js';
 import {sidewalkPlan} from '../data/sidewalk-plan.js';
+import {createSidewalkSurface} from '../sidewalk-surface.js';
 
 const read = p => JSON.parse(fs.readFileSync(new URL('../' + p, import.meta.url)));
 const c = read('data/campus.json');
@@ -126,6 +127,10 @@ const axisOffset = ([x, z]) => Math.abs((x - porch[0]) * out[1] - (z - porch[1])
 const p06 = c.pedestrianLinks.find(l => l.id === 'P06');
 assert(Math.hypot(p06.line[0][0] - porch[0], p06.line[0][1] - porch[1]) < .05, 'P06 must start at the porch front');
 assert(axisOffset(p06.line[1]) < .05, 'P06 must follow the door axis');
+// 2026-12-19 user: P06 is as wide as the entrance porch (1F drawing x -6.2..6.2).
+assert(Math.abs(p06.width - 12.4) < .01, 'P06 as wide as the porch');
+const p06Walk = createSidewalkSurface(network, sidewalkPlan);
+for (const k of [-6, -3, 0, 3, 6]) { const d = 2, x = porch[0] + out[0] * d + A * k, z = porch[1] + out[1] * d + B * k; assert(p06Walk.heightAt(x, z) !== null, 'P06 paved across the porch width at ' + k); }
 assert(network.onMotorRoad(p06.line[1][0] + out[0] * .3, p06.line[1][1] + out[1] * .3) && !network.onMotorRoad(porch[0] + out[0] * 6, porch[1] + out[1] * 6), 'P06 must reach the curb');
 // Teleport arrival is just outside the porch on P06.
 const arrival = c.places.find(a => a.osm === 381732645).arrival;
