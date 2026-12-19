@@ -637,8 +637,8 @@ const mapScale = Math.min((map.width - 12) / width, (map.height - 12) / depth);
 const overview = document.createElement('canvas');
 overview.width = map.width;
 overview.height = map.height;
-const overviewCtx = overview.getContext('2d');
-overview.width=map.width*4;overview.height=map.height*4;overviewCtx.scale(4,4);
+const overviewCtx = overview.getContext('2d',{willReadFrequently:true}); // CPU-backed: survives GPU resets
+overview.width=map.width*4;overview.height=map.height*4;
 
 function setMapCoordinates(context) {
   context.translate(map.width / 2, map.height / 2);
@@ -662,6 +662,11 @@ function fillArea(context, area, color) {
   context.fill('evenodd');
 }
 
+// The minimap base is drawn once into this off-screen canvas. Browsers may drop a canvas's pixels after a GPU reset
+// or tab hibernation (seen on older Intel Macs: only the per-frame road names left over a grey box), so it is
+// redrawn on contextrestored and whenever a periodic one-pixel probe finds it empty (checkOverview).
+function drawOverview(){
+overviewCtx.setTransform(4,0,0,4,0,0);
 overviewCtx.fillStyle = '#9eae97';
 overviewCtx.fillRect(0, 0, map.width, map.height);
 overviewCtx.save();
@@ -713,11 +718,18 @@ overviewCtx.fillText('N ↑', 8, 17);
 overviewCtx.fillRect(8, map.height - 10, 100 * mapScale, 2);
 overviewCtx.font = '10px system-ui';
 overviewCtx.fillText('100 m', 8, map.height - 15);
+}
+drawOverview();
+overview.addEventListener?.('contextrestored',drawOverview);
+let overviewCheckAt=0;
+function checkOverview(now){if(now<overviewCheckAt)return;overviewCheckAt=now+2000;try{if(overviewCtx.isContextLost?.())return;if(overviewCtx.getImageData(2,2,1,1).data[3]===0)drawOverview();}catch{}}
+document.addEventListener('visibilitychange',()=>{overviewCheckAt=0;});
 
 const miniBase={x:0,y:0,width:map.width,height:map.height};let miniView={...miniBase};
 const miniGestures=attachMapGestures(map,{base:miniBase,getView:()=>miniView,setView:v=>{miniView=v;document.getElementById('miniMapReset').hidden=v.width>=map.width-.01;},toWorld:(p,v)=>{const r=map.getBoundingClientRect();return{x:v.x+(p.x-r.left)/r.width*v.width,y:v.y+(p.y-r.top)/r.height*v.height};}});
 document.getElementById('miniMapReset').onclick=e=>{e.stopPropagation();miniGestures.reset();};const roadNameLabels=roadLabels(campus);
 function minimap() {
+  checkOverview(performance.now());
   const zoom=map.width/miniView.width;
   ctx.clearRect(0,0,map.width,map.height);ctx.drawImage(overview,miniView.x*4,miniView.y*4,miniView.width*4,miniView.height*4,0,0,map.width,map.height);
   ctx.save();ctx.scale(zoom,zoom);ctx.translate(-miniView.x,-miniView.y);

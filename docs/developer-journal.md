@@ -846,3 +846,7 @@ floor_spaces 在每個空間遮罩做小閉運算（走廊5格、其他3格，0.
 ## 2026-12-19：空中觀察閃爍
 
 見 docs/next-chat.md 同日條目。技術要點：不用 logarithmicDepthBuffer（會寫 gl_FragDepth、關掉 early-z，舊 Intel 筆電吃不消，自訂 ShaderMaterial 也要補 chunk），改成依相機離地高度動態推遠 near plane；只在相機高過全校最高屋頂後才動，避免裁掉近物。
+
+## 2026-12-19：小地圖底圖遺失自動重畫
+
+見 docs/next-chat.md 同日條目。技術要點：離屏 2D 畫布內容可能在 GPU 重置／分頁休眠後遺失；willReadFrequently 讓它走 CPU 後端，再加 contextrestored 與每 2 秒 1 像素探測重畫作為保險。
