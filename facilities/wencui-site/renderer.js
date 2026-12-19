@@ -49,7 +49,7 @@ export function addWencuiStair(THREE,group,terrain,network){
  const block=(a0,a1,b0,b1,top,mat,name)=>{const corners=[W(a0,b0),W(a1,b0),W(a1,b1),W(a0,b1)],base=Math.min(...corners.map(([x,z])=>terrain.height(x,z)))-.35,[x,z]=W((a0+a1)/2,(b0+b1)/2),h=top-base;
   const m=new THREE.Mesh(new THREE.BoxGeometry(a1-a0,h,b1-b0),mat);m.position.set(x,base+h/2,z);m.rotation.y=yaw;m.receiveShadow=true;m.castShadow=true;m.name=name;group.add(m);};
  const A0=S.along-half,A1=S.along+half;
- block(A0,A1,S.start,S.landingEnd,st.top+.035,tread,'wencui-stair-landing');
+ block(A0,A1,S.start,st.landingEnd,st.top+.035,tread,'wencui-stair-landing');
  st.risers.forEach((r,k)=>{if(k===st.risers.length-1)return;const next=st.risers[k+1];block(A0,A1,r,next,st.level(r)+.035,tread,k===st.n1-1?'wencui-stair-rest':'wencui-stair-tread');});
  // Thin dark nosing strip on each riser edge, so the steps read from a distance.
  st.risers.forEach(r=>{const[x,z]=W(S.along,r),m=new THREE.Mesh(new THREE.BoxGeometry(S.width-2*S.wall.thickness,.04,.06),edge);m.position.set(x,st.level(r-.01)+.035-.015,z);m.rotation.y=yaw;group.add(m);});
