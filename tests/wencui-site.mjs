@@ -24,13 +24,17 @@ assert(Math.abs(t.platformHeight(cb)-(topLo-.035))<.2,'Wencui floor level with t
 /* 2026-12-18 user: a stair runs from the entrance road down to S06 and lands about opposite 歸燕食巢's entrance.
    2026-12-19 user: as wide as the drop-off canopy, a rest landing halfway, low parapet walls on both sides. */
 const st=createWencuiStair(t,n);st.grade();assert(st.n>=6&&st.rise>.12&&st.rise<.18,'stair risers '+st.n+' x '+st.rise);
-assert(st.n1>=3&&st.n2>=3&&st.restEnd-st.restStart>=1.2,'two flights with a rest landing');
+assert(st.n1>=3&&st.n2>=3&&st.restEnd-st.restStart>=2.5,'two flights with a long rest landing between them');
+/* 2026-12-19 user: the whole stair moves toward the road, its foot 4 m from S06. */assert(Math.abs(st.edgeAt(S.along)-st.flightEnd-4)<.05,'last riser 4 m from S06');assert(st.landingEnd>S.start+5,'top landing runs on from the drop-off road');
 {const V=wencuiCanopy.map(([x,z])=>x*0.5598636128887157+z*-0.8285847783800969),cw=Math.max(...V)-Math.min(...V);assert(Math.abs(cw-S.width)<.15,'stair as wide as the canopy '+cw);}
 assert.equal(st.walls.length,2,'parapets on both sides');for(const w of st.walls){const p=st.W(w.a,(st.restStart+st.restEnd)/2);assert(st.blocked(...p,.3,st.level(st.restStart)+.1),'parapet blocks');assert(!st.blocked(...st.W(S.along,(st.restStart+st.restEnd)/2),.3,st.level(st.restStart)+.1),'middle open');}assert(Math.abs(st.top-(topLo-.035))<.01,'stair starts at the drop-off level');
 const sw=JSON.parse(fs.readFileSync(new URL('../buildings/swallow-restaurant/interior.json',import.meta.url))).transform,porch=[sw.a*0-sw.b*-17.7+sw.tx,sw.b*0+sw.a*-17.7+sw.tz];
 const U=[0.5598636128887157,-0.8285847783800969],footP=st.W(S.along,S.foot),footRoad=n.nearest(...footP);
 assert(footRoad?.segment.route.osm===293423729&&footRoad.d<=footRoad.width/2+.3,'the stair reaches S06');assert(Math.abs(st.bottom-n.surfaceHeight(...footP))<.05,'stair foot level with S06');
 const road=n.nearest(...footP),across=n.nearest(...porch);assert(Math.abs((road.segment.distance+road.t*road.segment.length)-(across.segment.distance+across.t*across.segment.length))<7,'foot opposite the 歸燕 entrance');
-let buried=0;for(let b=-241.5;b<-221;b+=.25)for(let a=S.along-S.width/2+.3;a<=S.along+S.width/2-.3;a+=.5){const p=st.W(a,b),h=st.heightAt(...p);if(h!=null)buried=Math.max(buried,t.height(...p)-(h-.035));}
-assert(buried<.12,'stair paving not buried: '+buried);
+/* The ground under the stair is cut out of the rendered terrain (index.html uses st.footprint); beside the stair it follows the
+   stair's profile, so the parapets stand about their height above it and the top landing sits flush with the ground. */
+const fp=st.footprint;assert.equal(fp.length,4,'stair ground cut');{const src=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');assert(src.includes('wencuiStair.footprint'),'index.html cuts the ground under the stair');}
+let off=0;for(let b=S.start+1;b<st.flightEnd+3;b+=.5)for(const side of [-1,1]){const p=st.W(S.along+side*(S.width/2+.8),b);off=Math.max(off,Math.abs(t.height(...p)-st.profile(b)));}
+assert(off<.5,'ground beside the stair follows it (4 m grid): '+off);
 console.log('PASS: Wencui rectangle and drop-off canopy, lane and lot on one level, drive raised evenly, canopy-wide two-flight entrance stair with rest landing and parapets down to S06 opposite 歸燕, LiDAR terrain (pad, NW valley, ridge cut), untouched roads, flat lot and road under the drop-off canopy',{pad,nw,north,northBefore,lotRange:hi-lo,roadGap:gap});
