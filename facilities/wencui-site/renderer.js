@@ -1,6 +1,7 @@
 // 文萃樓停車場（data/wencui-site.js）：下車處往東北的車道與東北端停車場，鋪面貼地形、白色停車格線、東南與東北側路緣。
 import {wencuiLot,wencuiLotStalls,wencuiLotTriangles,wencuiLotKerbs,wencuiCanopy} from '../../data/wencui-site.js';
-import {lotSurface,lotLevel} from './surface.js';
+import {lotSurface,lotLevel,createWencuiStair} from './surface.js';
+import {wencuiStair as S} from '../../data/wencui-site.js';
 export function addWencuiLot(THREE,group,terrain){
  const top=(x,z)=>lotSurface(x,z,terrain.height(x,z),terrain.datum),pos=[];for(const t of wencuiLotTriangles)for(const [x,z] of t)pos.push(x,top(x,z),z);
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();
@@ -39,4 +40,17 @@ export function addWencuiCanopy(THREE,group,terrain){
   const sign=new THREE.Mesh(new THREE.PlaneGeometry(4.8,1.2),new THREE.MeshBasicMaterial({map:tex}));const ox=(d[0]+c[0])/2+nx*.08,oz=(d[1]+c[1])/2+nz*.08;sign.position.set(ox,under+thick+.95,oz);sign.rotation.y=Math.atan2(nx,nz);sign.name='wencui-canopy-sign';group.add(sign);
   const back=new THREE.Mesh(new THREE.BoxGeometry(5,1.3,.12),mat);back.position.set(ox-nx*.08,under+thick+.95,oz-nz*.08);back.rotation.y=yaw;group.add(back);}
  for(const t of [.03,.97]){const x=d[0]+ux*t-vx/depth*.3,z=d[1]+uz*t-vz/depth*.3,y0=terrain.height(x,z)-.2,h=under-y0;const col=new THREE.Mesh(new THREE.BoxGeometry(.4,h,.4),mat);col.position.set(x,y0+h/2,z);col.rotation.y=yaw;col.castShadow=true;col.name='wencui-canopy-column';group.add(col);}
+}
+// 文萃樓門口往 S06 的階梯（data/wencui-site.js wencuiStair）：屋頂下的平台、一段直階梯、往 S06 的平鋪步道，皆為實心混凝土塊（底部埋入地面）。
+export function addWencuiStair(THREE,group,terrain,network){
+ const st=createWencuiStair(terrain,network),u=S.axis,v=[-u[1],u[0]],W=(a,b)=>[a*u[0]+b*v[0],a*u[1]+b*v[1]],yaw=-Math.atan2(u[1],u[0]);
+ const tread=new THREE.MeshStandardMaterial({color:0xc9c5b8,roughness:.95}),edge=new THREE.MeshStandardMaterial({color:0x9a9b92,roughness:.95});
+ const block=(b0,b1,top,mat,name)=>{const corners=[W(S.along-S.width/2,b0),W(S.along+S.width/2,b0),W(S.along+S.width/2,b1),W(S.along-S.width/2,b1)],base=Math.min(...corners.map(([x,z])=>terrain.height(x,z)))-.35,[x,z]=W(S.along,(b0+b1)/2),h=top-base;
+  const m=new THREE.Mesh(new THREE.BoxGeometry(S.width,h,b1-b0),mat);m.position.set(x,base+h/2,z);m.rotation.y=yaw;m.receiveShadow=true;m.castShadow=true;m.name=name;group.add(m);};
+ block(S.start,S.landingEnd,st.top+.035,tread,'wencui-stair-landing');
+ for(let k=1;k<st.n;k++)block(S.landingEnd+(k-1)*S.tread,S.landingEnd+k*S.tread,st.top-k*st.rise+.035,k%2?tread:tread,'wencui-stair-tread');
+ // Thin dark nosing strip on each riser edge, so the steps read from a distance.
+ for(let k=0;k<st.n;k++){const b=S.landingEnd+k*S.tread,[x,z]=W(S.along,b),y=st.top-k*st.rise+.035,m=new THREE.Mesh(new THREE.BoxGeometry(S.width,.04,.06),edge);m.position.set(x,y-.015,z);m.rotation.y=yaw;group.add(m);}
+ for(let b=st.flightEnd;b<S.end-1e-6;b+=2){block(b,Math.min(S.end,b+2),st.bottom+.035,tread,'wencui-stair-walk');}
+ return st;
 }

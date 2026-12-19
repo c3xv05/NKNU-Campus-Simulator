@@ -1,5 +1,5 @@
 // 2026-12-12 使用者同意：文萃樓改用 BUILDX 實際輪廓、周邊依光達等高線修正、東北側瀝青停車場。
-import assert from 'node:assert/strict';import fs from 'node:fs';import{createTerrain,ringDistance}from'../terrain.js';import{createRoadNetwork}from'../roads.js';import{wencuiHeight}from'../terrain-calibration.js';import{wencuiTerrain as W}from'../data/wencui-terrain.js';import{wencuiRing,wencuiLot,wencuiLotStalls,wencuiCanopy,wencuiLotTriangles}from'../data/wencui-site.js';import{gradeWencuiLot,lotSurface,lotGap}from'../facilities/wencui-site/surface.js';
+import assert from 'node:assert/strict';import fs from 'node:fs';import{createTerrain,ringDistance}from'../terrain.js';import{createRoadNetwork}from'../roads.js';import{wencuiHeight}from'../terrain-calibration.js';import{wencuiTerrain as W}from'../data/wencui-terrain.js';import{wencuiRing,wencuiLot,wencuiLotStalls,wencuiCanopy,wencuiLotTriangles}from'../data/wencui-site.js';import{gradeWencuiLot,lotSurface,lotGap,createWencuiStair}from'../facilities/wencui-site/surface.js';
 const read=p=>JSON.parse(fs.readFileSync(new URL('../'+p,import.meta.url))),c=read('data/campus.json'),g=read('data/elevation.json'),tags=read('data/road-tags.json'),b=read('buildings/wencui/building.json'),areas=[...c.places,...c.buildings,...c.courts,...c.water],opts={levelLink:c.levelLink,courtyard:c.courtyard,bioConnection:c.bioConnection},t=createTerrain(g,areas,opts),before=createTerrain(g,areas,{...opts,observationAdjustments:false});
 assert.deepEqual(b.geometry.ring,wencuiRing,'building ring = BUILDX ring');const cb=c.places.find(a=>a.osm===381735221);assert.deepEqual(cb.ring,wencuiRing);
 const sea=(x,z)=>t.height(x,z)+t.datum;
@@ -18,4 +18,12 @@ let topLo=Infinity,topHi=-Infinity;for(const tri of wencuiLotTriangles)for(const
 assert(topHi-topLo<.2,'lane and lot paved level: '+(topHi-topLo));assert(Math.abs(topLo-.035+t.datum-W.lotLevel)<.01);
 const lane=r.line.at(-1);assert.equal(lotGap(lane[0],lane[1]),0,'the lane starts at the end of the drop-off road');assert(Math.abs(n.surfaceHeight(lane[0],lane[1])-(topLo-.035))<.15,'lane level with the drop-off road');
 assert(Math.abs(t.platformHeight(cb)-(topLo-.035))<.2,'Wencui floor level with the lane');
-console.log('PASS: Wencui rectangle and drop-off canopy, lane and lot on one level, LiDAR terrain (pad, NW valley, ridge cut), untouched roads, flat lot and road under the drop-off canopy',{pad,nw,north,northBefore,lotRange:hi-lo,roadGap:gap});
+/* 2026-12-18 user: a stair runs from the entrance road down to S06 and lands about opposite 歸燕食巢's entrance. */
+const st=createWencuiStair(t,n);st.grade();assert(st.n>=3&&st.rise>.12&&st.rise<.18,'stair risers '+st.n+' x '+st.rise);assert(Math.abs(st.top-(topLo-.035))<.01,'stair starts at the drop-off level');
+const sw=JSON.parse(fs.readFileSync(new URL('../buildings/swallow-restaurant/interior.json',import.meta.url))).transform,porch=[sw.a*0-sw.b*-17.7+sw.tx,sw.b*0+sw.a*-17.7+sw.tz];
+const U=[0.5598636128887157,-0.8285847783800969],footP=[-95.9*U[0]+-222*-U[1],-95.9*U[1]+-222*U[0]],footRoad=n.nearest(...footP);
+assert(footRoad?.segment.route.osm===293423729&&footRoad.d<=footRoad.width/2+.3,'the stair reaches S06');assert(Math.abs(st.bottom-n.surfaceHeight(...footP))<.05,'stair foot level with S06');
+const road=n.nearest(...footP),across=n.nearest(...porch);assert(Math.abs((road.segment.distance+road.t*road.segment.length)-(across.segment.distance+across.t*across.segment.length))<7,'foot opposite the 歸燕 entrance');
+let buried=0;for(let b=-241.5;b<-222.2;b+=.25)for(const a of [-97,-95.9,-94.8]){const u=[0.5598636128887157,-0.8285847783800969],p=[a*u[0]+b*-u[1],a*u[1]+b*u[0]];buried=Math.max(buried,t.height(...p)-(st.heightAt(...p)-.035));}
+assert(buried<.12,'stair paving not buried: '+buried);
+console.log('PASS: Wencui rectangle and drop-off canopy, lane and lot on one level, entrance stair down to S06 opposite 歸燕, LiDAR terrain (pad, NW valley, ridge cut), untouched roads, flat lot and road under the drop-off canopy',{pad,nw,north,northBefore,lotRange:hi-lo,roadGap:gap});
