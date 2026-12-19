@@ -394,9 +394,14 @@ walk(POOL, -.05, 'water', kind='water')
 prism(POOL.buffer(.35).difference(POOL), 0, .45, 'trim')
 
 # room numbers
+# User 2026-12-19: the west fan plaza's drawing codes (201 beds, 202 steps, 203/204 platforms) are not rooms;
+# no plaque is shown for them outdoors.
+OUTDOOR_CODES = {'201', '202', '203', '204'}
 labels = []
 for fl in ['1F', '2F']:
     for l in LABELS[fl]:
+        if fl == '2F' and l['num'] in OUTDOOR_CODES:
+            continue
         labels.append({'n': l['num'], 'at': W(l['at']), 'y': LEVEL[fl] + 2.6})
 
 # ------------------------------------------------------------------ fan plaza (2F level) and outdoor works
