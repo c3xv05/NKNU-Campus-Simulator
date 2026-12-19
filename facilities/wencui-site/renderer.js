@@ -43,14 +43,29 @@ export function addWencuiCanopy(THREE,group,terrain){
 }
 // 文萃樓門口往 S06 的階梯（data/wencui-site.js wencuiStair）：屋頂下的平台、一段直階梯、往 S06 的平鋪步道，皆為實心混凝土塊（底部埋入地面）。
 export function addWencuiStair(THREE,group,terrain,network){
- const st=createWencuiStair(terrain,network),u=S.axis,v=[-u[1],u[0]],W=(a,b)=>[a*u[0]+b*v[0],a*u[1]+b*v[1]],yaw=-Math.atan2(u[1],u[0]);
- const tread=new THREE.MeshStandardMaterial({color:0xc9c5b8,roughness:.95}),edge=new THREE.MeshStandardMaterial({color:0x9a9b92,roughness:.95});
- const block=(b0,b1,top,mat,name)=>{const corners=[W(S.along-S.width/2,b0),W(S.along+S.width/2,b0),W(S.along+S.width/2,b1),W(S.along-S.width/2,b1)],base=Math.min(...corners.map(([x,z])=>terrain.height(x,z)))-.35,[x,z]=W(S.along,(b0+b1)/2),h=top-base;
-  const m=new THREE.Mesh(new THREE.BoxGeometry(S.width,h,b1-b0),mat);m.position.set(x,base+h/2,z);m.rotation.y=yaw;m.receiveShadow=true;m.castShadow=true;m.name=name;group.add(m);};
- block(S.start,S.landingEnd,st.top+.035,tread,'wencui-stair-landing');
- for(let k=1;k<st.n;k++)block(S.landingEnd+(k-1)*S.tread,S.landingEnd+k*S.tread,st.top-k*st.rise+.035,k%2?tread:tread,'wencui-stair-tread');
+ const st=createWencuiStair(terrain,network),u=S.axis,W=st.W,yaw=-Math.atan2(u[1],u[0]),half=S.width/2;
+ const tread=new THREE.MeshStandardMaterial({color:0xc9c5b8,roughness:.95}),edge=new THREE.MeshStandardMaterial({color:0x9a9b92,roughness:.95}),wallMat=new THREE.MeshStandardMaterial({color:0xd8d3c6,roughness:.9}),capMat=new THREE.MeshStandardMaterial({color:0xb8b2a4,roughness:.85});
+ // a0..a1 across the width, b0..b1 down the stair; solid down to just below the lowest ground under it.
+ const block=(a0,a1,b0,b1,top,mat,name)=>{const corners=[W(a0,b0),W(a1,b0),W(a1,b1),W(a0,b1)],base=Math.min(...corners.map(([x,z])=>terrain.height(x,z)))-.35,[x,z]=W((a0+a1)/2,(b0+b1)/2),h=top-base;
+  const m=new THREE.Mesh(new THREE.BoxGeometry(a1-a0,h,b1-b0),mat);m.position.set(x,base+h/2,z);m.rotation.y=yaw;m.receiveShadow=true;m.castShadow=true;m.name=name;group.add(m);};
+ const A0=S.along-half,A1=S.along+half;
+ block(A0,A1,S.start,S.landingEnd,st.top+.035,tread,'wencui-stair-landing');
+ st.risers.forEach((r,k)=>{if(k===st.risers.length-1)return;const next=st.risers[k+1];block(A0,A1,r,next,st.level(r)+.035,tread,k===st.n1-1?'wencui-stair-rest':'wencui-stair-tread');});
  // Thin dark nosing strip on each riser edge, so the steps read from a distance.
- for(let k=0;k<st.n;k++){const b=S.landingEnd+k*S.tread,[x,z]=W(S.along,b),y=st.top-k*st.rise+.035,m=new THREE.Mesh(new THREE.BoxGeometry(S.width,.04,.06),edge);m.position.set(x,y-.015,z);m.rotation.y=yaw;group.add(m);}
- for(let b=st.flightEnd;b<S.end-1e-6;b+=2){block(b,Math.min(S.end,b+2),st.bottom+.035,tread,'wencui-stair-walk');}
+ st.risers.forEach(r=>{const[x,z]=W(S.along,r),m=new THREE.Mesh(new THREE.BoxGeometry(S.width-2*S.wall.thickness,.04,.06),edge);m.position.set(x,st.level(r-.01)+.035-.015,z);m.rotation.y=yaw;group.add(m);});
+ // Bottom walk: 0.5 m strips, each to S06's kerb.
+ st.edges.forEach((e,i)=>{const a0=Math.max(A0,A0+(i-.5)*.5),a1=Math.min(A1,A0+(i+.5)*.5);if(a1-a0<.01)return;for(let b=st.flightEnd;b<e-1e-6;b+=3)block(a0,a1,b,Math.min(e+.15,b+3),st.bottom+.035,tread,'wencui-stair-walk');});
+ // Parapets (扶手矮牆): a side profile through the nosings, wall.height high, extruded across its thickness; base below the ground.
+ const basis=new THREE.Matrix4().makeBasis(new THREE.Vector3(-u[1],0,u[0]),new THREE.Vector3(0,1,0),new THREE.Vector3(-u[0],0,-u[1]));
+ for(const w of st.walls){
+  const shape=new THREE.Shape(),bs=[];for(let b=w.b0;b<w.b1;b+=.25)bs.push(b);bs.push(w.b1);
+  const lowAt=b=>Math.min(...[w.a-S.wall.thickness/2-.2,w.a+S.wall.thickness/2+.2].map(a=>terrain.height(...W(a,b))),st.level(b))-.35;
+  shape.moveTo(bs[0],st.wallTop(bs[0]));for(const b of bs.slice(1))shape.lineTo(b,st.wallTop(b));for(const b of bs.slice().reverse())shape.lineTo(b,lowAt(b));
+  const g=new THREE.ExtrudeGeometry(shape,{depth:S.wall.thickness,bevelEnabled:false});g.applyMatrix4(basis);
+  const m=new THREE.Mesh(g,wallMat),[x,z]=W(w.a+S.wall.thickness/2,0);m.position.set(x,0,z);m.castShadow=true;m.receiveShadow=true;m.name='wencui-stair-parapet';group.add(m);
+  // Cap strip along the top.
+  const cap=new THREE.Shape();cap.moveTo(bs[0],st.wallTop(bs[0])+.04);for(const b of bs.slice(1))cap.lineTo(b,st.wallTop(b)+.04);for(const b of bs.slice().reverse())cap.lineTo(b,st.wallTop(b)-.03);
+  const cg=new THREE.ExtrudeGeometry(cap,{depth:S.wall.thickness+.06,bevelEnabled:false});cg.applyMatrix4(basis);const cm=new THREE.Mesh(cg,capMat),[cx,cz]=W(w.a+S.wall.thickness/2+.03,0);cm.position.set(cx,0,cz);cm.castShadow=true;cm.name='wencui-stair-parapet-cap';group.add(cm);
+ }
  return st;
 }

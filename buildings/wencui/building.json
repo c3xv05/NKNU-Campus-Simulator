@@ -59,7 +59,7 @@
       -59.19
     ],
     "footprintSource": "使用者 2026-12-18：文萃樓是矩形建築，往馬路凸出的部分是有屋頂的下車處。矩形取 BUILDX 分棟框長邊與兩端（2026-12-12 判讀，保留於 beforeRectangleRing）；凸出部分改為 data/wencui-site.js 的 wencuiCanopy。舊 OSM 輪廓保留於 beforeBuildxRing。",
-    "platformOffset": 2.09,
+    "platformOffset": 3.09,
     "platformNote": "2026-12-18：平台錨點改在東南面下車處中央；地坪＝下車處車道路面（約海拔 141.5 m）＋0.12 m，與光達 140 m 等高線差約 1.5 m（模型近似）。",
     "beforeRectangleRing": [
       [

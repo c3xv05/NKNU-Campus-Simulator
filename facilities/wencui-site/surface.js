@@ -25,29 +25,39 @@ export function wencuiLotWalk(x,z,ground,datum){return lotGap(x,z)===0?lotSurfac
 
 // ---- 門口往 S06 的階梯（data/wencui-site.js wencuiStair）----
 const local=(x,z)=>({a:x*S.axis[0]+z*S.axis[1],b:-x*S.axis[1]+z*S.axis[0]});
-// Top = the drop-off road / lot level; bottom = S06's surface at the foot. The flight follows the landing under the canopy.
+const toWorld=(a,b)=>[a*S.axis[0]-b*S.axis[1],a*S.axis[1]+b*S.axis[0]];
+// Top = the drop-off road / lot level; bottom = S06's surface at the foot. Two straight flights with a rest landing between
+// (n1 then n2 risers); the bottom walk runs from the last riser to S06's kerb, strip by strip (the kerb is not square to the stair).
 export function createWencuiStair(terrain,network){
- const top=lotLevel(0,0,terrain.datum),foot=[S.along*S.axis[0]+S.end*-S.axis[1],S.along*S.axis[1]+S.end*S.axis[0]],bottom=network.surfaceHeight(...foot);
- const n=Math.max(2,Math.round((top-bottom)/S.riser)),rise=(top-bottom)/n,flightEnd=S.landingEnd+(n-1)*S.tread;
- const inside=(x,z)=>{const p=local(x,z);return Math.abs(p.a-S.along)<=S.width/2&&p.b>=S.start&&p.b<=S.end?p:null;};
+ const top=lotLevel(0,0,terrain.datum),bottom=network.surfaceHeight(...toWorld(S.along,S.foot)),half=S.width/2;
+ const n=Math.max(2,Math.round((top-bottom)/S.riser)),rise=(top-bottom)/n,n1=Math.ceil(n/2),n2=n-n1;
+ const risers=[];for(let i=0;i<n1;i++)risers.push(S.landingEnd+i*S.tread);
+ const restStart=risers.at(-1),restEnd=restStart+S.rest;for(let j=0;j<n2;j++)risers.push(restEnd+j*S.tread);
+ const flightEnd=risers.at(-1);
+ // Where S06's asphalt starts, every 0.5 m across the width.
+ const STRIP=.5,edges=[];for(let a=S.along-half;a<=S.along+half+1e-6;a+=STRIP){let b=flightEnd+1;while(b<S.end&&!network.onMotorRoad(...toWorld(a,b)))b+=.05;edges.push(b);}
+ const edgeAt=a=>edges[Math.max(0,Math.min(edges.length-1,Math.round((a-(S.along-half))/STRIP)))];
+ const inside=(x,z)=>{const p=local(x,z);return Math.abs(p.a-S.along)<=half&&p.b>=S.start&&p.b<=edgeAt(p.a)?p:null;};
  // Stepped walking/drawn height (top of paving or tread, without the .035 finish).
- const level=b=>b<=S.landingEnd?top:b>=flightEnd?bottom:top-rise*Math.min(n-1,Math.floor((b-S.landingEnd)/S.tread)+1);
- // Smooth profile for the ground beside the stair.
- const profile=b=>b<=S.landingEnd?top:b>=flightEnd?bottom:top+(bottom-top)*(b-S.landingEnd)/(flightEnd-S.landingEnd);
- const gap=(x,z)=>{const p=local(x,z),da=Math.max(0,Math.abs(p.a-S.along)-S.width/2),db=Math.max(0,S.start-p.b,p.b-S.end);return Math.hypot(da,db);};
- return {top,bottom,n,rise,flightEnd,inside,level,profile,gap,local,
-  heightAt(x,z){const p=inside(x,z);return p?level(p.b)+.035:null;},
-  grade(){const m=terrain.mesh,xs=S.ring.map(p=>p[0]),zs=S.ring.map(p=>p[1]),pad=STAIR_HOLD(m)+STAIR_BLEND+m.step;
+ const level=b=>{let k=0;for(const r of risers)if(b>=r)k++;return top-rise*k;};
+ // Parapet top line: through the tread nosings, wall.height above them.
+ const nosings=risers.map((r,i)=>[r,top-i*rise]);
+ const pitch=b=>{if(b<=nosings[0][0])return top;for(let i=1;i<nosings.length;i++)if(b<=nosings[i][0]){const[p,h]=nosings[i-1],[q,g]=nosings[i];return h+(g-h)*(b-p)/(q-p);}return Math.max(bottom,nosings.at(-1)[1]-(b-flightEnd)*rise/S.tread);};
+ const walls=[-1,1].map(side=>({a:S.along+side*(half-S.wall.thickness/2),b0:S.landingEnd-.3,b1:flightEnd+.6}));
+ const wallTop=b=>pitch(b)+S.wall.height;
+ const gap=(x,z)=>{const p=local(x,z),da=Math.max(0,Math.abs(p.a-S.along)-half),db=Math.max(0,S.start-p.b,p.b-S.end);return Math.hypot(da,db);};
+ return {top,bottom,n,n1,n2,rise,risers,restStart,restEnd,flightEnd,edges,edgeAt,inside,level,pitch,walls,wallTop,gap,local,W:toWorld,
+  heightAt(x,z){const p=inside(x,z);if(!p)return null;if(walls.some(w=>Math.abs(p.a-w.a)<S.wall.thickness/2&&p.b>=w.b0&&p.b<=w.b1))return wallTop(p.b);return level(p.b)+.035;},
+  blocked(x,z,r,y){const p=local(x,z);return walls.some(w=>Math.abs(p.a-w.a)<S.wall.thickness/2+r&&p.b>=w.b0-r&&p.b<=w.b1+r&&y<wallTop(Math.max(w.b0,Math.min(w.b1,p.b)))-.35);},
+  // No terrain node near the stair stands above the lowest step within one 4 m cell diagonal downhill, so a terrain
+  // triangle never covers a tread, the rest landing or the bottom walk; the landing, treads and parapets are solid blocks
+  // down into the ground. Nodes under the lane / road (before the stair start) keep their own grading.
+  grade(){const m=terrain.mesh,xs=S.ring.map(p=>p[0]),zs=S.ring.map(p=>p[1]),hold=STAIR_HOLD(m),pad=hold+STAIR_BLEND+m.step,reach=m.step*Math.SQRT2;
    for(let r=Math.max(0,Math.floor((Math.min(...zs)-pad-m.north)/m.step));r<m.rows&&m.north+r*m.step<=Math.max(...zs)+pad;r++)
     for(let c=Math.max(0,Math.floor((Math.min(...xs)-pad-m.west)/m.step));c<m.columns&&m.west+c*m.step<=Math.max(...xs)+pad;c++){
-     const x=m.west+c*m.step,z=m.north+r*m.step,d=gap(x,z),w=1-ease(STAIR_HOLD(m),STAIR_HOLD(m)+STAIR_BLEND,d);if(w<=0)continue;
-     // Only the stretch beside the stair (not beyond its ends, where the lane and S06 keep their own grading).
-     const p=local(x,z);if(p.b<S.start-STAIR_HOLD(m)||p.b>S.end+STAIR_HOLD(m))continue;
-     const i=r*m.columns+c,reach=m.step*Math.SQRT2,lo=level(Math.min(S.end,p.b+reach));m.heights[i]+=(Math.min(profile(Math.max(S.start,Math.min(S.end,p.b))),lo)-m.heights[i])*w;
+     const x=m.west+c*m.step,z=m.north+r*m.step,d=gap(x,z),w=1-ease(hold,hold+STAIR_BLEND,d);if(w<=0)continue;
+     const p=local(x,z);if(p.b<S.start||p.b>S.end+hold)continue;
+     const i=r*m.columns+c,lo=level(Math.min(S.end,p.b+reach));if(m.heights[i]>lo)m.heights[i]+=(lo-m.heights[i])*w;
     }}};
 }
-// Every 4 m terrain cell that touches the path has all its corners on the profile (hold = one cell diagonal), and no
-// corner stands above the lowest step within one cell diagonal downhill, so a 4 m triangle never covers the short
-// flight or the walk at its foot (the landing and treads are solid blocks down to the ground); beyond that the
-// ground blends back over STAIR_BLEND.
 const STAIR_BLEND=4,STAIR_HOLD=m=>m.step*Math.SQRT2+.1;

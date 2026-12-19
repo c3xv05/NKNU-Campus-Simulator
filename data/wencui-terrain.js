@@ -21,7 +21,7 @@ export const wencuiTerrain={
  "ridgeCut":[55,120],
  // 下車處往東北的車道與停車場（2023 正射影像，2026-12-18）：整平到 lotLevel 海拔＝下車處車道路面與文萃樓地坪高度
  // （光達 140 m 線經過停車場，模型高約 1.5 m，與建築平台一致），lotBlend 公尺內漸變。
- "lotLevel":141.5,"lotBlend":6,
+ "lotLevel":142.5,"lotBlend":6,
  // 停車場整平只在車道中心線 lotRoadKeep[0] 內不動、lotRoadKeep[1] 外完全整平（S06 距停車場東北角約 16 m）。
  "lotRoadKeep":[7,11]
 };
