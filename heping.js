@@ -576,6 +576,8 @@ async function start(){
   if(active)audio.update({dt,daylight:dayNight.state.daylight,indoor:view.indoor,height:aerial?aerialHeight:0,nearWater:null,walkSpeed,ground:view.indoor?'tile':world.groundKind(player.position.x,player.position.z,player.position.y),vehicle:driving?'car':riding?'scooter':null,speed});
   if(dayNight.state.mode==='real'&&now>clockAt){clockAt=now+15000;$('timeNow').textContent='目前校園時間 '+formatHour(dayNight.hour())+'（依你的裝置時鐘）';}
   $('speed').textContent=aerial?`飛行 ${Math.round(aerialHeight)} m`:driving||riding?`${Math.abs(speed*3.6).toFixed(0)} km/h`:firstPerson()?'第一人稱':'步行';
+  // Aerial depth precision (see index.html): move the near plane out only once the camera is clear of the tallest roofs (~40 m on the shared flat baseline).
+  {const wantNear=THREE.MathUtils.clamp((camera.position.y-45)*.1,.1,8);if(Math.abs(camera.near-wantNear)>.02){camera.near=wantNear;camera.updateProjectionMatrix();}}
   coordinates.update(now);drawMaps();renderer.render(scene,camera);perfStats();quality.tick(now);
  }
  drawMaps();requestAnimationFrame(animate);

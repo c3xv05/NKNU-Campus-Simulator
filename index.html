@@ -156,6 +156,7 @@ const centerZ = (bounds.north + bounds.south) / 2;
 await loadingStage('整理校園地形…',40);
 const terrain = createTerrain(elevationGrid, [...campus.places, ...campus.buildings, ...campus.courts, ...campus.water],{levelLink:campus.levelLink,courtyard:campus.courtyard,bioConnection:campus.bioConnection});
 const terrainHeight = terrain.height;
+const CAMERA_NEAR_CLEARANCE=35; // metres above terrain before the near plane may move out (tallest roof ~29 m)
 await loadingStage('準備道路…',50);
 const roadNetwork=createRoadNetwork(campus.roads,terrain.rawHeight,roadTags,{apron:campus.entranceApron,pavedAreas:campus.pavedAreas,junctionFillets:campus.junctionFillets,sharedGradeGrid:true,edgePavement:motorPavementPlan.infillTriangles,gradeObstacles:[...campus.places,...campus.buildings].filter(a=>a.height)});
 const protectedPlatforms=[...campus.places.filter(a=>!a.height),...campus.water,...campus.courts].map(area=>{
@@ -1046,7 +1047,11 @@ function frame(now){
   cam.lookAt(aerial.center.x,base,aerial.center.z);
  }else if(eye){}else if(pitch<0)cam.lookAt(player.position.x,player.position.y+1.1-pitch*20,player.position.z);
  else cam.lookAt(player.position.x,player.position.y+1.1,player.position.z);
- tour.apply(cam);photoMode.apply(cam);const viewFocus=tour.active?tour.focus:photoMode.active?photoMode.focus:focus;
+ tour.apply(cam);photoMode.apply(cam);
+ // Aerial/tour depth precision: with near=.1 a 24-bit depth buffer only resolves ~2-5 cm at 100-300 m, so building
+ // faces, roofs and paving a few cm apart flicker from the air. Push the near plane out only once the camera is
+ // clearly above the tallest structures (Zhili ~29 m + margin), so nothing within it can be clipped.
+ {const clear=cam.position.y-terrainHeight(cam.position.x,cam.position.z),wantNear=THREE.MathUtils.clamp((clear-CAMERA_NEAR_CLEARANCE)*.1,.1,8);if(Math.abs(cam.near-wantNear)>.02){cam.near=wantNear;cam.updateProjectionMatrix();}}const viewFocus=tour.active?tour.focus:photoMode.active?photoMode.focus:focus;
  coordinateDisplay.update(now);siteDetails.update(now,cam.position,viewFocus);buildingRendering.update(viewCenter.x,viewCenter.z,now);garageCars.updateVisibility(cam.position.x,cam.position.z,drivingCar,!!aerial.floorInfo);if(inCarCockpit&&drivingCar&&!drivingCar.spec.ownCockpit)drivingCar.mesh.visible=false;landscapeGroup.userData.updateView?.(cam.position,viewFocus);minimap();campusMap.update();renderer.render(scene,cam);photoMode.capture(renderer.domElement);perfStats();quality.tick(now);
 }
 requestAnimationFrame(frame);

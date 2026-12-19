@@ -842,3 +842,7 @@ floor_spaces 在每個空間遮罩做小閉運算（走廊5格、其他3格，0.
 ## 2026-12-19：離線備援
 
 見 docs/next-chat.md 同日條目。技術要點：Service Worker 採 network-first（4 秒逾時），因為資料常更新，cache-first 會讓展示裝置停在舊版；快取只寫 status 200 的同源回應。測試以 addInitScript 把 navigator.webdriver 改為 false 才能註冊，再用 context.setOffline(true) 驗證。
+
+## 2026-12-19：空中觀察閃爍
+
+見 docs/next-chat.md 同日條目。技術要點：不用 logarithmicDepthBuffer（會寫 gl_FragDepth、關掉 early-z，舊 Intel 筆電吃不消，自訂 ShaderMaterial 也要補 chunk），改成依相機離地高度動態推遠 near plane；只在相機高過全校最高屋頂後才動，避免裁掉近物。
