@@ -1,5 +1,7 @@
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
+import * as THREE from './vendor/three/build/three.module.js';
 import {mountStats} from './dev-stats.js';
+import {registerOffline} from './offline.js';
+registerOffline();   // offline backup: pages opened once keep working without network (sw.js)
 import {mountAdaptiveQuality} from './adaptive-quality.js';
 import {createAvatar} from './avatar.js';
 import {createScooter} from './scooter.js';

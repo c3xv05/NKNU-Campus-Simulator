@@ -9,8 +9,10 @@
 // All routes and the OSM interchange ramps / mainlines are one road network (drive-network.js): the
 // car drives one road at a time and moves onto another where it leaves its road onto it, so a
 // driver may leave the freeway at an interchange for a surface road (scooters never enter a ramp).
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
+import * as THREE from './vendor/three/build/three.module.js';
 import { createTerrain } from './drive-terrain.js';
+import {registerOffline} from './offline.js';
+registerOffline();   // offline backup: pages opened once keep working without network (sw.js)
 import { createMaterials, createChunkBuilder, disposeGroup, updateSignals, signalPhase, CHUNK_SAMPLES } from './drive-world.js';
 import { createNetwork, ROUTE_ORDER } from './drive-network.js';
 import { DRIVE_MODELS, buildVehicleMesh } from './vehicles/garage-cars.js';

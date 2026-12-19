@@ -1,6 +1,5 @@
 # 新對話接續摘要
 
-
 ## 2026-12-19（圖資大樓ㄇ字薄牆的牆腳移出 204 平台）
 
 使用者：門口的ㄇ字薄牆擋到平台。
@@ -14,6 +13,15 @@
   - 南側牆腳 35.2°～41.65° 不變。
 - 驗證：library-interior、library-junction、library-junction-grade、room-search、campus-plazas、travel-landscape、developer-travel 都通過。在 204 平台上與空拍截圖都確認平台已通暢。
 - 待確認：新牆腳沿著建築西側立面長約 13 m，請使用者走查是否符合現場。
+
+## 2026-12-19（離線備援）
+
+- 使用者合併 PR #219 後要求先做離線備援。
+- Three.js 0.160.1 從 npm 原樣複製到 `vendor/three/`（three.module.js、GLTFLoader、BufferGeometryUtils、stats，含 LICENSE，約 1.4 MB）；`index.html` importmap、`heping.js`、`drive.js`、`dev-stats.js`、`vehicles/zx/zx-car.js` 改用相對路徑，不再連 jsdelivr。
+- `sw.js`：快取 `nknu-offline-v1`，同源 GET 一律先連網（4 秒逾時才用快取，ETag／Last-Modified 相同就不重寫），離線時退回快取；換版本時改 CACHE 名稱會清掉舊快取。`offline.js` `registerOffline()` 在三個頁面註冊；`navigator.webdriver`（自動測試）與 `?sw=0` 不註冊，所以其他瀏覽器測試不受快取影響。`offlineSummary()` 顯示在時間選單。
+- 只保留開過的檔案（沒有預先下載全部 25 MB 以上資料）：展示前要在展示裝置上各頁面開一次。
+- 測試 `tests/offline-browser.mjs`；`photo-mode-browser`、`campus-tour-browser`、和平與開車頁面載入（無錯誤、無 CDN 請求）已回歸。
+- 下一步候選：計時挑戰或校園圖鑑（圖鑑需使用者提供收集項目）。
 
 ## 2026-12-19（拍照模式）
 
