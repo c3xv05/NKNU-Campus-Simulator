@@ -76,6 +76,44 @@
   - 全部 node 測試中，只有原本就失敗的 `jiyuan-interior`、`zones`、`photo-buildings` 仍失敗（淺層 clone 缺舊 commit，或在 known-failures 中）。
   - 瀏覽器截圖檢查停車場、凹口支路、西北坡與入口。
 - **待確認**：停車場出入動線、停車格數、文萃樓立面細節（目前仍為 guesthouse 樣式）。
+
+## 2026-12-19（離線備援）
+
+- 使用者合併 PR #219 後要求先做離線備援。
+- Three.js 0.160.1 從 npm 原樣複製到 `vendor/three/`（three.module.js、GLTFLoader、BufferGeometryUtils、stats，含 LICENSE，約 1.4 MB）；`index.html` importmap、`heping.js`、`drive.js`、`dev-stats.js`、`vehicles/zx/zx-car.js` 改用相對路徑，不再連 jsdelivr。
+- `sw.js`：快取 `nknu-offline-v1`，同源 GET 一律先連網（4 秒逾時才用快取，ETag／Last-Modified 相同就不重寫），離線時退回快取；換版本時改 CACHE 名稱會清掉舊快取。`offline.js` `registerOffline()` 在三個頁面註冊；`navigator.webdriver`（自動測試）與 `?sw=0` 不註冊，所以其他瀏覽器測試不受快取影響。`offlineSummary()` 顯示在時間選單。
+- 只保留開過的檔案（沒有預先下載全部 25 MB 以上資料）：展示前要在展示裝置上各頁面開一次。
+- 測試 `tests/offline-browser.mjs`；`photo-mode-browser`、`campus-tour-browser`、和平與開車頁面載入（無錯誤、無 CDN 請求）已回歸。
+- 下一步候選：計時挑戰或校園圖鑑（圖鑑需使用者提供收集項目）。
+
+## 2026-12-19（拍照模式）
+
+- 使用者同意合併 PR #218 並接著做拍照模式。
+- `photo-mode.js`：自由相機（以玩家為中心 150 m 內、地面上 0.4–120 m），沿用全域 yaw／pitch，拖曳轉向與第一人稱同樣對應；時間用 `dayNight.setMode('fixed')` 暫改，離開還原原模式／時刻、fov、yaw／pitch。濾鏡＝CSS filter 函式清單，存檔時用規格矩陣逐像素套用並逐步 clamp；暈影用相同橢圓的 radial gradient。截圖在 `renderer.render` 之後同一個 frame 讀 WebGL canvas（不需 preserveDrawingBuffer）。
+- `index.html`：`body.photo-mode` 隱藏介面（保留手機搖桿）；按鍵在 capture 階段由 photoMode 處理；拍照時跳過角色更新、跟隨視角與室內自動切換；`eye` 在拍照時為 false，車內視角也改成外部相機。G 在拍照中不啟動導覽。手機面板預設收合，「📸 拍照」排在標題下方。新手引導最後一步提到 P 拍照。
+- 測試：`tests/photo-mode.mjs`（濾鏡矩陣）、`tests/photo-mode-browser.mjs`（P 進入、介面隱藏、相機移動角色不動、時間／縮放／濾鏡／隱藏角色、拍出全尺寸 JPEG 與預覽、Esc 先關預覽再離開並還原、G 被忽略、手機收合與搖桿不被遮）。
+- 下一步候選：計時挑戰或校園圖鑑、離線備援（Three.js 由網站自己提供）。
+
+## 2026-12-18（圖資大樓前 S05／S13 路口與 S13 坡度均勻化）
+
+- 使用者：S05／S13 交界路口坡度不平均且太陡；同意方案 A（S13 均勻坡）＋B（路口平順曲面），C（放緩 S05 進路口前約 21% 的坡）待看效果再決定，**尚未做**。
+- 新增 `library-junction-grade.js`＋`data/library-junction-grade.js`，由 `roads.js` 疊在共用道路高度場（grade grid）上：S13 站距 22～56 m 單一均勻縱坡（約 20～21.5%，原 17～25% 且路口端有約 20 m 平段）；路口 (−19,−99) 半徑 18 m 圓盤內改為邊緣高度的調和曲面，分隔島尖端旁折痕由約 59% 降到約 40%。S05 中心線 ±10 m、S04／扇形廣場 approach、西南路口 4.68 m 降層核心都不變。細節見 `facilities/library-junction/README.md`。
+- 測試：新增 `tests/library-junction-grade.mjs`；`junction-half-floor.mjs` 比較用網路關掉本修正。Node 測試 65 通過，`jiyuan-interior`、`photo-buildings`、`zones` 在修改前即失敗（輸出相同）。Playwright 截圖（白天、路口低空視角）確認柏油、白磚與地形無縫隙或落差。
+- 續（同日）：使用者要求「鼓起的彎」再平順。扇形停車帶繞進 S13 的路緣弧線改為兩端坡度相接的三次豎曲線（`kerbsAfter`），每 3 m 坡度變化由 7～9% 降到 ≤4%；重跑 `build-library-interior.py`（B1 10.21 不變）。`tests/library-junction-grade.mjs` 加路緣頂點檢查。
+- 續（2026-12-19）：北側島鼻路緣（`islandCurb`）原中段 53～55% 陡降，`kerbsAfter` 加第二條 Hermite 豎曲線，改為約 30% 均勻（最陡約 33%）；S05 邊緣一處 −15→−28% 轉折因 S05 人行道須水平而保留。S05 西北上坡（約 21%，選項 C）待決定。
+- 待辦：使用者看過後決定是否做方案 C；開發紀錄 Issue 尚未補記（需使用者同意再留言）。
+
+## 2026-12-18（CI 修整、新手引導）
+
+- CI（只有 node、沒有伺服器與 Playwright）原本 7 個失敗：
+  - 6 個瀏覽器測試改用 `tests/browser-skip.mjs`：沒有 Playwright 或 127.0.0.1:8000 伺服器時回報 SKIP 並結束 0。本機開伺服器仍照常執行。
+  - `lake-garage-browser`：限定車數改為「DRIVE_MODELS 裡的限定車全部停在車庫」，不再寫死 8 台（ZX 加入後是 9 台）。本機通過。
+  - `limited-cars-browser`：本機有伺服器時在「live acceleration 0」失敗（按住 W 車速一直是 0）；main 原版 e2e2f26 同樣失敗，非本次造成，尚未查。
+  - `zones`：道路分區 12 → 13。2026-12-02 cf478bb 移動環手星月大道避開燕窩時多切出 R14（沒有 R13）。
+  - `jiyuan-interior`：2026-12-02 起在 main 一直失敗，列入 `tests/known-failures.txt` 等使用者決定。它要求地形、道路端點高與種子植物在搬遷範圍外與 2026-11 的基準 8f9d50d 完全相同；之後燕窩道路淨空、生科坡地到 S01、S01 端點（約 7 cm）與約 1270 株雜草都在範圍外改變。選項：改用較新的基準 commit，或為每次修改補範圍。
+- 新手引導：`onboarding.js`（`ONBOARDING_STEPS`：走路 4 m → 拖曳視角 → 開地圖 → 找教室 → 完成），`index.html` 在 frame 中回報 move／look／map／room。第一次「開始探索」顯示，完成或略過記在 localStorage `nknu-onboarding-v1`；「❓ 操作說明」重開；`?tutorial=always` 強制顯示；循環導覽被結束後也顯示。手機版位置在 ☰ 下方、小地圖左側，不遮擋。測試 `tests/onboarding-browser.mjs`。
+- 下一步候選（使用者 2026-12-17 清單）：拍照模式、計時挑戰或校園圖鑑、離線備援（Three.js 改由網站自己提供）。
+
 ## 2026-12-17（自動導覽模式，期末成果展示用）
 
 - 使用者準備期末成果展示，選擇先做「自動導覽（電影運鏡）」。

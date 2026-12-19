@@ -1,10 +1,11 @@
+import {requireBrowser} from './browser-skip.mjs';
 // Lake-bed garage under 碧茵湖 (road 492887729 dead end): the pump-house door opens, the turntable
 // lift carries the player down and turns them to face the hall, visitors can drive only the one
 // highlighted limited model, visitors need the door code (pieced together from hidden notes) while
 // developers walk straight in, and a car can ride the lift back up and leave by the road.
 // Needs a static server on 127.0.0.1:8000 and THREE_MODULE_PATH pointing at three@0.160.1's build.
 import {createRequire} from 'node:module';
-const {chromium}=createRequire(import.meta.url)('playwright');   // run with NODE_PATH=$(npm root -g) if not installed locally
+const {chromium}=await requireBrowser(import.meta.url,'lake-garage-browser');
 import {readFileSync} from 'node:fs';
 const base='http://127.0.0.1:8000/',three=process.env.THREE_MODULE_PATH||'/tmp/three.module.js';
 const assert=(ok,msg)=>{if(!ok)throw new Error(msg);};
@@ -12,7 +13,7 @@ const browser=await chromium.launch({args:['--no-sandbox','--use-angle=swiftshad
 const context=await browser.newContext({viewport:{width:900,height:640}});
 await context.route('https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js',r=>r.fulfill({path:three,contentType:'text/javascript'}));
 await context.route('https://api.github.com/**',r=>r.fulfill({json:[]}));
-const hook="window.__lg={g:lakeGarage,s:()=>({x:player.position.x,y:player.position.y,z:player.position.z,h:motion.heading,lift:lakeGarage.lift(),door:lakeGarage.doorOpen(),drv:drivingCar?.id??null,cars:lakeGarage.cars.length,limited:lakeGarage.cars.filter(c=>c.spec.limited).length}),pose:(x,z,y,h)=>{player.position.set(x,y??walkHeight(x,z),z);yaw=h;motion.heading=h;player.rotation.y=h;},car:(x,z,h)=>{const c=drivingCar;player.position.set(x,lakeGarage.levels.hall,z);motion.heading=h;yaw=h;Object.assign(c,{x,z,yaw:h});},interact:()=>interact()};let previous=performance.now();";
+const hook="window.__lg={g:lakeGarage,s:()=>({x:player.position.x,y:player.position.y,z:player.position.z,h:motion.heading,lift:lakeGarage.lift(),door:lakeGarage.doorOpen(),drv:drivingCar?.id??null,cars:lakeGarage.cars.length,limited:lakeGarage.cars.filter(c=>c.spec.limited).length,limitedIds:lakeGarage.cars.filter(c=>c.spec.limited).map(c=>c.spec.id)}),pose:(x,z,y,h)=>{player.position.set(x,y??walkHeight(x,z),z);yaw=h;motion.heading=h;player.rotation.y=h;},car:(x,z,h)=>{const c=drivingCar;player.position.set(x,lakeGarage.levels.hall,z);motion.heading=h;yaw=h;Object.assign(c,{x,z,yaw:h});},interact:()=>interact()};let previous=performance.now();";
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8').replace('let previous=performance.now();',hook);
 await context.route(u=>u.pathname==='/'||u.pathname==='/index.html',r=>r.fulfill({body:html,contentType:'text/html'}));
 const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(String(e)));
@@ -21,7 +22,9 @@ await page.getByRole('button',{name:'開始探索',exact:true}).click();
 const s=()=>page.evaluate('window.__lg.s()');
 const until=async(test,ms=300000)=>{const end=Date.now()+ms;for(;;){const v=await s();if(test(v))return v;assert(Date.now()<end,'timeout '+JSON.stringify(v));await page.waitForTimeout(300);}};
 let v=await s();
-assert(v.cars>=28&&v.limited===8,'garage should hold ~30 cars with all 8 limited models '+JSON.stringify(v));
+// Every limited model is parked here (vehicles/lake-garage.js): DRIVE_MODELS' limited ones (超級卡車 + 7 supercars) and any later custom car.
+const allLimited=await page.evaluate("import('./vehicles/garage-cars.js').then(m=>m.DRIVE_MODELS.filter(x=>x.limited).map(x=>x.id))");
+assert(v.cars>=28&&allLimited.every(id=>v.limitedIds.includes(id))&&v.limited>=allLimited.length,'garage should hold ~30 cars with every limited model '+JSON.stringify({allLimited,v}));
 const {surface,hall}=await page.evaluate('window.__lg.g.levels');
 assert(Math.abs(surface-(-15.05))<.3&&surface-hall>6,'levels '+surface+' '+hall);
 // Developers pass the door without a code.

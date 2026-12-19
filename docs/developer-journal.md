@@ -830,3 +830,15 @@ floor_spaces 在每個空間遮罩做小閉運算（走廊5格、其他3格，0.
 ## 2026-12-17：自動導覽模式
 
 見 docs/next-chat.md 同日條目。技術要點：campus-tour.js 的 planTour 是純函式（node 可測）；orbitPose 以等角速度繞行，transitionPose 用 Hermite 曲線接上前後兩段的速度，再加 sin² 抬升（兩端導數為零），所以銜接處沒有頓點；相機高度最後再夾在地面以上 8 m。導覽時 frame() 跳過角色更新，最後用 tour.apply(cam) 覆蓋相機，並把 viewCenter／siteDetails／landscape 的焦點改成導覽焦點。
+
+## 2026-12-18：CI 瀏覽器測試略過、新手引導
+
+見 docs/next-chat.md 同日條目。技術要點：tests/browser-skip.mjs 用 node:http HEAD 檢查伺服器（undici fetch 留著未讀的 body 會在結束時丟出 assert(!this.paused)）。onboarding.js 不碰遊戲狀態，只接受 signal(id, amount)；look 只在 lookPointer 拖曳時累計，避免跟隨視角自動轉向誤判完成。
+
+## 2026-12-19：拍照模式
+
+見 docs/next-chat.md 同日條目。技術要點：螢幕濾鏡用 CSS filter（舊 Intel 筆電上 SVG url() 濾鏡會走軟體路徑），存檔時以 Filter Effects 規格的 saturate／sepia／contrast／brightness 矩陣逐像素重現，每個函式之後 clamp，與瀏覽器一致。
+
+## 2026-12-19：離線備援
+
+見 docs/next-chat.md 同日條目。技術要點：Service Worker 採 network-first（4 秒逾時），因為資料常更新，cache-first 會讓展示裝置停在舊版；快取只寫 status 200 的同源回應。測試以 addInitScript 把 navigator.webdriver 改為 false 才能註冊，再用 context.setOffline(true) 驗證。
