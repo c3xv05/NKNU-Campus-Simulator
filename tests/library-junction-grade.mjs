@@ -20,6 +20,13 @@ const K=c.libraryJunction.eastCurb.slice(7),ks=[0];for(let i=1;i<K.length;i++)ks
 const onKerb=s=>{let i=1;while(i<K.length-1&&ks[i]<s)i++;const t=(s-ks[i-1])/(ks[i]-ks[i-1]),[ax,az]=K[i-1],[bx,bz]=K[i],l=Math.hypot(bx-ax,bz-az);return[ax+(bx-ax)*t+(bz-az)/l,az+(bz-az)*t-(bx-ax)/l];};
 const kerbChange=net=>{let prev=null,m=0;for(let s=0;s<=36;s+=3){const g=(net.surfaceHeight(...onKerb(s+3))-net.surfaceHeight(...onKerb(s)))/3;if(prev!==null)m=Math.max(m,Math.abs(g-prev));prev=g;}return m;};
 const crestBefore=kerbChange(base),crestAfter=kerbChange(n);assert(crestBefore>.07&&crestAfter<=.045,`kerb crest ${crestBefore.toFixed(3)} -> ${crestAfter.toFixed(3)}`);
+// North edge: the island-nose kerb from S05 to S13 (formerly a 53–55 % drop in its middle) falls evenly, 1 m inside
+// the road no 3 m piece steeper than 36 %, and past the S05 sidewalk band no grade change above 5 % per 3 m.
+const I=c.libraryJunction.islandCurb,is=[0];for(let i=1;i<I.length;i++)is.push(is.at(-1)+Math.hypot(I[i][0]-I[i-1][0],I[i][1]-I[i-1][1]));
+const onIsland=s=>{let i=1;while(i<I.length-1&&is[i]<s)i++;const t=(s-is[i-1])/(is[i]-is[i-1]),[ax,az]=I[i-1],[bx,bz]=I[i],l=Math.hypot(bx-ax,bz-az);return[ax+(bx-ax)*t+(bz-az)/l,az+(bz-az)*t-(bx-ax)/l];};
+const islandGrades=net=>{const g=[];for(let s=0;s+3<=is.at(-1);s+=3)g.push((net.surfaceHeight(...onIsland(s+3))-net.surfaceHeight(...onIsland(s)))/3);return g;};
+const ig=islandGrades(n),igBase=islandGrades(base);assert(Math.min(...igBase)<-.5&&Math.min(...ig)>-.36,`island kerb steepest ${Math.min(...igBase).toFixed(2)} -> ${Math.min(...ig).toFixed(2)}`);
+for(let i=7;i<ig.length;i++)assert(Math.abs(ig[i]-ig[i-1])<.05,`island kerb grade change ${(ig[i-1]*100).toFixed(0)} -> ${(ig[i]*100).toFixed(0)} %`);
 // Unchanged: S05 centre line, the southwest junction core, the S04 arm / fan-plaza approach, far away.
 for(const r of n.routes.filter(r=>r.osm===218881800))for(const p of r.points)if(Math.hypot(p.x+22.7,p.z+81.5)>6)assert(Math.abs(n.surfaceHeight(p.x,p.z)-base.surfaceHeight(p.x,p.z))<.005,`S05 moved at (${p.x},${p.z})`);
 for(let a=0;a<6.3;a+=.5)for(const r of [0,6,12])assert.equal(n.surfaceHeight(34.4+Math.cos(a)*r,-136.6+Math.sin(a)*r),base.surfaceHeight(34.4+Math.cos(a)*r,-136.6+Math.sin(a)*r),'southwest core moved');
@@ -31,4 +38,4 @@ for(const [x,z] of [[-60,-150],[40,-80],[-22,-40],[60,-150]])assert.equal(n.surf
 // before where the hillside beside the library was already that steep.
 let jump=0,changed=0;const step=(net,x,z)=>{const h=net.surfaceHeight(x,z);return Math.max(Math.abs(h-net.surfaceHeight(x+.01,z)),Math.abs(h-net.surfaceHeight(x,z+.01)));};
 for(let z=-140;z<=-70;z+=.5)for(let x=-45;x<=40;x+=.7){if(Math.abs(n.surfaceHeight(x,z)-base.surfaceHeight(x,z))<.001)continue;changed++;const j=step(n,x,z);jump=Math.max(jump,j);assert(j<Math.max(.01,step(base,x,z)+.002),`surface step ${j} at (${x},${z})`);}assert(changed>500,'changed area '+changed);
-console.log('PASS: 圖資 Y junction grade',{s13:[lo,hi].map(v=>+v.toFixed(3)),steepest:[+before.toFixed(2),+after.toFixed(2)],kerbCrest:[+crestBefore.toFixed(3),+crestAfter.toFixed(3)],jump:+jump.toFixed(4)});
+console.log('PASS: 圖資 Y junction grade',{s13:[lo,hi].map(v=>+v.toFixed(3)),steepest:[+before.toFixed(2),+after.toFixed(2)],kerbCrest:[+crestBefore.toFixed(3),+crestAfter.toFixed(3)],islandSteepest:[+Math.min(...igBase).toFixed(2),+Math.min(...ig).toFixed(2)],jump:+jump.toFixed(4)});

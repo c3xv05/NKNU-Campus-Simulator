@@ -7,6 +7,14 @@ import {libraryJunctionGrade} from './data/library-junction-grade.js';
 //    the fold at the island nose and evens the junction; the rim keeps the original heights, and the inner fade blends
 //    the replacement back so the grade has no crease at the rim.
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+function keeper(routes,d){
+ // Roads whose own cross sections must stay as they are (S05: level walkways across the road): weight 0 within
+ // left/right metres of the centre line (positive cross product = left), easing back to 1 over keepGap metres.
+  const keep=(d.keepRoads||[]).flatMap(({road,left,right})=>routes.filter(r=>r.osm===road).map(r=>({points:r.points,left,right})));
+  const keepGap=d.keepGap||3,keepDepth=(x,z)=>{let m=-Infinity;for(const {points,left,right} of keep){let best=null;for(let i=1;i<points.length;i++){const p=points[i-1],q=points[i],dx=q.x-p.x,dz=q.z-p.z,l2=dx*dx+dz*dz||1,t=clamp(((x-p.x)*dx+(z-p.z)*dz)/l2,0,1),dd=Math.hypot(x-p.x-dx*t,z-p.z-dz*t);if(!best||dd<best.d)best={d:dd,side:dx*(z-p.z)-dz*(x-p.x)};}if(best)m=Math.max(m,(best.side>0?left:right)-best.d);}return m;};
+  const keepWeight=keep.length?(x,z)=>smooth((-keepDepth(x,z))/keepGap):()=>1;
+  return{keepDepth,keepWeight,any:keep.length>0};
+}
 export function createLibraryJunctionGrade(routes,current,config=libraryJunctionGrade,onMotorRoad=null){
  const route=routes.find(r=>r.osm===config.s13.road);if(!route)return null;
  const P=route.points,st=[0];for(let i=1;i<P.length;i++)st.push(st.at(-1)+Math.hypot(P[i].x-P[i-1].x,P[i].z-P[i-1].z));
@@ -29,8 +37,9 @@ export function createLibraryJunctionGrade(routes,current,config=libraryJunction
   const locate=(x,z)=>{if(x<west-reach||x>east+reach||z<north-reach||z>south+reach)return{w:0};let best=null;for(let i=1;i<L.length;i++){const [px,pz]=L[i-1],[qx,qz]=L[i],dx=qx-px,dz=qz-pz,l2=dx*dx+dz*dz||1,t=clamp(((x-px)*dx+(z-pz)*dz)/l2,0,1),d=Math.hypot(x-px-dx*t,z-pz-dz*t);if(!best||d<best.d)best={d,side:Math.sign(dx*(z-pz)-dz*(x-px))||1,s:ks[i-1]+t*(ks[i]-ks[i-1]),end:(t===0&&i===1)||(t===1&&i===L.length-1)};}
    const d=best.side*best.d,outer=k.outer&&d*k.outer.side>0,core=outer?k.outer.core:k.core,fade=outer?k.outer.fade:k.fade;
    if(best.end||best.d>=fade)return{w:0};const along=smooth(best.s/2)*smooth((total-best.s)/2);return{w:(1-smooth((best.d-core)/(fade-core)))*along,s:best.s,d};};
-  const height=(x,z)=>{const h=base(x,z),{w,s,d}=locate(x,z);return w?h+w*lift(s,d):h;};
-  return{height,weight:(x,z)=>locate(x,z).w};
+  const kept=keeper(routes,k),wAt=(x,z)=>{const l=locate(x,z);return l.w?{...l,w:l.w*kept.keepWeight(x,z)}:l;};
+  const height=(x,z)=>{const h=base(x,z),{w,s,d}=wAt(x,z);return w?h+w*lift(s,d):h;};
+  return{height,weight:(x,z)=>wAt(x,z).w};
  }
  const kerbs=[],prepared=current;
  const c=config.s13,hs=prepared(...pointAt(c.start)),he=prepared(...pointAt(c.end));
@@ -49,9 +58,7 @@ export function createLibraryJunctionGrade(routes,current,config=libraryJunction
   const [cx,cz]=d.center,R=d.radius,blend=d.blend,N=Math.ceil(R)+1,size=2*N+1,grid=new Float64Array(size*size),fixed=new Uint8Array(size*size);
   // Roads whose own cross sections must stay as they are (S05: level walkways across the road) are held as rim too.
   // left/right: reach on each side of the travel direction (positive cross product = left); keepGap: soft hand-over.
-  const keep=(d.keepRoads||[]).flatMap(({road,left,right})=>routes.filter(r=>r.osm===road).map(r=>({points:r.points,left,right})));
-  const keepGap=d.keepGap||3,keepDepth=(x,z)=>{let m=-Infinity;for(const {points,left,right} of keep){let best=null;for(let i=1;i<points.length;i++){const p=points[i-1],q=points[i],dx=q.x-p.x,dz=q.z-p.z,l2=dx*dx+dz*dz||1,t=clamp(((x-p.x)*dx+(z-p.z)*dz)/l2,0,1),dd=Math.hypot(x-p.x-dx*t,z-p.z-dz*t);if(!best||dd<best.d)best={d:dd,side:dx*(z-p.z)-dz*(x-p.x)};}if(best)m=Math.max(m,(best.side>0?left:right)-best.d);}return m;};
-  const keepWeight=keep.length?(x,z)=>smooth((-keepDepth(x,z))/keepGap):()=>1;
+  const {keepDepth,keepWeight}=keeper(routes,d),keep={length:(d.keepRoads||[]).length};
   // mask (d.roadMargin): only the asphalt and the paving within roadMargin metres of it take part; the lawn and hillside
   // beyond neither move nor pull the paving (natural edge), so a crest along a kerb is rounded, not dragged to the slope.
   const inside=new Uint8Array(size*size).fill(1);
