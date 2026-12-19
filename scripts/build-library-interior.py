@@ -536,9 +536,13 @@ def arcband(a0, a1):
     i = [(MC[0] + MR0 * math.cos(x), MC[1] + MR0 * math.sin(x)) for x in t[::-1]]
     return Polygon(o + i)
 TOPW = 2 * H + .6
-prism(arcband(-3.4, 8.6), -1.0, TOPW, 'portal')
+# 2026-12-19 user: the north leg stood on the 204 deck (-3.4..8.6 deg, all of it on the deck) and blocked the platform.
+# Drawing: 2F solid -22.2..-0.2 / 35.5..41.7, dashed between; on the 1F (= game B1) sheet the arc reaches the ground
+# only to -5.6 deg, where 204 begins. So that leg stands on the B1 ground beside the building (-22.2..-5.6, clear of the
+# deck) and the beam spans the whole deck from there.
+prism(arcband(-22.2, -5.6).difference(deck.buffer(.05)), -1.0, TOPW, 'portal')
 prism(arcband(35.2, 41.65), -1.0, TOPW, 'portal')
-prism(arcband(8.6, 35.2), H + 3.2, TOPW, 'portal')
+prism(arcband(-5.6, 35.2), H + 3.2, TOPW, 'portal')
 
 # F stair (east, from the 1F door down to the B1 ground) and E stair (north, along the wall)
 def flight(x0, x1, ya, yb, h0, h1, n, axis='y', name='F'):
