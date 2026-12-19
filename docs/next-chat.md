@@ -1,5 +1,13 @@
 # 新對話接續摘要
 
+## 2026-12-19（拍照模式）
+
+- 使用者同意合併 PR #218 並接著做拍照模式。
+- `photo-mode.js`：自由相機（以玩家為中心 150 m 內、地面上 0.4–120 m），沿用全域 yaw／pitch，拖曳轉向與第一人稱同樣對應；時間用 `dayNight.setMode('fixed')` 暫改，離開還原原模式／時刻、fov、yaw／pitch。濾鏡＝CSS filter 函式清單，存檔時用規格矩陣逐像素套用並逐步 clamp；暈影用相同橢圓的 radial gradient。截圖在 `renderer.render` 之後同一個 frame 讀 WebGL canvas（不需 preserveDrawingBuffer）。
+- `index.html`：`body.photo-mode` 隱藏介面（保留手機搖桿）；按鍵在 capture 階段由 photoMode 處理；拍照時跳過角色更新、跟隨視角與室內自動切換；`eye` 在拍照時為 false，車內視角也改成外部相機。G 在拍照中不啟動導覽。手機面板預設收合，「📸 拍照」排在標題下方。新手引導最後一步提到 P 拍照。
+- 測試：`tests/photo-mode.mjs`（濾鏡矩陣）、`tests/photo-mode-browser.mjs`（P 進入、介面隱藏、相機移動角色不動、時間／縮放／濾鏡／隱藏角色、拍出全尺寸 JPEG 與預覽、Esc 先關預覽再離開並還原、G 被忽略、手機收合與搖桿不被遮）。
+- 下一步候選：計時挑戰或校園圖鑑、離線備援（Three.js 由網站自己提供）。
+
 ## 2026-12-18（CI 修整、新手引導）
 
 - CI（只有 node、沒有伺服器與 Playwright）原本 7 個失敗：
