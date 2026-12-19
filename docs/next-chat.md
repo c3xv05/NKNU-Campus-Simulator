@@ -12,7 +12,7 @@
   - 橫樑改為 -5.6°～35.2°，底高 1F＋3.2 m，跨過整個 204。
   - 南側牆腳 35.2°～41.65° 不變。
 - 驗證：library-interior、library-junction、library-junction-grade、room-search、campus-plazas、travel-landscape、developer-travel 都通過。在 204 平台上與空拍截圖都確認平台已通暢。
-- 待確認：新牆腳沿著建築西側立面長約 13 m，請使用者走查是否符合現場。
+- 使用者確認新牆腳（沿建築西側立面約 13 m）後合併。
 
 ## 2026-12-19（離線備援）
 
