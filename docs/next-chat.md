@@ -8,6 +8,15 @@
 - 測試：`tests/photo-mode.mjs`（濾鏡矩陣）、`tests/photo-mode-browser.mjs`（P 進入、介面隱藏、相機移動角色不動、時間／縮放／濾鏡／隱藏角色、拍出全尺寸 JPEG 與預覽、Esc 先關預覽再離開並還原、G 被忽略、手機收合與搖桿不被遮）。
 - 下一步候選：計時挑戰或校園圖鑑、離線備援（Three.js 由網站自己提供）。
 
+## 2026-12-18（圖資大樓前 S05／S13 路口與 S13 坡度均勻化）
+
+- 使用者：S05／S13 交界路口坡度不平均且太陡；同意方案 A（S13 均勻坡）＋B（路口平順曲面），C（放緩 S05 進路口前約 21% 的坡）待看效果再決定，**尚未做**。
+- 新增 `library-junction-grade.js`＋`data/library-junction-grade.js`，由 `roads.js` 疊在共用道路高度場（grade grid）上：S13 站距 22～56 m 單一均勻縱坡（約 20～21.5%，原 17～25% 且路口端有約 20 m 平段）；路口 (−19,−99) 半徑 18 m 圓盤內改為邊緣高度的調和曲面，分隔島尖端旁折痕由約 59% 降到約 40%。S05 中心線 ±10 m、S04／扇形廣場 approach、西南路口 4.68 m 降層核心都不變。細節見 `facilities/library-junction/README.md`。
+- 測試：新增 `tests/library-junction-grade.mjs`；`junction-half-floor.mjs` 比較用網路關掉本修正。Node 測試 65 通過，`jiyuan-interior`、`photo-buildings`、`zones` 在修改前即失敗（輸出相同）。Playwright 截圖（白天、路口低空視角）確認柏油、白磚與地形無縫隙或落差。
+- 續（同日）：使用者要求「鼓起的彎」再平順。扇形停車帶繞進 S13 的路緣弧線改為兩端坡度相接的三次豎曲線（`kerbsAfter`），每 3 m 坡度變化由 7～9% 降到 ≤4%；重跑 `build-library-interior.py`（B1 10.21 不變）。`tests/library-junction-grade.mjs` 加路緣頂點檢查。
+- 續（2026-12-19）：北側島鼻路緣（`islandCurb`）原中段 53～55% 陡降，`kerbsAfter` 加第二條 Hermite 豎曲線，改為約 30% 均勻（最陡約 33%）；S05 邊緣一處 −15→−28% 轉折因 S05 人行道須水平而保留。S05 西北上坡（約 21%，選項 C）待決定。
+- 待辦：使用者看過後決定是否做方案 C；開發紀錄 Issue 尚未補記（需使用者同意再留言）。
+
 ## 2026-12-18（CI 修整、新手引導）
 
 - CI（只有 node、沒有伺服器與 Playwright）原本 7 個失敗：
