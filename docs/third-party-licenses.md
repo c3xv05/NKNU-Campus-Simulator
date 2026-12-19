@@ -11,7 +11,7 @@
 
 | 項目 | 用途 | 授權 | 義務 | 風險 |
 |---|---|---|---|---|
-| three.js 0.160.1（jsDelivr CDN 載入） | 3D 引擎 | MIT | 保留版權與授權聲明（見 credits.html） | 低 |
+| three.js 0.160.1（`vendor/three/` 本機副本，2026-12-19 起不再走 CDN） | 3D 引擎 | MIT | 保留版權與授權聲明（見 credits.html） | 低 |
 | `three/examples/jsm/libs/stats.module.js`（隨 three 套件） | `?stats=1` 效能面板，平常不載入 | MIT | 同上 | 低 |
 | `adaptive-quality.js`、`dev-draw-breakdown.js`、`tests/see-through-browser.py`（專案自寫） | 自動畫質、繪製來源分析、透空偵測 | 專案自身 | 沒有新增第三方依賴（測試沿用 Playwright） | 低 |
 

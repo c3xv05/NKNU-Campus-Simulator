@@ -32,6 +32,15 @@
 
 新增驗證：`node tests/photo-mode.mjs`、`node tests/photo-mode-browser.mjs`。
 
+## 離線備援（2026-12-19）
+
+- Three.js 0.160.1 改放在網站裡（`vendor/three/`，npm 原版未修改，含 LICENSE），燕巢、和平、開車三個頁面都不再向 CDN 下載。
+- `sw.js`（Service Worker）把開過的檔案留在這台裝置：每次先連網拿最新版，網路斷線或 4 秒沒回應才用保留的版本，所以更新不會卡在舊版。
+- 展示前請在**要用的那台裝置**（電腦、iPad 的 Safari）連網把燕巢打開並按「開始探索」走一下；要用和平校區或開車也各開一次。之後沒網路也能開。☀️ 時間與音效選單下方會顯示保留了幾個檔案；離線時開始探索會提示「目前離線」。
+- 只在 https 或 localhost 有效；`?sw=0` 不使用離線保留。
+
+新增驗證：`node tests/offline-browser.mjs`（真的切斷網路後重新整理並開始遊戲）。
+
 ## 新手引導（2026-12-18）
 
 - 第一次按「開始探索」時，畫面上方出現引導卡，依序教走路、轉視角、開地圖、找教室，做到就自動進入下一步，也可按「下一步」或「略過引導」。電腦和手機顯示不同的操作說明。
@@ -46,7 +55,7 @@
 python -m http.server 8000
 ```
 
-開啟 http://localhost:8000/ 。Three.js 由 jsDelivr 載入；地形格網隨網站提供，遊戲中不需呼叫高程 API。
+開啟 http://localhost:8000/ 。Three.js 0.160.1 隨網站提供（`vendor/three/`），不需連網；地形格網隨網站提供，遊戲中不需呼叫高程 API。
 部署時需一併提供根目錄的 HTML、JavaScript 模組與 `data/` 內的 JSON 檔案。
 
 ## 開發工具
