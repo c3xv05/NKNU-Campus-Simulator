@@ -1,10 +1,11 @@
+import {requireBrowser} from './browser-skip.mjs';
 // ZX custom car (vehicles/zx): a developer summons it, the Blender-made ZX.glb loads and replaces the
 // placeholder, the wheels and the steering wheel follow the driving, V looks through its own modelled
 // cabin (no drive-cockpit.js overlay), T (or the phone 敞篷 button) folds the roof away and the car may not leave the gate yet.
 // Needs a static server on 127.0.0.1:8000 and THREE_DIR pointing at an installed three@0.160.1 package.
 // Screenshots go to SHOT_DIR when it is set.
 import {createRequire} from 'node:module';
-const {chromium}=createRequire(import.meta.url)('playwright');   // run with NODE_PATH=$(npm root -g) if not installed locally
+const {chromium}=await requireBrowser(import.meta.url,'zx-car-browser');
 import {readFileSync,existsSync} from 'node:fs';
 const base='http://127.0.0.1:8000/',threeDir=process.env.THREE_DIR||'/tmp/node_modules/three',shots=process.env.SHOT_DIR;
 const assert=(ok,msg)=>{if(!ok)throw new Error(msg);};
