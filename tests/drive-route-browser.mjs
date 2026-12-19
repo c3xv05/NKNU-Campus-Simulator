@@ -1,3 +1,4 @@
+import {requireBrowser} from './browser-skip.mjs';
 // 燕巢 ⇄ 和平 drive (user 2026-12-04): an air wall closes each campus gate; near it a driver is
 // asked whether to go to the other campus, and only then can the car drive out, straight onto the
 // road (no teleport). drive.html refuses to start without a handoff (cars cannot be summoned),
@@ -7,7 +8,7 @@
 // 民族路 (user 2026-12-05) takes scooters, which ride the whole way and arrive still riding.
 // Serves the repository from disk through Playwright routes (no local server needed); needs THREE_MODULE_PATH pointing at three@0.160.1's build.
 import {createRequire} from 'node:module';
-const {chromium}=createRequire(import.meta.url)('playwright');   // run with NODE_PATH=$(npm root -g) if not installed locally
+const {chromium}=await requireBrowser(import.meta.url,'drive-route-browser');
 import {readFileSync} from 'node:fs';
 import {serveRepo} from './serve-repo.mjs';
 const base='http://127.0.0.1:8000/',three=process.env.THREE_MODULE_PATH||'/tmp/three.module.js';
