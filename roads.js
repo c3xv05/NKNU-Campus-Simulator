@@ -2,6 +2,7 @@ import {localJunctionOffset,hasLocalJunction} from './local-junction-grade.js';
 import {createRoadGradeProfile} from './road-grade-profile.js';
 import {createLocalRoadGrade} from './local-road-grade.js';
 import {s06FrontageGrade} from './data/s06-frontage-grade.js';
+import {wencuiDriveGrade} from './data/wencui-drive-grade.js';
 import {campusSiteLayout} from './data/site-layout.js';
 import {createSiteLevels} from './site-levels.js';
 import {widthAtDistance} from './road-width.js';
@@ -186,7 +187,8 @@ export function createRoadNetwork(roads,height,tags={},options={}) {
   const roadGrade=options.observedGrade===false?null:createRoadGradeProfile(routes);
   const localGrade=options.observedGrade===false||options.localFrontageGrade===false?null:createLocalRoadGrade(routes);
   const s06Grade=options.observedGrade===false||options.localFrontageGrade===false?null:createLocalRoadGrade(routes,s06FrontageGrade);
-  const gradedAt=(x,z)=>(roadGrade?.sample(x,z).weight>0)||(localGrade?.sample(x,z).weight>0)||(s06Grade?.sample(x,z).weight>0)||(libraryGradeRef.grade?.sample(x,z).weight>0);
+  const wencuiGrade=options.observedGrade===false||options.localFrontageGrade===false?null:createLocalRoadGrade(routes,wencuiDriveGrade);
+  const gradedAt=(x,z)=>(roadGrade?.sample(x,z).weight>0)||(localGrade?.sample(x,z).weight>0)||(s06Grade?.sample(x,z).weight>0)||(libraryGradeRef.grade?.sample(x,z).weight>0)||(wencuiGrade?.sample(x,z).weight>0);
   const libraryGradeRef={grade:null};
   const gradePads=(options.gradeObstacles||[]).map(a=>({...a,west:Math.min(...a.ring.map(p=>p[0]))-3,east:Math.max(...a.ring.map(p=>p[0]))+3,north:Math.min(...a.ring.map(p=>p[1]))-3,south:Math.max(...a.ring.map(p=>p[1]))+3}));
   const siteLevels=createSiteLevels(height);
@@ -197,7 +199,7 @@ export function createRoadNetwork(roads,height,tags={},options={}) {
    if(along<0||along>length+2||across>access.width/2+3)return h;
    const base=siteLevels.levelAt(...a)??roadSurfaceHeight(...a),t=clamp(along/length,0,1),end=siteLevels.levelAt(...b)??base+access.rise,target=base+(end-base)*t*t*(3-2*t),weight=1-ease(access.width/2,access.width/2+3,across);return h+clamp((target-h)*weight,-access.maxAdjustment,access.maxAdjustment);
   }
-  const ungriddedSurfaceHeight=(x,z)=>{const h=baseSurfaceHeight(x,z),graded=roadGrade?roadGrade.apply(x,z,h):h;return graded+(localGrade?localGrade.offset(x,z):0)+(s06Grade?s06Grade.offset(x,z):0);};
+  const ungriddedSurfaceHeight=(x,z)=>{const h=baseSurfaceHeight(x,z),graded=roadGrade?roadGrade.apply(x,z,h):h;return graded+(localGrade?localGrade.offset(x,z):0)+(s06Grade?s06Grade.offset(x,z):0)+(wencuiGrade?wencuiGrade.offset(x,z):0);};
   const previousSurface=options.sharedGradeGrid?gradeGrid(ungriddedSurfaceHeight,undefined,{smooth:true}):ungriddedSurfaceHeight;
   // Add the correction on the same triangles as asphalt, tiles and walking support.
   const junctionOffset=options.localJunctionGrade===false||!hasLocalJunction(roads)?()=>0:options.sharedGradeGrid?gradeGrid(localJunctionOffset):localJunctionOffset;
@@ -267,7 +269,7 @@ export function createRoadNetwork(roads,height,tags={},options={}) {
     if((s06Grade?.sample(x,z).weight||0)>0&&ground<level+.15)return ground+.035;
     const depth=siteLevels.insideDepth(x,z),w=ease(4,6,depth??0);return normal+(level+.185-normal)*w;
   }
-  return {roadGrade,localGrade,s06Grade,libraryGrade,siteLevels:siteLevels.areas,siteLevelAt:siteLevels.levelAt,edgePavement:options.edgePavement||[],junctionFillets:options.junctionFillets||[],pavedAreas:options.pavedAreas||[],apron:options.apron,entranceLevel,integratedHeight,routes,segments,junctions,nearest,surfaceHeight,gradeTerrain,walkHeight,onMotorRoad,groundHeight:height};
+  return {roadGrade,localGrade,s06Grade,wencuiGrade,libraryGrade,siteLevels:siteLevels.areas,siteLevelAt:siteLevels.levelAt,edgePavement:options.edgePavement||[],junctionFillets:options.junctionFillets||[],pavedAreas:options.pavedAreas||[],apron:options.apron,entranceLevel,integratedHeight,routes,segments,junctions,nearest,surfaceHeight,gradeTerrain,walkHeight,onMotorRoad,groundHeight:height};
 }
 
 export function prepareRoadCurves(roads){const sources=roads.map(r=>({...r,line:r.sourceLine||r.line})),connections=new Map();for(const r of sources)for(const p of r.line){const k=pointKey(...p);connections.set(k,(connections.get(k)||0)+1);}return sources.map(r=>({...r,sourceLine:r.line,line:r.preservedLine||(r.entrance?r.line:roundedLine(r.line,r.width,connections)),curvesPrepared:true}));}

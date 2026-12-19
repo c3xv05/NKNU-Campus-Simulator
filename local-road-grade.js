@@ -10,7 +10,8 @@ export function createLocalRoadGrade(routes,config=s05FrontageGrade){
  const heightAt=s=>{for(let i=1;i<points.length;i++)if(s<=stations[i]||i===points.length-1){const t=(s-stations[i-1])/(stations[i]-stations[i-1]);return points[i-1].h+(points[i].h-points[i-1].h)*t;}return points.at(-1).h;};
  const kh=knots.map((k,i)=>heightAt(k)+(config.knotOffsets?.[i]||0)),h0=kh[0],h1=kh.at(-1),a=Math.max(0,s0-config.rampNorth),b=Math.min(stations.at(-1),s1+config.rampSouth);
  const piece=s=>{let i=1;while(i<knots.length-1&&s>knots[i])i++;return kh[i-1]+(kh[i]-kh[i-1])*(s-knots[i-1])/(knots[i]-knots[i-1]);},w=config.smoothing||0,line=s=>{if(!w)return piece(s);let sum=0,n=0;for(let k=-4;k<=4;k++){const q=s+k*w/4,wt=5-Math.abs(k);sum+=piece(q)*wt;n+=wt;}return sum/n;},ramp=s=>s<s0?smooth((s-a)/(s0-a)):s>s1?smooth((b-s)/(b-s1)):1;
- const offsets=points.map((p,i)=>{const s=stations[i];return s<=a||s>=b?0:ramp(s)*(line(s)-p.h);});
+ // openEnd: the road ends inside the correction (a dead-end drive), so its last point keeps the offset.
+ const offsets=points.map((p,i)=>{const s=stations[i];return s<=a||(s>=b&&!(config.openEnd&&i===points.length-1))?0:(config.openEnd&&s>=s1?1:ramp(s))*(line(s)-p.h);});
  // Hermite interpolation of the offsets keeps the correction C1 (no creases at the road nodes).
  const tangents=offsets.map((_,i)=>{if(i===0||i===offsets.length-1)return 0;return(offsets[i+1]-offsets[i-1])/(stations[i+1]-stations[i-1]);});
  const offsetAt=(i,t)=>{const run=stations[i]-stations[i-1],d0=offsets[i-1],d1=offsets[i];if(d0===0&&d1===0)return 0;return(2*t**3-3*t*t+1)*d0+(t**3-2*t*t+t)*tangents[i-1]*run+(-2*t**3+3*t*t)*d1+(t**3-t*t)*tangents[i]*run;};
