@@ -1,0 +1,195 @@
+{
+  "note": "OSM 民族陸橋 main viaduct ways (九如路口 to 八德一路), read from api.openstreetmap.org on 2026-12-20. Data © OpenStreetMap contributors, ODbL 1.0.",
+  "ways": {
+    "25670362": {
+      "tags": {
+        "bicycle": "no",
+        "bridge": "yes",
+        "foot": "no",
+        "goods": "yes",
+        "highway": "secondary",
+        "layer": "1",
+        "maxspeed": "60",
+        "motorcar": "yes",
+        "motorcycle": "no",
+        "name": "民族陸橋",
+        "name:en": "Minzu Viaduct",
+        "name:zh": "民族陸橋",
+        "oneway": "yes",
+        "sidewalk": "no",
+        "surface": "asphalt"
+      },
+      "coordinates": [
+        [
+          120.3137607,
+          22.6357609
+        ],
+        [
+          120.3139048,
+          22.6379169
+        ],
+        [
+          120.3140004,
+          22.6392327
+        ],
+        [
+          120.3140849,
+          22.6401784
+        ]
+      ]
+    },
+    "25670370": {
+      "tags": {
+        "bicycle": "no",
+        "bridge": "yes",
+        "foot": "no",
+        "goods": "yes",
+        "highway": "secondary",
+        "lanes": "2",
+        "layer": "1",
+        "maxspeed": "60",
+        "motorcar": "yes",
+        "motorcycle": "no",
+        "name": "民族陸橋",
+        "name:en": "Minzu Viaduct",
+        "name:zh": "民族陸橋",
+        "oneway": "yes",
+        "sidewalk": "no",
+        "surface": "asphalt"
+      },
+      "coordinates": [
+        [
+          120.3139567,
+          22.6398971
+        ],
+        [
+          120.3139722,
+          22.6397291
+        ],
+        [
+          120.3138235,
+          22.637971
+        ],
+        [
+          120.3136516,
+          22.6357661
+        ]
+      ]
+    },
+    "25725030": {
+      "tags": {
+        "bicycle": "no",
+        "bridge": "yes",
+        "foot": "no",
+        "goods": "yes",
+        "highway": "primary",
+        "lanes": "4",
+        "layer": "1",
+        "maxspeed": "60",
+        "motorcar": "yes",
+        "name": "民族陸橋",
+        "name:en": "Minzu Viaduct",
+        "name:zh": "民族陸橋",
+        "oneway": "yes",
+        "ref": "1戊",
+        "ref:en": "Provincial Highway 1E",
+        "ref:zh": "台1戊線",
+        "sidewalk": "no",
+        "surface": "asphalt"
+      },
+      "coordinates": [
+        [
+          120.3139803,
+          22.6401833
+        ],
+        [
+          120.3139567,
+          22.6398971
+        ]
+      ]
+    },
+    "243803587": {
+      "tags": {
+        "bicycle": "no",
+        "foot": "no",
+        "goods": "yes",
+        "highway": "primary",
+        "lanes": "4",
+        "maxspeed": "60",
+        "motorcar": "yes",
+        "name": "民族陸橋",
+        "name:en": "Minzu Viaduct",
+        "name:zh": "民族陸橋",
+        "oneway": "yes",
+        "ref": "1戊",
+        "ref:en": "Provincial Highway 1E",
+        "ref:zh": "台1戊線",
+        "sidewalk": "no",
+        "surface": "asphalt"
+      },
+      "coordinates": [
+        [
+          120.3139935,
+          22.6403949
+        ],
+        [
+          120.3139803,
+          22.6401833
+        ]
+      ]
+    },
+    "309887493": {
+      "tags": {
+        "bicycle": "no",
+        "foot": "no",
+        "goods": "yes",
+        "highway": "primary",
+        "motorcar": "yes",
+        "motorcycle": "no",
+        "name": "民族二路",
+        "name:zh": "民族二路",
+        "oneway": "yes",
+        "ref": "1戊",
+        "ref:en": "Provincial Highway 1E",
+        "ref:zh": "台1戊線",
+        "surface": "asphalt"
+      },
+      "coordinates": [
+        [
+          120.3141187,
+          22.6403779
+        ],
+        [
+          120.314129,
+          22.6404705
+        ]
+      ]
+    },
+    "910673937": {
+      "tags": {
+        "bicycle": "no",
+        "foot": "no",
+        "goods": "yes",
+        "highway": "primary",
+        "maxspeed": "60",
+        "motorcar": "yes",
+        "motorcycle": "no",
+        "name": "民族陸橋",
+        "name:en": "Minzu Viaduct",
+        "name:zh": "民族陸橋",
+        "oneway": "yes",
+        "surface": "asphalt"
+      },
+      "coordinates": [
+        [
+          120.3140849,
+          22.6401784
+        ],
+        [
+          120.3141187,
+          22.6403779
+        ]
+      ]
+    }
+  }
+}

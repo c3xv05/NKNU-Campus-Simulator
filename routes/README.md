@@ -320,3 +320,7 @@ THREE_MODULE_PATH=<three@0.160.1/build/three.module.js> NODE_PATH=$(npm root -g)
     - 路段依鏡頭下方的位置載入，包含所有道路，半徑隨高度增加，上限 2.3 km。600 m 高看鼎金約 390 次繪製呼叫。
     - 從總覽開啟的 `drive.html?fly=x,z,heading&road=id` 只有鏡頭，沒有可開的車（仍然不能召喚車輛），離開時回到總覽。
   - 開發者選單有「🗺 路線總覽／空中觀察」。測試：`tests/drive-inspect.mjs`、`tests/drive-overview-browser.mjs`。
+- **民族陸橋與民族建國路口整理（2026-12-20）**：使用者指出民族路平面道路大致正常，但少了民族路橋且民族建國路口非常混亂。
+  - **民族陸橋**：以 OSM 民族陸橋主橋雙向線形（`routes/source/minzu-overpass.json`，九如路口南側跨凱旋一路與建國一路至八德一路，© OpenStreetMap contributors，ODbL 1.0）建立 `overhead` 高架橋（`scripts/build-drive-route.py` `minzu_overpass`，`surface` 與 `surface-n10` 皆含，統一世界由未遮蔽路線繪製一次）。橋面寬 14 m、主跨離地 7.0 m、兩端各 115 m 平緩引道與擋土牆基座皆為模型近似；民族一路九如至建國段中央分隔島平滑拓寬至 16 m，讓雙向平面側車道自橋體兩側通過、橋墩立於中央不壓車道也不落在路口內。`drive-world.js` `buildOverhead` 支援逐點高度、斜坡引道擋土側牆、橋面瀝青與標線，並對 `o.ramp` 淨空路側程序化建物。
+  - **民族建國路口**：原先 OSM 在此分岔路口有相距 44 m 的兩處 6 叉節點，且多條分支指向本路來向／去向（對向側車道與陸橋引道），造成 8 條短支道與扭曲斑馬線重疊。`build-drive-route.py` 新增市區路口分支過濾（排除與本路來向／去向夾角 < 32° 及彼此近平行之分支）並合併急彎處分裂的雙向路口節點，將民族建國路口整理為單一 4 叉號誌路口（僅留西向建國二路與南向民族二路，民族陸橋自上方直行跨越）。
+  - 驗證：`tests/drive-route.mjs` 新增民族陸橋剖面與民族建國單一 4 叉路口斷言，`tests/drive-inspect.mjs` 與 3D 空中截圖皆通過。
