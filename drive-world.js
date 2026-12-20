@@ -253,24 +253,27 @@ export function createRoute(data, { terrain = null, network = false } = {}) {
     }
     return null;
   }
-  // --- 國10 viaduct overhead (route.json overhead, OSM line, model height/width): decks in the
-  // route frame, each point [x, z, nearest sample, pier]. underDeck marks samples under a deck
-  // (no median trees there).
+  // --- viaducts overhead (route.json overhead, OSM line, model height/width): decks in the
+  // route frame, each point [x, z, nearest sample, pier, optional height]. underDeck marks samples
+  // under a deck (no median trees there).
   const underDeck = new Uint8Array(n);
   const overhead = (data.overhead || []).map(o => {
     const P = o.pts, m = P.length, half = o.width / 2;
-    const L = [], R = [], Yt = [];
+    const L = [], R = [], Yt = [], H = [];
     for (let k = 0; k < m; k++) {
       const a = P[Math.max(0, k - 1)], b = P[Math.min(m - 1, k + 1)];
       let dx = b[0] - a[0], dz = b[1] - a[1];
       const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
       L.push([P[k][0] + dz * half, P[k][1] - dx * half]); R.push([P[k][0] - dz * half, P[k][1] + dx * half]);
-      Yt.push(groundY[P[k][2]] + o.height);
+      const h = P[k].length > 4 && P[k][4] != null ? P[k][4] : o.height;
+      H.push(h);
+      Yt.push(groundY[P[k][2]] + h);
       const [px, pz] = P[k], i = P[k][2];
+      if (o.ramp && k % 2 === 0) addPoint(px, pz, half + 2.5);
       const tl = Math.hypot(tx[i], tz[i]) || 1, u = ((px - x[i]) * -tz[i] + (pz - z[i]) * tx[i]) / tl;
       if (Math.abs(u) < half + 2 + Math.max(cs.outer[i], -cs.left[i])) for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 2); j++) underDeck[j] = 1;
     }
-    return { ...o, L, R, Yt, hide: new Uint8Array(m) };   // hide: drawn by a freeway route (drive-network.js)
+    return { ...o, L, R, Yt, H, hide: new Uint8Array(m) };   // hide: drawn by a freeway route (drive-network.js)
   });
   // Surface height at (dist, u): the ground-level scooter lane where u lies on it, else the road.
   function heightAt(dist, u) {
@@ -699,11 +702,11 @@ function buildScooterPath(B, r, sp, c0, c1, ox, oz, inst) {
   }
 }
 
-// 國10 viaduct above the corridor (route.overhead): deck slab, fascias, parapets and piers for the
+// Viaducts above the corridor (route.overhead): deck slab, fascias, parapets and piers for the
 // points whose nearest route sample lies in [c0, c1). World-space quads (OSM line, model height).
 const OV_DEPTH = 1.8, OV_PARAPET = 1.0;
 function buildOverhead(B, r, o, c0, c1, ox, oz, inst) {
-  const P = o.pts, { L, R, Yt } = o;
+  const P = o.pts, { L, R, Yt, H } = o;
   // quad facing (nx, ny, nz): the vertex order is flipped when its winding faces the other way
   const quad = (Bq, a, b, c, d, nx, ny, nz) => {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
@@ -714,23 +717,49 @@ function buildOverhead(B, r, o, c0, c1, ox, oz, inst) {
   };
   const side = (Bq, e0, e1, yb0, yb1, yt0, yt1, nx, nz) => quad(Bq, [e0[0], yb0, e0[1]], [e1[0], yb1, e1[1]], [e1[0], yt1, e1[1]], [e0[0], yt0, e0[1]], nx, 0, nz);
   for (let k = 0; k < P.length - 1; k++) {
-    const i = P[k][2];
-    if (i < c0 || i >= c1 || (o.hide && (o.hide[k] || o.hide[k + 1]))) continue;
+    const i = P[k][2], iNext = P[k + 1][2];
+    if (i < c0 || i >= c1 || (o.hide && (o.hide[k] || o.hide[k + 1])) || (r.shadow && r.shadow[i])) continue;
     const y0 = Yt[k], y1 = Yt[k + 1];
+    const gy0 = r.groundY[i], gy1 = r.groundY[iNext];
+    const h0 = H ? H[k] : o.height, h1 = H ? H[k + 1] : o.height;
     const l0 = L[k], l1 = L[k + 1], r0 = R[k], r1 = R[k + 1];
     let dx = P[k + 1][0] - P[k][0], dz = P[k + 1][1] - P[k][1];
     const len = Math.hypot(dx, dz) || 1; dx /= len; dz /= len;
-    quad(B.deck, [l0[0], y0, l0[1]], [r0[0], y0, r0[1]], [r1[0], y1, r1[1]], [l1[0], y1, l1[1]], 0, 1, 0);
-    quad(B.deckUnder, [l0[0], y0 - OV_DEPTH, l0[1]], [r0[0], y0 - OV_DEPTH, r0[1]], [r1[0], y1 - OV_DEPTH, r1[1]], [l1[0], y1 - OV_DEPTH, l1[1]], 0, -1, 0);
+    const yb0 = h0 < OV_DEPTH + 0.5 ? gy0 - 0.1 : y0 - OV_DEPTH;
+    const yb1 = h1 < OV_DEPTH + 0.5 ? gy1 - 0.1 : y1 - OV_DEPTH;
+    quad(o.ramp ? B.road : B.deck, [l0[0], y0, l0[1]], [r0[0], y0, r0[1]], [r1[0], y1, r1[1]], [l1[0], y1, l1[1]], 0, 1, 0);
+    if (o.ramp) {
+      // Double yellow centreline + dashed lane lines on the bridge deck
+      const rx = -dz, rz = dx;   // right unit vector
+      for (const u of [-0.14, 0.14]) {
+        const a0 = [P[k][0] + rx * (u - 0.06), y0 + 0.04, P[k][1] + rz * (u - 0.06)];
+        const b0 = [P[k][0] + rx * (u + 0.06), y0 + 0.04, P[k][1] + rz * (u + 0.06)];
+        const b1 = [P[k + 1][0] + rx * (u + 0.06), y1 + 0.04, P[k + 1][1] + rz * (u + 0.06)];
+        const a1 = [P[k + 1][0] + rx * (u - 0.06), y1 + 0.04, P[k + 1][1] + rz * (u - 0.06)];
+        quad(B.yellow, a0, b0, b1, a1, 0, 1, 0);
+      }
+      if (k % 2 === 0) {
+        for (const u of [-3.4, 3.4]) {
+          const a0 = [P[k][0] + rx * (u - 0.06), y0 + 0.04, P[k][1] + rz * (u - 0.06)];
+          const b0 = [P[k][0] + rx * (u + 0.06), y0 + 0.04, P[k][1] + rz * (u + 0.06)];
+          const b1 = [P[k + 1][0] + rx * (u + 0.06), y1 + 0.04, P[k + 1][1] + rz * (u + 0.06)];
+          const a1 = [P[k + 1][0] + rx * (u - 0.06), y1 + 0.04, P[k + 1][1] + rz * (u - 0.06)];
+          quad(B.white, a0, b0, b1, a1, 0, 1, 0);
+        }
+      }
+    }
+    if (Math.min(h0, h1) >= OV_DEPTH + 0.5) {
+      quad(B.deckUnder, [l0[0], y0 - OV_DEPTH, l0[1]], [r0[0], y0 - OV_DEPTH, r0[1]], [r1[0], y1 - OV_DEPTH, r1[1]], [l1[0], y1 - OV_DEPTH, l1[1]], 0, -1, 0);
+    }
     for (const [e0, e1, sg] of [[l0, l1, 1], [r0, r1, -1]]) {
       const nx = dz * sg, nz = -dx * sg;   // outward
       const i0 = [e0[0] - nx * 0.25, e0[1] - nz * 0.25], i1 = [e1[0] - nx * 0.25, e1[1] - nz * 0.25];
-      side(B.deck, e0, e1, y0 - OV_DEPTH, y1 - OV_DEPTH, y0, y1, nx, nz);
+      side(B.deck, e0, e1, yb0, yb1, y0, y1, nx, nz);
       side(B.concrete, e0, e1, y0, y1, y0 + OV_PARAPET, y1 + OV_PARAPET, nx, nz);
       side(B.concrete, i0, i1, y0, y1, y0 + OV_PARAPET, y1 + OV_PARAPET, -nx, -nz);
       quad(B.concrete, [e0[0], y0 + OV_PARAPET, e0[1]], [e1[0], y1 + OV_PARAPET, e1[1]], [i1[0], y1 + OV_PARAPET, i1[1]], [i0[0], y0 + OV_PARAPET, i0[1]], 0, 1, 0);
     }
-    if (P[k][3]) inst.piers.push([P[k][0] - ox, r.groundY[i], P[k][1] - oz, Math.atan2(dx, dz), 2.0, Yt[k] - OV_DEPTH - r.groundY[i], 2.0]);
+    if (P[k][3] && h0 >= OV_DEPTH + 0.8) inst.piers.push([P[k][0] - ox, gy0, P[k][1] - oz, Math.atan2(dx, dz), 2.0, y0 - OV_DEPTH - gy0, 2.0]);
   }
 }
 

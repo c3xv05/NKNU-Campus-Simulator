@@ -173,7 +173,16 @@ checkLinks(ndat,n10,'surface-n10');
       assert(a<n10.cs.island[pr.i]/2-0.9||a>n10.cs.outer[pr.i]+0.9,'pier on the road at '+pr.s+' u '+pr.u);}}
   for(let i=0;i<n10.n;i++)under+=n10.underDeck[i];
   assert(piers>200&&under*ndat.step>7000,'piers '+piers+' under '+under*ndat.step);
-  assert(!data.overhead&&!sdata.overhead,'overhead only on surface-n10');}
+  assert(!data.overhead,'no overhead on highway');
+  // 民族陸橋 (user 2026-12-20): ramped viaduct over 民族一路 and 民族建國路口 on both surface routes,
+  // and 民族建國路口 merged into one clean 4-way signalized junction (no duplicate 6-way nodes).
+  for(const [id,d,r] of [['surface-n10',ndat,n10],['surface',sdata,sr]]){
+    const mz=(d.overhead||[]).find(o=>o.name==='民族陸橋');
+    assert(mz&&mz.ramp&&mz.height>=7&&mz.width>=12&&mz.pts.length>100,id+' missing 民族陸橋');
+    assert(mz.pts[0][4]<0.35&&mz.pts[mz.pts.length-1][4]<0.35&&mz.pts[mz.pts.length>>1][4]>=6.5,id+' 民族陸橋 ramp profile');
+    const jNear=d.junctions.filter(j=>{const i=r.indexAt(j.s);return r.z[i]>16040&&r.z[i]<16150;});
+    assert(jNear.length===1&&jNear[0].signal&&jNear[0].legs.length===2,id+' 民族建國路口 should be one clean 4-way junction, got '+JSON.stringify(jNear));
+  }}
 // 快慢車道分隔 on 高楠公路 / 民族一路 from the parallel OSM carriageways (user 2026-12-10)
 {const S=sdata.samples;let len=0;
   for(let i=0;i<sr.n;i++)if(S.sep[i]>0.6){len+=sdata.step;const nm=sdata.names[S.name[i]].name;
