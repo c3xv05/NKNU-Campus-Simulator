@@ -17,11 +17,12 @@ const FREEWAY_REF = { 中山高速公路: '國道1號', 高雄支線: '國道10�
 
 // route.json-like data for one interchange strip (one-way OSM motorway_link / motorway chain).
 function stripRouteData(src, step) {
-  const n = src.x.length, main = src.kind === 'mainline';
-  const name = main ? src.name : `${src.interchange.replace(/交流道$/, '')}匝道${src.destination ? '（往' + src.destination + '）' : ''}`;
+  const n = src.x.length, main = src.kind === 'mainline', conn = src.kind === 'connector';
+  // a connector (user 2026-12-20) is a surface street from a ramp end to a route: one lane, no rails
+  const name = main || conn ? src.name || '連絡道路' : `${src.interchange.replace(/交流道$/, '')}匝道${src.destination ? '（往' + src.destination + '）' : ''}`;
   return {
     id: 'ix:' + src.id, step,
-    names: [{ name, ref: main ? FREEWAY_REF[src.name] || '' : '', kind: 'ramp', limit: main ? 100 : 50, road: main ? 'freeway' : 'ramp' }],
+    names: [{ name, ref: main ? FREEWAY_REF[src.name] || '' : '', kind: 'ramp', limit: main ? 100 : conn ? 40 : 50, road: main ? 'freeway' : conn ? 'urban' : 'ramp' }],
     samples: { x: src.x, z: src.z, y: src.y, groundY: src.groundY, lanes: new Array(n).fill(src.lanes), name: new Array(n).fill(0), env: new Array(n).fill(0) },
     junctions: [], signs: [], northSigns: [], ghosts: [], landmarks: [], scooterPaths: [], sections: [{ s: 0, name: 0 }],
   };
@@ -41,6 +42,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
   for (const st of interchanges ? interchanges.strips : []) {
     const road = createRoute(stripRouteData(st, interchanges.step || 4), { terrain, network: true });
     Object.assign(road, { id: 'ix:' + st.id, strip: st, full: false, idx: roads.length, allows: ['car', 'bus'], oneway: true });
+    if (st.kind === 'connector') { road.flags.noRailL.fill(1); road.flags.noRailR.fill(1); road.flags.noPier.fill(1); }
     allStrips.push(road);
     if (!singleRoute) roads.push(road);
   }
@@ -374,6 +376,42 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
   };
   for (const Q of mainRoutes) { Q.gores = []; Q.switchZones = []; }
 
+  // Where a switch ramp runs on the road it leaves or joins at the same height (i <= iLeave,
+  // i >= iJoin), its body lies inside that road's own carriageway (user 2026-12-20, route overview:
+  // the 仁武 exit ramp's last metres ran on beyond 澄觀路's edge and drew a stub over the sidewalk).
+  function tuckEnds(st, fromQ, hintF, toQ, hintT) {
+    let moved = false;
+    const tuck = (Q, i, hint, w) => {
+      const p = Q.project(st.x[i], st.z[i], hint), f = Q.frame(Math.max(0, Math.min(Q.length, p.s)));
+      if (Math.abs(st.y[i] - f.y) > 0.4) return p.s;
+      const half = Math.max(-st.cs.left[i], st.cs.outer[i]), sg = p.u >= 0 ? 1 : -1;
+      const inner = f.island > 0.6 ? Math.max(f.ownA, f.island / 2) : f.opp > 0.5 ? Math.max(0, f.ownA) : -f.outer * sg;
+      const lo = sg > 0 ? inner : -f.outer, hi = sg > 0 ? f.outer : -inner;   // the own side (or whole road)
+      const a = Math.min(lo + half, (lo + hi) / 2), b = Math.max(hi - half, (lo + hi) / 2);
+      const want = Math.max(a, Math.min(b, p.u));
+      if (Math.abs(want - p.u) < 0.05) return p.s;
+      const u = p.u + (want - p.u) * w;
+      st.x[i] = f.x - f.tz * u; st.z[i] = f.z + f.tx * u; moved = true;
+      return p.s;
+    };
+    // only on the surface road: on the freeway the ramp runs as a flush acceleration / deceleration
+    // lane beside the carriageway (see the alignment below)
+    const BLEND = 8, ease = t => t * t * (3 - 2 * t);
+    let h = hintT;
+    if (!isHighwayId(toQ.id)) for (let i = st.n - 1; i >= Math.max(0, st.iJoin - BLEND); i--) h = tuck(toQ, i, h, i >= st.iJoin ? 1 : ease(1 - (st.iJoin - i) / BLEND));
+    h = hintF;
+    if (!isHighwayId(fromQ.id)) for (let i = 0; i <= Math.min(st.n - 1, st.iLeave + BLEND); i++) h = tuck(fromQ, i, h, i <= st.iLeave ? 1 : ease(1 - (i - st.iLeave) / BLEND));
+    if (!moved) return;
+    st.s[0] = 0;
+    for (let i = 1; i < st.n; i++) st.s[i] = st.s[i - 1] + Math.hypot(st.x[i] - st.x[i - 1], st.z[i] - st.z[i - 1]);
+    st.length = st.s[st.n - 1];
+    for (let i = 0; i < st.n; i++) {
+      const a = Math.max(0, i - 1), b = Math.min(st.n - 1, i + 1);
+      const dx = st.x[b] - st.x[a], dz = st.z[b] - st.z[a], l = Math.hypot(dx, dz) || 1;
+      st.tx[i] = dx / l; st.tz[i] = dz / l;
+    }
+    indexRoad(st);
+  }
   // 1. Align switchable highway <-> surface ramps (仁武交流道 4 ramps) with smooth cubic elevation,
   //    strictly on the INNER (left) side of 澄觀路 (surface-n10) and clear of the 國10 deck edge.
   const hitsMainU = (x, z, y, tx, tz) => {
@@ -487,6 +525,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       indexRoad(st);
     }
 
+    tuckEnds(st, fromQ, fromHits[0].s, toQ, toHits[0].s);
     const connected = new Set([...fromHits.map(h => h.route), ...toHits.map(h => h.route)]);
     for (const Q of connected) Q.attachedRamps.push(st);
     for (const h of fromHits) {
@@ -561,7 +600,9 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
         if (s < 0 || s > Q.length) continue;
         const par = Math.abs(R.tx[i] * f.tx + R.tz[i] * f.tz);
         const half = Math.max(f.outer, -f.left), rHalf = Math.max(R.cs.outer[i], -R.cs.left[i]);
-        if (Math.abs(R.y[i] - f.y) <= 0.8 && par >= 0.90 && Math.abs(u) <= Math.max(3.5, half * 0.48) && rHalf <= half + 4) {
+        // on it: centred on it, or (a carriageway peeling off it, user 2026-12-20) its whole paved width inside it
+        const inside = u - rHalf >= f.left - 0.3 && u + rHalf <= f.outer + 0.3;
+        if (Math.abs(R.y[i] - f.y) <= 0.8 && par >= 0.90 && (Math.abs(u) <= Math.max(3.5, half * 0.48) && rHalf <= half + 4 || inside)) {
           R.shadow[i] = 1; R.shadowBy[i] = qi;
           R.flags.skipSurface[i] = 1; R.flags.noPier[i] = 1;
           break;
@@ -696,6 +737,40 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
           const [rx, rz] = st.point(i, st.cs.outer[i]), pr = Q.project(rx, rz, s);
           if (pr.u >= f.left - 1.2 && pr.u <= f.outer + 1.2) st.flags.noRailR[i] = 1;
         }
+      }
+    }
+  }
+
+  // --- strips on other strips at their level (user 2026-12-20, route overview): a connector (surface
+  // street) on a ramp or mainline strip, and a ramp running inside a mainline strip's pavement (OSM
+  // draws the deceleration / acceleration lane as its own way beside the mainline) are drawn once,
+  // by the strip they run on.
+  const RANK = { mainline: 0, ramp: 1, connector: 2 };
+  for (const st of roads) {
+    if (st.full || st.strip.kind === 'mainline') continue;
+    const conn = st.strip.kind === 'connector';
+    for (let i = 0; i < st.n; i++) {
+      if (st.shadow[i]) continue;
+      const h = Math.max(-st.cs.left[i], st.cs.outer[i]);
+      for (const [qi, [k]] of nearSamples(st.x[i], st.z[i], 40, (Q, j) => !Q.full && RANK[Q.strip.kind] < RANK[st.strip.kind] && !Q.shadow[j])) {
+        const Q = roads[qi], { s, u, f } = locate(Q, st.x[i], st.z[i], k);
+        if (s < -2 || s > Q.length + 2 || Math.abs(st.y[i] - f.y) > (conn ? 1.0 : 0.5)) continue;
+        if (conn ? u >= f.left - 1.8 && u <= f.outer + 1.8 : u >= f.left + h * 0.5 && u <= f.outer - h * 0.5) {
+          st.shadow[i] = 1; st.shadowBy[i] = qi; st.flags.skipSurface[i] = 1;
+          break;
+        }
+      }
+    }
+    // up to 3 samples on from a hidden run, a ramp centred on the same strip is hidden too (the run
+    // otherwise ends a few metres short where the ramp starts to leave)
+    if (conn) continue;
+    for (let pass = 0; pass < 2; pass++) for (let i0 = 0; i0 < st.n; i0++) {
+      const i = pass ? st.n - 1 - i0 : i0, prev = pass ? i + 1 : i - 1;
+      if (st.shadow[i] || prev < 0 || prev >= st.n || !st.shadow[prev]) continue;
+      for (let m = 0, j = i; m < 3 && j >= 0 && j < st.n && !st.shadow[j]; m++, j += pass ? -1 : 1) {
+        const Q = roads[st.shadowBy[prev]], p = Q.project(st.x[j], st.z[j], null), s = p.s, u = p.u, f = Q.frame(Math.max(0, Math.min(Q.length, s)));
+        if (s < -2 || s > Q.length + 2 || Math.abs(st.y[j] - f.y) > 0.5 || u < f.left || u > f.outer) break;
+        st.shadow[j] = 1; st.shadowBy[j] = Q.idx; st.flags.skipSurface[j] = 1;
       }
     }
   }
