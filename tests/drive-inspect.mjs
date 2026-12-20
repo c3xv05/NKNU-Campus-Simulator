@@ -18,6 +18,13 @@ for(const it of issues){
 assert(!issues.some(it=>it.kind==='gap'),'centre line sample gaps '+JSON.stringify(issues.filter(it=>it.kind==='gap')));
 // the campus gate slopes are known and ranked low
 assert(issues.filter(it=>it.kind==='grade'&&it.detail.includes('校門')).every(it=>it.level===1),'gate grades not ranked low');
+// user 2026-12-20 (fix the suspicious places): no ramp ends in the open and no pavement is drawn
+// twice; the ramps onto streets the routes do not follow reach a route along a connector street
+const bad=issues.filter(it=>(it.kind==='dangling'||it.kind==='overlap')&&it.level>=2);
+assert(!bad.length,'dangling / overlapping roads '+JSON.stringify(bad.map(it=>[it.kind,it.road,it.s0|0])));
+const conns=J('routes/interchanges.json').strips.filter(s=>s.kind==='connector');
+for(const way of [641603883,641603884])assert(conns.some(c=>c.interchange==='燕巢交流道'&&c.name==='嘉保路'&&c.on.length),'燕巢 ramp '+way+' has no connector');
+for(const c of conns)assert(net.byId['ix:'+c.id]&&net.byId['ix:'+c.id].allows.join()==='car,bus','connector '+c.id+' not cars/bus only');
 // base map rivers: only the major ones (406 small streams and drains before)
 const base=J('routes/basemap.json');
 assert(base.rivers.length>50&&base.rivers.length<200,'basemap rivers '+base.rivers.length);
