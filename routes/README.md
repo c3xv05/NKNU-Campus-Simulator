@@ -304,6 +304,7 @@ THREE_MODULE_PATH=<three@0.160.1/build/three.module.js> NODE_PATH=$(npm root -g)
   - 兩條路線交會的號誌路口合併成一個（`j.mergedWith`，共用號誌時鐘；十字交會 `CROSS_SPLIT` 32/3/35 秒，綠燈互斥）。支道短段與斑馬線在另一條路線的路面上不重畫（`drive-world.js` `onOther`）；同一路線遮蔽的 40 m 內短暫中斷補齊。
   - 效能：匝道小區塊依 800 m 格網、材質合併（`drive.js` `batchStrip`），區塊內巢狀靜態物件依材質合併（`flattenChunk`）。鼎金繪製呼叫 1133 → 405。
 - **仁武匝道要「選擇」才會上（2026-12-14）**：使用者回報在國10下經過仁武，會被強迫上國道。仁武匝道的起點疊在車道上，所以現在必須朝匝道那一側持續打方向約 0.6 秒（`drive.js` `RAMP_HOLD_MS`）才會上去；輕點換車道、往另一側打、或只是靠近匝道都不會。匝道前段要回原路，同樣要持續打方向。
+- **連絡道路與可疑處修正（2026-12-20）**：匝道終點接到路線沒走的街道時，`build-drive-interchanges.py` 沿 OSM 街道產生單向 `connector` strip 接回最近路線（900 m 內；汽車／公車；無護欄；模型近似）。匝道在主線 strip 內同高、連絡道路在其他 strip 上時只畫一次；同高轉換匝道兩端收進地面道路車行範圍（`tuckEnds`）。
 - **路線總覽與空中觀察（開發用，2026-12-19）**：使用者想在開發時俯視整個路線狀況（不畫實景），也能在空中看實景。
   - `drive-overview.html`／`drive-overview.js`／`drive-overview.css`：用和開車頁相同的路網（`createNetwork`）畫 2D 俯視圖。
     - 每條路依實際路面寬分色；高架另放一層半透明疊上，壓在下面的路仍看得到。

@@ -29,6 +29,7 @@ function onPaved(Q, x, z, y, i, pad, dy) {
     const L = Math.sqrt(L2), qx = Q.x[k] + dx * f, qz = Q.z[k] + dz * f;
     const u = ((x - qx) * -dz + (z - qz) * dx) / L;
     const fr = Q.frame(Q.s[k] + f * L);
+    if (fr.island > 0.6 && !fr.box && Math.abs(u) < fr.island / 2 - pad) continue;   // the planted island is not paved (unless opened)
     if (u >= fr.left - pad && u <= fr.outer + pad && Math.abs(fr.y - y) <= dy) return true;
   }
   return false;
@@ -105,7 +106,13 @@ export function inspectNetwork(net) {
     const flush = () => {
       if (start >= 0 && r.s[last] - r.s[start] >= 8) {
         const key = [r.idx, other].sort().join(':') + ':' + Math.round(r.x[start] / 50) + ':' + Math.round(r.z[start] / 50);
-        if (!seen.has(key)) { seen.add(key); add('overlap', r, start, last, '與 ' + roadLabel(net.roads[other]) + ' 的路面重疊'); }
+        if (!seen.has(key)) {
+          seen.add(key); add('overlap', r, start, last, '與 ' + roadLabel(net.roads[other]) + ' 的路面重疊');
+          // two routes forking where one twin carriageway tapers into a one-way road (a gore drawn
+          // by both, same height): worth a look, not an error
+          const Q = net.roads[other], taper = R => R.full && Array.from({ length: last - start + 1 }, (_, k) => R.project(r.x[start + k], r.z[start + k], null)).some(p => { const o = R.cs.opp[R.frame(Math.max(0, Math.min(R.length, p.s))).i]; return o > 0.02 && o < 0.98; });
+          if (r.full && Q.full && r.s[last] - r.s[start] <= 60 && (taper(r) || taper(Q))) { const it = issues[issues.length - 1]; it.level = 1; it.detail += '（雙向主線分岔漸變段）'; }
+        }
       }
       start = -1;
     };
