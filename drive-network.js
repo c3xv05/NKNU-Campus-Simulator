@@ -17,12 +17,13 @@ const FREEWAY_REF = { 中山高速公路: '國道1號', 高雄支線: '國道10�
 
 // route.json-like data for one interchange strip (one-way OSM motorway_link / motorway chain).
 function stripRouteData(src, step) {
-  const n = src.x.length, main = src.kind === 'mainline', conn = src.kind === 'connector';
-  // a connector (user 2026-12-20) is a surface street from a ramp end to a route: one lane, no rails
-  const name = main || conn ? src.name || '連絡道路' : `${src.interchange.replace(/交流道$/, '')}匝道${src.destination ? '（往' + src.destination + '）' : ''}`;
+  const n = src.x.length, main = src.kind === 'mainline', conn = src.kind === 'connector', bypass = src.kind === 'bypass';
+  // a connector (user 2026-12-20) is a surface street from a ramp end to a route: one lane, no rails;
+  // a bypass (user 2026-12-21) is the other direction of a route where its real road leaves ours
+  const name = main || conn || bypass ? src.name || '連絡道路' : `${src.interchange.replace(/交流道$/, '')}匝道${src.destination ? '（往' + src.destination + '）' : ''}`;
   return {
     id: 'ix:' + src.id, step,
-    names: [{ name, ref: main ? FREEWAY_REF[src.name] || '' : '', kind: 'ramp', limit: main ? 100 : conn ? 40 : 50, road: main ? 'freeway' : conn ? 'urban' : 'ramp' }],
+    names: [{ name, ref: main ? FREEWAY_REF[src.name] || '' : '', kind: 'ramp', limit: main ? 100 : conn ? 40 : 50, road: main ? 'freeway' : conn || bypass ? 'urban' : 'ramp' }],
     samples: { x: src.x, z: src.z, y: src.y, groundY: src.groundY, lanes: new Array(n).fill(src.lanes), name: new Array(n).fill(0), env: new Array(n).fill(0) },
     junctions: [], signs: [], northSigns: [], ghosts: [], landmarks: [], scooterPaths: [], sections: [{ s: 0, name: 0 }],
   };
@@ -41,8 +42,9 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
   const allStrips = [];
   for (const st of interchanges ? interchanges.strips : []) {
     const road = createRoute(stripRouteData(st, interchanges.step || 4), { terrain, network: true });
-    Object.assign(road, { id: 'ix:' + st.id, strip: st, full: false, idx: roads.length, allows: ['car', 'bus'], oneway: true });
-    if (st.kind === 'connector') { road.flags.noRailL.fill(1); road.flags.noRailR.fill(1); road.flags.noPier.fill(1); }
+    // a bypass carries the route's own traffic (scooters too); interchange strips cars / buses only
+    Object.assign(road, { id: 'ix:' + st.id, strip: st, full: false, idx: roads.length, allows: st.kind === 'bypass' ? ['scooter', 'car', 'bus'] : ['car', 'bus'], oneway: true });
+    if (st.kind === 'connector' || st.kind === 'bypass') { road.flags.noRailL.fill(1); road.flags.noRailR.fill(1); road.flags.noPier.fill(1); }
     allStrips.push(road);
     if (!singleRoute) roads.push(road);
   }
@@ -745,10 +747,10 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
   // street) on a ramp or mainline strip, and a ramp running inside a mainline strip's pavement (OSM
   // draws the deceleration / acceleration lane as its own way beside the mainline) are drawn once,
   // by the strip they run on.
-  const RANK = { mainline: 0, ramp: 1, connector: 2 };
+  const RANK = { mainline: 0, ramp: 1, connector: 2, bypass: 2 };
   for (const st of roads) {
     if (st.full || st.strip.kind === 'mainline') continue;
-    const conn = st.strip.kind === 'connector';
+    const conn = st.strip.kind === 'connector' || st.strip.kind === 'bypass';
     for (let i = 0; i < st.n; i++) {
       if (st.shadow[i]) continue;
       const h = Math.max(-st.cs.left[i], st.cs.outer[i]);
@@ -901,6 +903,21 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       out.push({ road: r, s, u, f, d: Math.abs(u) });
     }
     return out.sort((p, q) => p.road.idx - q.road.idx || p.d - q.d);
+  }
+
+  // --- bypasses (user 2026-12-21): where a route is one-way (samples.oneway) its other direction
+  // drives a bypass strip from the opposite lanes before the stretch to the opposite lanes after
+  // it. drive.js moves a car travelling that way onto it at sEnter (and back at its end).
+  for (const r of roads) if (r.full) r.bypasses = [];
+  for (const st of roads) {
+    if (st.full || st.strip.kind !== 'bypass') continue;
+    const Q = roads.find(r => r.full && r.id === st.strip.route);
+    if (!Q) continue;
+    const p0 = Q.project(st.x[0], st.z[0], null), f0 = Q.frame(Math.max(0, Math.min(Q.length, p0.s)));
+    const p1 = Q.project(st.x[st.n - 1], st.z[st.n - 1], null);
+    const dir = st.tx[0] * f0.tx + st.tz[0] * f0.tz >= 0 ? 1 : -1;
+    st.bypassOf = Q;
+    Q.bypasses.push({ road: st, dir, sEnter: p0.s + dir * 6, sLeave: p1.s });
   }
 
   return { singleRoute: false, roads, routes: roads.filter(r => r.full), byId: Object.fromEntries(roads.map(r => [r.id, r])), nearSamples, clearance, owns, ownerAt, onLowerRoad, roadsAt, activeRoadsFor: () => roads };

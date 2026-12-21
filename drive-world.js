@@ -149,6 +149,18 @@ export function createRoute(data, { terrain = null, network = false } = {}) {
   cs.fast = fastN;
   cs.left = new Float32Array(n);
   for (let i = 0; i < n; i++) cs.left[i] = -cs.outer[i];
+  // One-way stretch of a surface route (route.json samples.oneway, user 2026-12-21: 大中一路 at
+  // 鼎金): only our carriageway is drawn; the other direction drives its own bypass strip (drive-
+  // network.js). The far kerb closes in on our lanes over 48 m, across the planted island.
+  if (S.oneway) {
+    const w = movingAverage(Array.from(S.oneway, v => +v), 6);   // ±24 m
+    for (let i = 0; i < n; i++) {
+      if (w[i] <= 0) continue;
+      cs.left[i] += (cs.ownA[i] - 0.4 - cs.left[i]) * w[i];
+      cs.opp[i] *= 1 - w[i];
+      if (cs.left[i] > cs.island[i] / 2 - 0.6) cs.island[i] = 0;   // drawn from the far kerb (see the island below)
+    }
+  }
 
   function indexAt(dist) {
     if (dist <= 0) return 0;
@@ -595,14 +607,16 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
   // planted median island (divided arterials): raised kerbed strip, open across junctions
   const noIsland = i => !hasIsland(i) || f.box[i] || skipSurf(i);
   if (cs.island) {
-    const half = i => cs.island[i] / 2;
-    ribbon(B.island, r, i0, i1, i => -half(i), half, 0.2, ox, oz, noIsland);
+    // (where a one-way stretch begins the far kerb cuts the island: it starts at that kerb)
+    const half = i => cs.island[i] / 2, near = i => Math.max(-half(i), cs.left[i]);
+    ribbon(B.island, r, i0, i1, near, half, 0.2, ox, oz, noIsland);
     wall(B.curb, r, i0, i1, half, i => Y[i], i => Y[i] + 0.2, ox, oz, 1, noIsland);
-    wall(B.curb, r, i0, i1, i => -half(i), i => Y[i], i => Y[i] + 0.2, ox, oz, -1, noIsland);
+    wall(B.curb, r, i0, i1, near, i => Y[i], i => Y[i] + 0.2, ox, oz, -1, i => noIsland(i) || cs.left[i] > -half(i));
     for (let i = i0; i < i1; i++) {
       if (noIsland(i) || noIsland(i + 1)) continue;
-      if (inst.shrubs && r.s[i] % 7 < r.step) { const [px, pz] = r.point(i, 0); inst.shrubs.push([px - ox, Y[i] + 0.2, pz - oz, r.s[i], 0.8, 0.55, 0.8]); }
-      if (inst.islandTrees && !r.underDeck[i] && r.s[i] % 21 < r.step) { const [px, pz] = r.point(i, 0); inst.islandTrees.push([px - ox, Y[i] + 0.2, pz - oz]); }
+      const mid = (near(i) + half(i)) / 2;
+      if (inst.shrubs && r.s[i] % 7 < r.step) { const [px, pz] = r.point(i, mid); inst.shrubs.push([px - ox, Y[i] + 0.2, pz - oz, r.s[i], 0.8, 0.55, 0.8]); }
+      if (inst.islandTrees && !r.underDeck[i] && r.s[i] % 21 < r.step) { const [px, pz] = r.point(i, mid); inst.islandTrees.push([px - ox, Y[i] + 0.2, pz - oz]); }
     }
   }
   // median barrier
