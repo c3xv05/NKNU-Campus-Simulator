@@ -176,7 +176,7 @@ scene.add(camera);
 const hemi = new THREE.HemisphereLight(0xeef1ee, 0x6d6a5c, 1.15);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff3e2, 1.5); sun.position.set(-0.4, 1, 0.3); scene.add(sun); scene.add(sun.target);
-const dayNight = createDayNight(THREE, { scene, hemi, sun, camera });
+const dayNight = createDayNight(THREE, { scene, hemi, sun, camera, skyClarity: .7 });
 const savedTime = readTimePref();
 if (savedTime) dayNight.setMode(savedTime.mode, savedTime.hour);
 const audio = createAmbientAudio();

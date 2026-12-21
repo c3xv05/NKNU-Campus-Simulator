@@ -7,3 +7,6 @@ assert(sunDirection(7).x>0,'morning sun in the east');assert(sunDirection(17).x<
 assert(sunDirection(12).y>.9&&sunDirection(12).z>0,'noon sun high and slightly south (22.8°N)');
 assert.equal(formatHour(17.75),'17:45');assert.equal(formatHour(24),'00:00');
 console.log('day-night ok');
+import {starCatalogue} from '../day-night.js';
+{const s=starCatalogue();assert(s.length>2000,'field stars plus Milky Way');assert(s.every(p=>p.y>.05&&Math.abs(Math.hypot(p.x,p.y,p.z)-1)<1e-6),'all stars above the horizon on the unit sphere');
+ const bright=s.filter(p=>p.mag>.5).length;assert(bright>40&&bright<s.length*.15,'few bright stars, many faint');assert.deepEqual(starCatalogue().slice(0,3),s.slice(0,3),'deterministic');console.log('star field ok');}
