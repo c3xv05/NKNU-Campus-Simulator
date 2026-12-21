@@ -126,11 +126,21 @@ ELEVATION = {
     'highway-north': {'中山高速公路': 8.0, '高雄支線': 6.0},
 }
 ELEVATION_PEAK = {
-    'highway': {'鼎金系統交流道': 16.0},
-    'highway-north': {'鼎金系統交流道': 16.0},
     'surface': {'德民新橋': 4.5, '檨仔橋': 3.2},
 }
 GRADE = 0.045
+# 鼎金系統交流道 (user 2026-12-21: the ramp from 國10 was drawn twice): the route's own ramp no
+# longer flies over at a model 16 m; it takes the road heights of the OSM interchange strips it
+# runs on (routes/interchanges.json, scripts/build-drive-interchanges.py), so the network draws one
+# ramp. A route sample takes the nearest strip within STRIP_RANGE m running the same way; gaps
+# between matched samples are interpolated and the ends fade over STRIP_FADE m to the route's own
+# profile. Rebuild: build-drive-route.py highway highway-north, then build-drive-interchanges.py,
+# then both again until the heights stop changing (scripts/build-drive-route.py prints the change).
+STRIP_RAMPS = {'highway': {'鼎金系統交流道'}, 'highway-north': {'鼎金系統交流道'}}
+STRIP_RANGE = 4.0
+STRIP_FADE = 40.0
+STRIP_SMOOTH = 8.0    # m each side, moving average over the matched heights
+STRIP_MAINLINE = 1.5   # m: a mainline strip counts this much farther than a ramp strip
 # Freeway viaducts follow OSM (user 2026-12-10): a freeway sample is drawn on its viaduct level
 # only where most of the tagged OSM length within VIADUCT_WINDOW m (each side) is bridge=*.
 # 國10 is tagged as bridges throughout; 國1 between 鼎金 and 高雄交流道 is untagged roadway with
@@ -828,6 +838,89 @@ def twin_heights(route_id, out, out_attr, samples):
         samples['groundY'][j] = round(samples['groundY'][j] + (g - samples['groundY'][j]) * w, 3)
 
 
+def strip_heights(route_id, out, out_attr, samples):
+    """Route ramps in STRIP_RAMPS take the road height of the OSM interchange strip they run on."""
+    names = STRIP_RAMPS.get(route_id)
+    path = ROOT / 'routes/interchanges.json'
+    if not names or not path.exists():
+        return
+    strips = json.loads(path.read_text())['strips']
+    segs = {}
+    for st in strips:
+        x, z, y = st['x'], st['z'], st['y']
+        for i in range(len(x) - 1):
+            segs.setdefault((int(x[i] // 20), int(z[i] // 20)), []).append((x[i], z[i], y[i], x[i + 1], z[i + 1], y[i + 1], st['kind'] == 'ramp'))
+    n = len(out)
+    ys = samples['y']
+    hit = [None] * n
+    prev = None   # the strip height matched just before: where strips cross in plan, keep to ours
+    for j in range(n):
+        if out_attr[j]['kind'] != 'ramp' or out_attr[j]['name'] not in names:
+            prev = None
+            continue
+        x, z = out[j]
+        a, b = out[max(0, j - 2)], out[min(n - 1, j + 2)]
+        dx, dz = b[0] - a[0], b[1] - a[1]
+        L = math.hypot(dx, dz) or 1.0
+        best = None
+        for gx in range(int(x // 20) - 1, int(x // 20) + 2):
+            for gz in range(int(z // 20) - 1, int(z // 20) + 2):
+                for (x0, z0, y0, x1, z1, y1, link) in segs.get((gx, gz), []):
+                    ex, ez = x1 - x0, z1 - z0
+                    el = math.hypot(ex, ez) or 1.0
+                    if (dx * ex + dz * ez) / L / el < 0.9:   # the same way only
+                        continue
+                    t = max(0.0, min(1.0, ((x - x0) * ex + (z - z0) * ez) / el / el))
+                    d = math.hypot(x - x0 - ex * t, z - z0 - ez * t)
+                    yv = y0 + (y1 - y0) * t
+                    # nearest in plan; once on a strip, the one continuing its height (a strip
+                    # crossing over or under ours is metres away in height); where the ramp leaves
+                    # the mainline lanes, the ramp strip rather than the mainline beside it
+                    key = d + (2.0 * abs(yv - prev) if prev is not None else 0.0) + (0.0 if link else STRIP_MAINLINE)
+                    if d < STRIP_RANGE and (best is None or key < best[0]):
+                        best = (key, yv)
+        if best:
+            hit[j] = prev = best[1]
+    idx = [j for j in range(n) if hit[j] is not None]
+    if not idx:
+        return
+    target = list(ys)
+    for a, b in zip(idx, idx[1:]):
+        for j in range(a, b + 1):
+            target[j] = hit[a] + (hit[b] - hit[a]) * (j - a) / max(1, b - a)
+    # a short vertical curve over the matched heights (strip changes, solver steps)
+    seg = target[idx[0]:idx[-1] + 1]
+    k = int(STRIP_SMOOTH / STEP)
+    for j in range(idx[0], idx[-1] + 1):
+        q = j - idx[0]
+        lo, hi = max(0, q - k), min(len(seg), q + k + 1)
+        r = min(q - lo, hi - 1 - q)
+        target[j] = sum(seg[q - r:q + r + 1]) / (2 * r + 1)
+    fade = int(STRIP_FADE / STEP)
+    w = [0.0] * n
+    for j in range(idx[0], idx[-1] + 1):
+        w[j] = 1.0
+    for k in range(1, fade + 1):
+        f = 1.0 - k / (fade + 1)
+        f = f * f * (3 - 2 * f)
+        for j in (idx[0] - k, idx[-1] + k):
+            if 0 <= j < n:
+                w[j] = max(w[j], f)
+        for j in (idx[0] - k,):
+            if 0 <= j < n:
+                target[j] = hit[idx[0]]
+        for j in (idx[-1] + k,):
+            if 0 <= j < n:
+                target[j] = hit[idx[-1]]
+    change = 0.0
+    for j in range(n):
+        if w[j] > 0:
+            v = round(ys[j] + (target[j] - ys[j]) * w[j], 3)
+            change = max(change, abs(v - ys[j]))
+            ys[j] = v
+    print(f'{route_id}: {len(idx)} ramp samples on OSM strips ({", ".join(sorted(names))}), max height change {change:.2f} m')
+
+
 def align_carriageway(route_id, points, attrs):
     """Shift the 1 m smoothed line left onto the road centre where OSM is one-way (see above)."""
     oneway = oneway_names()
@@ -1457,6 +1550,7 @@ def build(route_id):
     elev = [0.0 if target[i] == 0 and out_attr[i]['kind'] == 'urban' and v < 0.05 else max(0.0, v) for i, v in enumerate(elev)]
     samples['y'] = [round(ground_y[i] + elev[i], 3) for i in range(n)]
     twin_heights(route_id, out, out_attr, samples)
+    strip_heights(route_id, out, out_attr, samples)
 
     # --- junctions from OSRM intersections (real locations and leg bearings) --------------
     def bearing_at(i, span=2):

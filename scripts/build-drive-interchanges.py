@@ -65,6 +65,11 @@ def load_routes():
         x, z, y = np.array(S['x']), np.array(S['z']), np.array(S['y'])
         gy = np.array(S['groundY'])
         kinds = np.array([d['names'][k]['kind'] for k in S['name']])
+        # a route ramp drawn from these strips (build-drive-route.py STRIP_RAMPS, e.g. 鼎金) takes
+        # its heights from them: it is neither an anchor nor an obstacle here (no feedback loop)
+        dup = bdr.STRIP_RAMPS.get(rid, set())
+        kinds = np.array(['stripRamp' if d['names'][k]['kind'] == 'ramp' and d['names'][k]['name'] in dup else kd
+                          for k, kd in zip(S['name'], kinds)])
         lanes = np.array(S['lanes'])
         island = np.array(S.get('island') or [0.0] * n)
         sep = np.array(S.get('sep') or [0.0] * n)
@@ -571,7 +576,7 @@ def build():
     for rid, r in routes.items():
         for i in range(r['n'] - 1):
             px, pz, qx, qz = r['x'][i], r['z'][i], r['x'][i + 1], r['z'][i + 1]
-            if not (x0 < px < x1 and z0 < pz < z1):
+            if not (x0 < px < x1 and z0 < pz < z1) or r['kind'][i] == 'stripRamp' or r['kind'][i + 1] == 'stripRamp':
                 continue
             cand = set()
             for gx in range(int(min(px, qx) // cell), int(max(px, qx) // cell) + 1):
