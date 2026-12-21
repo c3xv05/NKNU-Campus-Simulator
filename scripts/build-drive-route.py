@@ -154,7 +154,26 @@ VIADUCT_SHARE = 0.5
 # span. Shorter / layer-less bridges (river crossings) stay level; ELEVATION_PEAK names keep their
 # own height. A junction on a raised span is an error (signals must stay on the ground).
 OVERPASS_MIN = 300.0
-OVERPASS_HEIGHT = 7.0
+OVERPASS_HEIGHT = 7.0   # per OSM layer (as build-drive-interchanges.py LAYER_CLEARANCE)
+# The lookup runs from our own carriageway (beside a planted island the line is up to ~35 m away).
+# 大中一路 westbound at 鼎金 (user 2026-12-21: the surface road there was wrong) is a layer-2 bridge
+# (OSM 25303538/25303530/882216257, 717 m) over 國1 and the interchange ramps: 14 m. Its rise may
+# start OVERPASS_APPROACH m (before, after) outside the tagged span where no junction is near (the
+# short ground way before the bridge); the far end (a junction 170 m on) comes down inside the span.
+OVERPASS_APPROACH = {'surface-n10': (100.0, 0.0)}
+# One-way stretches of a surface route (user 2026-12-21): where the other direction's real road
+# leaves ours (大中一路 eastbound swings up to ~230 m south over its own bridge and embankment, OSM
+# 184383568/25303535/1539057700/1092322827), the route draws only our carriageway there; the other
+# direction drives a bypass strip along its OSM ways (scripts/build-drive-interchanges.py BYPASSES,
+# drive-network.js). (s0, s1) in route metres; the bypass leaves / rejoins the opposite lanes
+# outside them.
+ONEWAY_SPANS = {'surface-n10': [(16500.0, 17380.0)]}
+# The bypass strips: OSM ways in travel order; the strip starts on the opposite lanes at route
+# metre `enter` and ends on them at `leave` (outside the one-way span), OSM nodes between.
+BYPASSES = {'surface-n10': [
+    {'id': 'dazhong-east', 'name': '大中一路', 'lanes': 2, 'enter': 17490.0, 'leave': 16340.0,
+     'ways': [184383568, 25303535, 1539057700, 1092322827, 25303523]},
+]}
 # 機車專用道 at the 高楠公路 overpass (user 2026-12-10): scooters leave the main deck. Southbound
 # (dir 1) they ride the parallel scooter-only bridge (OSM 25724904, bridge layer 1, at the same deck
 # level), northbound (dir -1) the ground-level lane beside the overpass (OSM 23787576/7, 313225089).
@@ -431,11 +450,13 @@ def _osm_segments(rid, tags, value):
     return segs, co
 
 
-def osm_values(route_id, points, attrs, lon0, lat0, value):
+def osm_values(route_id, points, attrs, lon0, lat0, value, offset=None):
     """value(tags) of the OSM way under each point (None where unknown / unmatched).
 
     Own carriageway within LANES_OWN m; highway-north (no lookup of its own) reads the southbound
-    carriageway beside it (anti-parallel, within LANES_OPPOSITE m) except on its ramps."""
+    carriageway beside it (anti-parallel, within LANES_OPPOSITE m) except on its ramps.
+    offset: per point, metres to the right of the line where our lanes run (the centre of our
+    carriageway beside a wide planted island, e.g. 大中一路 at 鼎金, ~33 m off the line)."""
     n = len(points)
     tag_path = ROOT / 'routes/source/osm-way-tags.json'
     if not tag_path.exists():
@@ -462,6 +483,8 @@ def osm_values(route_id, points, attrs, lon0, lat0, value):
         a, b = points[max(0, i - 3)], points[min(n - 1, i + 3)]
         tx, tz = b[0] - a[0], b[1] - a[1]
         tl = math.hypot(tx, tz) or 1.0
+        if offset is not None and offset[i]:
+            x, z = x - tz / tl * offset[i], z + tx / tl * offset[i]   # right of travel = (-tz, tx)
         best, bv = limit, None
         for k in grid.get((int(math.floor(x / CELL)), int(math.floor(z / CELL))), ()):
             (ax, az), (bx, bz) = P[k], P[k + 1]
@@ -1464,6 +1487,8 @@ def build(route_id):
             if isl[i] > isl[i + 1] + 0.50:
                 isl[i] = isl[i + 1] + 0.50
         samples['island'] = [round(v, 2) for v in isl]
+    if ONEWAY_SPANS.get(route_id):   # only our carriageway is drawn here (see ONEWAY_SPANS)
+        samples['oneway'] = [1 if any(a <= i * STEP <= b for a, b in ONEWAY_SPANS[route_id]) else 0 for i in range(n)]
 
     # --- ground: the shared terrain grid (routes/terrain.json, scripts/fetch-drive-terrain.py) ----------
     # Real elevation (SRTM; ~93 m at the Yanchao gate, ~55 m at 深中路, ~30 m on 橫山路, 6-15 m on
@@ -1510,9 +1535,13 @@ def build(route_id):
             margin = 7
             if i >= margin and i < n - margin and out_attr[i - margin]['name'] == a['name'] and out_attr[i + margin]['name'] == a['name']:
                 target[i] = peaks[a['name']]
+    isl_ = samples.get('island') or [0.0] * n
+    own_u = [own_lane_centre('urban', samples['lanes'][i], isl_[i]) if a['kind'] == 'urban' else 0.0 for i, a in enumerate(out_attr)]
     overpass = osm_values(route_id, out, out_attr, lon0, lat0,
-                          lambda t: bool(t.get('bridge')) and str(t.get('layer', '0')).lstrip('-').isdigit() and int(t.get('layer', '0')) >= 1)
+                          lambda t: int(t.get('layer', '0')) if t.get('bridge') and str(t.get('layer', '0')).lstrip('-').isdigit() and int(t.get('layer', '0')) >= 1 else 0,
+                          offset=own_u)
     overpass_spans = []
+    before, after = OVERPASS_APPROACH.get(route_id, (0.0, 0.0))
     i = 0
     while i < n:
         if not overpass[i] or out_attr[i]['kind'] != 'urban' or out_attr[i]['name'] in peaks:
@@ -1521,9 +1550,15 @@ def build(route_id):
         while j < n and overpass[j] and out_attr[j]['kind'] == 'urban':
             j += 1
         if (j - i) * STEP >= OVERPASS_MIN and not any(out_attr[k]['name'] in peaks for k in range(i, j)):
-            for k in range(i + 2, j - 2):   # keep the ends (and the vertical curve) inside the span
-                target[k] = max(target[k], OVERPASS_HEIGHT)
-            overpass_spans.append((i * STEP, (j - 1) * STEP))
+            a0, a1 = (i + 2, j - 2) if not before else (i, j - 2)
+            for k in range(a0, a1):   # keep the ends (and the vertical curve) inside the span
+                target[k] = max(target[k], OVERPASS_HEIGHT * overpass[k])
+            # approach ramps outside the tagged span (OVERPASS_APPROACH): pull the start up
+            for k in range(max(0, i - int(before / STEP)), i):
+                target[k] = max(target[k], target[i] - GRADE * (i - k) * STEP)
+            for k in range(j, min(n, j + int(after / STEP))):
+                target[k] = max(target[k], target[j - 3] - GRADE * (k - j + 3) * STEP)
+            overpass_spans.append((max(0, i - int(before / STEP)) * STEP, (min(n, j + int(after / STEP)) - 1) * STEP))
         i = j
     i = 0
     while i < n:  # ramps: interpolate between the levels on either side (+ optional peak)

@@ -43,7 +43,8 @@ const issues = inspectNetwork(net);
 
 // a darker tone of a road colour (km labels)
 const shade = hex => '#' + [1, 3, 5].map(k => Math.round(parseInt(hex.slice(k, k + 2), 16) * 0.62).toString(16).padStart(2, '0')).join('');
-const layerOf = r => r.full ? r.id : r.strip && r.strip.kind === 'mainline' ? 'mainline' : 'ramp';
+// (a route's bypass, e.g. 大中一路 eastbound at 鼎金, belongs to its route)
+const layerOf = r => r.full ? r.id : r.strip && r.strip.kind === 'bypass' ? r.strip.route : r.strip && r.strip.kind === 'mainline' ? 'mainline' : 'ramp';
 const colorOf = r => COLORS[layerOf(r)];
 // draw order: surface roads first, freeways on top
 const ORDER = ['surface', 'surface-n10', 'mainline', 'ramp', 'highway-north', 'highway'];

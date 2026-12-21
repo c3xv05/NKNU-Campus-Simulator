@@ -813,6 +813,22 @@ function stripTransfer() {
   deadEnd();
   return false;
 }
+// A one-way stretch of a route (route.json samples.oneway, user 2026-12-21: 大中一路 at 鼎金):
+// a car travelling the other way drives the bypass strip along that direction's real road; it is
+// moved onto it as it passes the bypass start on the opposite lanes (stripTransfer brings it back).
+function bypassTransfer(sBefore) {
+  if (!route.full || !route.bypasses || !route.bypasses.length || car.v <= 0) return false;
+  for (const b of route.bypasses) {
+    if (b.dir !== car.dir || !usable(b.road)) continue;
+    if ((b.sEnter - sBefore) * b.dir < 0 || (b.sEnter - car.s) * b.dir > 0) continue;   // crossed sEnter just now
+    const p = b.road.project(car.x, car.z, 0), f = b.road.frame(Math.max(0, Math.min(b.road.length, p.s)));
+    setRoad(b.road, Math.max(0, p.s), Math.max(f.left + 1, Math.min(f.outer - 1, p.u)), 1);
+    clampToRoad();
+    car.heading = headingFor(route.frame(clampS(car.s)), 1);
+    return true;
+  }
+  return false;
+}
 // Keep the car inside the carriageway it has just joined.
 function clampToRoad() {
   const f = route.frame(clampS(car.s)), [lo, hi] = roadBounds(f, car.u, car.s);
@@ -1209,6 +1225,7 @@ function step(realDt) {
       car.u += (want - car.u) * Math.min(1, subReal * 2.4);
       const g = route.frame(clampS(car.s)), uc = route.clampU(g.i, car.u);
       car.x = g.x - g.tz * uc; car.z = g.z + g.tx * uc; car.heading = headingFor(g, car.dir);
+      if (bypassTransfer(sBefore)) continue;   // (the signal ahead was the route's)
       if (!route.full && !stripTransfer() && car.s >= route.length - 0.5) { car.s = route.length - 0.5; car.v = 0; }
       if (jAhead && (stopLine(jAhead, car.dir) - (car.s + car.dir * car.spec.len / 2)) * car.dir < 0 && signalPhase(jAhead, car.simTime).state === 'red' && (stopLine(jAhead, car.dir) - frontBefore) * car.dir >= 0) {
         car.s = stopLine(jAhead, car.dir) - car.dir * car.spec.len / 2; car.v = 0;
@@ -1283,6 +1300,7 @@ function step(realDt) {
   }
   const uc = route.clampU(f.i, u);
   car.s = p.s; car.u = u; car.x = f.x - f.tz * uc; car.z = f.z + f.tx * uc;
+  if (bypassTransfer(sBefore)) { p = { s: car.s, u: car.u }; f = route.frame(clampS(car.s)); }
   car.distance += Math.hypot(car.x - xBefore, car.z - zBefore);
   car.maxKmh = Math.max(car.maxKmh, Math.abs(car.v) * 3.6);
   // travel direction follows the motion along a true two-way road (never flip on one-way ramps or sharp interchange bends)
