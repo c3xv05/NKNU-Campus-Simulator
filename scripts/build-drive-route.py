@@ -74,8 +74,8 @@ RULES = {
 # OSRM step names that only describe a few metres of a side lane are folded into the main road.
 NAME_ALIAS = {'surface': {'高楠公路1003巷': '高楠公路'}}
 # Planted median island (m) on divided arterials (MODEL APPROXIMATION, not surveyed).
-MEDIAN = {'surface': {'高楠公路': 2.0, '民族一路': 2.4, '建國一路': 2.0},
-          'surface-n10': {'民族一路': 2.4, '建國一路': 2.0}}
+MEDIAN = {'surface': {'高楠公路': 2.0, '民族一路': 2.4},
+          'surface-n10': {'民族一路': 2.4}}
 # Medians measured from OSM (user 2026-12-10, 平面道路「國10下」): on these names each direction is
 # its own one-way OSM way and the two carriageways run on either side of the 國10 viaduct piers
 # (median 20-45 m). Per sample, the opposite-direction way of the same name (routes/source/<id>-side-ways.json)
@@ -1195,7 +1195,7 @@ def minzu_overpass(route_id, out, samples, junction_s):
                 t = (zt - z0) / ((z1 - z0) or 1.0)
                 return x0 + (x1 - x0) * t
         return poly[0][0] if abs(zt - poly[0][1]) < abs(zt - poly[-1][1]) else poly[-1][0]
-    z0 = max(sb[0][1], nb[0][1]) + 16.0
+    z0 = 15722.5
     z1 = min(sb[-1][1], nb[-1][1])
     total_z = z1 - z0
     steps_n = max(2, int(round(total_z / OVERHEAD_STEP)))
@@ -1231,7 +1231,7 @@ def minzu_overpass(route_id, out, samples, junction_s):
     for k, (px, pz) in enumerate(raw_pts):
         d_end = min(arc[k], total_len - arc[k])
         t = min(1.0, max(0.0, d_end / MINZU_BRIDGE_RAMP))
-        h = 0.26 + (MINZU_BRIDGE_HEIGHT - 0.26) * (t * t * (3.0 - 2.0 * t))
+        h = 0.03 + (MINZU_BRIDGE_HEIGHT - 0.03) * (t * t * (3.0 - 2.0 * t))
         _, i = nearest(px, pz)
         tx = out[min(n - 1, i + 1)][0] - out[max(0, i - 1)][0]
         tz = out[min(n - 1, i + 1)][1] - out[max(0, i - 1)][1]
@@ -1479,6 +1479,13 @@ def build(route_id):
                     w = min(w0, w1)
                     w = w * w * (3.0 - 2.0 * w)
                     isl[i] = max(isl[i], isl[i] + (MINZU_ISLAND_WIDTH - isl[i]) * w)
+        # Keep per-sample median transitions smooth (<= 0.50 m per 4 m step) across road-name changes
+        for i in range(1, len(isl)):
+            if isl[i] > isl[i - 1] + 0.50:
+                isl[i] = isl[i - 1] + 0.50
+        for i in range(len(isl) - 2, -1, -1):
+            if isl[i] > isl[i + 1] + 0.50:
+                isl[i] = isl[i + 1] + 0.50
         samples['island'] = [round(v, 2) for v in isl]
     if ONEWAY_SPANS.get(route_id):   # only our carriageway is drawn here (see ONEWAY_SPANS)
         samples['oneway'] = [1 if any(a <= i * STEP <= b for a, b in ONEWAY_SPANS[route_id]) else 0 for i in range(n)]
@@ -1590,15 +1597,15 @@ def build(route_id):
         return abs((a - b + 180) % 360 - 180)
 
     def clean_urban_legs(i, abs_bearings):
-        """Drop legs aligned with our own incoming/outgoing road and deduplicate near-parallel branches."""
+        """Drop legs aligned with our own local incoming/outgoing road and deduplicate near-parallel branches."""
         fwd = bearing_at(i)
-        # Road directions ~40 m before and after the junction (handles wide turning intersections)
-        b_in = bearing_at(max(0, i - 10), 4)
-        b_out = bearing_at(min(n - 1, i + 10), 4)
+        # Local road directions ~16 m before and after the junction (avoids false hits from a previous turn)
+        b_in = bearing_at(max(0, i - 4), 2)
+        b_out = bearing_at(min(n - 1, i + 4), 2)
         own_back = (b_in + 180) % 360
         kept = []
         for b in abs_bearings:
-            if ang_diff(b, own_back) < 32 or ang_diff(b, b_out) < 32:
+            if ang_diff(b, own_back) < 26 or ang_diff(b, b_out) < 26:
                 continue
             if any(ang_diff(b, kb) < 28 for kb in kept):
                 continue
@@ -1621,9 +1628,21 @@ def build(route_id):
                 continue
             kind = out_attr[best]['kind']
             fwd = bearing_at(best)
+            is_turn = st['maneuver']['location'] == x['location'] and st['maneuver']['type'] in ('turn', 'end of road')
             raw_b = [b for k, b in enumerate(x['bearings']) if k != x.get('in') and k != x.get('out')]
             if kind == 'urban':
                 legs = clean_urban_legs(best, raw_b)
+                # At a Y-turn (e.g. 建國一路 turning south onto 和平一路 while 建國一路 continues SE),
+                # the continuing leg can be <25 deg from the mid-curve tangent at `best`; step 1-3 samples
+                # along the turn where the outgoing tangent separates cleanly from the continuation.
+                if is_turn and all(abs(math.sin(math.radians(r))) < 0.42 for r in legs):
+                    for delta in (1, -1, 2, -2, 3):
+                        cand = best + delta
+                        if 3 <= cand <= n - 4:
+                            clegs = clean_urban_legs(cand, raw_b)
+                            if any(abs(math.sin(math.radians(r))) >= 0.48 for r in clegs):
+                                best, legs = cand, clegs
+                                break
             else:
                 legs = [round((b - fwd + 180) % 360 - 180, 1) for b in raw_b]
             if not legs:
@@ -1634,7 +1653,6 @@ def build(route_id):
                 continue
             # User 2026-12-11: Yanchao's campus access road (校區聯絡道 / 燕巢校區入口) has no
             # intermediate public cross streets between the campus gate and turning onto 深中路.
-            is_turn = st['maneuver']['location'] == x['location'] and st['maneuver']['type'] in ('turn', 'end of road')
             road_label = out_attr[best]['name'] or DEPART_NAME.get(route_id, '校區聯絡道')
             if kind == 'urban' and road_label in ('校區聯絡道', '燕巢校區入口') and not is_turn:
                 continue
@@ -1683,6 +1701,36 @@ def build(route_id):
         merged.append(j)
         idx += 1
     junctions = merged
+    if route_id in ('surface', 'surface-n10'):
+        for j in junctions:
+            if j['kind'] != 'urban':
+                continue
+            ji = min(n - 1, round(j['s'] / STEP))
+            jz = out[ji][1]
+            # 民族建國路口: align 民族二路 south leg to OSM heading (~184.3 deg) and extend 220 m so
+            # 民族陸橋's south ramp (landing at z≈16236) connects flush onto 民族二路's paved road.
+            if 16060 <= jz <= 16125 and len(j['legs']) == 2:
+                fwd = bearing_at(ji)
+                south_rel = round((184.3 - fwd + 180) % 360 - 180, 1)
+                lens = []
+                new_legs = []
+                for r in j['legs']:
+                    ab = (fwd + r) % 360
+                    if ang_diff(ab, 184.3) < 25:
+                        new_legs.append(south_rel)
+                        lens.append(220)
+                    else:
+                        new_legs.append(r)
+                        lens.append(64)
+                j['legs'] = new_legs
+                j['legLengths'] = lens
+            # 河北一路 (z≈16379, OSM way 83790366 oneway=yes NW 315 deg) & 河南路 (z≈16415, OSM way 83790351 oneway=yes SE 135 deg)
+            elif 16368 <= jz <= 16395:
+                j['oneway'] = True
+                j['onewayDir'] = 315
+            elif 16400 <= jz <= 16430:
+                j['oneway'] = True
+                j['onewayDir'] = 135
     for a0, a1 in overpass_spans:
         on = [j['s'] for j in junctions if a0 <= j['s'] <= a1 and elev[min(n - 1, round(j['s'] / STEP))] > 0.05]
         if on:

@@ -176,7 +176,7 @@ scene.add(camera);
 const hemi = new THREE.HemisphereLight(0xeef1ee, 0x6d6a5c, 1.15);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff3e2, 1.5); sun.position.set(-0.4, 1, 0.3); scene.add(sun); scene.add(sun.target);
-const dayNight = createDayNight(THREE, { scene, hemi, sun, camera });
+const dayNight = createDayNight(THREE, { scene, hemi, sun, camera, skyClarity: .7 });
 const savedTime = readTimePref();
 if (savedTime) dayNight.setMode(savedTime.mode, savedTime.hour);
 const audio = createAmbientAudio();
@@ -1136,6 +1136,8 @@ function roadBoundsPlain(f, u, m) {
 }
 function roadBoundsBase(f, u, m) {
   if (f.opp > 0.5 && f.median > 0.5) return u >= 0 ? [0.3 + m, f.outer - m] : [f.left + m, -0.3 - m];
+  // air wall at non-drivable overhead bridge ramps (e.g. 民族陸橋 north ramp)
+  if (f.opp > 0.5 && route.underRamp && route.underRamp[f.i]) { const e = Math.max(f.island / 2, 7.0) + 0.15; return u >= 0 ? [e + m, f.outer - m] : [f.left + m, -e - m]; }
   // planted median island: open only across junctions (turning / U-turn there)
   if (f.opp > 0.5 && f.island > 0.6 && !junctionBox(f)) { const e = f.island / 2 + 0.05; return u >= 0 ? [e + m, f.outer - m] : [f.left + m, -e - m]; }
   return [f.left + m, f.outer - m];
@@ -1294,7 +1296,7 @@ function step(realDt) {
     const keepDir = (f.opp < 0.8 || along > -0.55) ? car.dir : -car.dir;
     const want = headingFor(f, keepDir * Math.sign(car.v || 1));
     car.heading += Math.atan2(Math.sin(want - car.heading), Math.cos(want - car.heading)) * Math.min(1, realDt * 3.5);
-    if (Math.abs(car.v) > 4 && now() - lastBump > 1800) { toast(f.median > 0.5 || f.rail > 0.5 ? '擦撞護欄' : f.island > 0.6 && Math.abs(u) < f.island ? '前方為分隔島，請在路口迴轉' : '靠近路緣，請回到車道'); lastBump = now(); }
+    if (Math.abs(car.v) > 4 && now() - lastBump > 1800) { toast(f.median > 0.5 || f.rail > 0.5 ? '擦撞護欄' : (route.underRamp && route.underRamp[f.i] && Math.abs(u) < 9.5) ? '前方為陸橋引道，請走兩側平面車道' : f.island > 0.6 && Math.abs(u) < f.island ? '前方為分隔島，請在路口迴轉' : '靠近路緣，請回到車道'); lastBump = now(); }
   }
   const uc = route.clampU(f.i, u);
   car.s = p.s; car.u = u; car.x = f.x - f.tz * uc; car.z = f.z + f.tx * uc;
