@@ -74,8 +74,8 @@ RULES = {
 # OSRM step names that only describe a few metres of a side lane are folded into the main road.
 NAME_ALIAS = {'surface': {'高楠公路1003巷': '高楠公路'}}
 # Planted median island (m) on divided arterials (MODEL APPROXIMATION, not surveyed).
-MEDIAN = {'surface': {'高楠公路': 2.0, '民族一路': 2.4, '建國一路': 2.0},
-          'surface-n10': {'民族一路': 2.4, '建國一路': 2.0}}
+MEDIAN = {'surface': {'高楠公路': 2.0, '民族一路': 2.4},
+          'surface-n10': {'民族一路': 2.4}}
 # Medians measured from OSM (user 2026-12-10, 平面道路「國10下」): on these names each direction is
 # its own one-way OSM way and the two carriageways run on either side of the 國10 viaduct piers
 # (median 20-45 m). Per sample, the opposite-direction way of the same name (routes/source/<id>-side-ways.json)
@@ -126,11 +126,21 @@ ELEVATION = {
     'highway-north': {'中山高速公路': 8.0, '高雄支線': 6.0},
 }
 ELEVATION_PEAK = {
-    'highway': {'鼎金系統交流道': 16.0},
-    'highway-north': {'鼎金系統交流道': 16.0},
     'surface': {'德民新橋': 4.5, '檨仔橋': 3.2},
 }
 GRADE = 0.045
+# 鼎金系統交流道 (user 2026-12-21: the ramp from 國10 was drawn twice): the route's own ramp no
+# longer flies over at a model 16 m; it takes the road heights of the OSM interchange strips it
+# runs on (routes/interchanges.json, scripts/build-drive-interchanges.py), so the network draws one
+# ramp. A route sample takes the nearest strip within STRIP_RANGE m running the same way; gaps
+# between matched samples are interpolated and the ends fade over STRIP_FADE m to the route's own
+# profile. Rebuild: build-drive-route.py highway highway-north, then build-drive-interchanges.py,
+# then both again until the heights stop changing (scripts/build-drive-route.py prints the change).
+STRIP_RAMPS = {'highway': {'鼎金系統交流道'}, 'highway-north': {'鼎金系統交流道'}}
+STRIP_RANGE = 4.0
+STRIP_FADE = 40.0
+STRIP_SMOOTH = 8.0    # m each side, moving average over the matched heights
+STRIP_MAINLINE = 1.5   # m: a mainline strip counts this much farther than a ramp strip
 # Freeway viaducts follow OSM (user 2026-12-10): a freeway sample is drawn on its viaduct level
 # only where most of the tagged OSM length within VIADUCT_WINDOW m (each side) is bridge=*.
 # 國10 is tagged as bridges throughout; 國1 between 鼎金 and 高雄交流道 is untagged roadway with
@@ -828,6 +838,89 @@ def twin_heights(route_id, out, out_attr, samples):
         samples['groundY'][j] = round(samples['groundY'][j] + (g - samples['groundY'][j]) * w, 3)
 
 
+def strip_heights(route_id, out, out_attr, samples):
+    """Route ramps in STRIP_RAMPS take the road height of the OSM interchange strip they run on."""
+    names = STRIP_RAMPS.get(route_id)
+    path = ROOT / 'routes/interchanges.json'
+    if not names or not path.exists():
+        return
+    strips = json.loads(path.read_text())['strips']
+    segs = {}
+    for st in strips:
+        x, z, y = st['x'], st['z'], st['y']
+        for i in range(len(x) - 1):
+            segs.setdefault((int(x[i] // 20), int(z[i] // 20)), []).append((x[i], z[i], y[i], x[i + 1], z[i + 1], y[i + 1], st['kind'] == 'ramp'))
+    n = len(out)
+    ys = samples['y']
+    hit = [None] * n
+    prev = None   # the strip height matched just before: where strips cross in plan, keep to ours
+    for j in range(n):
+        if out_attr[j]['kind'] != 'ramp' or out_attr[j]['name'] not in names:
+            prev = None
+            continue
+        x, z = out[j]
+        a, b = out[max(0, j - 2)], out[min(n - 1, j + 2)]
+        dx, dz = b[0] - a[0], b[1] - a[1]
+        L = math.hypot(dx, dz) or 1.0
+        best = None
+        for gx in range(int(x // 20) - 1, int(x // 20) + 2):
+            for gz in range(int(z // 20) - 1, int(z // 20) + 2):
+                for (x0, z0, y0, x1, z1, y1, link) in segs.get((gx, gz), []):
+                    ex, ez = x1 - x0, z1 - z0
+                    el = math.hypot(ex, ez) or 1.0
+                    if (dx * ex + dz * ez) / L / el < 0.9:   # the same way only
+                        continue
+                    t = max(0.0, min(1.0, ((x - x0) * ex + (z - z0) * ez) / el / el))
+                    d = math.hypot(x - x0 - ex * t, z - z0 - ez * t)
+                    yv = y0 + (y1 - y0) * t
+                    # nearest in plan; once on a strip, the one continuing its height (a strip
+                    # crossing over or under ours is metres away in height); where the ramp leaves
+                    # the mainline lanes, the ramp strip rather than the mainline beside it
+                    key = d + (2.0 * abs(yv - prev) if prev is not None else 0.0) + (0.0 if link else STRIP_MAINLINE)
+                    if d < STRIP_RANGE and (best is None or key < best[0]):
+                        best = (key, yv)
+        if best:
+            hit[j] = prev = best[1]
+    idx = [j for j in range(n) if hit[j] is not None]
+    if not idx:
+        return
+    target = list(ys)
+    for a, b in zip(idx, idx[1:]):
+        for j in range(a, b + 1):
+            target[j] = hit[a] + (hit[b] - hit[a]) * (j - a) / max(1, b - a)
+    # a short vertical curve over the matched heights (strip changes, solver steps)
+    seg = target[idx[0]:idx[-1] + 1]
+    k = int(STRIP_SMOOTH / STEP)
+    for j in range(idx[0], idx[-1] + 1):
+        q = j - idx[0]
+        lo, hi = max(0, q - k), min(len(seg), q + k + 1)
+        r = min(q - lo, hi - 1 - q)
+        target[j] = sum(seg[q - r:q + r + 1]) / (2 * r + 1)
+    fade = int(STRIP_FADE / STEP)
+    w = [0.0] * n
+    for j in range(idx[0], idx[-1] + 1):
+        w[j] = 1.0
+    for k in range(1, fade + 1):
+        f = 1.0 - k / (fade + 1)
+        f = f * f * (3 - 2 * f)
+        for j in (idx[0] - k, idx[-1] + k):
+            if 0 <= j < n:
+                w[j] = max(w[j], f)
+        for j in (idx[0] - k,):
+            if 0 <= j < n:
+                target[j] = hit[idx[0]]
+        for j in (idx[-1] + k,):
+            if 0 <= j < n:
+                target[j] = hit[idx[-1]]
+    change = 0.0
+    for j in range(n):
+        if w[j] > 0:
+            v = round(ys[j] + (target[j] - ys[j]) * w[j], 3)
+            change = max(change, abs(v - ys[j]))
+            ys[j] = v
+    print(f'{route_id}: {len(idx)} ramp samples on OSM strips ({", ".join(sorted(names))}), max height change {change:.2f} m')
+
+
 def align_carriageway(route_id, points, attrs):
     """Shift the 1 m smoothed line left onto the road centre where OSM is one-way (see above)."""
     oneway = oneway_names()
@@ -978,64 +1071,160 @@ def scooter_paths(route_id, out, s, lanes, out_attr, elev, lon0, lat0):
 
 
 def overhead_viaduct(route_id, out, samples, junction_s):
-    """國10 decks above the route corridor: [{name, ref, width, height, pts: [[x, z, i, pier], ...]}]."""
+    """Overhead viaducts above the route corridor: [{name, ref, width, height, pts: [[x, z, i, pier, ...], ...]}]."""
     path = ROOT / f'routes/source/{route_id}-viaduct.json'
+    lon0, lat0 = samples['_origin']
+    n = len(out)
+    res = []
+    if path.exists():
+        CELL, grid = 50.0, {}
+        for i, (x, z) in enumerate(out):
+            grid.setdefault((int(x // CELL), int(z // CELL)), []).append(i)
+        def nearest(x, z):
+            best, bi = 1e18, None
+            cx, cz = int(x // CELL), int(z // CELL)
+            r = int(math.ceil(OVERHEAD_RANGE / CELL)) + 1
+            for gx in range(cx - r, cx + r + 1):
+                for gz in range(cz - r, cz + r + 1):
+                    for i in grid.get((gx, gz), ()):
+                        d = (out[i][0] - x) ** 2 + (out[i][1] - z) ** 2
+                        if d < best:
+                            best, bi = d, i
+            return math.sqrt(best), bi
+        def road(i):   # |u| range of each carriageway (kerb to kerb)
+            isl = samples['island'][i] if 'island' in samples else 0.0
+            a = isl / 2 if isl > 0 else 0.0
+            return a, a + 0.75 + samples['lanes'][i] * LANE_W['urban'] + samples['sep'][i]
+        ways = json.loads(path.read_text())['ways']
+        for wid in sorted(ways, key=int):
+            w = ways[wid]
+            P = [project(lon, lat, lon0, lat0) for lon, lat in w['coordinates']]
+            pts = []
+            for a, b in zip(P, P[1:]):
+                L = math.hypot(b[0] - a[0], b[1] - a[1])
+                k = max(1, int(round(L / OVERHEAD_STEP)))
+                pts += [(a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k) for j in range(k)]
+            pts.append(P[-1])
+            lanes = int(w['tags'].get('lanes', '2').split(';')[0])
+            runs, cur = [], []
+            for k, (x, z) in enumerate(pts):
+                d, i = nearest(x, z)
+                if i is None or d > OVERHEAD_RANGE:
+                    if len(cur) > 1:
+                        runs.append(cur)
+                    cur = []
+                    continue
+                tx, tz = out[min(n - 1, i + 1)][0] - out[max(0, i - 1)][0], out[min(n - 1, i + 1)][1] - out[max(0, i - 1)][1]
+                tl = math.hypot(tx, tz) or 1.0
+                u = ((x - out[i][0]) * -tz + (z - out[i][1]) * tx) / tl
+                ra, rb = road(i)
+                on_road = ra - 1.0 < abs(u) < rb + 1.0
+                near_j = any(abs(samples_s(i) - js) < 30 for js in junction_s)
+                pier = 1 if k % 8 == 0 and not on_road and not near_j else 0
+                cur.append([round(x, 2), round(z, 2), i, pier])
+            if len(cur) > 1:
+                runs.append(cur)
+            for r in runs:
+                res.append({'name': '國道10號', 'ref': w['tags'].get('ref', ''), 'way': int(wid),
+                            'width': lanes * OVERHEAD_LANE_W + OVERHEAD_SHOULDER, 'height': OVERHEAD_HEIGHT, 'pts': r})
+    res.extend(minzu_overpass(route_id, out, samples, junction_s))
+    return res
+
+
+# 民族陸橋 (user 2026-12-20): main car viaduct along 民族一路 from 九如路口 over 凱旋一路 and
+# 建國一路 down to 八德一路. Span length and heading come from OSM southbound & northbound main
+# bridge ways (routes/source/minzu-overpass.json), aligned to the route's widened central median
+# so the surface side roads flank the viaduct cleanly; width (14 m, 2+2 lanes), deck clearance
+# (7.0 m) and ramp length (115 m each end) are MODEL APPROXIMATIONS.
+MINZU_BRIDGE_WIDTH = 14.0
+MINZU_BRIDGE_HEIGHT = 7.0
+MINZU_BRIDGE_RAMP = 115.0
+MINZU_ISLAND_WIDTH = 16.0
+MINZU_ISLAND_Z = (15735.0, 16055.0)
+MINZU_ISLAND_TAPER = 55.0
+
+
+def minzu_overpass(route_id, out, samples, junction_s):
+    """Build 民族陸橋 main viaduct above 民族一路 / 民族建國路口 for surface routes."""
+    if route_id not in ('surface', 'surface-n10'):
+        return []
+    path = ROOT / 'routes/source/minzu-overpass.json'
     if not path.exists():
         return []
     lon0, lat0 = samples['_origin']
-    n = len(out)
-    CELL, grid = 50.0, {}
-    for i, (x, z) in enumerate(out):
-        grid.setdefault((int(x // CELL), int(z // CELL)), []).append(i)
-    def nearest(x, z):
-        best, bi = 1e18, None
-        cx, cz = int(x // CELL), int(z // CELL)
-        r = int(math.ceil(OVERHEAD_RANGE / CELL)) + 1
-        for gx in range(cx - r, cx + r + 1):
-            for gz in range(cz - r, cz + r + 1):
-                for i in grid.get((gx, gz), ()):
-                    d = (out[i][0] - x) ** 2 + (out[i][1] - z) ** 2
-                    if d < best:
-                        best, bi = d, i
-        return math.sqrt(best), bi
-    def road(i):   # |u| range of each carriageway (kerb to kerb)
-        isl = samples['island'][i] if 'island' in samples else 0.0
-        a = isl / 2 if isl > 0 else 0.0
-        return a, a + 0.75 + samples['lanes'][i] * LANE_W['urban'] + samples['sep'][i]
-    res = []
     ways = json.loads(path.read_text())['ways']
-    for wid in sorted(ways, key=int):
-        w = ways[wid]
-        P = [project(lon, lat, lon0, lat0) for lon, lat in w['coordinates']]
+    def chain(ids, rev=False):
         pts = []
-        for a, b in zip(P, P[1:]):
-            L = math.hypot(b[0] - a[0], b[1] - a[1])
-            k = max(1, int(round(L / OVERHEAD_STEP)))
-            pts += [(a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k) for j in range(k)]
-        pts.append(P[-1])
-        lanes = int(w['tags'].get('lanes', '2').split(';')[0])
-        runs, cur = [], []
-        for k, (x, z) in enumerate(pts):
-            d, i = nearest(x, z)
-            if i is None or d > OVERHEAD_RANGE:
-                if len(cur) > 1:
-                    runs.append(cur)
-                cur = []
-                continue
-            tx, tz = out[min(n - 1, i + 1)][0] - out[max(0, i - 1)][0], out[min(n - 1, i + 1)][1] - out[max(0, i - 1)][1]
-            tl = math.hypot(tx, tz) or 1.0
-            u = ((x - out[i][0]) * -tz + (z - out[i][1]) * tx) / tl
-            ra, rb = road(i)
-            on_road = ra - 1.0 < abs(u) < rb + 1.0
-            near_j = any(abs(samples_s(i) - js) < 30 for js in junction_s)
-            pier = 1 if k % 8 == 0 and not on_road and not near_j else 0
-            cur.append([round(x, 2), round(z, 2), i, pier])
-        if len(cur) > 1:
-            runs.append(cur)
-        for r in runs:
-            res.append({'name': '國道10號', 'ref': w['tags'].get('ref', ''), 'way': int(wid),
-                        'width': lanes * OVERHEAD_LANE_W + OVERHEAD_SHOULDER, 'height': OVERHEAD_HEIGHT, 'pts': r})
-    return res
+        for wid in ids:
+            c = [project(lo, la, lon0, lat0) for lo, la in ways[wid]['coordinates']]
+            if rev:
+                c = list(reversed(c))
+            if pts and math.hypot(pts[-1][0] - c[0][0], pts[-1][1] - c[0][1]) < 1.0:
+                c = c[1:]
+            pts.extend(c)
+        return pts
+    sb = chain(['243803587', '25725030', '25670370'])
+    nb = chain(['309887493', '910673937', '25670362'], rev=True)
+    # Resample both OSM carriageways by z from north ramp foot to south ramp foot and average
+    def x_at_z(poly, zt):
+        for (x0, z0), (x1, z1) in zip(poly, poly[1:]):
+            if (z0 <= zt <= z1) or (z1 <= zt <= z0):
+                t = (zt - z0) / ((z1 - z0) or 1.0)
+                return x0 + (x1 - x0) * t
+        return poly[0][0] if abs(zt - poly[0][1]) < abs(zt - poly[-1][1]) else poly[-1][0]
+    z0 = 15722.5
+    z1 = min(sb[-1][1], nb[-1][1])
+    total_z = z1 - z0
+    steps_n = max(2, int(round(total_z / OVERHEAD_STEP)))
+    n = len(out)
+    i_start = max(0, n - 800)
+    # Compute the uniform lateral shift between the OSM bridge centreline and our route's 民族一路
+    # centreline (caused by OSRM following the west surface side road), so the bridge sits squarely
+    # inside the widened central median without shifting the route itself.
+    x_shifts = []
+    for zt in (15760.0, 15840.0, 15920.0, 16000.0):
+        bx = 0.5 * (x_at_z(sb, zt) + x_at_z(nb, zt))
+        bi = min(range(i_start, n), key=lambda i: abs(out[i][1] - zt))
+        x_shifts.append(out[bi][0] - bx)
+    dx_align = sum(x_shifts) / len(x_shifts)
+    raw_pts = []
+    for k in range(steps_n + 1):
+        zt = z0 + total_z * k / steps_n
+        xt = 0.5 * (x_at_z(sb, zt) + x_at_z(nb, zt)) + dx_align
+        raw_pts.append((xt, zt))
+    arc = [0.0]
+    for a, b in zip(raw_pts, raw_pts[1:]):
+        arc.append(arc[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+    total_len = arc[-1]
+    def nearest(px, pz):
+        best, bi = 1e18, i_start
+        for i in range(i_start, n):
+            d = (out[i][0] - px) ** 2 + (out[i][1] - pz) ** 2
+            if d < best:
+                best, bi = d, i
+        return math.sqrt(best), bi
+    j_pts = [(out[min(n - 1, round(js / STEP))][0], out[min(n - 1, round(js / STEP))][1]) for js in junction_s]
+    pts = []
+    for k, (px, pz) in enumerate(raw_pts):
+        d_end = min(arc[k], total_len - arc[k])
+        t = min(1.0, max(0.0, d_end / MINZU_BRIDGE_RAMP))
+        h = 0.03 + (MINZU_BRIDGE_HEIGHT - 0.03) * (t * t * (3.0 - 2.0 * t))
+        _, i = nearest(px, pz)
+        tx = out[min(n - 1, i + 1)][0] - out[max(0, i - 1)][0]
+        tz = out[min(n - 1, i + 1)][1] - out[max(0, i - 1)][1]
+        tl = math.hypot(tx, tz) or 1.0
+        u = abs(((px - out[i][0]) * -tz + (pz - out[i][1]) * tx) / tl)
+        isl = samples['island'][i] if 'island' in samples else 0.0
+        outer = (isl / 2 + 0.35 if isl > 0 else 0.2) + 0.4 + samples['lanes'][i] * LANE_W['urban'] + samples['sep'][i]
+        on_road = not (u < isl / 2 - 1.2 or u > outer + 1.2)
+        near_j = any(math.hypot(px - jx, pz - jz) < 34.0 for jx, jz in j_pts)
+        pier = 1 if (k % 8 == 0 and h >= 3.2 and not on_road and not near_j) else 0
+        pts.append([round(px, 2), round(pz, 2), i, pier, round(h, 3)])
+    return [{
+        'name': '民族陸橋', 'ref': '台1線', 'way': 25670370,
+        'width': MINZU_BRIDGE_WIDTH, 'height': MINZU_BRIDGE_HEIGHT,
+        'ramp': True, 'pts': pts,
+    }]
 
 
 def samples_s(i):
@@ -1250,9 +1439,31 @@ def build(route_id):
         'fast': [a['fast'] for a in out_attr],
         'sep': [round(a['sep'], 2) for a in out_attr],
     }
-    if MEDIAN_OSM.get(route_id):   # per-sample planted median (OSM-measured, else the name's value)
-        samples['island'] = [round(a['median'] if a.get('median') is not None else (MEDIAN.get(route_id, {}).get(a['name']) or 0.0), 2)
-                             for a in out_attr]
+    if MEDIAN_OSM.get(route_id) or route_id in ('surface', 'surface-n10'):   # per-sample planted median (OSM-measured, else the name's value)
+        isl = [a['median'] if a.get('median') is not None else (MEDIAN.get(route_id, {}).get(a['name']) or 0.0)
+               for a in out_attr]
+        if route_id in ('surface', 'surface-n10'):
+            # Widen the median beside 民族陸橋 (九如路口 to 建國路口) so both surface carriageways pass outside the 14 m viaduct.
+            za, zb = MINZU_ISLAND_Z
+            tp = MINZU_ISLAND_TAPER
+            for i, a in enumerate(out_attr):
+                if a['name'] != '民族一路':
+                    continue
+                z = out[i][1]
+                if za - tp < z < zb + tp:
+                    w0 = min(1.0, max(0.0, (z - (za - tp)) / tp))
+                    w1 = min(1.0, max(0.0, ((zb + tp) - z) / tp))
+                    w = min(w0, w1)
+                    w = w * w * (3.0 - 2.0 * w)
+                    isl[i] = max(isl[i], isl[i] + (MINZU_ISLAND_WIDTH - isl[i]) * w)
+        # Keep per-sample median transitions smooth (<= 0.50 m per 4 m step) across road-name changes
+        for i in range(1, len(isl)):
+            if isl[i] > isl[i - 1] + 0.50:
+                isl[i] = isl[i - 1] + 0.50
+        for i in range(len(isl) - 2, -1, -1):
+            if isl[i] > isl[i + 1] + 0.50:
+                isl[i] = isl[i + 1] + 0.50
+        samples['island'] = [round(v, 2) for v in isl]
 
     # --- ground: the shared terrain grid (routes/terrain.json, scripts/fetch-drive-terrain.py) ----------
     # Real elevation (SRTM; ~93 m at the Yanchao gate, ~55 m at 深中路, ~30 m on 橫山路, 6-15 m on
@@ -1339,12 +1550,32 @@ def build(route_id):
     elev = [0.0 if target[i] == 0 and out_attr[i]['kind'] == 'urban' and v < 0.05 else max(0.0, v) for i, v in enumerate(elev)]
     samples['y'] = [round(ground_y[i] + elev[i], 3) for i in range(n)]
     twin_heights(route_id, out, out_attr, samples)
+    strip_heights(route_id, out, out_attr, samples)
 
     # --- junctions from OSRM intersections (real locations and leg bearings) --------------
-    def bearing_at(i):
-        a, b = max(0, i - 2), min(n - 1, i + 2)
+    def bearing_at(i, span=2):
+        a, b = max(0, i - span), min(n - 1, i + span)
         dx, dz = out[b][0] - out[a][0], out[b][1] - out[a][1]
         return math.degrees(math.atan2(dx, -dz)) % 360
+
+    def ang_diff(a, b):
+        return abs((a - b + 180) % 360 - 180)
+
+    def clean_urban_legs(i, abs_bearings):
+        """Drop legs aligned with our own local incoming/outgoing road and deduplicate near-parallel branches."""
+        fwd = bearing_at(i)
+        # Local road directions ~16 m before and after the junction (avoids false hits from a previous turn)
+        b_in = bearing_at(max(0, i - 4), 2)
+        b_out = bearing_at(min(n - 1, i + 4), 2)
+        own_back = (b_in + 180) % 360
+        kept = []
+        for b in abs_bearings:
+            if ang_diff(b, own_back) < 26 or ang_diff(b, b_out) < 26:
+                continue
+            if any(ang_diff(b, kb) < 28 for kb in kept):
+                continue
+            kept.append(b)
+        return [round((b - fwd + 180) % 360 - 180, 1) for b in kept]
 
     transitions = [i for i in range(1, n) if out_attr[i]['kind'] != out_attr[i - 1]['kind']]
     junctions = []
@@ -1362,12 +1593,23 @@ def build(route_id):
                 continue
             kind = out_attr[best]['kind']
             fwd = bearing_at(best)
-            legs = []
-            for k, b in enumerate(x['bearings']):
-                if k == x.get('in') or k == x.get('out'):
-                    continue
-                rel = (b - fwd + 180) % 360 - 180
-                legs.append(round(rel, 1))
+            is_turn = st['maneuver']['location'] == x['location'] and st['maneuver']['type'] in ('turn', 'end of road')
+            raw_b = [b for k, b in enumerate(x['bearings']) if k != x.get('in') and k != x.get('out')]
+            if kind == 'urban':
+                legs = clean_urban_legs(best, raw_b)
+                # At a Y-turn (e.g. 建國一路 turning south onto 和平一路 while 建國一路 continues SE),
+                # the continuing leg can be <25 deg from the mid-curve tangent at `best`; step 1-3 samples
+                # along the turn where the outgoing tangent separates cleanly from the continuation.
+                if is_turn and all(abs(math.sin(math.radians(r))) < 0.42 for r in legs):
+                    for delta in (1, -1, 2, -2, 3):
+                        cand = best + delta
+                        if 3 <= cand <= n - 4:
+                            clegs = clean_urban_legs(cand, raw_b)
+                            if any(abs(math.sin(math.radians(r))) >= 0.48 for r in clegs):
+                                best, legs = cand, clegs
+                                break
+            else:
+                legs = [round((b - fwd + 180) % 360 - 180, 1) for b in raw_b]
             if not legs:
                 continue
             # drive-world.js draws no branch closer than ~25 deg to the road (|sin| < 0.42) and drops a
@@ -1376,17 +1618,84 @@ def build(route_id):
                 continue
             # User 2026-12-11: Yanchao's campus access road (校區聯絡道 / 燕巢校區入口) has no
             # intermediate public cross streets between the campus gate and turning onto 深中路.
-            is_turn = st['maneuver']['location'] == x['location'] and st['maneuver']['type'] in ('turn', 'end of road')
             road_label = out_attr[best]['name'] or DEPART_NAME.get(route_id, '校區聯絡道')
             if kind == 'urban' and road_label in ('校區聯絡道', '燕巢校區入口') and not is_turn:
                 continue
             if kind == 'urban':
                 if any(abs(s[best] - j['s']) < 14 for j in junctions):
                     continue
-                junctions.append({'s': round(s[best], 1), 'kind': 'urban', 'legs': legs, 'turn': is_turn, 'size': len(x['bearings'])})
+                junctions.append({'s': round(s[best], 1), 'kind': 'urban', 'legs': legs, '_abs': raw_b, 'turn': is_turn, 'size': len(x['bearings'])})
             elif kind == 'freeway' and min((abs(s[best] - s[t]) for t in transitions), default=1e9) > 120:
                 junctions.append({'s': round(s[best], 1), 'kind': 'interchange', 'legs': legs, 'size': len(x['bearings'])})
     junctions.sort(key=lambda j: j['s'])
+    # Merge split divided-road intersections across a sharp turn (e.g. 民族建國路口 has two 6-way OSM
+    # nodes 44 m apart across the ~60 deg turn from 民族一路 onto 建國一路) into one clean 4-way junction.
+    merged = []
+    idx = 0
+    while idx < len(junctions):
+        j = junctions[idx]
+        if (idx + 1 < len(junctions) and j['kind'] == 'urban' and junctions[idx + 1]['kind'] == 'urban'
+                and junctions[idx + 1]['s'] - j['s'] < 55.0):
+            j2 = junctions[idx + 1]
+            i1 = min(n - 1, round(j['s'] / STEP))
+            i2 = min(n - 1, round(j2['s'] / STEP))
+            turn_ang = ang_diff(bearing_at(max(0, i1 - 8), 4), bearing_at(min(n - 1, i2 + 8), 4))
+            if turn_ang > 35.0 and (j['size'] >= 5 or j2['size'] >= 5):
+                im = (i1 + i2) // 2
+                # Prefer bearings from the later (straighter cross-street) node first when deduplicating
+                comb_b = list(j2.get('_abs', [])) + list(j.get('_abs', []))
+                # At a split turn, widen deduplication slightly (35 deg) so skewed ramp/carriageway legs collapse to one
+                fwd = bearing_at(im)
+                b_in = bearing_at(max(0, i1 - 10), 4)
+                b_out = bearing_at(min(n - 1, i2 + 10), 4)
+                own_back = (b_in + 180) % 360
+                kept = []
+                for b in comb_b:
+                    if ang_diff(b, own_back) < 35 or ang_diff(b, b_out) < 35:
+                        continue
+                    if any(ang_diff(b, kb) < 35 for kb in kept):
+                        continue
+                    kept.append(b)
+                legs = [round((b - fwd + 180) % 360 - 180, 1) for b in kept]
+                legs = [r for r in legs if abs(math.sin(math.radians(r))) >= 0.42]
+                if legs:
+                    merged.append({'s': round(s[im], 1), 'kind': 'urban', 'legs': legs, 'turn': True, 'size': max(4, len(legs) + 2)})
+                idx += 2
+                continue
+        j.pop('_abs', None)
+        merged.append(j)
+        idx += 1
+    junctions = merged
+    if route_id in ('surface', 'surface-n10'):
+        for j in junctions:
+            if j['kind'] != 'urban':
+                continue
+            ji = min(n - 1, round(j['s'] / STEP))
+            jz = out[ji][1]
+            # 民族建國路口: align 民族二路 south leg to OSM heading (~184.3 deg) and extend 220 m so
+            # 民族陸橋's south ramp (landing at z≈16236) connects flush onto 民族二路's paved road.
+            if 16060 <= jz <= 16125 and len(j['legs']) == 2:
+                fwd = bearing_at(ji)
+                south_rel = round((184.3 - fwd + 180) % 360 - 180, 1)
+                lens = []
+                new_legs = []
+                for r in j['legs']:
+                    ab = (fwd + r) % 360
+                    if ang_diff(ab, 184.3) < 25:
+                        new_legs.append(south_rel)
+                        lens.append(220)
+                    else:
+                        new_legs.append(r)
+                        lens.append(64)
+                j['legs'] = new_legs
+                j['legLengths'] = lens
+            # 河北一路 (z≈16379, OSM way 83790366 oneway=yes NW 315 deg) & 河南路 (z≈16415, OSM way 83790351 oneway=yes SE 135 deg)
+            elif 16368 <= jz <= 16395:
+                j['oneway'] = True
+                j['onewayDir'] = 315
+            elif 16400 <= jz <= 16430:
+                j['oneway'] = True
+                j['onewayDir'] = 135
     for a0, a1 in overpass_spans:
         on = [j['s'] for j in junctions if a0 <= j['s'] <= a1 and elev[min(n - 1, round(j['s'] / STEP))] > 0.05]
         if on:
@@ -1496,8 +1805,13 @@ def build(route_id):
     del samples['_origin']
     if over:
         result['overhead'] = over
-        result['overheadSource'] = ('routes/source/%s-viaduct.json (api.openstreetmap.org, © OpenStreetMap contributors, ODbL 1.0); '
-                                    'deck height %g m and width are model approximations' % (route_id, OVERHEAD_HEIGHT))
+        srcs = []
+        if (ROOT / f'routes/source/{route_id}-viaduct.json').exists():
+            srcs.append(f'routes/source/{route_id}-viaduct.json')
+        if any(o.get('name') == '民族陸橋' for o in over):
+            srcs.append('routes/source/minzu-overpass.json')
+        result['overheadSource'] = ('%s (api.openstreetmap.org, © OpenStreetMap contributors, ODbL 1.0); '
+                                    'deck height and width are model approximations' % ' + '.join(srcs))
     out_dir = ROOT / 'routes' / route_id
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / 'route.json').write_text(json.dumps(result, ensure_ascii=False, separators=(',', ':')) + '\n')

@@ -25,7 +25,7 @@
 - `scripts/extract-library-walls.py`：沿用致理的向量雙線配對、門弧偵測（`scripts/extract-zhili-walls.py` 的函式），柱子由 300dpi 圖面實心塊取得。
 - `scripts/build-library-interior.py`：產生 `interior.json`（世界座標棱柱＋行走面，高度相對 B1 地面）並更新 `building.json`（ring＝新外框、`beforeRelocationRing`＝舊 OSM 外框、`terrainRing`／`platformAnchor`／`platformOffset`＝新地台，使地台高度＝B1 地面）。高度以 `scripts/library-heights.mjs` 量 S04 人行道：B1＝人行道 −5.8m（4.5m 層高＋203 平台 0.3m＋202 約 1.0m），目前 B1 約 10.21、1F 約 14.71、S04 人行道約 16.38（2026-11-26 移除步道後 S04 人行道取樣高度略降，B1 由 10.58 變 10.21）。
 - 執行端：`buildings/library/interior.js`（`addLibraryInterior` 渲染、`createLibrarySurface` 支撐／碰撞），透過 `buildings/zhili/interior.js` 的 `planSurfaces` 接入移動與 `site-physics`；`buildings/renderer.js` 以 `interiorKind: 'library'` 取代通用外殼；`index.html` 以 `site.cuts`（凸三角形，road-ground.js 只能減凸多邊形）挖除地形與步道。
-- 房號：`labels.json`（OCR 讀圖面編號框，誤讀已依圖面人工更正）。
+- 房號：`labels.json`（OCR 讀圖面編號框，誤讀已依圖面人工更正）。扇形廣場的 201／202／203／204 是戶外區代號，不顯示號碼牌（使用者 2026-12-19，`OUTDOOR_CODES`）。
 - 檢視圖：`review/plan-review.png`（左 1F、右 2F；紅＝牆、綠＝外框／門、藍＝挑空、紫＝樓梯）。
 - 重建：`python scripts/build-library-interior.py` → `python scripts/build-building-catalog.py`；測試 `node tests/library-interior.mjs`。
 
@@ -34,7 +34,7 @@
 - 牆：雙線配對（直牆）＋細帶閉運算（弧牆），外牆另以外框內 0.3m 帶生成，直段為帶狀窗（窗台0.9、窗頂3.4）、大廳西側玻璃、1F 東側弧形玻璃、2F 220 外弧玻璃為落地玻璃。
 - 樓梯：A（南翼挑空內）、B（東南角）、D（北棟西側，梯間封牆、B1 由第一跑開門、1F 由第二跑開門）為兩跑折返；C 為帝王式（中央一跑由西往東上到中庭旁平台，再分南北兩跑折回大廳弧牆）；G／H 為扇形兩側直梯（1F 地面→S04 側）；F 為東側戶外梯（1F 門→B1 地面）；E 為北側沿牆直梯（終點高度圖面不明，暫做到接近 1F 高度）。
 - 扇形：圓心 (46.9, 86.75)、外緣 R37.35；202 六級（每級徑向約 1.75m），201 花圃隨 202 逐階抬高 0.45m；204 西緣為排水溝蓋；扇形外緣到 S04 人行道間補一圈坡面鋪面（空拍上的弧形步道），G／H 梯頂接在其上。
-- ㄇ字牆：圓心 (-11.23, 76.74)、R46.23–46.55，角度 -3.4°～8.6° 與 35.2°～41.65° 為落地牆腳，中段為 1F＋3.2m 以上的橫樑。
+- ㄇ字牆：圓心 (-11.23, 76.74)、R46.23–46.55，角度 -22.2°～-5.6°（建築旁 B1 地面，不碰 204）與 35.2°～41.65° 為落地牆腳；-5.6°～35.2° 為 1F＋3.2m 以上的橫樑，跨過整個 204（2026-12-19 使用者：原本 -3.4°～8.6° 的牆腳整段站在 204 上，擋住平台）。
 - 待確認／未做：E 梯上端去向；廁所器具（目前器具的雙線部分被判為小牆塊或忽略）；北側停車場的實際範圍（目前只畫 17–23 號一帶）；1F SW 角外側往上的坡道／階梯（102 外）；屋頂太陽能板、外牆 0／1 圖案；門扇樣式（目前全開）。
 
 ## 2026-11-25（續）：G／H 梯可下、鐵捲門

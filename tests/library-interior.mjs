@@ -9,7 +9,9 @@ const lib=[...c.places,...c.buildings].find(b=>b.osm===LIBRARY_OSM),base=t.platf
 assert(Math.abs(base-d.base)<.01,`pad ${base} vs B1 ${d.base}`);assert.equal(d.floorHeight,4.5);assert.deepEqual(d.floors.map(f=>f.label),['B1','1F']);
 assert(lib.terrainRing&&lib.beforeRelocationRing&&lib.platformAnchor,'relocation keeps the old ring and its own pad');
 // Room numbers only (user: no names): every drawn number of both sheets is present.
-const nums=new Set(d.labels.map(l=>l.n));for(let n=101;n<=161;n++)if(![103,145,151].includes(n))assert(nums.has(String(n)),'missing '+n);for(let n=201;n<=251;n++)assert(nums.has(String(n)),'missing '+n);
+const nums=new Set(d.labels.map(l=>l.n));for(let n=101;n<=161;n++)if(![103,145,151].includes(n))assert(nums.has(String(n)),'missing '+n);for(let n=205;n<=251;n++)assert(nums.has(String(n)),'missing '+n);
+// User 2026-12-19: no plaques for the fan plaza's drawing codes (201 beds, 202 steps, 203/204 platforms).
+for(const n of ['201','202','203','204'])assert(!nums.has(n),'outdoor code shown '+n);
 // Ground cuts are convex pieces (road-ground.js subtracts convex footprints only).
 for(const tri of d.site.cuts)assert.equal(tri.length,3);
 c.libraryInterior=d;const s=createLibrarySurface(c,t);

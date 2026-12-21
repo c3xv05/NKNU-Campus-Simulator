@@ -1,10 +1,11 @@
+import {requireBrowser} from './browser-skip.mjs';
 // Driver's-seat cockpit (user 2026-12-12: modern and realistic; trims per class): ordinary cars get
 // the analogue trim, ordinary sports cars the race trim (shift lights), limited models the modern
 // trim; scooters the retro cockpit. For each the cockpit builds without errors, the live mirrors render, the wheel / bars follow the
 // steering, the driver view widens the field of view, and rain shows drops on the windscreen.
 // Needs THREE_MODULE_PATH pointing at three@0.160.1's build; run with NODE_PATH=$(npm root -g).
 import {createRequire} from 'node:module';
-const {chromium}=createRequire(import.meta.url)('playwright');
+const {chromium}=await requireBrowser(import.meta.url,'drive-cockpit-browser');
 import {serveRepo} from './serve-repo.mjs';
 const base='http://127.0.0.1:8000/',three=process.env.THREE_MODULE_PATH||'/tmp/three.module.js';
 const assert=(ok,msg)=>{if(!ok)throw new Error(msg);};

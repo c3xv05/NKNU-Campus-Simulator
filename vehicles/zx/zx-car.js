@@ -50,7 +50,7 @@ let gltfPromise = null;
 function loadGltf() {
   if (!gltfPromise) {
     // dynamic import: GLTFLoader imports the bare 'three' specifier, mapped by the page's importmap
-    gltfPromise = import('https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/loaders/GLTFLoader.js')
+    gltfPromise = import('../../vendor/three/examples/jsm/loaders/GLTFLoader.js')
       .then(({ GLTFLoader }) => new Promise((resolve, reject) => new GLTFLoader().load(GLB_URL, resolve, undefined, reject)));
     gltfPromise.catch(err => { console.error('ZX.glb failed to load', err); gltfPromise = null; });
   }

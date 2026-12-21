@@ -2,7 +2,7 @@
 // Stats 取自 three@0.160.1 套件內附的 examples/jsm/libs/stats.module.js（MIT），
 // 與 three 同一個套件與版本，沒有新增依賴。第二行顯示 renderer.info 的繪製量，
 // 用來比較改動前後的 draw call 與三角形數。「分析繪製」按鈕（dev-draw-breakdown.js）列出 draw call 來自哪些物件。
-const STATS_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/libs/stats.module.js';
+const STATS_URL = './vendor/three/examples/jsm/libs/stats.module.js';
 
 export function mountStats(renderer) {
   if (!new URLSearchParams(location.search).has('stats')) return () => {};

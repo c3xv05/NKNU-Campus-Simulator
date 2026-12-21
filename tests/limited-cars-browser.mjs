@@ -1,9 +1,10 @@
+import {requireBrowser} from './browser-skip.mjs';
 // Developer-only limited vehicles (user 2026-12-04): 超級卡車 and the seven named supercars are hidden
 // from visitors, spawned from the developer orb menu (one at a time), capped at their listed top
 // speed on roads (86–100 km/h), and removed on developer logout. SHOTS=1 saves views of each.
 // Serves the repository from disk through Playwright routes (tests/serve-repo.mjs); needs THREE_MODULE_PATH pointing at three@0.160.1's build.
 import {createRequire} from 'node:module';
-const {chromium}=createRequire(import.meta.url)('playwright');   // run with NODE_PATH=$(npm root -g) if not installed locally
+const {chromium}=await requireBrowser(import.meta.url,'limited-cars-browser');
 import {readFileSync} from 'node:fs';
 import {serveRepo} from './serve-repo.mjs';
 const base='http://127.0.0.1:8000/',three=process.env.THREE_MODULE_PATH||'/tmp/three.module.js';

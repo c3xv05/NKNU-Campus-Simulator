@@ -61,7 +61,8 @@ export function createBasemap(doc) {
     ctx.setLineDash([]);
     // water
     ctx.fillStyle = '#6f8a92'; path(ctx, P, water, box, true); ctx.fill('evenodd');
-    ctx.strokeStyle = '#7e98a0'; ctx.lineWidth = Math.max(1.2, Math.min(4, 30 * scale)); path(ctx, P, rivers, box); ctx.stroke();
+    // rivers: thin, muted (user 2026-12-19: too many, too busy; small streams/drains are left out by fetch-drive-basemap.py)
+    ctx.strokeStyle = '#6f8a92b0'; ctx.lineWidth = Math.max(0.8, Math.min(2.5, 18 * scale)); path(ctx, P, rivers, box); ctx.stroke();
     // railways
     ctx.strokeStyle = '#a89c94'; ctx.lineWidth = 1.4; ctx.setLineDash([6, 4]); path(ctx, P, rail, box); ctx.stroke(); ctx.setLineDash([]);
     // roads, minor first
