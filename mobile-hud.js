@@ -3,7 +3,8 @@
 // original layout. The body class stays `phone-hud`; tablet sizes are tuned in CSS.
 export const PHONE_HUD_QUERY='(pointer:coarse)';
 
-export function mountMobileHud({tools,touchRight,mobileControls=[],sheetItems=[],travelMenu}){
+// 快速傳送 stays closed when the sheet opens (user 2026-12-21); travelMenu is accepted but unused.
+export function mountMobileHud({tools,touchRight,mobileControls=[],sheetItems=[]}){
   const query=matchMedia(PHONE_HUD_QUERY);
   const toggle=document.createElement('button');
   toggle.id='hudMenuButton';toggle.type='button';toggle.setAttribute('aria-controls',tools.id);
@@ -21,7 +22,6 @@ export function mountMobileHud({tools,touchRight,mobileControls=[],sheetItems=[]
     toggle.setAttribute('aria-expanded',String(open));
     toggle.setAttribute('aria-label',open?'關閉選單':'開啟選單：傳送與切換校區');
     toggle.textContent=open?'✕':'☰';
-    if(open&&travelMenu)travelMenu.open=true;
   }
   function apply(){
     const phone=query.matches;
@@ -31,7 +31,8 @@ export function mountMobileHud({tools,touchRight,mobileControls=[],sheetItems=[]
   }
   toggle.addEventListener('click',()=>setOpen(!isOpen()));
   // Any action in the sheet (a destination, aerial view) closes it so the result is visible.
-  tools.addEventListener('click',event=>{if(isOpen()&&event.target.closest('button'))setOpen(false);});
+  // Buttons inside ⚙ 設定 (sound, time presets) adjust settings and keep it open; ❓ help closes it itself.
+  tools.addEventListener('click',event=>{if(isOpen()&&event.target.closest('button')&&!event.target.closest('#driveSettingsMenu'))setOpen(false);});
   addEventListener('keydown',event=>{if(event.key==='Escape'&&isOpen())setOpen(false);});
   query.addEventListener('change',apply);
   apply();

@@ -1,5 +1,5 @@
 // First-play onboarding (onboarding.js): after 開始探索 the card walks through moving, looking, the map and room
-// search, each step finishing when the visitor does it; it is remembered, ❓ 操作說明 reopens it, ?tutorial=always
+// search, each step finishing when the visitor does it; it is remembered, ❓ 操作說明 (inside ⚙ 設定) reopens it, ?tutorial=always
 // forces it, and on a phone it shows touch hints without covering the minimap.
 // Needs a static server on 127.0.0.1:8000 and THREE_DIR pointing at an installed three@0.160.1 package.
 import {readFileSync,existsSync} from 'node:fs';
@@ -47,7 +47,7 @@ const until=async(s,test,what,ms=120000)=>{const end=Date.now()+ms;for(;;){const
  await page.close();
  // remembered: not shown again; ❓ reopens; 略過 closes
  const second=await load(context);v=await second.s();assert(!v.active&&v.hidden,'not shown on a second visit');
- await second.page.locator('#helpOpen').click();v=await second.s();assert(v.active&&v.step==='move','❓ 操作說明 reopens it');
+ await second.page.locator('#driveSettingsMenu summary').click();await second.page.locator('#helpOpen').click();v=await second.s();assert(v.active&&v.step==='move','❓ 操作說明 reopens it');
  await second.page.locator('#onboarding .onb-skip').click();v=await second.s();assert(!v.active&&v.hidden,'略過 closes it');
  await second.page.close();
  const forced=await load(context,'?tutorial=always');v=await forced.s();assert(v.active,'?tutorial=always forces it');

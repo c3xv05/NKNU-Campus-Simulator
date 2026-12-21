@@ -8,14 +8,14 @@
  <details id="travelMenu"><summary>快速傳送</summary><div id="destinations"></div><div id="developerTravel" hidden><p class="dev-travel-head">開發者 · 其他建築</p><div id="developerTravelList"></div></div></details>
  <button id="roomSearchOpen" class="tool-button" type="button" aria-haspopup="dialog">🔍 找教室</button>
  <button id="ride" type="button" aria-pressed="false">🛵 騎機車</button>
- <details id="envMenu"><summary>🌗 時間與音效</summary>
+ <div id="envMenu"><p class="ds-head">🌗 時間與音效</p>
   <label>時間<select id="timeMode"><option value="real">跟隨現在時間</option><option value="fixed">自訂時間</option></select></label>
   <div id="timeFixed" hidden><label>時刻 <output id="timeHourValue">14:30</output><input id="timeHour" type="range" min="0" max="24" step="0.25" value="14.5"></label><div class="time-presets"><button type="button" data-hour="6.2">清晨</button><button type="button" data-hour="12">中午</button><button type="button" data-hour="17.7">黃昏</button><button type="button" data-hour="21">夜晚</button></div></div>
   <p id="timeNow" class="env-note"></p>
   <button id="soundToggle" type="button" aria-pressed="true">🔊 音效：開</button>
   <label>音量<input id="soundVolume" type="range" min="0" max="1" step="0.05" value="0.6"></label>
   <p class="env-note">音效由瀏覽器即時合成。</p>
- </details>
+ </div>
  <button id="shareLink" class="tool-button" type="button">🔗 分享目前位置</button>
  <div id="aerialControls">
   <button id="aerial" type="button" aria-pressed="false">空中觀察</button>

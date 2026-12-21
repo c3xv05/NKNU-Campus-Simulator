@@ -11,7 +11,7 @@ export const ONBOARDING_STEPS=[
  {id:'look',title:'環顧四周',desk:'按住滑鼠拖曳畫面，轉動視角。',touch:'用右手在畫面上滑動，轉動視角。',need:.8},
  {id:'map',title:'打開校園地圖',desk:'按 M 打開大地圖，點建築可以看位置；看完按 ✕ 關閉。',touch:'點右上角的小地圖打開大地圖；看完按 ✕ 關閉。',need:1},
  {id:'room',title:'找教室',desk:'按 F，輸入「致理 B01」「圖資」或「廁所」，可以直接傳送或導引過去。',touch:'點左上角 ☰，再點「🔍 找教室」，輸入大樓或房號。',need:1},
- {id:'done',title:'準備好了！',desk:'E 查看建築、R 騎機車、V 切換第一人稱、G 自動導覽、P 拍照模式。想再看一次，按左側「❓ 操作說明」。',touch:'右下角按鈕可以跳、跑、騎車和查看；☰ 選單裡有傳送、自動導覽、拍照模式和「❓ 操作說明」。'},
+ {id:'done',title:'準備好了！',desk:'E 查看建築、R 騎機車、V 切換第一人稱、G 自動導覽、P 拍照模式。想再看一次，打開左側「⚙ 設定」按「❓ 操作說明」。',touch:'右下角按鈕可以跳、跑、騎車和查看；☰ 選單裡有傳送、自動導覽和拍照模式；時間、音效和「❓ 操作說明」在「⚙ 設定」裡。'},
 ];
 
 export function createOnboarding({root,touch=()=>false,storage=globalThis.localStorage,steps=ONBOARDING_STEPS}){

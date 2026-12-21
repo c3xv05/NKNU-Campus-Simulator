@@ -39,6 +39,8 @@ const SETTINGS_STYLE = `
 #driveSettingsMenu label{display:grid;gap:3px;font-size:12px;color:#f4f1ea}
 #driveSettingsMenu select{font:inherit;font-size:12px;padding:4px 7px;border-radius:7px;border:1px solid rgba(255,255,255,.25);background:rgba(32,38,42,.9);color:#f4f1ea}
 #driveSettingsMenu .ds-note{margin:0;font-size:11px;line-height:1.4;opacity:.82;color:#e8e2d8}
+#driveSettingsMenu .ds-head{margin:4px 0 0;font-size:12px;font-weight:700;color:#e8cfc2}
+#driveSettingsMenu .ds-lead{display:grid;gap:8px;padding-bottom:8px;border-bottom:1px solid #d9d2c555}
 `;
 
 const WHEEL_STYLE = `
@@ -103,7 +105,9 @@ function wrapAngleDelta(delta) {
   return d;
 }
 
-export function mountDriveSettings(container, { onChange } = {}) {
+// lead: elements (e.g. the 🌗 time/sound section and ❓ help) moved to the top of the menu,
+// which then takes the first one's place in the tool column (user 2026-12-21: 畫面比較簡潔).
+export function mountDriveSettings(container, { onChange, lead = [] } = {}) {
   if (!document.getElementById('driveSettingsStyle')) {
     const style = document.createElement('style');
     style.id = 'driveSettingsStyle';
@@ -115,6 +119,7 @@ export function mountDriveSettings(container, { onChange } = {}) {
   details.innerHTML =
     `<summary>⚙ 設定</summary>` +
     `<div class="ds-body">` +
+      `<p class="ds-head">🚗 開車</p>` +
       `<label>校內開車操作` +
         `<select id="settingCampusDrive">` +
           `<option value="keys">按鍵／搖桿（預設）</option>` +
@@ -129,7 +134,14 @@ export function mountDriveSettings(container, { onChange } = {}) {
       `</label>` +
       `<p class="ds-note">設定於燕巢、和平與校際路程間自動同步；已啟用高速轉向柔和化與跟隨鏡頭強化。</p>` +
     `</div>`;
-  container.append(details);
+  const items = lead.filter(Boolean);
+  if (items.length) {
+    items[0].before(details);
+    const box = document.createElement('div');
+    box.className = 'ds-lead';
+    box.append(...items);
+    details.querySelector('.ds-body').prepend(box);
+  } else container.append(details);
 
   const selCampus = details.querySelector('#settingCampusDrive');
   const selHighway = details.querySelector('#settingHighwayDrive');

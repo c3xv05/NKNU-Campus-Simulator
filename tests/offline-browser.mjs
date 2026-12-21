@@ -26,7 +26,7 @@ await page.reload();await ready();
 await page.getByRole('button',{name:'開始探索',exact:true}).click();await page.waitForTimeout(1500);
 const state=await page.evaluate("({toast:document.getElementById('travelToast').textContent,online:navigator.onLine,canvas:!!document.querySelector('#scene canvas')})");
 assert(!state.online&&state.canvas&&state.toast.includes('離線'),'offline start '+JSON.stringify(state));
-await page.locator('#envMenu summary').click();await page.waitForFunction("/已保留/.test(document.getElementById('offlineNote').textContent)",null,{timeout:30000});
+await page.locator('#driveSettingsMenu summary').click();await page.waitForFunction("/已保留/.test(document.getElementById('offlineNote').textContent)",null,{timeout:30000});
 const note=await page.locator('#offlineNote').textContent();assert(/已保留 \d+ 個檔案/.test(note)&&note.includes('離線中'),'offline note '+note);
 if(shots)await page.screenshot({path:shots+'/offline-start.png'});
 // heping.html was never opened on this device: it is honestly unavailable offline (no stale fallback to another page)
