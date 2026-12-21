@@ -26,8 +26,10 @@ export function mountViewControls({onPerson,onFollow}){
   box.innerHTML='<div class="view-seg" role="group" aria-label="人稱"><button type="button" id="viewFirst" aria-pressed="false" title="第一人稱（V）">第一<span class="long">人稱</span></button><button type="button" id="viewThird" aria-pressed="true" title="第三人稱（V）">第三<span class="long">人稱</span></button></div>'
     +'<div class="view-seg" role="group" aria-label="視角方向"><button type="button" id="viewFollow" aria-pressed="false" title="鏡頭跟隨人物前方（C）">跟隨<span class="long">前方</span></button><button type="button" id="viewFree" aria-pressed="true" title="自訂視角，拖曳後保持（C）">自訂<span class="long">視角</span></button></div>';
   const $=id=>box.querySelector('#'+id);
-  $('viewFirst').onclick=()=>onPerson(true);$('viewThird').onclick=()=>onPerson(false);
-  $('viewFollow').onclick=()=>onFollow(true);$('viewFree').onclick=()=>onFollow(false);
+  // 簡潔 interface (ui-mode.js) shows only the current choice of each pair: tapping it picks the other one.
+  const pick=(id,other,run)=>()=>{const b=$(id);if(document.body.classList.contains('ui-compact')&&b.getAttribute('aria-pressed')==='true'){const o=$(other);if(!o.disabled)o.click();return;}run();};
+  $('viewFirst').onclick=pick('viewFirst','viewThird',()=>onPerson(true));$('viewThird').onclick=pick('viewThird','viewFirst',()=>onPerson(false));
+  $('viewFollow').onclick=pick('viewFollow','viewFree',()=>onFollow(true));$('viewFree').onclick=pick('viewFree','viewFollow',()=>onFollow(false));
   // Keep clicks on the panel from starting a camera drag or reaching the minimap button.
   box.addEventListener('pointerdown',event=>event.stopPropagation());
   box.addEventListener('click',event=>event.stopPropagation());

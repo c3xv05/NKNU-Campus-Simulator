@@ -22,6 +22,7 @@ import {ringDistance} from './planar.js';
 import {buildVehicleMesh,SCHOOL_BUS} from './vehicles/garage-cars.js';
 import {createCockpit} from './drive-cockpit.js';
 import {mountDriveSettings,mountSteeringWheel} from './drive-controls.js';
+import {mountUiMode} from './ui-mode.js';
 import {CAMPUS_ARRIVAL,ROUTES,HEPING_SHUTTLE_STOP,SHUTTLE_READER_RADIUS,routeAllows,gateSide,withinGate,departCampus,readFresh,saveTimePref,readTimePref,saveAudioPref,readAudioPref,formatTripSummary} from './campus-link.js';
 import {mountShuttleUI} from './shuttle-ui.js';
 import {addHepingShuttleStop} from './heping-shuttle-stop.js';
@@ -189,7 +190,7 @@ async function start(){
  window.addEventListener('campus-developer-dialog',()=>stop());
 
  let carCockpit=null;
- const driveSettings=mountDriveSettings($('tools'),{lead:[$('envMenu')]});
+ const driveSettings=mountDriveSettings($('tools'),{lead:[$('envMenu'),mountUiMode()]});
  const steeringWheel=mountSteeringWheel({showPedals:true});
  const useCampusWheel=()=>driveSettings.getSettings().campus==='wheel';
  function disposeCarCockpit(){if(!carCockpit)return;scene.remove(carCockpit.group);carCockpit.dispose();carCockpit=null;}
@@ -513,6 +514,7 @@ async function start(){
     if(time<=0&&driving)$('info').textContent=`駕駛中：${vcar.spec.label} · V 切換車內視角 · E 或 R 下車`;
     else if(time<=0&&carNear)$('info').textContent=`${vcar.spec.label} · 按 E 上車`;
     else if(time<=0)$('info').textContent=near?`${near.name} · ${hasInterior.has(String(near.osm??near.id))?'可步行進入室內':'外部量體'}`:'靠近建築查看名稱';
+    $('info').classList.toggle('idle',time<=0&&!driving&&!carNear&&!near);
    }
    time-=dt;
   }
