@@ -34,9 +34,11 @@ export const STORY_EVENT_CATALOG=[
  {id:'HP_15',group:'animals',campus:'heping',place:'文學大樓旁',time:'06:00–11:00（松鼠白天都在）',map:[-82,-104],story:'圓滾滾的松鼠擋在路中間盯著你的蛋餅；拍張照、保持距離繞過去。'},
  // 校園人物
  {id:'HP_03',group:'people',campus:'heping',place:'活動中心前「社團迎新」攤位',time:'16:00–21:00',map:[-26,114],story:'社團迎新認識新朋友，第一句話先確認：你是和平的還是燕巢的？'},
+ {id:'HP_11',group:'people',campus:'heping',place:'行政大樓前（蓋章關主）',time:'09:00–17:00',map:[-58,-43],story:'關主發一張集章卡：到愛閱館、圖書館、活動中心各蓋一個章，蓋齊回來就過關。'},
  {id:'HP_26',group:'people',campus:'heping',place:'教育大樓前（白板旁的教程生）',time:'19:00–23:00',map:[-77,28],story:'穿著正式套裝的教程生拿著碼表，對著空氣激情演練試教。'},
  // 奶蛙立牌
  {id:'HP_13',group:'milkFrog',campus:'heping',place:'愛閱館門口（可能已被搬到活動中心）',time:'07:00–22:00',map:[-55,22],story:'流動奶蛙出現在愛閱館門口！合照發限動，或合力把它搬去活動中心藏起來（真的會搬）。'},
+ {id:'YC_28',group:'people',campus:'yanchao',place:'S23 車棚南端（找安全帽的同學）',time:'08:00–18:00',map:[-345,78],story:'山風把沒扣好的安全帽吹到車棚另一頭，同學正東張西望地找。'},
  {id:'YC_29',group:'milkFrog',campus:'yanchao',place:'圖資大樓前',time:'07:00–22:00',map:[-17,-44],story:'奶蛙終於翻山越嶺來到燕巢；合照紀念，或幫它轉個角度免得被山風吹倒。'},
  // 校外小故事
  {id:'HP_01',group:'offCampus',campus:'heping',place:'和平校門（文化中心廣場）',time:'07:00–08:30',map:[-138,-13],story:'穿過文化中心廣場，精神奕奕打太極的長輩和厭世早八的你擦肩而過。'},

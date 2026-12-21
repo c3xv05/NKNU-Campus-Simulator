@@ -14,6 +14,8 @@ import {createDayNight,formatHour} from './day-night.js';
 import {mountStoryEvents} from './campus-events.js';
 import {mountCampusLife,findFreeSpot} from './campus-life.js';
 import {gridPathSteps,queueSlots,doorToward} from './campus-crowds.js';
+import {npcsFor} from './data/campus-npcs.js';
+import {trackLane} from './npc-actors.js';
 import {createAmbientAudio} from './ambient-audio.js';
 import {isDeveloper} from './developer-auth.js';
 import {mountDeveloperCoordinates} from './developer-coordinates.js';
@@ -582,7 +584,7 @@ async function start(){
   // Aerial depth precision (see index.html): move the near plane out only once the camera is clear of the tallest roofs (~40 m on the shared flat baseline).
   {const wantNear=THREE.MathUtils.clamp((camera.position.y-45)*.1,.1,8);if(Math.abs(camera.near-wantNear)>.02){camera.near=wantNear;camera.updateProjectionMatrix();}}
   coordinates.update(now);drawMaps();renderer.render(scene,camera);perfStats();quality.tick(now);
-  campusLife.update(now,dayNight.hour(),player.position);storyEvents.update(now);
+  campusLife.update(now,dayNight.hour(),player.position,camera);storyEvents.update(now);
  }
  // 2026-12-17 校園事件卡（和平）：從燕巢抵達時可出現 YC_12；空中觀察與對話框開啟時暫停。
  // 2026-12-18 動物與固定站點 NPC（campus-life.js）：文學大樓旁松鼠與鴿子、教育大樓前教程生、活動中心社團攤位、校門外送員、愛閱館奶蛙立牌。
@@ -592,7 +594,7 @@ async function start(){
   // Never on the running track or a sports court (2026-12-21: the club booth had landed on a court next to 活動中心).
   const courts=data.courts.map(c=>({ring:c.ring,inside:prepareRingContains(c.ring)}));
   const sport=(x,z)=>data.track.some(t=>triangleContains(x,z,t))||courts.some(c=>c.inside(x,z)||ringDistance(x,z,c.ring)<1.5);
-  const free=kinds=>(x,z)=>!world.blocked(x,z,1.6)&&kinds.includes(world.groundKind(x,z))&&!sport(x,z)&&used.every(u=>Math.hypot(x-u[0],z-u[1])>4);
+  const free=kinds=>(x,z)=>!world.blocked(x,z,1.6)&&!world.containsIndoor(x,z)&&kinds.includes(world.groundKind(x,z))&&!sport(x,z)&&used.every(u=>Math.hypot(x-u[0],z-u[1])>4);
   const pick=(name,opts={},kinds=['tile'])=>{const c=at(name);if(!c)return null;const p=findFreeSpot(c[0],c[1],free(kinds),{min:8,max:40,...opts})||findFreeSpot(c[0],c[1],free(['tile','soft']),{min:8,max:40,...opts});if(p)used.push(p);return p;};
   // away/toward: headings for avatars (front = -z); the standee's printed face is +z, hence +π for it.
   const away=(p,name)=>{const c=at(name);return Math.atan2(-(p[0]-c[0]),-(p[1]-c[1]));},toward=(p,name)=>away(p,name)+Math.PI;
@@ -600,7 +602,7 @@ async function start(){
   const gateSpot=findFreeSpot(-128,-8,free(['tile','soft']),{min:1,max:14});if(gateSpot)used.push(gateSpot);
   // 2026-12-21 人群：發傳單（活動中心社團攤位旁）、早上校車排隊（和平圓環刷卡機）、通勤與午餐人潮（大門⇄各大樓）。時段與人數是模型近似。
   const flyerSpots=[];if(booth)for(const prefer of [0,Math.PI]){const p=findFreeSpot(booth[0],booth[1],free(['tile']),{min:4.5,max:16,prefer})||findFreeSpot(booth[0],booth[1],free(['tile','soft']),{min:4.5,max:12,prefer});if(p){flyerSpots.push(p);used.push(p);}}
-  const stand=(x,z)=>!world.blocked(x,z,.45)&&world.groundKind(x,z)!=='road'&&!sport(x,z);
+  const stand=(x,z)=>!world.blocked(x,z,.45)&&!world.containsIndoor(x,z)&&world.groundKind(x,z)!=='road'&&!sport(x,z);
   const R=HEPING_SHUTTLE_STOP.reader,qHead=[R.x+R.nx*1.1,R.z+R.nz*1.1],qHeading=Math.atan2(R.nx,R.nz);
   const GATE=[-132,-14],door=(name,toward)=>{const b=data.buildings.find(q=>q.name===name);return b?doorToward(b.ring,toward,3,stand):at(name);};
   const trips=(names,other,out)=>names.map(n=>door(n,other)).filter(Boolean).map(d=>out?{from:d,to:other}:{from:other,to:d});
@@ -614,7 +616,16 @@ async function start(){
     {name:'toShuttle',hours:[6.9,8.2],perMinute:9,join:'shuttleQueue',routes:[...trips(dorms,qHead,true),{from:GATE,to:qHead}]},
     {name:'lunch',hours:[12,12.7],perMinute:12,routes:trips(B,GATE,true)},
     {name:'evening',hours:[17,17.8],perMinute:14,routes:trips(B,GATE,true)}]};
-  return mountCampusLife(THREE,{scene,campus:'heping',groundAt:()=>0,crowds,onFlyer:t=>showToast('📄 收到一張傳單：'+t,2600),spots:{squirrelHome:squirrel,pigeonHome:pigeons,
+  // NPC 名冊（data/campus-npcs.js）：站點從名冊的建築或座標附近找可站的鋪面；朋友 NPC 待確認前只在開發者加 ?npcPreview=1 時出現。
+  const preview=isDeveloper()&&new URLSearchParams(location.search).has('npcPreview');
+  const npcSpot=npc=>{const c=npc.at||at(npc.near);if(!c)return null;const opts={min:npc.min??(npc.near?8:0),max:npc.search||14};
+   const p=findFreeSpot(c[0],c[1],free(['tile']),opts)||findFreeSpot(c[0],c[1],free(['tile','soft']),opts);if(!p)return null;used.push(p);return{at:p,face:npc.near?away(p,npc.near):undefined};};
+  // Joggers' lane: along rays from the track's centre, 1.2 m outside the inner (infield) edge of the red track.
+  const trackLoop=trackLane((x,z)=>data.track.some(t=>triangleContains(x,z,t)),data.track.flat(),1.2);
+  const court=name=>{const c=data.courts.find(q=>q.name===name);if(!c)return null;const xs=c.ring.map(p=>p[0]),zs=c.ring.map(p=>p[1]);return{c:[(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...zs)+Math.max(...zs))/2],r:Math.min(Math.max(...xs)-Math.min(...xs),Math.max(...zs)-Math.min(...zs))/2};};
+  const station=name=>{const c=at(name);if(!c)return null;const p=findFreeSpot(c[0],c[1],free(['tile']),{min:8,max:30,prefer:1})||findFreeSpot(c[0],c[1],free(['tile','soft']),{min:8,max:30});if(p)used.push(p);return p;};
+  return mountCampusLife(THREE,{scene,campus:'heping',groundAt:()=>0,crowds,npcs:npcsFor('heping',{includePending:preview}),npcSpots:{npcSpot,trackLoop,court,station},
+   onNpcEvent:id=>storyEvents.show(id),onToast:t=>showToast(t,2600),onFlyer:t=>showToast('📄 收到一張傳單：'+t,2600),spots:{squirrelHome:squirrel,pigeonHome:pigeons,
    flyers:flyerSpots.map((p,i)=>({at:p,hours:[[12,13.5],[16,21]],free:stand,face:away(p,'活動中心')})),
    trainee:trainee&&{at:trainee,face:toward(trainee,'教育大樓')},booth:booth&&{at:booth,face:away(booth,'活動中心')},
    delivery:gateSpot&&{at:gateSpot,heading:Math.atan2(-.924,.383),hours:[22.5,1]},

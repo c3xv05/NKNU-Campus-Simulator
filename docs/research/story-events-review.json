@@ -81,7 +81,7 @@
    "trigger": "任務：多點集章",
    "grade": "B",
    "verify": false,
-   "note": "適合做成小任務；需任務系統"
+   "note": "已上線（2026-12-21）：NPC 集章小任務（data/campus-npcs.js hp-stamp）"
   },
   "HP_12": {
    "place": "教室門口／刷卡機",
@@ -410,7 +410,7 @@
    "trigger": "停機車後",
    "grade": "B",
    "verify": false,
-   "note": ""
+   "note": "已上線（2026-12-21）：找安全帽的同學 NPC（yc-helmet），走近觸發"
   },
   "YC_29": {
    "place": "圖資大樓前",

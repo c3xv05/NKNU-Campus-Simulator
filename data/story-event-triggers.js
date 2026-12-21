@@ -5,6 +5,7 @@
 // mode = 'walk' | 'scooter' | 'car'（省略 = 任何移動方式），offCampus = 地點在校外，以文字事件呈現。
 // kind：'place'（預設，到達地點）、'time'（該校區任何地方，限時段）、'random'（隨機閒聊）、
 // 'first'（第一次進入該校區）、'climb'（步行連續爬升）、'arrival'（從另一校區抵達）。
+// quest = 小任務完成時由 NPC 叫出（不會自動觸發）。
 // anchor = campus-life.js 的動物／NPC／立牌名稱：只在牠／他出現時、靠近 r 公尺內觸發（位置會移動）。
 // 2026-12-18 使用者：動物與固定站點 NPC 上線；奶蛙立牌（HP_13、YC_29）雖未查證，照使用者要求做出來（期末專案）。
 const YC_GATE=[-279,512],HP_GATE=[-138,-13];
@@ -23,6 +24,7 @@ export const STORY_TRIGGERS={
   {id:'YC_24',at:[-302,32],r:70,hours:[0,4],mode:'walk'},           // 霽遠樓外（配合星空）
   {id:'YC_08',anchor:'dog',r:6,mode:'walk'},                         // 夜間巡邏的校犬
   {id:'YC_29',anchor:'milkFrog',r:5,hours:[7,22]},                   // 圖資大樓前的奶蛙立牌
+  {id:'YC_28',anchor:'helmetSeeker',r:5,hours:[8,18],mode:'walk'},  // 2026-12-21 S23 車棚旁找安全帽的同學（data/campus-npcs.js）
  ],
  heping:[
   {id:'HP_01',at:HP_GATE,r:30,hours:[7,8.5],offCampus:true},
@@ -39,6 +41,7 @@ export const STORY_TRIGGERS={
   {id:'HP_13',anchor:'milkFrog',r:5,hours:[7,22]},                   // 愛閱館門口的奶蛙立牌
   {id:'HP_15',anchor:'squirrel',r:7,hours:[6,11]},                   // 文學大樓旁的松鼠（早上）
   {id:'HP_26',anchor:'teacherTrainee',r:7,hours:[19,23]},            // 教育大樓前練試教的教程生
+  {id:'HP_11',kind:'quest',hours:[9,17]},                            // 2026-12-21 行政大樓前蓋章關主：集齊三個章回來才出現（npc-actors.js）
   {id:'YC_12',kind:'arrival',from:'yanchao',offCampus:true},         // 從燕巢下山抵達和平
  ],
 };

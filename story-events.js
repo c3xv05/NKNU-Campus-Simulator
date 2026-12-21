@@ -1,4 +1,5 @@
 // 開發者限定：事件草稿預覽頁。只讀取 docs/research 的草稿與註記，不寫入任何遠端。
+import {CAMPUS_NPCS,NPC_KINDS,NPC_STATUS} from './data/campus-npcs.js';
 import {requireDeveloper} from './developer-gate.js';
 import {STATS,CAMPUS_LABEL,joinEvents,filterEvents,effectList,formatDelta} from './story-events-data.js';
 import {STORY_TRIGGERS,IMPLEMENTED_IDS} from './data/story-event-triggers.js';
@@ -93,7 +94,27 @@ async function drawMaps(){
    g.onclick=()=>openLive(e.id);g.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();openLive(e.id);}};svg.append(g);}
  }
 }
-function setView(v){view=v;$('liveView').hidden=v!=='live';$('draftView').hidden=v!=='drafts';document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===v)));if(v==='drafts')shown=filterEvents(events,state).filter(e=>!state.liveOnly||e.live);}
+const BEHAVIOUR_LABEL={stand:'站著',sweep:'掃地',jog:'沿跑道慢跑',ball:'打球',look:'東張西望',read:'看書',notes:'拿稿子練習',wave:'揮手打招呼'};
+const fmtHours=h=>(Array.isArray(h[0])?h:[h]).map(([a,b])=>a===0&&b===24?'全天':[a,b].map(v=>String(Math.floor(v)).padStart(2,'0')+':'+String(Math.round(v%1*60)).padStart(2,'0')).join('–')).join('、');
+function renderNpcs(){
+ const sum=$('npcSummary');sum.replaceChildren();
+ for(const [k,label] of Object.entries(NPC_KINDS)){const n=CAMPUS_NPCS.filter(x=>x.kind===k).length;const sp=el('span');sp.append(`${label} ${n}`);sum.append(sp);}
+ const box=$('npcGroups');box.replaceChildren();
+ for(const campus of ['yanchao','heping'])for(const [k,label] of Object.entries(NPC_KINDS)){
+  const list=CAMPUS_NPCS.filter(x=>x.campus===campus&&x.kind===k);
+  const sec=el('section','group'),h=el('h2');h.append(`${CAMPUS_LABEL[campus]}・${label}（${list.length}）`);sec.append(h);
+  if(!list.length){sec.append(el('p','ghint',k==='friend'?'還沒有收到朋友填的表單；收到後依「角色設定卡」流程給本人確認，確認前標「待本人確認」。':'目前沒有。'));box.append(sec);continue;}
+  const items=el('div','items');
+  for(const n of list){const card=el('article','item npc');card.dataset.id=n.id;
+   const st=el('span','num npc-st '+n.status,NPC_STATUS[n.status]);
+   const lines=el('ul','lines');for(const l of n.lines||[])lines.append(el('li',null,'「'+l+'」'));
+   if(n.quest){for(const l of [n.quest.intro,n.quest.done])lines.append(el('li',null,'「'+l+'」'));}
+   card.append(st,el('h3',null,`${n.name}・${n.role}`),el('div','meta',`${n.id} · 📍 ${n.place}`),el('div','meta',`🕒 ${fmtHours(n.hours)} · ${BEHAVIOUR_LABEL[n.behaviour]||n.behaviour}${n.count?` · ${n.count} 人`:''}`));
+   if(n.event)card.append(el('div','meta',`🔗 事件 ${n.event}${n.quest?'（蓋齊 '+n.quest.stations.join('、')+' 的章後出現）':'（靠近時觸發）'}`));
+   card.append(lines);items.append(card);}
+  sec.append(items);box.append(sec);}
+}
+function setView(v){view=v;$('liveView').hidden=v!=='live';$('draftView').hidden=v!=='drafts';$('npcView').hidden=v!=='npcs';if(v==='npcs')renderNpcs();document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===v)));if(v==='drafts')shown=filterEvents(events,state).filter(e=>!state.liveOnly||e.live);}
 window.addEventListener('hashchange',()=>{const i=shown.findIndex(e=>e.id===location.hash.slice(1));if(i>=0&&i!==current)open(i);});
 
 function bind(){

@@ -7,6 +7,7 @@ import {createAvatar} from './avatar.js';
 import {createScooter} from './scooter.js';
 import {inHours} from './campus-events.js';
 import {mountCrowds,inAnyHours,FLYER_TEXTS} from './campus-crowds.js';
+import {mountNpcs} from './npc-actors.js';
 
 export const MILK_FROG_KEY='nknu-milk-frog-v1';
 // Pure helpers (tested in tests/campus-life.mjs).
@@ -83,7 +84,7 @@ function milkFrogStandee(THREE){
 function signTexture(THREE,lines,bg='#b49c94'){const c=document.createElement('canvas');c.width=256;c.height=96;const x=c.getContext('2d');x.fillStyle=bg;x.fillRect(0,0,256,96);x.fillStyle='#fff';x.textAlign='center';x.font='bold 34px "PingFang TC","Noto Sans TC",sans-serif';x.fillText(lines[0],128,44);x.font='20px "PingFang TC","Noto Sans TC",sans-serif';if(lines[1])x.fillText(lines[1],128,78);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;}
 
 // spots: {dogPath:[[x,z]...], frogHomes:[[x,z]...], squirrelHome:[x,z], pigeonHome:[x,z], trainee:{at,face}, booth:{at,face}, delivery:{at,heading,hours}, milkFrog:{spots:{name:[x,z,heading]}, default}}
-export function mountCampusLife(THREE,{scene,campus,groundAt=()=>0,spots,storage=globalThis.localStorage,crowds=null,onFlyer=null}){
+export function mountCampusLife(THREE,{scene,campus,groundAt=()=>0,spots,storage=globalThis.localStorage,crowds=null,onFlyer=null,npcs=null,npcSpots=null,onNpcEvent=null,onToast=null}){
  const kit=createToonKit(THREE,{outlineWidth:.008}),root=new THREE.Group();root.name='campus-life';scene.add(root);
  const actors=[],anchors={};
  const place=(obj,x,z)=>{obj.position.set(x,groundAt(x,z),z);};
@@ -154,13 +155,16 @@ export function mountCampusLife(THREE,{scene,campus,groundAt=()=>0,spots,storage
  // Crowds (queues and commute streams, campus-crowds.js): instanced, cheap.
  const crowd=crowds?mountCrowds(THREE,{root,heightAt:groundAt,...crowds}):null;
  if(crowd)add({name:'crowd',update(dt,h,p){crowd.update(dt,h,p);Object.assign(anchors,crowd.anchors);}});
+ // NPC roster (data/campus-npcs.js, npc-actors.js): everyday passers-by, talking classmates, the stamp quest and event NPCs.
+ let camera=null;const npcLayer=npcs?.length?mountNpcs(THREE,{root,campus,npcs,groundAt,spots:npcSpots||{},storage,onEvent:onNpcEvent,onToast:onToast||onFlyer,rnd}):null;
+ if(npcLayer)add({name:'npcs',update(dt,h,p){npcLayer.update(dt,h,p,camera);Object.assign(anchors,npcLayer.anchors);}});
  // 奶蛙 standee: stays where it was last moved (HP_13 choice 2 carries it to the activity centre).
  let frog=null;if(spots.milkFrog){frog=milkFrogStandee(THREE);root.add(frog);}
  function placeMilkFrog(){if(!frog)return;const key=readMilkFrog(storage)[campus]||spots.milkFrog.default,s=spots.milkFrog.spots[key]||spots.milkFrog.spots[spots.milkFrog.default];place(frog,s[0],s[1]);frog.rotation.y=s[2]||0;frog.userData.spot=key;anchors.milkFrog=[s[0],s[1]];}
  placeMilkFrog();
  function moveMilkFrog(key,turn=0){const v=readMilkFrog(storage);if(key)v[campus]=key;try{storage?.setItem(MILK_FROG_KEY,JSON.stringify(v));}catch{}placeMilkFrog();if(turn&&frog)frog.rotation.y+=turn;}
  let last=0;
- return{root,anchor:name=>anchors[name]||null,moveMilkFrog,milkFrog:()=>frog,crowd,
-  update(now,hour,player){const dt=last?Math.min(.1,(now-last)/1000):0;last=now;const p={x:player.x,z:player.z};
+ return{root,anchor:name=>anchors[name]||null,moveMilkFrog,milkFrog:()=>frog,crowd,npcs:npcLayer,
+  update(now,hour,player,cam=null){const dt=last?Math.min(.1,(now-last)/1000):0;last=now;camera=cam;const p={x:player.x,z:player.z};
    for(const a of actors)a.update(dt,hour,p);}};
 }

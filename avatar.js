@@ -58,5 +58,5 @@ export function createAvatar(THREE,colors={},{backpack:withBag=true}={}){   // c
  // speed in m/s; stride length ~1.4m so the cycle matches ground speed.
  function update(dt,speed=0){const target=riding||seated?0:Math.min(1,speed/4);swing+=(target-swing)*Math.min(1,dt*10);if(swing>.01)phase+=dt*Math.max(speed,1)/1.4*Math.PI;else phase=0;pose();}
  pose();
- return{group,body,head,backpack,setRiding,setSeated,update,height:1.76,isSeated:()=>seated};
+ return{group,body,head,backpack,limbs,setRiding,setSeated,update,height:1.76,isSeated:()=>seated};   // limbs: NPC gestures (npc-actors.js) after update()
 }

@@ -97,6 +97,7 @@ import {createDayNight,formatHour} from './day-night.js';
 import {mountStoryEvents} from './campus-events.js';
 import {mountCampusLife,findFreeSpot} from './campus-life.js';
 import {gridPathSteps,queueSlots,doorToward} from './campus-crowds.js';
+import {npcsFor} from './data/campus-npcs.js';
 import {addStreetLamps} from './street-lamps.js';
 import {createAmbientAudio} from './ambient-audio.js';
 import {CAMPUS_ARRIVAL,ROUTES,SHUTTLE_READER_RADIUS,routeAllows,gateSide,withinGate,departCampus,readFresh,saveTimePref,readTimePref,saveAudioPref,readAudioPref,formatTripSummary} from './campus-link.js';
@@ -1068,7 +1069,7 @@ function frame(now){
  // clearly above the tallest structures (Zhili ~29 m + margin), so nothing within it can be clipped.
  {const clear=cam.position.y-terrainHeight(cam.position.x,cam.position.z),wantNear=THREE.MathUtils.clamp((clear-CAMERA_NEAR_CLEARANCE)*.1,.1,8);if(Math.abs(cam.near-wantNear)>.02){cam.near=wantNear;cam.updateProjectionMatrix();}}const viewFocus=tour.active?tour.focus:photoMode.active?photoMode.focus:focus;
  coordinateDisplay.update(now);siteDetails.update(now,cam.position,viewFocus);buildingRendering.update(viewCenter.x,viewCenter.z,now);garageCars.updateVisibility(cam.position.x,cam.position.z,drivingCar,!!aerial.floorInfo);if(inCarCockpit&&drivingCar&&!drivingCar.spec.ownCockpit)drivingCar.mesh.visible=false;landscapeGroup.userData.updateView?.(cam.position,viewFocus);minimap();campusMap.update();renderer.render(scene,cam);photoMode.capture(renderer.domElement);perfStats();quality.tick(now);
-campusLife.update(now,dayNight.hour(),player.position);storyEvents.update(now);
+campusLife.update(now,dayNight.hour(),player.position,cam);storyEvents.update(now);
 }
 // 2026-12-17 校園事件卡：只在步行／騎車／開車遊玩中觸發，空中觀察、地圖、開發者面板開啟時暫停。
 // 2026-12-18 動物與固定站點 NPC（campus-life.js）：校犬夜間沿詠霽路巡邏、映月湖畔青蛙、大門外送員、圖資大樓前奶蛙立牌。
@@ -1104,7 +1105,13 @@ const campusLife=(()=>{
    {name:'lunchIn',hours:[11.8,12.6],perMinute:10,routes:trips(dormNames,canteen,true)},
    {name:'lunchOut',hours:[12.3,13.1],perMinute:8,routes:trips(dormNames,canteen,false)}]};
  const flyerSpots=[0,Math.PI].map(a=>findFreeSpot(canteen[0],canteen[1],(x,z)=>stand(x,z)&&siteDetails.sidewalkAt(x,z)!=null,{min:3,max:14,prefer:a})).filter(Boolean);
- return mountCampusLife(THREE,{scene,campus:'yanchao',groundAt:walkHeight,crowds,onFlyer:t=>showToast('📄 收到一張傳單：'+t,2600),spots:{dogPath,frogHomes,delivery,
+ // NPC 名冊（data/campus-npcs.js）：站點從名冊座標附近找可站的鋪面；朋友 NPC 待確認前只在開發者加 ?npcPreview=1 時出現。
+ const preview=isDeveloper()&&new URLSearchParams(location.search).has('npcPreview'),usedNpc=[];
+ const npcSpot=npc=>{const c=npc.at;if(!c)return null;const ok=(x,z)=>stand(x,z)&&usedNpc.every(u=>Math.hypot(x-u[0],z-u[1])>3);
+  const p=findFreeSpot(c[0],c[1],(x,z)=>ok(x,z)&&siteDetails.sidewalkAt(x,z)!=null,{min:npc.min??0,max:npc.search||12})||findFreeSpot(c[0],c[1],ok,{min:npc.min??0,max:npc.search||12});if(!p)return null;usedNpc.push(p);return{at:p};};
+ const court=name=>{const c=campus.courts.find(q=>q.name===name);if(!c)return null;const xs=c.ring.map(p=>p[0]),zs=c.ring.map(p=>p[1]);return{c:[(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...zs)+Math.max(...zs))/2],r:Math.min(Math.max(...xs)-Math.min(...xs),Math.max(...zs)-Math.min(...zs))/2};};
+ return mountCampusLife(THREE,{scene,campus:'yanchao',groundAt:walkHeight,crowds,npcs:npcsFor('yanchao',{includePending:preview}),npcSpots:{npcSpot,court},
+  onNpcEvent:id=>storyEvents.show(id),onToast:t=>showToast(t,2600),onFlyer:t=>showToast('📄 收到一張傳單：'+t,2600),spots:{dogPath,frogHomes,delivery,
   flyers:flyerSpots.map(p=>({at:p,hours:[11.5,13.5],free:stand,face:Math.atan2(-(p[0]-canteen[0]),-(p[1]-canteen[1]))})),
   milkFrog:{default:'library',spots:{library:[lib[0],lib[1],Math.atan2(-(lib[0]-45),-(lib[1]+57))+Math.PI]}}}});
 })();
