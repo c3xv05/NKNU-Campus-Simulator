@@ -190,7 +190,13 @@ checkLinks(ndat,n10,'surface-n10');
     assert(mz&&mz.ramp&&mz.height>=7&&mz.width>=12&&mz.pts.length>100,id+' missing 民族陸橋');
     assert(mz.pts[0][4]<0.35&&mz.pts[mz.pts.length-1][4]<0.35&&mz.pts[mz.pts.length>>1][4]>=6.5,id+' 民族陸橋 ramp profile');
     const jNear=d.junctions.filter(j=>{const i=r.indexAt(j.s);return r.z[i]>16040&&r.z[i]<16150;});
-    assert(jNear.length===1&&jNear[0].signal&&jNear[0].legs.length===2,id+' 民族建國路口 should be one clean 4-way junction, got '+JSON.stringify(jNear));
+    assert(jNear.length===1&&jNear[0].signal&&jNear[0].legs.length===2&&jNear[0].legLengths?.some(l=>l>=200),id+' 民族建國路口 should be one clean 4-way junction with extended 民族二路, got '+JSON.stringify(jNear));
+    const jJH=d.junctions.filter(j=>{const i=r.indexAt(j.s);return r.z[i]>16325&&r.z[i]<16365;});
+    assert(jJH.length===1&&jJH[0].signal&&jJH[0].legs.length===1,id+' 建國和平路口 should have continuing 建國一路 leg + signal, got '+JSON.stringify(jJH));
+    const jHB=d.junctions.filter(j=>{const i=r.indexAt(j.s);return r.z[i]>16370&&r.z[i]<16395;});
+    assert(jHB.length===1&&jHB[0].legs.length===2&&jHB[0].oneway&&jHB[0].onewayDir===315,id+' 河北一路 should be 2-leg oneway NW, got '+JSON.stringify(jHB));
+    const jHN=d.junctions.filter(j=>{const i=r.indexAt(j.s);return r.z[i]>16400&&r.z[i]<16430;});
+    assert(jHN.length===1&&jHN[0].legs.length===2&&jHN[0].oneway&&jHN[0].onewayDir===135,id+' 河南路 should be 2-leg oneway SE, got '+JSON.stringify(jHN));
   }}
 // 快慢車道分隔 on 高楠公路 / 民族一路 from the parallel OSM carriageways (user 2026-12-10)
 {const S=sdata.samples;let len=0;

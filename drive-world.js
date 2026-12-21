@@ -79,7 +79,7 @@ function crossSection(kindName, lanes, island = 0, sep = 0, fast = 0) {
   return { ownA: -W / 2, ownB: W / 2, outer: W / 2 + 1.6, opp: 0, sidewalk: 0, median: 0, rail: 1, laneW: w, island: 0, sep: 0, fast: 0 };
 }
 
-function makeStraight({ x0, z0, dx, dz, length, kindName, lanes, height, groundHeight = null, step = 4, roadOffset = 0 }) {
+function makeStraight({ x0, z0, dx, dz, length, kindName, lanes, height, groundHeight = null, step = 4, roadOffset = 0, oneway = false }) {
   const n = Math.max(2, Math.round(length / step) + 1);
   const x = new Float64Array(n), z = new Float64Array(n), s = new Float64Array(n), y = new Float32Array(n), groundY = new Float32Array(n);
   const tx = new Float32Array(n).fill(dx), tz = new Float32Array(n).fill(dz);
@@ -88,6 +88,10 @@ function makeStraight({ x0, z0, dx, dz, length, kindName, lanes, height, groundH
     x[i] = x0 + dx * t; z[i] = z0 + dz * t; s[i] = t; y[i] = height(t); groundY[i] = groundHeight ? groundHeight(t) : 0;
   }
   const c = crossSection(kindName, lanes), cs = {};
+  if (oneway && kindName === 'urban') {
+    const hw = (lanes * c.laneW) / 2;
+    c.ownA = -hw; c.ownB = hw; c.outer = hw + 0.4; c.opp = 0; c.island = 0; c.sep = 0; c.fast = 0;
+  }
   for (const k of Object.keys(c)) cs[k] = new Float32Array(n).fill(c[k]);
   cs.left = new Float32Array(n).fill(-c.outer);
   const kind = new Uint8Array(n).fill(KIND.indexOf(kindName));
@@ -190,17 +194,19 @@ export function createRoute(data, { terrain = null, network = false } = {}) {
     const i = indexAt(raw.s), j = { ...raw, i, legsGeo: [] };
     if (raw.kind === 'urban') {
       let boxHalf = 0;
-      for (const rel of raw.legs) {
+      const crossHalf = raw.oneway ? 3.7 : CROSS_HALF;
+      for (let li = 0; li < raw.legs.length; li++) {
+        const rel = raw.legs[li], legLen = (raw.legLengths && raw.legLengths[li]) || 64;
         const sn = Math.sin(rel * Math.PI / 180), cn = Math.cos(rel * Math.PI / 180);
         if (Math.abs(sn) < 0.42) continue;                 // nearly parallel branches are not drawn
         const side = sn > 0 ? 1 : -1, edge = side > 0 ? cs.outer[i] : -cs.left[i];
         const t0 = edge / Math.abs(sn), sCentre = raw.s + t0 * cn;
-        const halfRoad = CROSS_HALF / Math.abs(sn), halfAll = (CROSS_HALF + CROSS_WALK) / Math.abs(sn);
+        const halfRoad = crossHalf / Math.abs(sn), halfAll = (crossHalf + CROSS_WALK) / Math.abs(sn);
         boxHalf = Math.max(boxHalf, Math.abs(sCentre - raw.s) + halfRoad + 0.5);
         mark(side > 0 ? fl.noWalkR : fl.noWalkL, sCentre - halfAll - 0.5, sCentre + halfAll + 0.5);
         const [dx, dz] = legDirection(tx[i], tz[i], rel);
-        j.legsGeo.push({ rel, side, dx, dz, t0, sn: Math.abs(sn), cn });
-        for (let t = t0; t < t0 + 66; t += 6) addPoint(x[i] + dx * t, z[i] + dz * t, CROSS_HALF + CROSS_WALK + 1);
+        j.legsGeo.push({ rel, side, dx, dz, t0, sn: Math.abs(sn), cn, len: legLen, crossHalf });
+        for (let t = t0; t < t0 + legLen + 2; t += 6) addPoint(x[i] + dx * t, z[i] + dz * t, crossHalf + CROSS_WALK + 1);
       }
       if (!j.legsGeo.length) continue;
       j.boxHalf = boxHalf;
@@ -257,6 +263,7 @@ export function createRoute(data, { terrain = null, network = false } = {}) {
   // route frame, each point [x, z, nearest sample, pier, optional height]. underDeck marks samples
   // under a deck (no median trees there).
   const underDeck = new Uint8Array(n);
+  const underRamp = new Uint8Array(n);
   const overhead = (data.overhead || []).map(o => {
     const P = o.pts, m = P.length, half = o.width / 2;
     const L = [], R = [], Yt = [], H = [];
@@ -271,7 +278,12 @@ export function createRoute(data, { terrain = null, network = false } = {}) {
       const [px, pz] = P[k], i = P[k][2];
       if (o.ramp && k % 2 === 0) addPoint(px, pz, half + 2.5);
       const tl = Math.hypot(tx[i], tz[i]) || 1, u = ((px - x[i]) * -tz[i] + (pz - z[i]) * tx[i]) / tl;
-      if (Math.abs(u) < half + 2 + Math.max(cs.outer[i], -cs.left[i])) for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 2); j++) underDeck[j] = 1;
+      if (Math.abs(u) < half + 2 + Math.max(cs.outer[i], -cs.left[i])) {
+        for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 2); j++) {
+          underDeck[j] = 1;
+          if (o.ramp && h < 1.8) underRamp[j] = 1;
+        }
+      }
     }
     return { ...o, L, R, Yt, H, hide: new Uint8Array(m) };   // hide: drawn by a freeway route (drive-network.js)
   });
@@ -344,7 +356,7 @@ export function createRoute(data, { terrain = null, network = false } = {}) {
     return g0 + (terrain.heightAt(px, pz) - g0) * tt;
   }
   const shadow = new Uint8Array(n);   // 1 = this stretch is drawn by another road of the network
-  const out = { data, n, step, shadow, hash, length: s[n - 1], x, z, y, groundY, s, tx, tz, curv, kind, lanes, cs, env: S.env, flags: fl, junctions, signals, ghosts, scooterPaths, overhead, underDeck, scooterAt, heightAt, clearance, indexAt, point, groundAtU, terrain, clampU, frame, project };
+  const out = { data, n, step, shadow, hash, length: s[n - 1], x, z, y, groundY, s, tx, tz, curv, kind, lanes, cs, env: S.env, flags: fl, junctions, signals, ghosts, scooterPaths, overhead, underDeck, underRamp, scooterAt, heightAt, clearance, indexAt, point, groundAtU, terrain, clampU, frame, project };
   // Landmarks (OSM footprints / points; drive-landmarks.js): procedural scenery keeps out of them.
   const lm = indexLandmarks(out);
   out.landmarks = lm.list; out.landmarkHit = (x, z, pad = 0, except = null) => lm.hit(x, z, pad, except) || (except === null && lm.viewHit(x, z, pad)) || null;
@@ -592,8 +604,8 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
   line(B.yellow, () => 0.12, false, i => !twoWay(i) || isFreeway(i) || inBox(i));
   line(B.yellow, () => -0.12, false, i => !twoWay(i) || isFreeway(i) || inBox(i));
 
-  // planted median island (divided arterials): raised kerbed strip, open across junctions
-  const noIsland = i => !hasIsland(i) || f.box[i] || skipSurf(i);
+  // planted median island (divided arterials): raised kerbed strip, open across junctions and bridge ramp mouths
+  const noIsland = i => !hasIsland(i) || f.box[i] || skipSurf(i) || !!(r.underRamp && r.underRamp[i]);
   if (cs.island) {
     const half = i => cs.island[i] / 2;
     ribbon(B.island, r, i0, i1, i => -half(i), half, 0.2, ox, oz, noIsland);
@@ -1130,8 +1142,9 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
       const onOther = (px, pz, py) => !!network && !network.singleRoute && network.roadsAt(px, pz, py, { margin: 0.5, exclude: route, dy: 1.2 })
         .some(c => c.road.full && !c.road.shadow[c.f.i]);
       for (const leg of j.legsGeo) {
-        const t0 = Math.max(0, leg.t0 - CROSS_HALF * Math.abs(leg.cn / leg.sn) - 1.5);
-        const strip = makeStraight({ x0: route.x[j.i] + leg.dx * t0, z0: route.z[j.i] + leg.dz * t0, dx: leg.dx, dz: leg.dz, length: 64, kindName: 'urban', lanes: 2, height: () => jy, groundHeight: () => jgy, roadOffset: -0.004 });
+        const ch = leg.crossHalf || CROSS_HALF, len = leg.len || 64;
+        const t0 = Math.max(0, leg.t0 - ch * Math.abs(leg.cn / leg.sn) - 1.5);
+        const strip = makeStraight({ x0: route.x[j.i] + leg.dx * t0, z0: route.z[j.i] + leg.dz * t0, dx: leg.dx, dz: leg.dz, length: len, kindName: 'urban', lanes: 2, height: () => jy, groundHeight: () => jgy, roadOffset: -0.004, oneway: !!j.oneway });
         const markFrom = leg.t0 - t0 + 1.5, walkFrom = markFrom + CROSS_WALK / leg.sn;
         for (let i = 0; i < strip.n; i++) if (strip.s[i] < walkFrom) { strip.flags.noWalkL[i] = 1; strip.flags.noWalkR[i] = 1; }
         for (let i = 0; i < strip.n; i++) {
@@ -1139,9 +1152,26 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
           if (strip.s[i] > markFrom && onOther(px, pz, jy)) { strip.flags.skipSurface[i] = 1; strip.flags.noWalkL[i] = 1; strip.flags.noWalkR[i] = 1; }
         }
         buildRoadBody(B, strip, 0, strip.n - 1, ox, oz, inst, { under: true, markFrom: markFrom + 4 });
+        // One-way street directional arrows (e.g. 河北一路 westbound 315 deg, 河南路 eastbound 135 deg)
+        if (j.oneway && j.onewayDir != null) {
+          const rad = j.onewayDir * Math.PI / 180;
+          const adx = Math.sin(rad), adz = -Math.cos(rad);
+          const sign = (adx * leg.dx + adz * leg.dz) >= 0 ? 1 : -1;
+          const fx = leg.dx * sign, fz = leg.dz * sign, rx = -fz, rz = fx;
+          for (let ts = markFrom + 12; ts < len - 8; ts += 22) {
+            for (const u of [-1.65, 1.65]) {
+              const cx = strip.x[0] + leg.dx * ts - leg.dz * u, cz = strip.z[0] + leg.dz * ts + leg.dx * u;
+              if (onOther(cx, cz, jy)) continue;
+              const pt = (along, side) => B.white.vertex(cx + fx * along + rx * side - ox, jy + 0.055, cz + fz * along + rz * side - oz, 0, 1, 0);
+              // arrow shaft + triangular head pointing along (fx, fz)
+              B.white.quad(pt(-2.2, -0.18), pt(-2.2, 0.18), pt(0.8, 0.18), pt(0.8, -0.18));
+              B.white.quad(pt(0.6, -0.65), pt(0.6, 0.65), pt(2.4, 0.0), pt(2.4, 0.0));
+            }
+          }
+        }
         // crosswalk across the side street at its mouth
         const zs = markFrom + 1.2;
-        for (let u = -CROSS_HALF + 0.6; u < CROSS_HALF - 0.4; u += 1.0) {
+        for (let u = -ch + 0.6; u < ch - 0.4; u += 1.0) {
           const a = strip.point(0, u), b = strip.point(0, u + 0.5);
           if (onOther((a[0] + b[0]) / 2 + leg.dx * (zs + 1.5), (a[1] + b[1]) / 2 + leg.dz * (zs + 1.5), jy)) continue;
           const v = [[a, zs], [b, zs], [b, zs + 3], [a, zs + 3]].map(([[px, pz], t]) => B.white.vertex(px + leg.dx * t - ox, jy + 0.05, pz + leg.dz * t - oz, 0, 1, 0));
