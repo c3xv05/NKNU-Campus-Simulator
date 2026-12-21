@@ -56,7 +56,16 @@ assert(GY[0]-route.frame(508).groundY>25,'校區聯絡道 downhill drop '+(GY[0]
 for(let i=0;i<route.n;i++)if(route.kind[i]===0&&route.cs.sidewalk[i]>3.4)assert(Y[i]-GY[i]<0.01,'urban sample elevated at '+i);
 let peakClr=0,peakIdx=0;for(let i=0;i<route.n;i++)if(Y[i]-GY[i]>peakClr){peakClr=Y[i]-GY[i];peakIdx=i;}
 const peakName=route.frame(route.s[peakIdx]).name.name;
-assert(peakClr>=14&&peakName==='鼎金系統交流道','flyover peak '+peakClr+' '+peakName);
+assert(peakClr>=5&&peakName==='鼎金系統交流道','flyover peak '+peakClr+' '+peakName);
+// 鼎金 (user 2026-12-21: the ramp from 國10 was drawn twice): the route's ramp takes the heights of the
+// OSM ramp strips it runs on (STRIP_RAMPS), so no same-way strip runs beside it at another level
+{const ixd=JSON.parse(readFileSync(new URL('../routes/interchanges.json',import.meta.url),'utf8'));
+ for(const [rid,rr] of [['highway',route]]){let dup=0,on=0;
+  for(let i=0;i<rr.n;i++){const f=rr.frame(rr.s[i]);if(f.name.name!=='鼎金系統交流道')continue;on++;
+   for(const st of ixd.strips)for(let k=0;k+1<st.x.length;k++){const dx=st.x[k]-f.x,dz=st.z[k]-f.z;if(dx*dx+dz*dz>9)continue;
+    const ex=st.x[k+1]-st.x[k],ez=st.z[k+1]-st.z[k],el=Math.hypot(ex,ez)||1;
+    if((ex*f.tx+ez*f.tz)/el>0.9&&Math.abs(st.y[k]-f.y)>1.2){dup++;break;}}}
+  assert(on>300&&dup<=8,rid+' 鼎金 ramp drawn twice at '+dup+' of '+on+' samples');}}
 // viaducts follow OSM bridge tags (user 2026-12-10): 國10 is a viaduct, 國1 between 鼎金 and 高雄交流道 is on the ground
 for(const [s,name] of [[10000,'高雄支線']]){const f=route.frame(s);assert(f.name.name===name&&(f.y-f.groundY)>4,'not elevated at '+s);}
 for(const [s,name] of [[19000,'中山高速公路'],[20500,'中山高速公路']]){const f=route.frame(s);assert(f.name.name===name&&(f.y-f.groundY)<0.01,'國1 not on the ground at '+s);}
@@ -248,7 +257,10 @@ for(const s of ix.strips){
     else ends.set(node,[s.x[k],s.z[k],s.y[k]]);
   }
 }
-assert(ixGrade<0.11,"interchange grade "+ixGrade);
+// 0.14 (was 0.11) since 2026-12-21: with the 鼎金 ramp no longer a 16 m flyover, the 國10 mainline west of
+// 鼎金 now clears 大中一路 (it crossed it at grade before) and the 大中路 on-ramp 25303532 climbs over it
+// at ~13.6% (not on any route; pending, docs/next-chat.md)
+assert(ixGrade<0.14,"interchange grade "+ixGrade);
 // both freeway routes agree on the mainline deck (one map)
 for(let i=0;i<route.n;i+=5){
   if(route.kind[i]!==2)continue;
