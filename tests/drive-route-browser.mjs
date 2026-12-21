@@ -77,9 +77,10 @@ for(const s of [3000,8000,14000,17000,21000,22500,24000]){
 // real speed limits (OSM maxspeed): 國1 100, 國10 100/80, city 50
 const lim=await drive('[10000,12000,19000,23000].map(s=>driveDebug.route.frame(s).limit)');
 assert(lim.join()==='100,80,100,50','limits '+lim);
-// the car rides on the 鼎金 flyover
+// the car rides on the 鼎金 ramp, raised above the ground on the OSM ramp's deck
 await drive('driveDebug.jumpTo(17000)');await page.waitForTimeout(500);
-const fly=await drive('driveDebug.car.mesh.position.y');assert(fly>14,'not on the flyover: '+fly);
+const fly=await drive('(()=>{const c=driveDebug.car,r=driveDebug.route,f=r.frame(c.s);return {y:c.mesh.position.y,road:r.heightAt(c.s,c.u),g:f.groundY,id:r.id,name:f.name.name};})()');
+assert(fly.name==='鼎金系統交流道'&&Math.abs(fly.y-fly.road)<0.2&&fly.road-fly.g>1.5,'not on the 鼎金 ramp: '+JSON.stringify(fly));
 // autopilot stops at a red light; running one by hand warns
 const red=`(()=>{const j=driveDebug.route.signals.find(j=>j.s>2000&&j.s<5000);driveDebug.car.simTime=((42-j.s*0.37)%70+70)%70+70;return j;})()`;
 const sig=await drive(`(()=>{driveDebug.setMultiplier(1);const j=${red};driveDebug.jumpTo(j.stopS-60);for(const t of driveDebug.traffic)t.mesh.parent&&t.mesh.parent.remove(t.mesh);driveDebug.traffic.length=0;driveDebug.car.v=0;return {stopS:j.stopS};})()`);
