@@ -6,13 +6,14 @@ import {mountAdaptiveQuality} from './adaptive-quality.js';
 import {createAvatar} from './avatar.js';
 import {createScooter} from './scooter.js';
 import {mountCampusSwitcher} from './campus-switcher.js';
-import {createHepingWorld} from './heping-world.js';
+import {createHepingWorld,triangleContains} from './heping-world.js';
 import {addZhiliInterior,createPlanSurface} from './buildings/zhili/interior.js';
 import {createFloorCut,buildingFloors} from './developer-floorcut.js';
 import {buildRoomIndex,searchRooms,findRoom,roomSpot} from './room-search.js';
 import {createDayNight,formatHour} from './day-night.js';
 import {mountStoryEvents} from './campus-events.js';
 import {mountCampusLife,findFreeSpot} from './campus-life.js';
+import {gridPathSteps,queueSlots,doorToward} from './campus-crowds.js';
 import {createAmbientAudio} from './ambient-audio.js';
 import {isDeveloper} from './developer-auth.js';
 import {mountDeveloperCoordinates} from './developer-coordinates.js';
@@ -20,7 +21,7 @@ import {dockDeveloperTool} from './developer.js';
 import {mountMobileHud} from './mobile-hud.js';
 import {mountActionPad} from './action-pad.js';
 import {mountViewControls,loadFollow,easeAngle} from './view-controls.js';
-import {ringDistance} from './planar.js';
+import {ringDistance,prepareRingContains} from './planar.js';
 import {buildVehicleMesh,SCHOOL_BUS} from './vehicles/garage-cars.js';
 import {createCockpit} from './drive-cockpit.js';
 import {mountDriveSettings,mountSteeringWheel} from './drive-controls.js';
@@ -588,13 +589,33 @@ async function start(){
  const campusLife=(()=>{
   const used=[],at=name=>data.places.find(p=>p.name===name)?.position;
   // People and the standee stand on paved walkways (tile); animals on grass or paving; never on a road.
-  const free=kinds=>(x,z)=>!world.blocked(x,z,1.6)&&kinds.includes(world.groundKind(x,z))&&used.every(u=>Math.hypot(x-u[0],z-u[1])>4);
+  // Never on the running track or a sports court (2026-12-21: the club booth had landed on a court next to 活動中心).
+  const courts=data.courts.map(c=>({ring:c.ring,inside:prepareRingContains(c.ring)}));
+  const sport=(x,z)=>data.track.some(t=>triangleContains(x,z,t))||courts.some(c=>c.inside(x,z)||ringDistance(x,z,c.ring)<1.5);
+  const free=kinds=>(x,z)=>!world.blocked(x,z,1.6)&&kinds.includes(world.groundKind(x,z))&&!sport(x,z)&&used.every(u=>Math.hypot(x-u[0],z-u[1])>4);
   const pick=(name,opts={},kinds=['tile'])=>{const c=at(name);if(!c)return null;const p=findFreeSpot(c[0],c[1],free(kinds),{min:8,max:40,...opts})||findFreeSpot(c[0],c[1],free(['tile','soft']),{min:8,max:40,...opts});if(p)used.push(p);return p;};
   // away/toward: headings for avatars (front = -z); the standee's printed face is +z, hence +π for it.
   const away=(p,name)=>{const c=at(name);return Math.atan2(-(p[0]-c[0]),-(p[1]-c[1]));},toward=(p,name)=>away(p,name)+Math.PI;
   const squirrel=pick('文學大樓',{},['soft']),pigeons=pick('文學大樓',{prefer:Math.PI},['tile','soft']),trainee=pick('教育大樓'),booth=pick('活動中心'),aiyue=pick('愛閱館'),activity=pick('活動中心',{prefer:Math.PI});
   const gateSpot=findFreeSpot(-128,-8,free(['tile','soft']),{min:1,max:14});if(gateSpot)used.push(gateSpot);
-  return mountCampusLife(THREE,{scene,campus:'heping',groundAt:()=>0,spots:{squirrelHome:squirrel,pigeonHome:pigeons,
+  // 2026-12-21 人群：發傳單（活動中心社團攤位旁）、早上校車排隊（和平圓環刷卡機）、通勤與午餐人潮（大門⇄各大樓）。時段與人數是模型近似。
+  const flyerSpots=[];if(booth)for(const prefer of [0,Math.PI]){const p=findFreeSpot(booth[0],booth[1],free(['tile']),{min:4.5,max:16,prefer})||findFreeSpot(booth[0],booth[1],free(['tile','soft']),{min:4.5,max:12,prefer});if(p){flyerSpots.push(p);used.push(p);}}
+  const stand=(x,z)=>!world.blocked(x,z,.45)&&world.groundKind(x,z)!=='road'&&!sport(x,z);
+  const R=HEPING_SHUTTLE_STOP.reader,qHead=[R.x+R.nx*1.1,R.z+R.nz*1.1],qHeading=Math.atan2(R.nx,R.nz);
+  const GATE=[-132,-14],door=(name,toward)=>{const b=data.buildings.find(q=>q.name===name);return b?doorToward(b.ring,toward,3,stand):at(name);};
+  const trips=(names,other,out)=>names.map(n=>door(n,other)).filter(Boolean).map(d=>out?{from:d,to:other}:{from:other,to:d});
+  const B=['教育大樓','行政大樓','文學大樓','圖書館','特教大樓'],dorms=['芝心樓','涵泳樓','蘭苑'];
+  const kindCost={tile:1,soft:2.2,road:6};
+  const crowds={cacheId:'heping',max:44,
+   pathFor:(from,to)=>gridPathSteps(from,to,(x,z)=>world.blocked(x,z,.6)?Infinity:(kindCost[world.groundKind(x,z)]??2.5),{cell:2,margin:50,snap:26}),
+   queues:[{name:'shuttleQueue',hours:[7,8.5],heading:qHeading,busEvery:180,slots:queueSlots(qHead,qHeading,18,{isFree:stand})}],
+   streams:[
+    {name:'morning',hours:[7.3,8.4],perMinute:14,routes:trips(B,GATE,false)},
+    {name:'toShuttle',hours:[6.9,8.2],perMinute:9,join:'shuttleQueue',routes:[...trips(dorms,qHead,true),{from:GATE,to:qHead}]},
+    {name:'lunch',hours:[12,12.7],perMinute:12,routes:trips(B,GATE,true)},
+    {name:'evening',hours:[17,17.8],perMinute:14,routes:trips(B,GATE,true)}]};
+  return mountCampusLife(THREE,{scene,campus:'heping',groundAt:()=>0,crowds,onFlyer:t=>showToast('📄 收到一張傳單：'+t,2600),spots:{squirrelHome:squirrel,pigeonHome:pigeons,
+   flyers:flyerSpots.map((p,i)=>({at:p,hours:[[12,13.5],[16,21]],free:stand,face:away(p,'活動中心')})),
    trainee:trainee&&{at:trainee,face:toward(trainee,'教育大樓')},booth:booth&&{at:booth,face:away(booth,'活動中心')},
    delivery:gateSpot&&{at:gateSpot,heading:Math.atan2(-.924,.383),hours:[22.5,1]},
    milkFrog:aiyue&&{default:'aiyue',spots:{aiyue:[aiyue[0],aiyue[1],away(aiyue,'愛閱館')+Math.PI],...(activity?{activity:[activity[0],activity[1],away(activity,'活動中心')+Math.PI]}:{})}}}});

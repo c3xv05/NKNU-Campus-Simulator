@@ -1,10 +1,12 @@
 // 校園裡的動物、固定站點 NPC 與奶蛙立牌（2026-12-18 使用者同意：先動物、再固定站點 NPC，人群最後做）。
 // 動物只遠看：玩家太靠近時會走開或飛走，沒有餵食互動。NPC 只在自己的時段出現，事件卡用 anchor 名稱找到他們的位置。
-// 全部是卡通近似模型，沒有真人、真實店家或品牌。奶蛙立牌是使用者要求的期末專案彩蛋，依使用者提供的參考圖以 canvas 重畫（示意）。
+// 全部是卡通近似模型，沒有真人、真實店家或品牌。奶蛙立牌是使用者要求的期末專案彩蛋，正面印使用者提供的原圖。
+// 2026-12-21 人群：發傳單的人（完整人物）、排隊與通勤人潮（campus-crowds.js，instanced）。
 import {createToonKit} from './toon.js';
 import {createAvatar} from './avatar.js';
 import {createScooter} from './scooter.js';
 import {inHours} from './campus-events.js';
+import {mountCrowds,inAnyHours,FLYER_TEXTS} from './campus-crowds.js';
 
 export const MILK_FROG_KEY='nknu-milk-frog-v1';
 // Pure helpers (tested in tests/campus-life.mjs).
@@ -81,7 +83,7 @@ function milkFrogStandee(THREE){
 function signTexture(THREE,lines,bg='#b49c94'){const c=document.createElement('canvas');c.width=256;c.height=96;const x=c.getContext('2d');x.fillStyle=bg;x.fillRect(0,0,256,96);x.fillStyle='#fff';x.textAlign='center';x.font='bold 34px "PingFang TC","Noto Sans TC",sans-serif';x.fillText(lines[0],128,44);x.font='20px "PingFang TC","Noto Sans TC",sans-serif';if(lines[1])x.fillText(lines[1],128,78);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;}
 
 // spots: {dogPath:[[x,z]...], frogHomes:[[x,z]...], squirrelHome:[x,z], pigeonHome:[x,z], trainee:{at,face}, booth:{at,face}, delivery:{at,heading,hours}, milkFrog:{spots:{name:[x,z,heading]}, default}}
-export function mountCampusLife(THREE,{scene,campus,groundAt=()=>0,spots,storage=globalThis.localStorage}){
+export function mountCampusLife(THREE,{scene,campus,groundAt=()=>0,spots,storage=globalThis.localStorage,crowds=null,onFlyer=null}){
  const kit=createToonKit(THREE,{outlineWidth:.008}),root=new THREE.Group();root.name='campus-life';scene.add(root);
  const actors=[],anchors={};
  const place=(obj,x,z)=>{obj.position.set(x,groundAt(x,z),z);};
@@ -135,13 +137,30 @@ export function mountCampusLife(THREE,{scene,campus,groundAt=()=>0,spots,storage
  if(spots.delivery){const d=spots.delivery;person({shirt:0x6f9a7c,pants:0x3a3f44,helmet:0x6f9a7c,stripe:0xf4f1ea},{backpack:false},{at:d.at,face:d.heading,hours:d.hours,name:'delivery',turn:false,setup(g,a){
   const s=createScooter(THREE);s.scale.setScalar(.62);s.visible=true;g.add(s);a.setRiding(true);
   const box=new THREE.Mesh(new THREE.BoxGeometry(.45,.42,.42),new THREE.MeshLambertMaterial({color:0x6f9a7c}));box.position.set(0,1.05,.62);g.add(box);}});}
+ // Flyer handers (2026-12-21 人群): pace near their spot in their hours; walk up within 2.2 m and one of them holds out a
+ // flyer (fictional generic clubs, see FLYER_TEXTS). Each hander offers again only after 90 s.
+ for(const [n,f] of (spots.flyers||[]).entries()){let cool=0,offer=0,wander=null,wait=1+rnd()*3;const home=f.at,text=()=>FLYER_TEXTS[Math.floor(rnd()*FLYER_TEXTS.length)];
+  const a=createAvatar(THREE,{shirt:f.shirt??[0xc4a69b,0x8e9aaf,0xa8b5a2][n%3],pants:0x4a4f5a,hair:[0x1f1a17,0x3a2720,0x2a1d18][n%3]},{backpack:false});const g=new THREE.Group();g.add(a.group);root.add(g);place(g,...home);g.rotation.y=f.face??0;
+  const stack=new THREE.Mesh(new THREE.BoxGeometry(.22,.05,.3),new THREE.MeshLambertMaterial({color:0xf4f1ea}));stack.position.set(.26,.98,-.1);
+  const sheet=new THREE.Mesh(new THREE.PlaneGeometry(.15,.21),new THREE.MeshLambertMaterial({color:0xf6ead2,emissive:0x5a5246,side:THREE.DoubleSide}));sheet.position.set(-.18,1.12,-.32);sheet.rotation.x=-.5;g.add(stack,sheet);
+  const name='flyer'+n;
+  add({name,update(dt,h,p){g.visible=inAnyHours(h,f.hours);anchors[name]=g.visible?[g.position.x,g.position.z]:null;if(!g.visible)return;cool-=dt;
+   const d=Math.hypot(p.x-g.position.x,p.z-g.position.z);
+   if(d<2.2&&cool<=0){cool=90;offer=2.5;onFlyer?.(text());}
+   if(d<5){faceTo(g,p.x,p.z);a.update(dt,0);}
+   else{wait-=dt;if(!wander&&wait<0){const ang=rnd()*Math.PI*2,r=rnd()*2.5;const x=home[0]+Math.cos(ang)*r,z=home[1]+Math.sin(ang)*r;wander=(f.free?.(x,z)??true)?[x,z]:null;wait=2+rnd()*4;}
+    if(wander){const dx=wander[0]-g.position.x,dz=wander[1]-g.position.z,len=Math.hypot(dx,dz),sp=.8*dt;if(len<=sp){place(g,...wander);wander=null;a.update(dt,0);}else{faceTo(g,wander[0],wander[1]);place(g,g.position.x+dx/len*sp,g.position.z+dz/len*sp);a.update(dt,.8);}}else a.update(dt,0);}
+   offer=Math.max(0,offer-dt);const k=Math.min(1,offer*2);sheet.position.set(-.18+.1*k,1.12+.12*k,-.32-.3*k);sheet.rotation.x=-.5+.4*k;}});}
+ // Crowds (queues and commute streams, campus-crowds.js): instanced, cheap.
+ const crowd=crowds?mountCrowds(THREE,{root,heightAt:groundAt,...crowds}):null;
+ if(crowd)add({name:'crowd',update(dt,h,p){crowd.update(dt,h,p);Object.assign(anchors,crowd.anchors);}});
  // 奶蛙 standee: stays where it was last moved (HP_13 choice 2 carries it to the activity centre).
  let frog=null;if(spots.milkFrog){frog=milkFrogStandee(THREE);root.add(frog);}
  function placeMilkFrog(){if(!frog)return;const key=readMilkFrog(storage)[campus]||spots.milkFrog.default,s=spots.milkFrog.spots[key]||spots.milkFrog.spots[spots.milkFrog.default];place(frog,s[0],s[1]);frog.rotation.y=s[2]||0;frog.userData.spot=key;anchors.milkFrog=[s[0],s[1]];}
  placeMilkFrog();
  function moveMilkFrog(key,turn=0){const v=readMilkFrog(storage);if(key)v[campus]=key;try{storage?.setItem(MILK_FROG_KEY,JSON.stringify(v));}catch{}placeMilkFrog();if(turn&&frog)frog.rotation.y+=turn;}
  let last=0;
- return{root,anchor:name=>anchors[name]||null,moveMilkFrog,milkFrog:()=>frog,
+ return{root,anchor:name=>anchors[name]||null,moveMilkFrog,milkFrog:()=>frog,crowd,
   update(now,hour,player){const dt=last?Math.min(.1,(now-last)/1000):0;last=now;const p={x:player.x,z:player.z};
    for(const a of actors)a.update(dt,hour,p);}};
 }

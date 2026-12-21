@@ -96,6 +96,7 @@ import {buildRoomIndex,prepareIndex,searchRooms,roomSpot,findRoom} from './room-
 import {createDayNight,formatHour} from './day-night.js';
 import {mountStoryEvents} from './campus-events.js';
 import {mountCampusLife,findFreeSpot} from './campus-life.js';
+import {gridPathSteps,queueSlots,doorToward} from './campus-crowds.js';
 import {addStreetLamps} from './street-lamps.js';
 import {createAmbientAudio} from './ambient-audio.js';
 import {CAMPUS_ARRIVAL,ROUTES,SHUTTLE_READER_RADIUS,routeAllows,gateSide,withinGate,departCampus,readFresh,saveTimePref,readTimePref,saveAudioPref,readAudioPref,formatTripSummary} from './campus-link.js';
@@ -1082,7 +1083,29 @@ const campusLife=(()=>{
  const g=roadNetwork.nearest(-279,505,true),seg=g?.segment,gx=seg?seg.a.x+seg.dx*g.t:-279,gz=seg?seg.a.z+seg.dz*g.t:505,len=seg?Math.hypot(seg.dx,seg.dz)||1:1,off=seg?seg.width/2-1.2:0;
  const delivery={at:[gx-(seg?seg.dz/len:0)*off,gz+(seg?seg.dx/len:0)*off],heading:seg?Math.atan2(-seg.dx,-seg.dz):0,hours:[22,2]};
  const lib=findFreeSpot(-14.75,-44.25,free,{min:2.5,max:12,prefer:Math.atan2(-44.25+57,-14.75-45)})||[-12,-42];
- return mountCampusLife(THREE,{scene,campus:'yanchao',groundAt:walkHeight,spots:{dogPath,frogHomes,delivery,
+ // 2026-12-21 人群：高斯候車亭下午排隊（YC_05 下午五點撤離潮）、早上進教學區、午餐往返宿舍與歸燕食巢、食巢前發傳單。時段與人數是模型近似。
+ const plans=planSurfaces(campus,terrain),hCache=new Map(),H=(x,z)=>{const k=Math.round(x*2)+','+Math.round(z*2);let v=hCache.get(k);if(v===undefined){v=walkHeight(x,z);hCache.set(k,v);}return v;};
+ const pathFor=(from,to)=>{const pad=45,minx=Math.min(from[0],to[0])-pad,maxx=Math.max(from[0],to[0])+pad,minz=Math.min(from[1],to[1])-pad,maxz=Math.max(from[1],to[1])+pad;
+  const near=obstacles.filter(b=>b.ring.some(([x,z])=>x>minx-30&&x<maxx+30&&z>minz-30&&z<maxz+30)),water=campus.water.filter(w=>w.ring.some(([x,z])=>x>minx-30&&x<maxx+30&&z>minz-30&&z<maxz+30));
+  const cost=(x,z)=>{if(near.some(b=>distanceToRing(x,z,b.ring)<1.2)||water.some(w=>distanceToRing(x,z,w.ring)===0))return Infinity;const y=H(x,z);
+   if(plans.some(s=>s.blocked(x,z,.4,y,false))||siteDetails.blocked(x,z,.4,y)||landscapeLayout.blocked(x,z,.4)||streetLamps.blocked(x,z,.4))return Infinity;
+   if(siteDetails.sidewalkAt(x,z)!=null)return 1;if(roadNetwork.onMotorRoad(x,z))return 6;return groundKindAt(x,z,y,campus,terrain,roadNetwork)==='tile'?1.2:2.6;};
+  return gridPathSteps(from,to,cost,{cell:2,margin:pad,snap:30,slice:8,edgeOk:(ax,az,bx,bz)=>Math.abs(H(ax,az)-H(bx,bz))<=.7*Math.hypot(bx-ax,bz-az)+.25});};
+ const gs=siteDetails.gaussStop,qa=gs?.at?gs.at(gs.length-1.3,-.9):null,qHeading=qa?Math.atan2(-qa.tx,-qa.tz):0,qHead=qa?[qa.x,qa.z]:[-79.05,-183.79];
+ const stand=(x,z)=>free(x,z)&&!roadNetwork.onMotorRoad(x,z)&&!siteDetails.blocked(x,z,.35,H(x,z));
+ const ringOf=name=>campus.places.find(q=>q.name===name)?.ring,door=(name,toward)=>{const r=ringOf(name);return r?doorToward(r,toward,3,stand):null;},canteen=[-225.76,-33.59];
+ const teachNames=['高斯大樓','致理大樓','生科 B 館（生物教學大樓）','寰宇大樓'],dormNames=['霽遠樓','詠絮樓','文萃樓'];
+ const trips=(names,other,out)=>names.map(n=>door(n,other)).filter(Boolean).map(d=>out?{from:d,to:other}:{from:other,to:d});
+ const crowds={cacheId:'yanchao',max:40,pathFor,
+  queues:[{name:'gaussQueue',hours:[16.6,17.5],heading:qHeading,busEvery:150,slots:queueSlots(qHead,qHeading,18,{isFree:stand})}],
+  streams:[
+   {name:'morning',hours:[7.75,8.5],perMinute:12,routes:trips(teachNames,qHead,false)},
+   {name:'toShuttle',hours:[16.55,17.35],perMinute:9,join:'gaussQueue',routes:trips([...teachNames,'圖資大樓'],qHead,true)},
+   {name:'lunchIn',hours:[11.8,12.6],perMinute:10,routes:trips(dormNames,canteen,true)},
+   {name:'lunchOut',hours:[12.3,13.1],perMinute:8,routes:trips(dormNames,canteen,false)}]};
+ const flyerSpots=[0,Math.PI].map(a=>findFreeSpot(canteen[0],canteen[1],(x,z)=>stand(x,z)&&siteDetails.sidewalkAt(x,z)!=null,{min:3,max:14,prefer:a})).filter(Boolean);
+ return mountCampusLife(THREE,{scene,campus:'yanchao',groundAt:walkHeight,crowds,onFlyer:t=>showToast('📄 收到一張傳單：'+t,2600),spots:{dogPath,frogHomes,delivery,
+  flyers:flyerSpots.map(p=>({at:p,hours:[11.5,13.5],free:stand,face:Math.atan2(-(p[0]-canteen[0]),-(p[1]-canteen[1]))})),
   milkFrog:{default:'library',spots:{library:[lib[0],lib[1],Math.atan2(-(lib[0]-45),-(lib[1]+57))+Math.PI]}}}});
 })();
 const storyEvents=mountStoryEvents({campus:'yanchao',getState:()=>({x:player.position.x,z:player.position.z,y:player.position.y,hour:dayNight.hour(),mode:drivingCar?'car':motion.riding?'scooter':'walk',blocked:!active||aerial.enabled||tour.active||photoMode.active||document.getElementById('mapDialog').open||!!window.campusDeveloper?.isOpen?.()}),getAnchor:campusLife.anchor,
