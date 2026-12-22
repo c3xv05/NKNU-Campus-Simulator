@@ -107,8 +107,8 @@ function makeStraight({ x0, z0, dx, dz, length, kindName, lanes, height, groundH
 // u is the lateral offset (positive = right of the driving direction).
 // ---------------------------------------------------------------------------------------------
 // Lane centres of one direction as |u|, inner lane first. Where a route has its own carriageway
-// edges (route.json carriageways, 國10下 at 仁武) lanes are counted from the outer edge, so a ramp
-// lane opens and closes on the inner side and the through lanes keep their line.
+// edges (route.json carriageways, 國10下 at 仁武) lanes are counted from the outer edge, so the
+// inner (ramp) lane opens and closes on the inner side and the through lanes keep their line.
 export function laneOffsets(f, dir = 1) {
   const n = Math.max(1, Math.round(dir > 0 ? f.lanes : f.lanesOpp)), out = [];
   if (f.cw) { const b = dir > 0 ? f.ownB : f.oppB; for (let k = 0; k < n; k++) out.push(b - (n - k - 0.5) * f.laneW); return out; }
@@ -168,7 +168,7 @@ export function createRoute(data, { terrain = null, network = false } = {}) {
   cs.left = new Float32Array(n);
   for (let i = 0; i < n; i++) cs.left[i] = -cs.outer[i];
   // The other direction mirrors ours, except where the route has its own edges per direction
-  // (route.json carriageways, user 2026-12-22: 仁武 has 3-5 lanes, not the same both ways).
+  // (route.json carriageways, user 2026-12-22: at 仁武 the lanes are not the same both ways).
   cs.oppA = cs.ownA; cs.oppB = cs.ownB; cs.islandOpp = cs.island;
   let lanesOpp = lanes, cw = null;
   const rampLanes = [];
@@ -603,11 +603,13 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
   const zone = i => !!(r.cw && r.cw[i]);
   // a ramp's opening in the island ends only the inner edge line there, not the lanes beside it
   const atBox = i => inBox(i) && !(zone(i) && f.rampBox[i] && !(opt.markFrom && r.s[i] < opt.markFrom));
+  // (and only on the side of the ramp)
+  const innerBox = (i, dir) => zone(i) && !atBox(i) ? r.rampLanes.some(q => q.dir === dir && Math.abs(r.s[i] - (q.kind === 'enter' ? q.s1 : q.s0)) < 60) && inBox(i) : inBox(i);
   const hasIsland = i => cs.island && cs.island[i] > 0.6 && !(noOpp && noOpp[i]);
   const isFreeway = i => cs.median[i] > 0.5 || hasIsland(i);   // divided: edge lines instead of the yellow centre line
   const narrowWedge = i => dO[i] - dL[i] < 1.05;
   line(B.white, i => Math.min(cs.ownB[i] + 0.1, dO[i] - 0.35), false, i => atBox(i) || (trimR && trimR[i]) || narrowWedge(i));
-  line(B.white, i => Math.max(cs.ownA[i] - 0.1, dL[i] + 0.35), false, i => (twoWay(i) && !isFreeway(i)) || inBox(i) || (trimL && trimL[i]) || narrowWedge(i));
+  line(B.white, i => Math.max(cs.ownA[i] - 0.1, dL[i] + 0.35), false, i => (twoWay(i) && !isFreeway(i)) || innerBox(i, 1) || (trimL && trimL[i]) || narrowWedge(i));
   // Thick white dotted acceleration/deceleration guide line (台灣國道加減速車道寬白穿越虛線) along trimmed merge seam
   if (trimL || trimR) {
     for (let i = i0; i < i1; i++) {
@@ -643,11 +645,11 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
       const ramp = i => k === nL[i] - 1 && r.rampLaneAt(r.s[i], dir);
       line(B.white, i => dir * (edge[i] - k * cs.laneW[i]), k > 1, i => !zone(i) || nL[i] <= k || atBox(i) || ramp(i));
     }
-    // the ramp lane's boundary: 穿越虛線 (short thick dashes), solid over the last 90 m before an entrance
+    // the ramp lane's boundary: 穿越虛線 (short thick dashes), solid over the last 200 m before an entrance
     for (let i = i0; i < i1; i++) {
       const rl = zone(i) && r.rampLaneAt(r.s[i], dir);
-      if (!rl || atBox(i) || skipSurf(i) || nL[i] < 4 || nL[i + 1] !== nL[i]) continue;
-      const solid = rl.kind === 'enter' && Math.abs(rl.s1 - r.s[i]) < 90, sB = solid ? r.s[i + 1] : r.s[i] + 2;
+      if (!rl || atBox(i) || skipSurf(i) || nL[i] < 3 || nL[i + 1] !== nL[i]) continue;
+      const solid = rl.kind === 'enter' && Math.abs(rl.s1 - r.s[i]) < 200, sB = solid ? r.s[i + 1] : r.s[i] + 2;
       const uAt = s => { const q = r.frame(s); return dir * ((dir > 0 ? q.ownB : q.oppB) - (nL[i] - 1) * q.laneW); };
       const u = uAt(r.s[i]);
       roadQuad(B.white, r, r.s[i], sB, u - 0.15, u + 0.15, 0.055, ox, oz, uAt(sB) - u);
@@ -711,7 +713,7 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
     }
   }
   line(B.white, i => Math.max(-cs.oppB[i] - 0.1, dL[i] + 0.35), false, i => !twoWay(i) || atBox(i) || (trimL && trimL[i]));
-  line(B.white, i => -cs.oppA[i] + 0.1, false, i => !twoWay(i) || !isFreeway(i) || (hasIsland(i) && inBox(i)));
+  line(B.white, i => -cs.oppA[i] + 0.1, false, i => !twoWay(i) || !isFreeway(i) || (hasIsland(i) && innerBox(i, -1)));
   line(B.yellow, () => 0.12, false, i => !twoWay(i) || isFreeway(i) || inBox(i));
   line(B.yellow, () => -0.12, false, i => !twoWay(i) || isFreeway(i) || inBox(i));
 

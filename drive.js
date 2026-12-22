@@ -505,7 +505,7 @@ function trafficOntoRamp(t, f, dir) {
   if (!rl || rl.kind !== 'enter' || (rl.s1 - t.s) * dir > 6) return false;
   const ex = (route.exitRamps || []).find(e => e.dir === dir && e.ramp.strip.ways.includes(rl.way));
   if (!ex) return false;
-  const p = ex.ramp.project(t.mesh.position.x + world.ox, t.mesh.position.z + world.oz, 0);
+  const g = route.frame(clampS(t.s)), u = laneU(t, g), p = ex.ramp.project(g.x - g.tz * u, g.z + g.tx * u, 0);
   t.gone = true;
   rampTraffic.push({ mesh: t.mesh, road: ex.ramp, s: Math.max(0, p.s), u: p.u, v: t.v, kind: 'enter' });
   return true;

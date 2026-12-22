@@ -1,6 +1,6 @@
 import {requireBrowser} from './browser-skip.mjs';
-// 國10下 at 仁武 (user 2026-12-22): at least three lanes each way — inner car lane (禁行機車), middle mixed
-// lane, outer 機慢車道 — more where a lane serves a 國10 ramp. The car autopilot keeps to the middle lane
+// 國10下 at 仁武 (user 2026-12-22): three lanes — inner car lane (禁行機車), middle mixed lane, outer
+// 機慢車道; at a 國10 ramp the inner one is the ramp's lane and two pass beside it. The car autopilot keeps to the middle lane
 // through the lane changes, both ways; the scooter keeps to the outer one and is warned off the inner lanes;
 // traffic uses the ramps.
 const {chromium}=await requireBrowser(import.meta.url,'renwu-lanes-browser');
@@ -37,7 +37,7 @@ async function carWay(from,end,back,max){
   // the middle lane is the second from the outer edge: 1–2 lane widths from it
   // (off it only while passing a slower car or changing lanes); in its lane it keeps to the lane's middle
   const mid=z.filter(r=>r[2]===r[1]-2),out=mid.filter((r,k)=>k>8&&(r[3]<1.05||r[3]>1.95));
-  assert(z.every(r=>r[1]>=3)&&Math.max(...z.map(r=>r[1]))===max,'lane counts '+JSON.stringify(z.map(r=>r[1])));
+  assert(z.every(r=>r[1]>=2)&&z.some(r=>r[1]===2)&&Math.max(...z.map(r=>r[1]))===max,'lane counts '+JSON.stringify(z.map(r=>r[1])));
   assert(mid.length>=z.length*0.5&&out.length<=mid.length*0.12,`not in the middle lane ${mid.length}/${z.length} `+JSON.stringify(out));
   assert(!errors.length,errors.join('\n'));await page.close();
 }
@@ -48,16 +48,16 @@ async function scooter(){
     d.jumpTo(12250);d.setAutopilot(true,true);d.setMultiplier(1);await wait(2500);
     const f=d.route.frame(c.s);out.lane=c.lane;out.n=f.lanes;out.quiet=c.noScooterWarns||0;
     d.setAutopilot(false,true);const lane=async k=>{const q=d.route.frame(c.s);c.u=q.ownB-(k+0.5)*q.laneW;c.x=q.x-q.tz*c.u;c.z=q.z+q.tx*c.u;c.heading=Math.atan2(-q.tx,-q.tz);c.v=8;const w=c.noScooterWarns;c.noScooterAt=-1e9;c.laneKeep=true;await wait(500);return c.noScooterWarns-w;};
-    out.middle=await lane(1);out.inner=await lane(2);out.ramp=await lane(3);return out;
+    out.middle=await lane(1);out.inner=await lane(2);return out;
   });
-  assert(r.n===4&&r.lane===3&&r.quiet===0&&r.middle===0&&r.inner>0&&r.ramp>0,'scooter lanes '+JSON.stringify(r));
+  assert(r.n===3&&r.lane===2&&r.quiet===0&&r.middle===0&&r.inner>0,'scooter lanes '+JSON.stringify(r));
   assert(!errors.length,errors.join('\n'));await page.close();
 }
 async function rampTraffic(){
   const {page,errors}=await open('sedan');
   const got=await page.evaluate(async()=>{
     const d=driveDebug,seen={enter:0,exit:0,off:0};d.jumpTo(12380);d.setAutopilot(false,true);
-    const t=d.traffic.find(t=>t.dir===1&&!t.scooter);t.s=12440;t.lanes=4;t.lane=0;t.v=14;   // one car in the entrance lane
+    const t=d.traffic.find(t=>t.dir===1&&!t.scooter);t.s=12440;t.lanes=3;t.lane=0;t.v=14;   // one car in the entrance lane
     for(let k=0;k<400&&!(seen.enter&&seen.exit);k++){d.car.v=0;await new Promise(r=>setTimeout(r,100));
       for(const t of d.rampTraffic){seen[t.kind]++;const p=t.road.project(t.mesh.position.x+d.world.ox,t.mesh.position.z+d.world.oz,null);if(Math.abs(p.u)>4)seen.off++;}}
     return seen;

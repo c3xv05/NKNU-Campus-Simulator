@@ -71,28 +71,33 @@ RULES = {
         ('和平一路', 'urban', 2, 50), ('和平校區入口', 'urban', 1, 20),
     ],
 }
-# 國10下 at 仁武 (user 2026-12-22): each direction has its own kerb and lane count. Every stretch has
-# at least three lanes: the inner car lane (禁行機車), the middle lane (mixed) and the outer 機慢車道;
-# more where the NLSC 2024 orthophoto shows more (the ramp lanes, the queues at 仁雄路 / 水管路).
+# 國10下 at 仁武 (user 2026-12-22): each direction has its own kerb and lane count. Three lanes: the
+# inner car lane (禁行機車), the middle lane (mixed) and the outer 機慢車道. At a 國10 ramp the inner of the
+# three IS the ramp's lane (user follow-up; the NLSC 2024 orthophoto shows the same): it runs on up the
+# entrance, or comes down from the exit; two lanes pass beside the ramp and the inner lane opens again
+# behind it. More than three only at the 仁雄路 / 水管路 junctions, where the photo shows more.
 # (route s, metres from the route line to the OUTER lane edge, lanes); lanes are counted from that
-# edge, so a ramp lane opens and closes on the inner side. Read from the orthophoto unrolled along
+# edge, so the inner lane opens and closes on the inner side. Read from the orthophoto unrolled along
 # the route; moved outward beside the climbing ramps so that no ramp stands on the lanes (model).
+# Whether the inner lane runs on where the 國10 deck hides the road is the user's statement, not the photo's.
 # None = the general cross-section there. `ramp`: the innermost lane serves a 國10 ramp (s0 -> s1 in
 # travel order; enter = towards the freeway, exit = coming off it).
 CARRIAGEWAYS = {'surface-n10': {
-    'own': [(11028, None, 2), (11100, 26.6, 3), (11190, 29.0, 3), (11235, 32.0, 3), (11290, 32.2, 3), (11440, 32.0, 3), (11480, 31.0, 4),
-            (11600, 29.4, 4), (11680, 27.7, 4), (11750, 23.9, 4), (11800, 20.7, 4), (11868, 16.6, 4), (11904, 15.2, 3),
-            (11990, 14.8, 3), (12092, 15.4, 3), (12128, 18.0, 4), (12200, 19.4, 4), (12250, 21.7, 4), (12320, 26.8, 4),
-            (12400, 31.2, 4), (12450, 34.4, 4), (12500, 38.0, 4), (12540, 40.2, 3), (12610, 40.0, 3), (12690, 39.0, 3), (12730, 36.6, 3),
-            (12780, 32.6, 3), (12850, 29.8, 3), (12984, 27.1, 3), (13020, 26.0, 3), (13084, None, 2)],
-    'opp': [(11028, None, 2), (11100, 26.2, 3), (11200, 29.6, 3), (11270, 33.2, 3), (11440, 33.6, 3), (11488, 33.2, 4),
-            (11600, 33.0, 4), (11700, 34.5, 4), (11800, 38.3, 4), (11860, 40.0, 4), (11912, 43.6, 5), (12050, 43.2, 5),
-            (12130, 42.0, 5), (12200, 39.3, 5), (12250, 36.5, 5), (12300, 33.5, 5), (12350, 32.2, 5), (12440, 32.0, 3),
-            (12500, 30.8, 3), (12600, 31.0, 3), (12743, 30.2, 3), (12900, 29.4, 3), (13000, 26.8, 3), (13084, None, 2)],
-    'ramp': [{'dir': 1, 'way': 155021905, 'kind': 'exit', 's0': 11480, 's1': 11862},
-             {'dir': 1, 'way': 155021906, 'kind': 'enter', 's0': 12200, 's1': 12496},
+    'own': [(11028, None, 2), (11100, 26.6, 3), (11190, 28.6, 3), (11212, 28.8, 3), (11254, 28.9, 2), (11440, 28.8, 2),
+            (11478, 28.7, 3), (11600, 28.2, 3), (11680, 27.2, 3), (11730, 24.9, 4), (11800, 20.7, 4), (11868, 16.6, 4),
+            (11904, 15.2, 3), (11990, 14.8, 3), (12092, 15.4, 3), (12128, 16.2, 3), (12200, 17.6, 3), (12250, 19.9, 3),
+            (12300, 22.5, 3), (12350, 25.3, 3), (12400, 28.0, 3), (12450, 30.6, 3), (12494, 33.5, 3), (12537, 36.4, 2),
+            (12560, 37.2, 2), (12610, 36.6, 2), (12690, 35.6, 2), (12735, 33.2, 2), (12780, 31.4, 3), (12850, 29.8, 3),
+            (12984, 27.1, 3), (13020, 26.0, 3), (13084, None, 2)],
+    'opp': [(11028, None, 2), (11100, 26.2, 3), (11200, 29.0, 3), (11295, 31.6, 3), (11340, 31.4, 2), (11445, 30.7, 2),
+            (11488, 30.4, 3), (11600, 31.2, 3), (11700, 34.0, 3), (11770, 37.0, 3), (11810, 38.6, 4), (11860, 40.0, 4),
+            (11912, 43.6, 5), (12050, 43.2, 5), (12130, 42.0, 5), (12200, 39.3, 5), (12250, 36.5, 5), (12300, 33.5, 5),
+            (12370, 32.0, 5), (12405, 31.8, 3.7), (12435, 31.7, 3), (12470, 31.4, 2), (12500, 30.8, 2), (12700, 30.4, 2),
+            (12745, 30.2, 3), (12900, 29.4, 3), (13000, 26.8, 3), (13084, None, 2)],
+    'ramp': [{'dir': 1, 'way': 155021905, 'kind': 'exit', 's0': 11480, 's1': 11680},
+             {'dir': 1, 'way': 155021906, 'kind': 'enter', 's0': 12140, 's1': 12496},
              {'dir': -1, 'way': 155021904, 'kind': 'exit', 's0': 12360, 's1': 12270},
-             {'dir': -1, 'way': 155021908, 'kind': 'enter', 's0': 11780, 's1': 11492}],
+             {'dir': -1, 'way': 155021908, 'kind': 'enter', 's0': 11770, 's1': 11492}],
 }}
 CARRIAGEWAY_SMOOTH = 5   # samples each side, twice (the lane edges run in curves, not corners)
 # OSRM step names that only describe a few metres of a side lane are folded into the main road.

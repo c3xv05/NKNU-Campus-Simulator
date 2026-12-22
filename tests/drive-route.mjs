@@ -1,7 +1,7 @@
 // Pure checks for the 燕巢 ⇄ 和平 routes (routes/<id>/route.json, drive-world.js): the highway, and
 // the surface route via 民族路 (user 2026-12-04/05; cars and scooters, no freeway).
 import {readFileSync} from 'node:fs';
-import {createRoute,signalPhase} from '../drive-world.js';
+import {laneOffsets,createRoute,signalPhase} from '../drive-world.js';
 import {indexLandmarks} from '../drive-landmarks.js';
 import {CAMPUSES,ROUTES,routeAllows,gateSide,toCampus} from '../campus-link.js';
 const assert=(ok,msg)=>{if(!ok)throw new Error(msg);};
@@ -415,17 +415,21 @@ assert(net.roads.filter(r=>!r.full&&r.strip.kind!=='bypass').every(r=>!r.allows.
   assert(Math.abs(ebMain.y[0]-net.byId.highway.frame(pEb.s).y)<0.1,'國10 eastbound height step');
   assert(net.byId['highway-north'].junctions.filter(j=>Math.abs(j.s-18856)<25||Math.abs(j.s-18964)<25).every(j=>j.skipStub),'燕巢 bridge stubs');
 }
-// 仁武 (user 2026-12-22): at least three lanes each way, more beside the ramps; the lanes clear the ramps' climbing bodies
+// 仁武 (user 2026-12-22): three lanes; the inner one is the ramp's lane, so two pass beside a ramp; no lane under a ramp's climbing body
 {
   const C=ndat.carriageways,nr=net.byId['surface-n10'];
   assert(C&&C.own.b.length===C.opp.b.length,'surface-n10 carriageways');
   for(let i=n10.indexAt(11120);i<n10.indexAt(12980);i++){
-    assert(n10.cw[i]&&n10.lanes[i]>=3&&n10.lanesOpp[i]>=3&&n10.lanes[i]<=5&&n10.lanesOpp[i]<=5,'仁武 lanes at '+n10.s[i]);
+    assert(n10.cw[i]&&n10.lanes[i]>=2&&n10.lanesOpp[i]>=2&&n10.lanes[i]<=5&&n10.lanesOpp[i]<=5,'仁武 lanes at '+n10.s[i]);
     assert(n10.cs.ownA[i]>1&&n10.cs.oppA[i]>1,'仁武 carriageways overlap at '+n10.s[i]);
   }
-  for(const [s,own,opp] of [[11300,3,3],[11600,4,4],[11980,3,5],[12200,4,5],[12460,4,3],[12700,3,3]]){const f=n10.frame(s);assert(f.lanes===own&&f.lanesOpp===opp,`仁武 ${s}: ${f.lanes}/${f.lanesOpp} lanes`);}
+  for(const [s,own,opp] of [[11160,3,3],[11400,2,2],[11600,3,3],[11850,4,4],[11980,3,5],[12250,3,5],[12460,3,2],[12620,2,2],[12850,3,3]]){const f=n10.frame(s);assert(f.lanes===own&&f.lanesOpp===opp,`仁武 ${s}: ${f.lanes}/${f.lanesOpp} lanes`);}
   for(const q of C.ramp){
     const r=net.roads.find(r=>!r.full&&r.strip.ways.includes(q.way));
+    {
+      const e=q.kind==='enter'?0:r.n-1,p=nr.project(r.x[e],r.z[e],null),f=nr.frame(p.s),inner=laneOffsets(f,q.dir)[0];
+      assert(Math.sign(p.u)===q.dir&&Math.abs(Math.abs(p.u)-inner)<0.6,`ramp ${q.way} is not the inner lane: ${p.u.toFixed(1)} vs ${inner.toFixed(1)}`);
+    }
     for(let i=0;i<r.n;i++){
       const p=nr.project(r.x[i],r.z[i],null),f=nr.frame(p.s),dy=r.y[i]-f.y,au=Math.abs(p.u);
       if(dy<0.5||dy>5||p.s<11050||p.s>13060)continue;
