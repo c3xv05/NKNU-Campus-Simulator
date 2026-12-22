@@ -1,3 +1,4 @@
+import {addSheds} from './heping-sheds.js';
 import * as THREE from './vendor/three/build/three.module.js';
 import {mountStats} from './dev-stats.js';
 import {registerOffline} from './offline.js';
@@ -118,6 +119,7 @@ async function start(){
  });
  const hasInterior=new Set(planSurfaces.map(s=>String(s.osm)));
 
+ addSheds(THREE,scene,data.sheds);   // 車棚 along 和平一路 (user 2026-12-22)
  for(const b of data.buildings){
   const box=new THREE.Box3();
   if(!hasInterior.has(String(b.osm??b.id))){

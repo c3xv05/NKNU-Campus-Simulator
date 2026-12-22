@@ -306,6 +306,7 @@ THREE_MODULE_PATH=<three@0.160.1/build/three.module.js> NODE_PATH=$(npm root -g)
   - 效能：匝道小區塊依 800 m 格網、材質合併（`drive.js` `batchStrip`），區塊內巢狀靜態物件依材質合併（`flattenChunk`）。鼎金繪製呼叫 1133 → 405。
 - **仁武匝道要「選擇」才會上（2026-12-14）**：使用者回報在國10下經過仁武，會被強迫上國道。仁武匝道的起點疊在車道上，所以現在必須朝匝道那一側持續打方向約 0.6 秒（`drive.js` `RAMP_HOLD_MS`）才會上去；輕點換車道、往另一側打、或只是靠近匝道都不會。匝道前段要回原路，同樣要持續打方向。
 - **連絡道路與可疑處修正（2026-12-20）**：匝道終點接到路線沒走的街道時，`build-drive-interchanges.py` 沿 OSM 街道產生單向 `connector` strip 接回最近路線（900 m 內；汽車／公車；無護欄；模型近似）。匝道在主線 strip 內同高、連絡道路在其他 strip 上時只畫一次；同高轉換匝道兩端收進地面道路車行範圍（`tuckEnds`）。
+- **中正一路／五福一路共用中線（2026-12-22）**：`highway` 與 `highway-north` 在這兩條路上不用 OSRM 線形，改用 `scripts/drive_city_line.py` 由 OSM 兩側車道（`routes/source/zhongzheng-wufu-osm.json`，© OpenStreetMap contributors，ODbL 1.0）算出的同一條中線。路口是人工核對清單，輸出為 `junctions[].legSpec`（接點、方位、半寬、長度、單向、`start`），`drive-world.js` `specJunction` 依此繪製；`skipStub` 表示支路由匝道或另一條路線繪製，`minor` 表示分隔島不開口，`corner` 表示補上轉角人行道。和平校門的彎道也由兩條路線共用（`gate_bend`）。其他路口沿用已提交的 route.json（`keep_junctions`）。`drive-inspect.js` 的 `twin`／`unpaved` 檢查防止再次畫成兩條或缺路面。重跑 `build-drive-interchanges.py` 會抬高高雄交流道主線，提交前要比對。
 - **路線總覽與空中觀察（開發用，2026-12-19）**：使用者想在開發時俯視整個路線狀況（不畫實景），也能在空中看實景。
   - `drive-overview.html`／`drive-overview.js`／`drive-overview.css`：用和開車頁相同的路網（`createNetwork`）畫 2D 俯視圖。
     - 每條路依實際路面寬分色；高架另放一層半透明疊上，壓在下面的路仍看得到。
@@ -360,6 +361,18 @@ THREE_MODULE_PATH=<three@0.160.1/build/three.module.js> NODE_PATH=$(npm root -g)
 - **合流同高**（`build-drive-interchanges.py`，`W_MERGE`／`MERGE_REACH`）：兩條 strip 在同一節點合流時，從節點往回、平面仍重疊（< 0.8 倍兩者半寬和）的部分拉成同一高度，避免路面上下相差約 1 m 而兩層都畫（鼎金 `210397751` 併入高雄支線）。只做合流，不做分流（試過，分流也耦合會把鼎金四層堆疊抬高、讓國10 主線坡度變陡）。有路線錨點的 strip 不參與。
 - **結果**：求解後淨高不足 4.9 m 的路線交錯從 125 處降到約 60 處、strip 之間從 30 處降到約 10 處（剩下的在民族一路端，原本就有）；`drive-inspect` 可疑處 21 → 20；大中路匝道 `ix:25303532` 坡度 13.6% → 11.7%（測試上限改為 12%）。
 - **重建**：與上一節相同（路線 → 交流道 → 路線），國道兩條保留已提交的 `junctions`。這些高度、寬度、車道數仍是**模型近似**。
+
+## 和平校區在通行模式（2026-12-22）
+
+`hepingCampus()`（drive-landmarks.js）把 `campuses/heping/campus.json` 依 campus-link.js 的 offset 平移到行車座標，取代 OSM 地標的通用校園；`terrain.flatten()` 把校區整平到路線終點高程。不要另存一份和平建物資料。外觀仍為模型近似。護欄：只有實際畫在路緣外的主線帶會打開國道護欄（drive-network.js `coversMain`）。
+
+## 燕巢校門與校區聯絡道（2026-12-22）
+
+`scripts/drive_gate_link.py`：四條路線共用一條有分隔島的聯絡道，並產生 `routes/yanchao-gate.json`（`drive-gate.js` 繪製）。重建順序：highway → highway-north → surface → surface-n10，再執行該腳本。樹林、寬度與高度為模型近似。
+
+## 高雄市文化中心（2026-12-22）
+
+`routes/culture-center.json`（OSM 與 NLSC 2024 正射影像描圖，通行座標系）由 `drive-culture.js` 繪製，掛在路線地標 `w108131874` 上；`inside` 列出的地標屬於主建築，不另外畫。高度與立面為模型近似。園區缺口是同慶路口的西側支線。
 
 ## 仁武段車道（2026-12-22）
 

@@ -413,7 +413,94 @@ assert(net.roads.filter(r=>!r.full&&r.strip.kind!=='bypass').every(r=>!r.allows.
   assert(ycStrips.length>=15&&ycStrips.every(r=>r.bgOnly===true),'燕巢 off-route strips must be bgOnly');
   const ebMain=net.byId['ix:277513832-1674673293'],pEb=net.byId.highway.project(ebMain.x[0],ebMain.z[0],null);
   assert(Math.abs(ebMain.y[0]-net.byId.highway.frame(pEb.s).y)<0.1,'國10 eastbound height step');
-  assert(net.byId['highway-north'].junctions.filter(j=>Math.abs(j.s-18856)<25||Math.abs(j.s-18964)<25).every(j=>j.skipStub),'燕巢 bridge stubs');
+  const hnShift=net.byId['highway-north'].length-24698.6;   // distances read on the 24698.6 m line
+  const stubs=net.byId['highway-north'].junctions.filter(j=>Math.abs(j.s-18856-hnShift)<25||Math.abs(j.s-18964-hnShift)<25);
+  assert(stubs.length&&stubs.every(j=>j.skipStub),'燕巢 bridge stubs');
+}
+// 中正一路 / 五福一路 (user 2026-12-22): one centre line for 國道 and 國道北上, reviewed junctions,
+// each signal junction one clock in both directions
+{
+  const D=net.byId.highway,N=net.byId['highway-north'],nm=(r,i)=>r.data.names[r.data.samples.name[i]].name;
+  let count=0;
+  for(let i=0;i<D.n;i++){
+    if(!['中正一路','五福一路'].includes(nm(D,i))||D.x[i]>-7060||D.x[i]<-8780)continue;
+    const p=N.project(D.x[i],D.z[i],null),f=N.frame(p.s);count++;
+    assert(Math.abs(p.u)<0.3,'中正/五福 centre lines apart '+p.u+' at '+D.s[i]);
+    assert(Math.abs(f.lanes-D.frame(D.s[i]).lanes)<0.35&&Math.abs(f.island-D.cs.island[i])<0.8,'中正/五福 cross-sections differ at '+D.s[i]);
+    assert(N.flags.skipSurface[N.indexAt(p.s)]&&!D.flags.skipSurface[i],'中正/五福 not drawn exactly once at '+D.s[i]);
+  }
+  assert(count>400,'中正/五福 samples '+count);
+  for(const place of ['輔仁路','正言路','福德二路／福德三路','福安路','大順三路','凱旋路','五福一路41巷']){
+    const a=D.junctions.filter(j=>j.place===place),b=N.junctions.filter(j=>j.place===place);
+    assert(a.length===1&&b.length===1&&a[0].signal&&b[0].signal,'signal junction '+place);
+    for(let t=0;t<200;t+=5)assert(signalPhase(a[0],t).state===signalPhase(b[0],t).state,'two clocks at '+place);
+  }
+  // Heping gate (user 2026-12-22: 修和平校門口的轉角): both directions on one bend, 和平一路 runs on
+  // south as the third arm, and no sidewalk of either route lies on the other's pavement
+  let bend=0;
+  for(let i=0;i<N.n&&N.s[i]<60;i++){
+    const p=D.project(N.x[i],N.z[i],null);bend++;
+    assert(Math.abs(p.u)<0.3,'gate bend lines apart '+p.u+' at '+N.s[i]);
+    assert(N.flags.skipSurface[i],'gate bend drawn twice at '+N.s[i]);
+  }
+  assert(bend>10,'gate bend samples '+bend);
+  const gD=D.junctions.filter(j=>j.place==='和平校門'),gN=N.junctions.filter(j=>j.place==='和平校門');
+  assert(gD.length===1&&gN.length===1&&gD[0].signal&&gN[0].signal&&gD[0].legsGeo.length===1,'gate junction');
+  for(let t=0;t<200;t+=5)assert(signalPhase(gD[0],t).state===signalPhase(gN[0],t).state,'two clocks at the gate');
+  assert(D.junctions.find(j=>j.place==='大順三路').legsGeo.length===4&&D.junctions.find(j=>j.place==='凱旋路').legsGeo.length===3,'legs of the two large junctions');
+}
+// Heping campus at the route end (user 2026-12-22: buildings inside were not aligned): the volumes seen
+// from the drive are those of campuses/heping/campus.json, moved by the gate link offset, on level ground
+{
+  const {addCampusLandmarks,hepingCampus}=await import('../drive-landmarks.js');
+  const {createTerrain}=await import('../drive-terrain.js');
+  const read=p=>JSON.parse(readFileSync(new URL('../'+p,import.meta.url),'utf8'));
+  const src=read('campuses/heping/campus.json'),h=hepingCampus(src,CAMPUSES.heping.offset),T=createTerrain(read('routes/terrain.json'));
+  assert(h.buildings.length===src.buildings.length&&h.buildings.length>15,'Heping buildings '+h.buildings.length);
+  h.buildings.forEach((b,k)=>b.poly.forEach(([x,z],i)=>{const [cx,cz]=toCampus('heping',x,z,'highway'),q=src.buildings[k].ring[i];assert(Math.hypot(cx-q[0],cz-q[1])<0.01,'Heping building off its campus place '+b.name);}));
+  const far=T.heightAt(-8000,16000);T.flatten(h.outline,7.88);
+  for(const b of h.buildings)for(const [x,z] of b.poly)assert(Math.abs(T.heightAt(x,z)-7.88)<1e-6,'Heping ground not level at '+b.name);
+  assert(T.heightAt(-8000,16000)===far,'flatten reaches too far');
+  for(const id of ['highway','highway-north','surface','surface-n10']){
+    const d=read(ROUTES[id].file.slice(2));addCampusLandmarks(d,[h]);
+    const own=d.landmarks.filter(l=>l.name===h.name);
+    assert(own.length===1&&own[0].buildings&&!d.landmarks.some(l=>l.id==='w179163373'),'Heping campus drawn twice on '+id);
+    if(!id.startsWith('highway'))continue;   // 和平一路 here is drawn by 國道
+    const r=createRoute(d);
+    for(const b of h.buildings)assert(b.poly.every(([x,z])=>r.clearance(x,z)>0.3),'Heping building on the road '+b.name);
+  }
+}
+// 燕巢校門 (user 2026-12-22: 校門口不該長這樣): one divided 校區聯絡道 for all four routes; out west of the
+// 警衛室 and in east of it, through the campus page's own two gates; its forecourt data are the campus's
+{
+  const read=p=>JSON.parse(readFileSync(new URL('../'+p,import.meta.url),'utf8'));
+  const gate=read('routes/yanchao-gate.json'),campus=read('data/campus.json'),H=createRoute(read('routes/highway/route.json'));
+  campus.gatehouse.gates.forEach((g,k)=>{const [x,z]=toCampus('yanchao',...gate.gatehouse.gates[k],'highway');assert(Math.hypot(x-g[0],z-g[1])<0.02,'gate data off the campus');});
+  for(const id of ['highway','highway-north','surface','surface-n10']){
+    const r=createRoute(read(ROUTES[id].file.slice(2))),north=id==='highway-north',S=d=>north?r.length-d:d;
+    for(let d=2;d<440;d+=8){
+      const f=r.frame(S(d)),p=H.project(f.x,f.z,null);
+      assert(Math.abs(p.u)<0.35,'gate road drawn apart '+id+' '+d+' '+p.u);
+      if(d<420)assert(f.island>1.5&&f.sidewalk<0.1,'gate road not divided '+id+' '+d);
+    }
+    const f=r.frame(S(1)),u=f.ownA+f.laneW/2,x=f.x-f.tz*u,[gx]=gate.gatehouse.gates[north?1:0];
+    assert(Math.abs(x-gx)<1.6,'lane misses its gate '+id+' '+x+' '+gx);
+    assert(!r.flags.box[r.indexAt(S(3))]&&r.flags.box[r.indexAt(S(25))]&&!r.flags.box[r.indexAt(S(60))],'forecourt '+id);
+  }
+  const heping=read('campuses/heping/campus.json');
+  assert(heping.sheds.length===2,'Heping 車棚');
+  // (user 2026-12-22) the north 車棚 runs on to the gate; neither shed stands in the gate road
+  const [north,south]=heping.sheds.map(s=>s.ring);
+  assert(Math.max(...north.map(p=>p[1]))>-22&&Math.max(...north.map(p=>p[1]))<-18,'north shed does not reach the gate');
+  assert(Math.min(...south.map(p=>p[1]))>-7,'south shed in the gate road');
+  // 高雄市文化中心 across the road: nothing of it on the carriageway of any route
+  const cc=read('routes/culture-center.json');
+  for(const id of ['highway','highway-north','surface','surface-n10']){
+    const data=read(ROUTES[id].file.slice(2)),r=createRoute(data);
+    assert(data.landmarks.some(l=>l.id===cc.landmark),'no 文化中心 on '+id);
+    for(const ring of [cc.site,cc.main.ring,cc.entrance,cc.forecourt,cc.parking,cc.scooters,cc.strip,...cc.grass,...cc.annexes.map(a=>a.ring)])
+      for(let i=0;i<ring.length;i++)for(let k=0;k<8;k++){const a=ring[i],b=ring[(i+1)%ring.length],x=a[0]+(b[0]-a[0])*k/8,z=a[1]+(b[1]-a[1])*k/8;const q=r.project(x,z,null),f=r.frame(q.s);assert(Math.hypot(f.x-x,f.z-z)>(q.u>0?f.outer:-f.left)+1,'文化中心 on the road '+id+' '+x+' '+z+' '+q.u);}
+  }
 }
 // 仁武 (user 2026-12-22): three lanes; the inner one is the ramp's lane, so two pass beside a ramp; no lane under a ramp's climbing body
 {

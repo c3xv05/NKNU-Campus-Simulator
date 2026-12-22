@@ -761,6 +761,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
   // --- 燕巢交流道 & 台22×嘉保路 integration (user 2026-12-20): remove broken short stubs at 台22,
   //     connect all Yanchao C-D & south connectors seamlessly, mark off-route Yanchao strips bgOnly,
   //     keep all freeway mainlines continuous, and build realistic parallel acceleration/deceleration tapers.
+  let hwnShift = 0;
   if (!singleRoute) {
     const hw = roads.find(r => r.id === 'highway'), hwn = roads.find(r => r.id === 'highway-north');
     for (const st of roads) {
@@ -809,20 +810,23 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       }
       if (ebMain && hwn) {
         ebMain.gores = ebMain.gores || [];
-        const fNoseE = hwn.frame(18532), pE = ebMain.project(fNoseE.x, fNoseE.z, null);
+        const fNoseE = hwn.frame(18532 + hwn.length - 24698.6), pE = ebMain.project(fNoseE.x, fNoseE.z, null);
         ebMain.gores.push({ sStart: pE.s - 40, sNose: pE.s, dir: 1, side: 1, isExit: true, ramp: hwn });
       }
     }
     if (hwn) {
+      // Distances near 燕巢 below were read on the 24698.6 m line; keep them at the same distance from
+      // the Yanchao end when the Kaohsiung end of the route changes length (user 2026-12-22).
+      hwnShift = hwn.length - 24698.6;
       // Suppress the 24 m pop-out chunk on highway-north's right-turn corner at 台22×嘉保路 (s=19488..19532)
-      for (let i = hwn.indexAt(19488); i <= hwn.indexAt(19532); i++) {
+      for (let i = hwn.indexAt(19488 + hwnShift); i <= hwn.indexAt(19532 + hwnShift); i++) {
         hwn.flags.box[i] = 1; hwn.flags.noWalkL[i] = 1; hwn.flags.noWalkR[i] = 1;
-        if (hw && hwn.s[i] >= 19494 && hwn.s[i] <= 19526) {
+        if (hw && hwn.s[i] >= 19494 + hwnShift && hwn.s[i] <= 19526 + hwnShift) {
           hwn.flags.skipSurface[i] = 1; hwn.shadow[i] = 1; hwn.shadowBy[i] = hw.idx;
         }
       }
       // Smooth highway-north south exit left-turn (s=18828..18892) from R=25 m to R>=38 m
-      const iA = Math.max(2, hwn.indexAt(18828)), iB = Math.min(hwn.n - 3, hwn.indexAt(18892));
+      const iA = Math.max(2, hwn.indexAt(18828 + hwnShift)), iB = Math.min(hwn.n - 3, hwn.indexAt(18892 + hwnShift));
       for (let pass = 0; pass < 6; pass++) {
         const nx = hwn.x.slice(iA, iB + 1), nz = hwn.z.slice(iA, iB + 1);
         for (let k = 1; k < nx.length - 1; k++) {
@@ -843,7 +847,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       }
       // Snap both south 嘉保路 connectors AND the SE C-D entrance ramp (1541008526) flush onto smoothed hwn
       for (const [cid, atEnd, sAnchor] of [['ix:cn-6041945282-2152888118', true, 18871], ['ix:cn-6041945687-2152888118', false, 18877]]) {
-        const fJoin = hwn.frame(sAnchor);
+        const fJoin = hwn.frame(sAnchor + hwnShift);
         const c = roads.find(r => r.id === cid);
         if (!c || c.n < 16) continue;
         const kEnd = atEnd ? c.n - 1 : 0;
@@ -858,7 +862,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       const seA = roads.find(r => r.id === 'ix:1541008526-2152888116');
       const seB = roads.find(r => r.id === 'ix:1541008526-14028874861');
       if (seA && seB) {
-        const fSe = hwn.frame(18883);
+        const fSe = hwn.frame(18883 + hwnShift);
         const dx0 = fSe.x - seA.x[0], dz0 = fSe.z - seA.z[0], dy0 = fSe.y - seA.y[0];
         const tot = seA.n - 1 + 12;
         for (let i = 0; i < seA.n; i++) {
@@ -888,7 +892,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       for (const j of Q.junctions) {
         const fj = Q.frame(j.s);
         if (Math.hypot(fj.x - (-3718.5), fj.z - 2334.0) < 35) j.skipStub = true;
-        if (Q.id === 'highway-north' && (Math.abs(j.s - 18856) < 25 || Math.abs(j.s - 18964) < 25)) j.skipStub = true;
+        if (Q.id === 'highway-north' && (Math.abs(j.s - 18856 - hwnShift) < 25 || Math.abs(j.s - 18964 - hwnShift) < 25)) j.skipStub = true;
       }
     }
   }
@@ -949,15 +953,17 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
             st.flags.skipSurface[i] = 1;
             if (st.shadowBy[i] < 0 || qi < st.shadowBy[i]) { st.shadow[i] = 1; st.shadowBy[i] = qi; }
           }
-          if (st.strip.kind === 'mainline' && dy < 1.2 && u >= f.left - stripHalf - 2.0 && u <= f.outer + stripHalf + 2.0) {
+          // (a carriageway drawn by Q lies inside its edges and opens nothing: 國10's viaduct had no parapets, 2026-12-22)
+          if (st.strip.kind === 'mainline' && !(coversMain && !onIsland) && dy < 1.2 && u >= f.left - stripHalf - 2.0 && u <= f.outer + stripHalf + 2.0) {
             const qiF = f.i;
             if (u < 0) for (let m = Math.max(0, qiF - 3); m <= Math.min(Q.n - 1, qiF + 3); m++) Q.flags.noRailL[m] = 1;
             else for (let m = Math.max(0, qiF - 3); m <= Math.min(Q.n - 1, qiF + 3); m++) Q.flags.noRailR[m] = 1;
           }
+          const lap = st.strip.kind === 'mainline' ? 0.85 : 1.2;   // (as coversMain: from there on it is drawn, with its own rail)
           const [lx, lz] = st.point(i, st.cs.left[i]), pl = Q.project(lx, lz, s);
-          if (pl.u >= f.left - 1.2 && pl.u <= f.outer + 1.2) st.flags.noRailL[i] = 1;
+          if (pl.u >= f.left - lap && pl.u <= f.outer + lap) st.flags.noRailL[i] = 1;
           const [rx, rz] = st.point(i, st.cs.outer[i]), pr = Q.project(rx, rz, s);
-          if (pr.u >= f.left - 1.2 && pr.u <= f.outer + 1.2) st.flags.noRailR[i] = 1;
+          if (pr.u >= f.left - lap && pr.u <= f.outer + lap) st.flags.noRailR[i] = 1;
         }
       }
     }
@@ -1126,7 +1132,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       R.noOppDraw = new Uint8Array(R.n);
       for (let i = 0; i < R.n; i++) {
         if (R.shadow[i] || R.flags.skipSurface[i] || R.kind[i] === 0) continue;
-        if ((R.id === 'highway' && R.s[i] < 5800) || (R.id === 'highway-north' && R.s[i] > 18700)) continue;
+        if ((R.id === 'highway' && R.s[i] < 5800) || (R.id === 'highway-north' && R.s[i] > 18700 + hwnShift)) continue;
         const nearMains = nearSamples(R.x[i], R.z[i], 48, (M, j) => !M.full && M.strip.kind === 'mainline' && !M.flags.skipSurface[j] && Math.abs(M.y[j] - R.y[i]) < 1.5);
         if (!nearMains.size) continue;
         let hasOppMain = R.cs.opp[i] < 0.98 && R.cs.opp[i] > 0.005;
@@ -1396,6 +1402,35 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       out.push({ road: r, s, u, f, d: Math.abs(u) });
     }
     return out.sort((p, q) => p.road.idx - q.road.idx || p.d - q.d);
+  }
+
+  // --- 中正一路 at 高雄交流道 (user 2026-12-22): 國道 opens out from its ramp there, 國道北上 already has
+  // its full width; the one that draws the road paves the other's lanes as well
+  {
+    const D = roads.find(r => r.id === 'highway'), N = roads.find(r => r.id === 'highway-north');
+    if (D && N) for (let i = 0; i < N.n; i++) {
+      if (N.kind[i] !== 0 || !N.flags.skipSurface[i] || (N.shadow[i] && N.shadowBy[i] !== D.idx) || N.data.names[N.data.samples.name[i]].name !== '中正一路') continue;
+      const p = D.project(N.x[i], N.z[i], null), k = D.indexAt(p.s);
+      if (Math.abs(p.u) > 4 || D.tx[k] * N.tx[i] + D.tz[k] * N.tz[i] > -0.8) continue;
+      if (!D.drawLeft) D.drawLeft = Float32Array.from(D.cs.left);
+      for (let q = Math.max(0, k - 2); q <= Math.min(D.n - 1, k + 1); q++) D.drawLeft[q] = Math.min(D.drawLeft[q], p.u - N.cs.outer[i]);
+    }
+  }
+
+  // --- a city street's sidewalk never crosses another road's pavement (user 2026-12-22: 中正一路,
+  // 五福 × 和平, 高雄交流道): open it where another road is drawn at the same level
+  const CITY = new Set(['中正一路', '五福一路', '和平一路']);
+  for (const R of roads) {
+    if (R.id !== 'highway' && R.id !== 'highway-north') continue;
+    for (let i = 0; i < R.n; i++) {
+      if (R.kind[i] !== 0 || !CITY.has(R.data.names[R.data.samples.name[i]].name) || R.flags.skipSurface[i]) continue;
+      for (const sd of [1, -1]) {
+        const arr = sd > 0 ? R.flags.noWalkR : R.flags.noWalkL;
+        if (arr[i]) continue;
+        const e = sd > 0 ? R.cs.outer[i] : R.cs.left[i];
+        if ([0.4, 1.75, 3.2].some(w => { const u = e + sd * w; return roadsAt(R.x[i] - R.tz[i] * u, R.z[i] + R.tx[i] * u, R.y[i], { margin: 0.2, exclude: R, dy: 0.8 }).some(c => !c.road.flags.skipSurface[c.f.i]); })) arr[i] = 2;
+      }
+    }
   }
 
   // --- bypasses (user 2026-12-21): where a route is one-way (samples.oneway) its other direction
