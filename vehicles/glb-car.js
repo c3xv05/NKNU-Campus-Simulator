@@ -1,12 +1,17 @@
 // Cars modelled in Blender (vehicles/*/blender) and shown in the game. The caller's procedural mesh is the
 // stand-in while the file loads, and stays if it cannot load. Every car of one model shares its geometry; parts
 // are merged into a few material groups, and a decimated single-piece copy is drawn from FAR_DISTANCE on.
+// A 'weave' material is drawn as carbon twill; CLEAR_COAT files get a lacquered metallic paint.
 // Blender names used: shell, glass, wheel_XX, wheel_XX_caliper, far (an optional "BB_" style prefix is ignored).
 
+import { carbonWeave } from './zx/zx-materials.js';
+
 const FAR_DISTANCE = 16;
+const CLEAR_COAT = /rmp4\.glb$/;   // the flagship's paint: deep metallic under lacquer (one car at a time, so the cost is small)
 const MODEL_YAW = Math.PI / 2;   // glTF +X nose -> game -Z
 const models = new Map();        // url -> { promise, model }
 let shared = null;
+export const carEnvironment = THREE => sharedMaterials(THREE).env;
 
 function canvas(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return c; }
 
@@ -37,13 +42,14 @@ function sharedMaterials(THREE) {
     solidGlass: std({ color: 0x0c1013, metalness: .3, roughness: .07, envMapIntensity: .8 }),
     tail: std({ color: 0x8a120e, emissive: 0xd81a10, emissiveIntensity: .75, roughness: .3 }),
     shadow: new THREE.MeshBasicMaterial({ color: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
-    paints: new Map(),
+    paints: new Map(), weave: std({ metalness: .15, roughness: .36, envMapIntensity: .8 }),
   };
+  carbonWeave(shared.weave);
   shared.shadow.map = shadow;
   return shared;
 }
 
-const groupOf = name => /paint$/.test(name) ? 'paint' : /glass$/.test(name) ? 'glass' : /(^|_)led$/.test(name) ? 'led' : /tail$/.test(name) ? 'tail'
+const groupOf = name => /weave$/.test(name) ? 'weave' : /paint$/.test(name) ? 'paint' : /glass$/.test(name) ? 'glass' : /(^|_)led$/.test(name) ? 'led' : /tail$/.test(name) ? 'tail'
   : /(bright|rim|lip|disc|lens|exhaust|carbon|caliper)$/.test(name) ? 'gloss' : 'matte';
 
 // meshes -> { group: BufferGeometry } with positions in `frame` coordinates; material colours become vertex colours
@@ -57,12 +63,12 @@ function mergeByGroup(THREE, meshes, frame) {
     const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Uint8Array(n * 3), I = n > 65535 ? new Uint32Array(m) : new Uint16Array(m);
     let a = 0, b = 0;
     for (const o of list) {
-      const p = o.geometry.attributes.position, q = o.geometry.attributes.normal, ix = o.geometry.index, c = o.material.color;
+      const p = o.geometry.attributes.position, q = o.geometry.attributes.normal, ix = o.geometry.index, c = o.material.color, ao = o.geometry.attributes.color;
       mat.multiplyMatrices(frame, o.matrixWorld); nm.getNormalMatrix(mat);
       for (let i = 0; i < p.count; i++) {
         v.fromBufferAttribute(p, i).applyMatrix4(mat).toArray(P, (a + i) * 3);
         v.fromBufferAttribute(q, i).applyMatrix3(nm).normalize().toArray(N, (a + i) * 3);
-        C[(a + i) * 3] = c.r * 255; C[(a + i) * 3 + 1] = c.g * 255; C[(a + i) * 3 + 2] = c.b * 255;
+        const k = ao ? 255 * ao.getX(i) : 255; C[(a + i) * 3] = c.r * k; C[(a + i) * 3 + 1] = c.g * k; C[(a + i) * 3 + 2] = c.b * k;   // baked occlusion, if any
       }
       const k = ix ? ix.count : p.count;
       for (let i = 0; i < k; i++) I[b + i] = a + (ix ? ix.getX(i) : i);
@@ -118,13 +124,15 @@ function load(THREE, file) {
   return e;
 }
 
-function install(THREE, g, model, colour) {
+function install(THREE, g, model, colour, clearCoat = false) {
   const M = sharedMaterials(THREE), ud = g.userData, hex = colour ?? model.paint;
   g.traverse(o => { if (o.isMesh && !o.geometry.userData.shared) { o.geometry.dispose(); for (const m of [o.material].flat()) { m.map?.dispose(); m.dispose(); } } });
   g.clear();
-  if (!M.paints.has(hex)) M.paints.set(hex, M.std({ color: hex, metalness: .42, roughness: .2, envMapIntensity: 1.15 }));
+  const key = clearCoat ? 'coat' + hex : hex;
+  if (!M.paints.has(key)) M.paints.set(key, clearCoat ? new THREE.MeshPhysicalMaterial({ envMap: M.env, color: hex, metalness: .55, roughness: .40, envMapIntensity: .95, clearcoat: 1, clearcoatRoughness: .04 })
+    : M.std({ color: hex, metalness: .42, roughness: .2, envMapIntensity: 1.15 }));
   const led = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf8f5ec, emissiveIntensity: ud.headMat?.emissiveIntensity ?? .4, roughness: .2 });
-  const mats = { paint: M.paints.get(hex), gloss: M.gloss, matte: M.matte, glass: M.glass, tail: M.tail, led };
+  const mats = { paint: M.paints.get(key), weave: M.weave, gloss: M.gloss, matte: M.matte, glass: M.glass, tail: M.tail, led };
   const add = (parent, set, far = false) => {
     for (const [k, geo] of Object.entries(set)) {
       const m = new THREE.Mesh(geo, far && k === 'glass' ? M.solidGlass : mats[k]);
@@ -149,8 +157,8 @@ function install(THREE, g, model, colour) {
 
 export function withGlbModel(THREE, g, file, colour) {
   if (typeof document === 'undefined') return g;
-  const e = load(THREE, file);
-  if (e.model) install(THREE, g, e.model, colour);
-  else e.promise.then(model => install(THREE, g, model, colour)).catch(err => console.warn('car model not loaded, keeping the simple one: ' + file, err));
+  const e = load(THREE, file), coat = CLEAR_COAT.test(file);
+  if (e.model) install(THREE, g, e.model, colour, coat);
+  else e.promise.then(model => install(THREE, g, model, colour, coat)).catch(err => console.warn('car model not loaded, keeping the simple one: ' + file, err));
   return g;
 }

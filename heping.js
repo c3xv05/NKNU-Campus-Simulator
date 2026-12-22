@@ -267,12 +267,19 @@ async function start(){
   built.mesh.position.set(x,0,z);built.mesh.rotation.y=heading;scene.add(built.mesh);return vcar;
  }
  function saveCar(){try{if(vcar)sessionStorage.setItem(PARK_KEY,JSON.stringify({vehicle:vcar.spec.id,color:vcar.color,x:vcar.x,z:vcar.z,yaw:vcar.yaw}));else sessionStorage.removeItem(PARK_KEY);}catch{}}
+ // Surroundings on the RMP4's centre display: heading up, the car in the middle.
+ function drawCarMap(g,w,h){
+  const x=player.position.x,z=player.position.z,s=1.9,near=ring=>ring.some(p=>Math.abs(p[0]-x)<190&&Math.abs(p[1]-z)<190);
+  g.save();g.fillStyle='#232a28';g.fillRect(0,0,w,h);g.translate(w/2,h/2);g.rotate(carMotion.heading);g.scale(s,s);g.translate(-x,-z);
+  for(const [rings,color] of [[data.road,'#6d7478'],[data.paths,'#454c4c'],[data.track,'#7a4a3e'],[data.buildings.map(b=>b.ring),'#3b4a52']]){g.fillStyle=color;g.beginPath();for(const ring of rings)if(near(ring)){ring.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();}g.fill();}
+  g.restore();
+ }
  function enterCar(){
   if(!vcar||aerial)return;if(riding)toggleRide();
   disposeCarCockpit();
   vcar.steerSmooth=0;
   driving=true;carMotion.speed=0;carMotion.heading=vcar.yaw;player.position.set(vcar.x,0,vcar.z);yaw=vcar.yaw;
-  carCockpit=createCockpit(THREE,vcar.spec,vcar.color??vcar.spec.paint??vcar.spec.colors?.[0]??0x5c6f78);
+  carCockpit=createCockpit(THREE,vcar.spec,vcar.color??vcar.spec.paint??vcar.spec.colors?.[0]??0x5c6f78,{drawMap:vcar.spec.eye?drawCarMap:undefined});
   scene.add(carCockpit.group);
   steeringWheel.setVisible(useCampusWheel());
   stop();
@@ -550,16 +557,17 @@ async function start(){
    camera.position.copy(cameraTarget);camera.lookAt(target);
   }else if(inCarCockpit){
    const sp=vcar.spec,eyeH=sp.bus?2.15:sp.id==='super-truck'?1.48:(sp.limited||sp.style==='sports'||sp.style==='supercar')?1.16:1.32;
-   const eyeY=player.position.y+eyeH;
-   camera.position.set(player.position.x,eyeY,player.position.z);
-   camera.lookAt(player.position.x-Math.sin(yaw)*Math.cos(pitch),eyeY-Math.sin(pitch),player.position.z-Math.cos(yaw)*Math.cos(pitch));
+   if(sp.eye){vcar.mesh.updateMatrixWorld(true);camera.position.copy(vcar.mesh.localToWorld(new THREE.Vector3(...sp.eye)));}   // the driver's seat of a car with its own cabin
+   else camera.position.set(player.position.x,player.position.y+eyeH,player.position.z);
+   const {x:eyeX,y:eyeY,z:eyeZ}=camera.position;
+   camera.lookAt(eyeX-Math.sin(yaw)*Math.cos(pitch),eyeY-Math.sin(pitch),eyeZ-Math.cos(yaw)*Math.cos(pitch));
    if(carCockpit){
     carCockpit.group.visible=true;
     carCockpit.group.position.copy(camera.position);
     carCockpit.group.rotation.order='YXZ';
     carCockpit.group.rotation.set(0,carMotion.heading,0);
     const gear=carMotion.speed<-.1?'R':Math.abs(carMotion.speed)<.05?'P':'D';
-    carCockpit.update({steer:vcar.steer,kmh:Math.abs(carMotion.speed)*3.6,limit:0,autopilot:false,gear,roadName:'和平校區',rain:false,night:dayNight.state.daylight<.45,dt});
+    carCockpit.update({steer:vcar.steer,kmh:Math.abs(carMotion.speed)*3.6,limit:0,autopilot:false,gear,roadName:'和平校區',rain:false,night:dayNight.state.daylight<.45,...(sp.eye?{laneKeep:false,clock:formatHour(dayNight.hour())}:{}),dt});
    }
   }else if(firstPerson()){
    if(carCockpit)carCockpit.group.visible=false;

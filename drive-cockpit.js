@@ -16,6 +16,8 @@
 // models keep the modern display cockpit above for now. Scooters use the retro cockpit (user's
 // choice of four styles, 2026-12-12): cream headset, chrome bar and round chrome-ringed dial.
 
+import { createRmp4Cabin, drawRmp4Info, drawRmp4Passenger } from './vehicles/rmp4-cabin.js';
+
 const MIRROR_FAR = 320;
 
 export function cockpitTrim(spec) {
@@ -28,6 +30,7 @@ export function cockpitTrim(spec) {
 }
 // Driver's eye height above the vehicle origin (sports & limited supercars sit lower).
 export function driverEyeHeight(spec) {
+  if (spec.eye) return spec.eye[1];
   const trim = cockpitTrim(spec);
   return trim === 'scooter' ? 1.55 : trim === 'bus' ? 2.35 : trim === 'super-truck' ? 1.48 : (trim === 'modern' || trim === 'rmp4') ? 1.16 : trim === 'sport' ? 1.05 : 1.25;
 }
@@ -217,15 +220,17 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
 
   // --- Displays -------------------------------------------------------------------------------
   const clusterSize = isScooter ? [256, 256]
-    : isRmp4 ? [640, 192]
+    : isRmp4 ? [1000, 300]
     : trim === 'standard' ? [512, 160] : [512, 176];
   const cluster = canvasTexture(...clusterSize);
   const matCluster = new THREE.MeshBasicMaterial({ map: cluster.tex, toneMapped: false });
-  const info = isScooter ? null : canvasTexture(...(trim === 'standard' || sport ? [256, 160] : [384, 224]));
+  const info = isScooter ? null : canvasTexture(...(isRmp4 ? [800, 320] : trim === 'standard' || sport ? [256, 160] : [384, 224]));
   const pods = sport ? canvasTexture(384, 128) : null;
   const matPods = pods ? new THREE.MeshBasicMaterial({ map: pods.tex, toneMapped: false }) : null;
   const chrono = isRmp4 ? canvasTexture(160, 160) : null;
   const matChrono = chrono ? new THREE.MeshBasicMaterial({ map: chrono.tex, toneMapped: false }) : null;
+  const passenger = isRmp4 ? canvasTexture(640, 160) : null;
+  const matPassenger = passenger ? new THREE.MeshBasicMaterial({ map: passenger.tex, toneMapped: false }) : null;
   const shiftLeds = [];   // sports & RMP4 trim: shift-light LEDs
   const matInfo = info ? new THREE.MeshBasicMaterial({ map: info.tex, toneMapped: false }) : null;
   const matGlass = new THREE.MeshPhongMaterial({ color: 0x000000, shininess: 120, specular: 0x888888, transparent: true, opacity: 0.18, depthWrite: false });
@@ -276,10 +281,39 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     return g;
   }
 
+  let lastKey = '', mapAt = 0, lastDraw = 0;
   let wheelPivot = null, barPivot = null, hudMesh = null, hud = null, rainMesh = null, rain = null;
   const wipers = [];
 
   if (isScooter) buildScooter(); else buildCabin();
+  if (isRmp4 && typeof document !== 'undefined') {   // pages that render no live mirrors (both campuses) show sky over ground, not black glass
+    const still = canvasTexture(8, 64), sky = still.ctx.createLinearGradient(0, 0, 0, 64);
+    for (const [t, c] of [[0, '#8fb0c4'], [.42, '#c9d5d8'], [.46, '#6f7f68'], [.60, '#66706a'], [1, '#4b4f51']]) sky.addColorStop(t, c);
+    still.ctx.fillStyle = sky; still.ctx.fillRect(0, 0, 8, 64); still.tex.needsUpdate = true;
+    for (const m of mirrors) { m.still = true; m.mat.map = still.tex; }
+  }
+
+  // RMP4: the modelled cabin takes the place of the built-in dashboard as soon as it has loaded; the live parts
+  // (mirrors, wipers, rain, head-up display, lights) stay.
+  let rmp4 = null, disposed = false;
+  const ready = !isRmp4 || typeof document === 'undefined' ? Promise.resolve(false) : createRmp4Cabin(THREE, spec.eye, {
+    screen_cluster: matCluster, screen_info: matInfo, screen_passenger: matPassenger, screen_clock: matChrono, ambient: matAmbient,
+  }, paintColor).then(c => {
+    if (disposed) return false;
+    for (const o of [...cabin.children]) {
+      if (o.isLight || o.userData.live) continue;
+      cabin.remove(o); o.traverse(m => m.geometry?.dispose());
+    }
+    wheelPivot = null; shiftLeds.length = 0;
+    for (let k = 0; k < 10; k++) {   // shift lights in the carbon arc at the top of the rim
+      const side = k % 2 ? 1 : -1, a = side * (0.13 + (k >> 1) * 0.075), m = new THREE.MeshBasicMaterial({ color: 0x1a1b1d, toneMapped: false });
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.0075, 0.0034, 0.002), m);
+      led.position.set(Math.sin(a) * 0.171, Math.cos(a) * 0.171, 0.0163); led.rotation.z = -a; c.face.add(led);
+      shiftLeds.push({ m, col: k < 4 ? 0x3fd47a : k < 8 ? 0xd8a84a : 0xd83434 });
+    }
+    cabin.add(c.group); rmp4 = c; lastKey = '';
+    return true;
+  }).catch(err => { console.warn('RMP4 cabin not loaded, keeping the simple one', err); return false; });
 
   // ============================================================================================
   // Lofted body across x (user 2026-12-12: no boxy handlebar covers). Each section is a
@@ -566,8 +600,8 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     buildWheel(wc, tilt, rimR, rimT);
 
     // --- A-pillars, headliner, sun visors -----------------------------------------------------
-    const roofY = isBus ? 0.42 : sport ? 0.242 : isSuperTruck ? 0.30 : 0.275, roofZ = isBus ? -0.75 : sport ? -0.42 : -0.44;
-    const baseY = isBus ? -0.36 : -0.18, baseZ = isBus ? -1.30 : isSuperTruck ? -1.22 : -1.06;
+    const roofY = isBus ? 0.42 : sport ? 0.242 : isRmp4 ? 0.135 : isSuperTruck ? 0.30 : 0.275, roofZ = isBus ? -0.75 : sport ? -0.42 : isRmp4 ? -0.53 : -0.44;
+    const baseY = isBus ? -0.36 : -0.18, baseZ = isBus ? -1.30 : isRmp4 ? -1.30 : isSuperTruck ? -1.22 : -1.06;
     for (const [x0, x1] of [[L + 0.02, L + 0.10], [R - 0.02, R - 0.10]]) {
       const p = beam([x0, baseY, baseZ], [x1, roofY, roofZ], isBus ? 0.09 : 0.075, 0.06, matPillar);
       cabin.add(p);
@@ -595,35 +629,27 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     }
 
     // --- Rear-view mirror (frameless, live) and exterior side mirrors (live) -------------------
-    const rearW = isBus ? 0.34 : 0.23, rearH = isBus ? 0.07 : 0.062;
-    const rearPos = [isBus ? 0.75 : cx + 0.02, roofY - (isBus ? 0.12 : 0.095), roofZ - 0.02];
+    const rearW = isBus ? 0.34 : isRmp4 ? 0.215 : 0.23, rearH = isBus ? 0.07 : isRmp4 ? 0.052 : 0.062;
+    const rearPos = isRmp4 ? [0.366, 0.052, -0.505] : [isBus ? 0.75 : cx + 0.02, roofY - (isBus ? 0.12 : 0.095), roofZ - 0.02];
     const rearStalk = beam([rearPos[0], roofY - 0.01, roofZ - 0.03], [rearPos[0], rearPos[1] + 0.02, rearPos[2] - 0.01], 0.018, 0.018, matBlackGloss);
     cabin.add(rearStalk);
     const rearCam = isBus ? [cx, 0.75, 9.8] : [cx, Math.max(0.05, (spec.h || 1.45) - eyeY), (spec.len || 4.6) * 0.5 + 0.2];
-    mirrorAssembly(cabin, { w: rearW, h: rearH, pos: rearPos, rotY: isBus ? -0.35 : -0.42, rotX: 0.22, camPos: rearCam, camYaw: 0, fov: 22, rear: !isBus, res: [256, 72] });
+    const rearMirror = mirrorAssembly(cabin, { w: rearW, h: rearH, pos: rearPos, rotY: isBus ? -0.35 : -0.42, rotX: 0.22, camPos: rearCam, camYaw: 0, fov: 22, rear: !isBus, res: [256, 72] });
+    rearMirror.userData.live = true;
 
-    const sideY = isBus ? -0.05 : isRmp4 ? -0.135 : -0.12, sideZ = isBus ? -1.0 : -0.86;
+    const sideY = isBus ? -0.05 : isRmp4 ? -0.109 : -0.12, sideZ = isBus ? -1.0 : isRmp4 ? -0.838 : -0.86;
     for (const sgn of [-1, 1]) {
-      const sx = sgn < 0 ? L - (isBus ? 0.30 : 0.14) : R + (isBus ? 0.30 : 0.14);
-      const sw = isBus ? 0.22 : isRmp4 ? 0.175 : 0.17, sh = isBus ? 0.30 : isRmp4 ? 0.095 : 0.10;
+      const sx = isRmp4 ? 0.37 + sgn * 1.083 : sgn < 0 ? L - (isBus ? 0.30 : 0.14) : R + (isBus ? 0.30 : 0.14);
+      const sw = isBus ? 0.22 : isRmp4 ? 0.178 : 0.17, sh = isBus ? 0.30 : isRmp4 ? 0.078 : 0.10;
       let housing;
-      if (isRmp4) {
-        // Streamlined teardrop metallic-burgundy GT mirror housing seated cleanly behind mirror glass (z <= -0.002)
-        housing = new THREE.Group();
-        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.112, 24, 16), matPaint);
-        cap.scale.set(1.02, 0.54, 0.36); cap.position.set(0, 0.002, -0.044); housing.add(cap);
-        const rim = slab(sw + 0.024, sh + 0.024, 0.022, 0.036, matPaint, 0.008);
-        rim.position.z = -0.008; housing.add(rim);
-        const arm = beam([sgn * -0.10, -0.055, -0.02], [0, -0.035, -0.025], 0.022, 0.032, matBlackGloss);
-        housing.add(arm);
-      } else {
+      if (!isRmp4) {   // the RMP4's mirror caps are part of its cabin file
         housing = slab(sw + 0.03, sh + 0.03, 0.08, 0.03, isBus ? matBlackGloss : matPaint, 0.01);
         housing.position.z = -0.01;
       }
       mirrorAssembly(cabin, {
-        w: sw, h: sh, pos: [sx, sideY, sideZ], rotY: sgn * -0.42, camPos: [sx + sgn * 0.12, sideY + (isBus ? 0 : 0.02), sideZ + 0.1], camYaw: sgn * 0.20, fov: isBus ? 34 : 24,
-        housing, res: isBus ? [96, 128] : [160, 96],
-      });
+        w: sw, h: sh, pos: [sx, sideY, sideZ], rotY: sgn * (isRmp4 ? -0.05 : -0.42), camPos: [sx + sgn * 0.12, sideY + (isBus ? 0 : 0.02), sideZ + 0.1], camYaw: sgn * 0.20, fov: isBus ? 34 : 24,
+        housing, res: isBus ? [96, 128] : isRmp4 ? [208, 92] : [160, 96],
+      }).userData.live = true;
     }
 
     if (isBus) {
@@ -646,12 +672,12 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     shade.ctx.fillStyle = sg; shade.ctx.fillRect(0, 0, 8, 128); shade.tex.needsUpdate = true;
     const shadeMesh = new THREE.Mesh(new THREE.PlaneGeometry(wsW, wsH), new THREE.MeshBasicMaterial({ map: shade.tex, transparent: true, depthWrite: false, toneMapped: false }));
     shadeMesh.position.set(...wsMid); shadeMesh.rotation.x = Math.atan2(wsTopZ - baseZ, wsTopY - baseY);
-    shadeMesh.renderOrder = 3; cabin.add(shadeMesh);
+    shadeMesh.renderOrder = 3; shadeMesh.userData.live = !isRmp4; cabin.add(shadeMesh);
 
     rain = canvasTexture(512, 256);
     rainMesh = new THREE.Mesh(new THREE.PlaneGeometry(wsW * 0.98, wsH * 0.98), new THREE.MeshBasicMaterial({ map: rain.tex, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
     rainMesh.position.set(wsMid[0], wsMid[1], wsMid[2] - 0.003); rainMesh.rotation.x = shadeMesh.rotation.x; rainMesh.renderOrder = 3; rainMesh.visible = false;
-    cabin.add(rainMesh);
+    rainMesh.userData.live = true; cabin.add(rainMesh);
 
     const wiperRoots = isBus ? [[cx - 0.85, 1], [cx + 0.85, -1]] : [[cx - 0.62, 1], [cx - 0.02, 1]];
     for (const [wx, dir] of wiperRoots) {
@@ -661,7 +687,7 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
       const armLen = isBus ? 0.95 : 0.58;
       const arm = box(armLen, 0.012, 0.014, matRubber); arm.position.set(dir * armLen * 0.5, 0, 0.012); piv.add(arm);
       const blade = box(armLen * 0.78, 0.008, 0.02, matRubber); blade.position.set(dir * armLen * 0.6, 0, 0.004); piv.add(blade);
-      cabin.add(piv);   // parked flat along the screen base, sweeping up the glass
+      piv.userData.live = true; cabin.add(piv);   // parked flat along the screen base, sweeping up the glass
       wipers.push({ piv, dir });
     }
 
@@ -670,7 +696,7 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
       hud = canvasTexture(256, 96);
       hudMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.50, 0.19), new THREE.MeshBasicMaterial({ map: hud.tex, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false }));
       hudMesh.position.set(isRmp4 ? 0.0 : 0.02, isRmp4 ? -0.105 : -0.19, -2.6); hudMesh.renderOrder = 10;
-      cabin.add(hudMesh);
+      hudMesh.userData.live = true; cabin.add(hudMesh);
     }
   }
 
@@ -1101,7 +1127,6 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
   // Display drawing
   const FONT = '"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif';
   const NUM = '"SF Pro Display","Helvetica Neue",Arial,sans-serif';
-  let lastKey = '', mapAt = 0, lastDraw = 0;
 
   function signBadge(g, x, y, r, limit) {
     g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = '#f6f4f0'; g.fill();
@@ -1114,7 +1139,7 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     if (isScooter) drawScooterRetro(s);
     else if (trim === 'standard') drawStandardCluster(s);
     else if (sport) { drawSportCluster(s); drawPods(s); }
-    else if (isRmp4) { drawRmp4Cluster(s); drawChrono(); }
+    else if (isRmp4) { drawRmp4Cluster(s); drawChrono(s.clock); }
     else drawModernCluster(s);
     cluster.tex.needsUpdate = true;
   }
@@ -1281,7 +1306,8 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
 
   // RMP4 Option A: classic central 9000+ RPM analog tachometer flanked by twin high-res digital displays.
   function drawRmp4Cluster(s) {
-    const { canvas, ctx: g } = cluster, w = canvas.width, h = canvas.height;
+    const { canvas, ctx: g } = cluster, w = 640, h = 192;   // laid out on 640 x 192, drawn sharper
+    g.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
     g.fillStyle = '#050608'; g.fillRect(0, 0, w, h);
     const cx = w / 2, cy = h / 2;
     const gold = '#d8b97c', red = '#e53935', fg = '#f2efe8', dim = '#899098';
@@ -1333,7 +1359,7 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
   }
 
   // Top-mounted bespoke brushed-metal mechanical chronograph clock for RMP4
-  function drawChrono() {
+  function drawChrono(clock) {   // hours and minutes follow the game's clock, the second hand the real one
     if (!chrono) return;
     const { canvas, ctx: g } = chrono, w = canvas.width, h = canvas.height, r = w / 2 - 4, cx = w / 2, cy = h / 2;
     const grd = g.createRadialGradient(cx, cy - r * 0.25, r * 0.08, cx, cy, r);
@@ -1350,8 +1376,9 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     }
     const now = new Date();
     const sec = now.getSeconds() + now.getMilliseconds() / 1000;
-    const min = now.getMinutes() + sec / 60;
-    const hr = (now.getHours() % 12) + min / 60;
+    const [h0, m0] = clock ? clock.split(':').map(Number) : [now.getHours(), now.getMinutes()];
+    const min = m0 + sec / 60;
+    const hr = (h0 % 12) + min / 60;
     const hand = (ang, len, width, col) => {
       g.save(); g.translate(cx, cy); g.rotate(ang - Math.PI / 2);
       g.strokeStyle = col; g.lineWidth = width; g.lineCap = 'round';
@@ -1383,6 +1410,7 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
 
   function drawInfo(s, withMap) {
     if (!info) return;
+    if (isRmp4) { drawRmp4Info(info, s, { trip: odo.trip, water: eng.waterT, oil: eng.oilT }, opts.drawMap, withMap); drawRmp4Passenger(passenger, s, eng); return; }
     const { canvas, ctx: g } = info, w = canvas.width, h = canvas.height, S = w / 384;
     const px = v => Math.round(v * S);
     if (isSuperTruck) {
@@ -1562,6 +1590,8 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
       shiftLeds.forEach((l, k) => l.m.color.setHex(eng.rpm > limitRpm ? (flash ? flashCol : 0x1a1b1d) : k < n ? l.col : 0x1a1b1d));
     }
     if (wheelPivot) wheelPivot.children[0].rotation.z = st.steer * (isBus ? 3.2 : 2.6);
+    if (rmp4) { rmp4.steer(st.steer * 2.6); rmp4.setNight(st.night); }
+    for (const m of mirrors) if (m.still) m.mat.color.setScalar(st.night ? 0.12 : 1);
     if (barPivot) barPivot.rotation.y = st.steer * 0.72;
 
     // Body motion: the cabin pitches under acceleration / braking and rolls in turns; the head
@@ -1613,7 +1643,7 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     matHeadliner.color.setScalar(trimTone); matPillar.color.setScalar(trimTone);
     if (!isSuperTruck) matDashSoft.color.setScalar(st.night ? 0.6 : 1);
     const dispTone = st.night ? 0.85 : 1;
-    matCluster.color.setScalar(dispTone); if (matInfo) matInfo.color.setScalar(dispTone); if (matPods) matPods.color.setScalar(dispTone); if (matChrono) matChrono.color.setScalar(dispTone);
+    matCluster.color.setScalar(dispTone); if (matInfo) matInfo.color.setScalar(dispTone); if (matPods) matPods.color.setScalar(dispTone); if (matChrono) matChrono.color.setScalar(dispTone); if (matPassenger) matPassenger.color.setScalar(dispTone);
 
     lastDraw += dt; mapAt += dt;
     if (lastDraw >= 0.08) {
@@ -1621,7 +1651,7 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
       const key = `${Math.round(eng.rpm / 60)}|${eng.gear}|${Math.round(st.accel)}|${Math.round(st.lateral)}|${st.kmh}|${st.limit}|${st.autopilot}|${st.gear}|${st.roadName}|${st.night}|${st.laneKeep}|${st.clock}|${st.next}|${st.remain}|${Math.round(st.power * 20)}`;
       const mapDue = mapAt >= 0.25;
       if (key !== lastKey) { drawCluster(st); drawHud(st); }
-      if (key !== lastKey || mapDue) { drawInfo(st, mapDue || !lastKey); if (isRmp4 && mapDue) drawChrono(); if (mapDue) mapAt = 0; }
+      if (key !== lastKey || mapDue) { drawInfo(st, mapDue || !lastKey); if (isRmp4 && mapDue) drawChrono(st.clock); if (mapDue) mapAt = 0; }
       lastKey = key;
     }
   }
@@ -1632,6 +1662,7 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
   function renderMirrors(renderer, scene, { hide = [], show = [], heading = 0, enabled = true } = {}) {
     if (!mirrors.length || !group.visible || !enabled) return;
     const m = mirrors[mirrorTurn++ % mirrors.length];
+    if (m.still) { m.still = false; m.mat.map = m.rt.texture; m.mat.color.setScalar(1); }
     group.updateMatrixWorld(true);
     tmpV.copy(m.camPos);
     if (isScooter) barPivot.localToWorld(tmpV); else cabin.localToWorld(tmpV);
@@ -1652,6 +1683,7 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
   }
 
   function dispose() {
+    disposed = true;
     for (const t of owned) t.dispose();
     group.traverse(o => {
       if (o.isMesh) {
@@ -1661,5 +1693,5 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     });
   }
 
-  return { group, update, renderMirrors, dispose, mirrors, trim, engine: eng };
+  return { group, update, renderMirrors, dispose, mirrors, trim, engine: eng, ready };
 }
