@@ -118,6 +118,7 @@ export function createRoadNetwork(roads,height,tags={},options={}) {
       const width=segment.startWidth+(segment.endWidth-segment.startWidth)*t,d=Math.hypot(x-a.x-dx*t,z-a.z-dz*t);
       // Compare distance to pavement, so a footpath cannot steal a main-road lane.
       const score=Math.max(0,d-width/2)+d*.001;
+      if(!(score<best)&&(segment.route.style.path||!(score<bestMotor)))continue;
       const delta=segment.b.h-a.h;
       const limit=slope=>delta===0?0:clamp(slope/delta,0,3)*delta;
       const ma=limit(a.gx*dx+a.gz*dz),mb=limit(segment.b.gx*dx+segment.b.gz*dz);
@@ -133,8 +134,11 @@ export function createRoadNetwork(roads,height,tags={},options={}) {
   const pavedContains=(options.pavedAreas||[]).map(a=>prepareRingContains(a.ring));
   const apronContains=options.apron?.ring?prepareRingContains(options.apron.ring):null;
   const apronHoles=(options.apron?.holes||[]).map(prepareRingContains);
+  // Thousands of small kerb triangles: only those in the point's 8 m cell are tested.
+  const edgeCells=new Map(),edgeCell=8;
+  for(const a of edgePavement)for(let iz=Math.floor(a.north/edgeCell);iz<=Math.floor(a.south/edgeCell);iz++)for(let ix=Math.floor(a.west/edgeCell);ix<=Math.floor(a.east/edgeCell);ix++){const k=ix*65536+iz,list=edgeCells.get(k);if(list)list.push(a);else edgeCells.set(k,[a]);}
   function onMotorRoad(x,z){
-    if(edgePavement.some(a=>x>=a.west&&x<=a.east&&z>=a.north&&z<=a.south&&ringDistance(x,z,a.ring)===0))return true;
+    if(edgeCells.get(Math.floor(x/edgeCell)*65536+Math.floor(z/edgeCell))?.some(a=>x>=a.west&&x<=a.east&&z>=a.north&&z<=a.south&&ringDistance(x,z,a.ring)===0))return true;
     if(filletContains.some(contains=>contains(x,z)))return true;
     if(pavedContains.some(contains=>contains(x,z)))return true;
     if(apronContains?.(x,z)&&!apronHoles.some(contains=>contains(x,z)))return true;
@@ -154,7 +158,7 @@ export function createRoadNetwork(roads,height,tags={},options={}) {
   }
 
   function fittedRoadSurfaceHeight(x,z) {
-    const cacheKey=x.toFixed(3)+','+z.toFixed(3);if(surfaceCache.has(cacheKey))return surfaceCache.get(cacheKey);
+    const cacheKey=Math.round(x*1000)*4194304+Math.round(z*1000),cached=surfaceCache.get(cacheKey);if(cached!==undefined)return cached;
     let total=0,value=0,motorTotal=0,motorValue=0,pathTotal=0,pathValue=0,motorPreference=0,coverage=0;let fx=0,fz=0,fh=0,fxx=0,fxz=0,fzz=0,fxh=0,fzh=0;
     const candidates=buckets.get(key(x,z))||[];
     // One continuous height field for every overlapping road, never a nearest-segment step.
@@ -188,7 +192,7 @@ export function createRoadNetwork(roads,height,tags={},options={}) {
   const localGrade=options.observedGrade===false||options.localFrontageGrade===false?null:createLocalRoadGrade(routes);
   const s06Grade=options.observedGrade===false||options.localFrontageGrade===false?null:createLocalRoadGrade(routes,s06FrontageGrade);
   const wencuiGrade=options.observedGrade===false||options.localFrontageGrade===false?null:createLocalRoadGrade(routes,wencuiDriveGrade);
-  const gradedAt=(x,z)=>(roadGrade?.sample(x,z).weight>0)||(localGrade?.sample(x,z).weight>0)||(s06Grade?.sample(x,z).weight>0)||(libraryGradeRef.grade?.sample(x,z).weight>0)||(wencuiGrade?.sample(x,z).weight>0);
+  const gradedAt=(x,z)=>(roadGrade?.near(x,z)&&roadGrade.sample(x,z).weight>0)||(localGrade?.sample(x,z).weight>0)||(s06Grade?.sample(x,z).weight>0)||(libraryGradeRef.grade?.sample(x,z).weight>0)||(wencuiGrade?.sample(x,z).weight>0);
   const libraryGradeRef={grade:null};
   const gradePads=(options.gradeObstacles||[]).map(a=>({...a,west:Math.min(...a.ring.map(p=>p[0]))-3,east:Math.max(...a.ring.map(p=>p[0]))+3,north:Math.min(...a.ring.map(p=>p[1]))-3,south:Math.max(...a.ring.map(p=>p[1]))+3}));
   const siteLevels=createSiteLevels(height);

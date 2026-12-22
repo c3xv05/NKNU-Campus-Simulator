@@ -2,7 +2,7 @@ import * as THREE from './vendor/three/build/three.module.js';
 import {mountStats} from './dev-stats.js';
 import {registerOffline} from './offline.js';
 registerOffline();   // offline backup: pages opened once keep working without network (sw.js)
-import {mountAdaptiveQuality} from './adaptive-quality.js';
+import {mountAdaptiveQuality,pixelRatioRange} from './adaptive-quality.js';
 import {createAvatar} from './avatar.js';
 import {createScooter} from './scooter.js';
 import {mountCampusSwitcher} from './campus-switcher.js';
@@ -68,7 +68,7 @@ async function start(){
  await loadingStage('準備地面與道路…',52);
  const scene=new THREE.Scene();scene.background=new THREE.Color('#a4d8ec');scene.fog=new THREE.Fog('#a4d8ec',380,1000);
  const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,1300);
- const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.outputColorSpace=THREE.SRGBColorSpace;$('scene').append(renderer.domElement);const perfStats=mountStats(renderer);const quality=mountAdaptiveQuality(renderer,{maxRatio:Math.min(devicePixelRatio,1.5)});
+ const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;$('scene').append(renderer.domElement);const perfStats=mountStats(renderer);const quality=mountAdaptiveQuality(renderer,pixelRatioRange(1.5));
  const hemi=new THREE.HemisphereLight(0xffffff,0x6c8560,2.5);scene.add(hemi);
  const sun=new THREE.DirectionalLight(0xfff3d9,2.3);sun.position.set(-180,300,100);scene.add(sun);
  const material=color=>new THREE.MeshStandardMaterial({color,roughness:.9}),obstacles=[];

@@ -49,7 +49,7 @@ export function createLibraryJunctionGrade(routes,current,config=libraryJunction
  const cache=new Map(),centreOffset=s=>{const k=Math.round(s*4);if(cache.has(k))return cache.get(k);const sq=k/4;let sum=0,n=0;for(let i=-4;i<=4;i++){const w=5-Math.abs(i);sum+=piece(sq+i*c.smoothing/4)*w;n+=w;}
   const v=(sum/n-prepared(...pointAt(sq)))*smooth((sq-(c.start-c.smoothing/2))/(c.smoothing/2));cache.set(k,v);return v;};
  const reach=c.fade+1;
- function lane(x,z){let best=null;for(let i=1;i<P.length;i++){const p=P[i-1],q=P[i],dx=q.x-p.x,dz=q.z-p.z,l2=dx*dx+dz*dz||1,t=clamp(((x-p.x)*dx+(z-p.z)*dz)/l2,0,1),d=Math.hypot(x-p.x-dx*t,z-p.z-dz*t);if(!best||d<best.d)best={d,s:st[i-1]+t*(st[i]-st[i-1])};}
+ function lane(x,z){let best=null,limit=Infinity;for(let i=1;i<P.length;i++){const p=P[i-1],q=P[i],dx=q.x-p.x,dz=q.z-p.z,l2=dx*dx+dz*dz||1,t=clamp(((x-p.x)*dx+(z-p.z)*dz)/l2,0,1),ex=x-p.x-dx*t,ez=z-p.z-dz*t;if(ex*ex+ez*ez>limit)continue;const d=Math.hypot(ex,ez);if(!best||d<best.d){best={d,s:st[i-1]+t*(st[i]-st[i-1])};limit=d*d*(1+1e-9);}}
   if(!best||best.d>=reach||best.s<c.start-c.smoothing||best.s>c.end+c.smoothing)return{offset:0,weight:0,station:best?.s,distance:best?.d};const w=1-smooth((best.d-c.core)/(c.fade-c.core));return{offset:w?w*centreOffset(best.s):0,weight:w,station:best.s,distance:best.d};}
  const field=(x,z)=>prepared(x,z)+lane(x,z).offset;
  // Harmonic surface of a disc on a 1 m grid (SOR), rim values from the field it smooths. Discs apply in order, each

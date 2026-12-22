@@ -1,5 +1,22 @@
 # 新對話接續摘要
 
+## 2026-12-22（燕巢載入加速、平板畫質）
+
+- 使用者：「隨著內容變多 加載速度又慢下來了，而且我覺得我的 ipad pro m2 明明跑得動畫質卻沒有很好」。
+- **載入**：瓶頸是啟動時的幾何計算，不是下載（壓縮後約 3.4 MB）。同一台雲端機器（軟體繪圖）從超過 100 秒降到約 25 秒；實機秒數未測。
+  - `road-renderer.js` 土坡的 `skirtCuts` 判斷改用 `planar.js` `ringContains`（預先整理的環，只適用不會再被修改的環）；`landscape.js` 植栽過濾先比外框。這兩處原本最慢。
+  - `ringDistance`、`grade-grid.js`（數字區塊取代字串 Map）、`roads.js`（路緣三角形分格、快取鍵）、`road-grade-profile.js`、`library-junction-grade.js`、`terrain-calibration.js` 都是同結果的加速。
+  - 驗證：全場景 5,607 項雜湊（所有網格頂點、實例矩陣、走路高度取樣），除地表網格外與修改前逐位元相同。
+  - `road-ground.js` `cutRoadsFromGround`：不重疊的鋪面不再沿延長線切碎地表，相鄰三角形補齊共邊頂點（`conform`，不可拿掉：少了它歸燕食巢等處會出現髮絲透空）。地表頂點 129 萬 → 77 萬，表面高度不變；13 個地標上方視角透空都不高於允許值，多處變成 0。
+  - `index.html` 對大型資料與模組加 `preload`／`modulepreload`。
+- **畫質**（`adaptive-quality.js`）：
+  - 平板（觸控且螢幕短邊 ≥ 700）解析度上限 1.5 → 2 倍、燕巢陰影圖 1024 → 2048；從 1.5 倍開始，跑得動自動升。手機維持 1.5，和平與開車頁的桌機維持 1.5。
+  - 降解析度沒有讓畫面變快（瓶頸是繪製數量，或低耗電模式鎖 30 fps）就還原，不再停在 0.75 倍；舊的記憶值換鍵名後失效。`?quality=high` 可固定最高。
+  - 路面紋理 anisotropy 2 → 8。
+- 測試：新增 `tests/adaptive-quality.mjs`。`tests/drive-cockpit-browser.mjs` 在修改前就失敗（sedan cockpit `ready:false`），未處理。
+  - 同樣是修改前就有、未處理：`onboarding-browser` 卡在事件卡 YC_02 蓋住新手教學的「開始探索」按鈕；`drive-route-browser` 在雲端軟體繪圖下「autopilot did not stop at red」（可能與低幀率有關，未查明）。
+- 待確認：iPad 實機的載入秒數、流暢度與畫質。
+
 ## 2026-12-21（人群：排隊、發傳單、通勤人潮）
 
 - 使用者：「做人群場景（排隊、發傳單、通勤人潮）」。人群都是通用卡通路人，沒有真人、真實社團或店家；時段、人數、路線是模型近似，不是實測人流。

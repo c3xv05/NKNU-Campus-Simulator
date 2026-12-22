@@ -27,7 +27,7 @@ import { createAmbientAudio } from './ambient-audio.js';
 import { createCockpit, driverEyeHeight } from './drive-cockpit.js';
 import { mountDriveSettings, mountSteeringWheel } from './drive-controls.js';
 import { mountStats } from './dev-stats.js';
-import { mountAdaptiveQuality } from './adaptive-quality.js';
+import { mountAdaptiveQuality, pixelRatioRange } from './adaptive-quality.js';
 
 const MULTIPLIERS = [1, 2, 5, 10, 20];
 const KMH = 1 / 3.6;
@@ -161,9 +161,8 @@ function setupStart() {
 // Scene
 // ---------------------------------------------------------------------------------------------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 const perfStats = mountStats(renderer);
-const quality = mountAdaptiveQuality(renderer, { maxRatio: Math.min(devicePixelRatio, 1.5) });
+const quality = mountAdaptiveQuality(renderer, pixelRatioRange(1.5));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 $('scene').append(renderer.domElement);
