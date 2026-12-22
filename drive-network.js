@@ -40,7 +40,64 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
     roads.push(road);
   }
   const allStrips = [];
-  for (const st of interchanges ? interchanges.strips : []) {
+  const hwMain = roads.find(r => r.id === 'highway');
+  const extendStripHermite = (src, p0, t0, p1, t1, prepend) => {
+    const dist = Math.hypot(p1.x - p0.x, p1.z - p0.z);
+    const steps = Math.max(4, Math.round(dist / (interchanges.step || 4)));
+    const s = dist, ex = [], ez = [], ey = [], eg = [];
+    for (let k = prepend ? 0 : 1; k < (prepend ? steps : steps + 1); k++) {
+      const u = k / steps, u2 = u * u, u3 = u2 * u;
+      const h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
+      ex.push(h00 * p0.x + h10 * t0.x * s + h01 * p1.x + h11 * t1.x * s);
+      ez.push(h00 * p0.z + h10 * t0.z * s + h01 * p1.z + h11 * t1.z * s);
+      const sm = u2 * (3 - 2 * u);
+      ey.push(p0.y + (p1.y - p0.y) * sm);
+      eg.push(p0.g + (p1.g - p0.g) * sm);
+    }
+    return prepend
+      ? { ...src, x: [...ex, ...src.x], z: [...ez, ...src.z], y: [...ey, ...src.y], groundY: [...eg, ...src.groundY] }
+      : { ...src, x: [...src.x, ...ex], z: [...src.z, ...ez], y: [...src.y, ...ey], groundY: [...src.groundY, ...eg] };
+  };
+  for (const rawSt of interchanges ? interchanges.strips : []) {
+    let st = rawSt;
+    if (!singleRoute && hwMain && (st.id === '397131196-1674673371' || st.id === '277513832-1674673293')) {
+      const fFull = hwMain.frame(6268);
+      const latCenter = (fFull.ownA + fFull.ownB) / 2;
+      if (st.id === '397131196-1674673371') {
+        const n = st.x.length;
+        const dx = st.x[n - 1] - st.x[n - 2], dz = st.z[n - 1] - st.z[n - 2], l = Math.hypot(dx, dz) || 1;
+        const p0 = { x: st.x[n - 1], z: st.z[n - 1], y: st.y[n - 1], g: st.groundY[n - 1] };
+        const p1 = { x: fFull.x - fFull.tz * latCenter, z: fFull.z + fFull.tx * latCenter, y: fFull.y, g: fFull.groundY };
+        st = extendStripHermite(st, p0, { x: dx / l, z: dz / l }, p1, { x: fFull.tx, z: fFull.tz }, false);
+      } else {
+        const dx = st.x[1] - st.x[0], dz = st.z[1] - st.z[0], l = Math.hypot(dx, dz) || 1;
+        const p0 = { x: fFull.x + fFull.tz * latCenter, z: fFull.z - fFull.tx * latCenter, y: fFull.y, g: fFull.groundY };
+        const p1 = { x: st.x[0], z: st.z[0], y: st.y[0], g: st.groundY[0] };
+        st = extendStripHermite(st, p0, { x: -fFull.tx, z: -fFull.tz }, p1, { x: dx / l, z: dz / l }, true);
+      }
+    } else if (!singleRoute && st.id === '641603886-6041945693') {
+      const nextCd = interchanges.strips.find(x => x.id === '641603885-14028874855');
+      if (nextCd && nextCd.x.length > 3) {
+        const n = st.x.length, kT = 1;
+        const dx = st.x[n - 1] - st.x[n - 2], dz = st.z[n - 1] - st.z[n - 2], l = Math.hypot(dx, dz) || 1;
+        const dx2 = nextCd.x[kT + 1] - nextCd.x[kT], dz2 = nextCd.z[kT + 1] - nextCd.z[kT], l2 = Math.hypot(dx2, dz2) || 1;
+        const bridged = extendStripHermite(
+          st,
+          { x: st.x[n - 1], z: st.z[n - 1], y: st.y[n - 1], g: st.groundY[n - 1] },
+          { x: dx / l, z: dz / l },
+          { x: nextCd.x[kT], z: nextCd.z[kT], y: nextCd.y[kT], g: nextCd.groundY[kT] },
+          { x: dx2 / l2, z: dz2 / l2 },
+          false
+        );
+        st = {
+          ...bridged,
+          x: [...bridged.x, ...nextCd.x.slice(kT + 1)],
+          z: [...bridged.z, ...nextCd.z.slice(kT + 1)],
+          y: [...bridged.y, ...nextCd.y.slice(kT + 1)],
+          groundY: [...bridged.groundY, ...nextCd.groundY.slice(kT + 1)],
+        };
+      }
+    }
     const road = createRoute(stripRouteData(st, interchanges.step || 4), { terrain, network: true });
     // a bypass carries the route's own traffic (scooters too); interchange strips cars / buses only
     Object.assign(road, { id: 'ix:' + st.id, strip: st, full: false, idx: roads.length, allows: st.kind === 'bypass' ? ['scooter', 'car', 'bus'] : ['car', 'bus'], oneway: true });
@@ -693,7 +750,142 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       }
     }
   }
-  // --- strips against the routes: hidden where they run on a route at the same level ----------
+  // --- 燕巢交流道 & 台22×嘉保路 integration (user 2026-12-20): remove broken short stubs at 台22,
+  //     connect all Yanchao C-D & south connectors seamlessly, mark off-route Yanchao strips bgOnly,
+  //     keep all freeway mainlines continuous, and build realistic parallel acceleration/deceleration tapers.
+  if (!singleRoute) {
+    const hw = roads.find(r => r.id === 'highway'), hwn = roads.find(r => r.id === 'highway-north');
+    for (const st of roads) {
+      if (!st.full && st.strip.interchange === '燕巢交流道') st.bgOnly = true;
+    }
+    if (hw) {
+      const ebMain = roads.find(r => r.id === 'ix:277513832-1674673293');
+      const wbMain = roads.find(r => r.id === 'ix:397131196-1674673371');
+      if (ebMain && ebMain.n > 40) {
+        const p0 = hw.project(ebMain.x[0], ebMain.z[0], null);
+        const dy0 = hw.frame(Math.max(0, Math.min(hw.length, p0.s))).y - ebMain.y[0];
+        if (Math.abs(dy0) > 0.05 && Math.abs(dy0) < 2.0) {
+          for (let i = 0; i < 36; i++) {
+            const a = 1 - i / 36, w = a * a * (3 - 2 * a);
+            ebMain.y[i] += dy0 * w;
+          }
+        }
+      }
+      // Clean box & curb suppression where highway turns right off 台22 onto 嘉保路
+      for (let i = hw.indexAt(5160); i <= hw.indexAt(5200); i++) {
+        hw.flags.box[i] = 1; hw.flags.noWalkL[i] = 1;
+      }
+      // Keep 嘉保路 north (hw s=5320..5412) at full 2+2 width, then smoothly taper into the fork (5412..5476)
+      const iJ0 = hw.indexAt(5320), iJ1 = hw.indexAt(5412), iJ2 = hw.indexAt(5476);
+      const jL = hw.cs.left[iJ0], jO = hw.cs.outer[iJ0], jA = hw.cs.ownA[iJ0], jB = hw.cs.ownB[iJ0];
+      for (let i = iJ0; i <= iJ2; i++) {
+        const t = i <= iJ1 ? 0 : (i - iJ1) / Math.max(1, iJ2 - iJ1), w = 1 - t * t * (3 - 2 * t);
+        hw.cs.outer[i] = hw.cs.outer[i] + Math.max(0, jO - hw.cs.outer[i]) * w;
+        hw.cs.left[i] = hw.cs.left[i] + Math.min(0, jL - hw.cs.left[i]) * w;
+        hw.cs.ownA[i] = hw.cs.ownA[i] + Math.max(0, jA - hw.cs.ownA[i]) * w;
+        hw.cs.ownB[i] = hw.cs.ownB[i] + Math.max(0, jB - hw.cs.ownB[i]) * w;
+        hw.cs.opp[i] = Math.max(hw.cs.opp[i], w);
+      }
+      // Lock highway to full 6-lane 國10 width from s=6260 onward (handoff from wbMain + ebMain)
+      const iFullA = hw.indexAt(6260), iFullB = hw.indexAt(6284);
+      const refL = hw.cs.left[iFullB], refO = hw.cs.outer[iFullB], refA = hw.cs.ownA[iFullB], refB = hw.cs.ownB[iFullB];
+      for (let i = iFullA; i < iFullB; i++) {
+        hw.cs.outer[i] = refO; hw.cs.left[i] = refL;
+        hw.cs.ownA[i] = refA; hw.cs.ownB[i] = refB; hw.cs.opp[i] = 1;
+      }
+      // Gore markings on wbMain & ebMain at Yanchao physical noses
+      if (wbMain) {
+        wbMain.gores = wbMain.gores || [];
+        const fNoseW = hw.frame(6010), pW = wbMain.project(fNoseW.x, fNoseW.z, null);
+        wbMain.gores.push({ sStart: pW.s + 40, sNose: pW.s, dir: 1, side: 1, isExit: false, ramp: hw });
+      }
+      if (ebMain && hwn) {
+        ebMain.gores = ebMain.gores || [];
+        const fNoseE = hwn.frame(18532), pE = ebMain.project(fNoseE.x, fNoseE.z, null);
+        ebMain.gores.push({ sStart: pE.s - 40, sNose: pE.s, dir: 1, side: 1, isExit: true, ramp: hwn });
+      }
+    }
+    if (hwn) {
+      // Suppress the 24 m pop-out chunk on highway-north's right-turn corner at 台22×嘉保路 (s=19488..19532)
+      for (let i = hwn.indexAt(19488); i <= hwn.indexAt(19532); i++) {
+        hwn.flags.box[i] = 1; hwn.flags.noWalkL[i] = 1; hwn.flags.noWalkR[i] = 1;
+        if (hw && hwn.s[i] >= 19494 && hwn.s[i] <= 19526) {
+          hwn.flags.skipSurface[i] = 1; hwn.shadow[i] = 1; hwn.shadowBy[i] = hw.idx;
+        }
+      }
+      // Smooth highway-north south exit left-turn (s=18828..18892) from R=25 m to R>=38 m
+      const iA = Math.max(2, hwn.indexAt(18828)), iB = Math.min(hwn.n - 3, hwn.indexAt(18892));
+      for (let pass = 0; pass < 6; pass++) {
+        const nx = hwn.x.slice(iA, iB + 1), nz = hwn.z.slice(iA, iB + 1);
+        for (let k = 1; k < nx.length - 1; k++) {
+          const i = iA + k;
+          nx[k] = 0.25 * hwn.x[i - 1] + 0.5 * hwn.x[i] + 0.25 * hwn.x[i + 1];
+          nz[k] = 0.25 * hwn.z[i - 1] + 0.5 * hwn.z[i] + 0.25 * hwn.z[i + 1];
+        }
+        for (let k = 1; k < nx.length - 1; k++) { hwn.x[iA + k] = nx[k]; hwn.z[iA + k] = nz[k]; }
+      }
+      for (let i = Math.max(0, iA - 2); i <= Math.min(hwn.n - 1, iB + 2); i++) {
+        const a = Math.max(0, i - 1), b = Math.min(hwn.n - 1, i + 1);
+        const dx = hwn.x[b] - hwn.x[a], dz = hwn.z[b] - hwn.z[a], l = Math.hypot(dx, dz) || 1;
+        hwn.tx[i] = dx / l; hwn.tz[i] = dz / l;
+      }
+      for (let i = Math.max(1, iA - 2); i <= Math.min(hwn.n - 2, iB + 2); i++) {
+        const ds = Math.hypot(hwn.x[i + 1] - hwn.x[i - 1], hwn.z[i + 1] - hwn.z[i - 1]) || 1;
+        hwn.curv[i] = (hwn.tx[i - 1] * hwn.tz[i + 1] - hwn.tz[i - 1] * hwn.tx[i + 1]) / ds;
+      }
+      // Snap both south 嘉保路 connectors AND the SE C-D entrance ramp (1541008526) flush onto smoothed hwn
+      for (const [cid, atEnd, sAnchor] of [['ix:cn-6041945282-2152888118', true, 18871], ['ix:cn-6041945687-2152888118', false, 18877]]) {
+        const fJoin = hwn.frame(sAnchor);
+        const c = roads.find(r => r.id === cid);
+        if (!c || c.n < 16) continue;
+        const kEnd = atEnd ? c.n - 1 : 0;
+        const dx0 = fJoin.x - c.x[kEnd], dz0 = fJoin.z - c.z[kEnd], dy0 = fJoin.y - c.y[kEnd];
+        for (let k = 0; k < 16; k++) {
+          const i = atEnd ? c.n - 1 - k : k;
+          const a = 1 - k / 16, w = a * a * (3 - 2 * a);
+          c.x[i] += dx0 * w; c.z[i] += dz0 * w; c.y[i] += dy0 * w;
+        }
+        indexRoad(c);
+      }
+      const seA = roads.find(r => r.id === 'ix:1541008526-2152888116');
+      const seB = roads.find(r => r.id === 'ix:1541008526-14028874861');
+      if (seA && seB) {
+        const fSe = hwn.frame(18883);
+        const dx0 = fSe.x - seA.x[0], dz0 = fSe.z - seA.z[0], dy0 = fSe.y - seA.y[0];
+        const tot = seA.n - 1 + 12;
+        for (let i = 0; i < seA.n; i++) {
+          const a = 1 - i / tot, w = a * a * (3 - 2 * a);
+          seA.x[i] += dx0 * w; seA.z[i] += dz0 * w; seA.y[i] += dy0 * w;
+        }
+        for (let i = 0; i < Math.min(12, seB.n); i++) {
+          const a = 1 - (seA.n - 1 + i) / tot, w = a * a * (3 - 2 * a);
+          seB.x[i] += dx0 * w; seB.z[i] += dz0 * w; seB.y[i] += dy0 * w;
+        }
+        indexRoad(seA); indexRoad(seB);
+      }
+      // Level NE C-D exit ramp (1081659755) smoothly onto 嘉保路 northbound elevation
+      const neExit = roads.find(r => r.id === 'ix:1081659755-6041945693');
+      if (neExit && neExit.n > 28) {
+        for (let k = 0; k < 26; k++) {
+          const i = neExit.n - 1 - k;
+          const p = hwn.project(neExit.x[i], neExit.z[i], null);
+          const fh = hwn.frame(Math.max(0, Math.min(hwn.length, p.s)));
+          const a = 1 - k / 26, w = a * a * (3 - 2 * a);
+          neExit.y[i] += (fh.y - neExit.y[i]) * w;
+        }
+      }
+    }
+    // Remove all short stubs at 台22×嘉保路×義大路 ([-3718.5, 2334]) and phantom stubs at 燕巢 bridge
+    for (const Q of mainRoutes) {
+      for (const j of Q.junctions) {
+        const fj = Q.frame(j.s);
+        if (Math.hypot(fj.x - (-3718.5), fj.z - 2334.0) < 35) j.skipStub = true;
+        if (Q.id === 'highway-north' && (Math.abs(j.s - 18856) < 25 || Math.abs(j.s - 18964) < 25)) j.skipStub = true;
+      }
+    }
+  }
+
+  // --- strips against the routes: hidden where completely covered by a route at the same level -
   for (const st of roads) {
     if (st.full) continue;
     for (let i = 0; i < st.n; i++) {
@@ -708,7 +900,6 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
         if (u >= f.left - stripHalf * 0.5 && u <= f.outer + stripHalf * 0.5) st.flags.noMedian[i] = 1;
         const onIsland = f.island > 0.6 && !f.box && Math.abs(u) < f.island / 2 - 0.5;
         if (st.switchRamp) {
-          // Switchable Renwu ramps keep full solid asphalt across the entire climb/descent (iLeave..iJoin)
           if ((i <= st.iLeave || i >= st.iJoin) && dy < 0.15 && onPaved(f, u, -0.4)) {
             st.flags.skipSurface[i] = 1;
             if (st.shadowBy[i] < 0 || qi < st.shadowBy[i]) { st.shadow[i] = 1; st.shadowBy[i] = qi; }
@@ -728,12 +919,33 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
               for (let m = Math.max(0, qiF - 4); m <= Math.min(Q.n - 1, qiF + 4); m++) Q.flags.noRailL[m] = 1;
             }
             if (f.island > 0.6 && Math.abs(u) < f.island / 2 + stripHalf + 0.8 && Math.abs(u) > f.island / 2 - 4.5) {
-              // the island opens under the ramp for drawing only: a car may not cross it here (rampBox)
               for (let m = Math.max(0, qiF - 3); m <= Math.min(Q.n - 1, qiF + 3); m++) { if (!Q.flags.box[m]) Q.flags.rampBox[m] = 1; Q.flags.box[m] = 1; }
             }
           }
         } else {
-          if (dy < 1.2 && !onIsland && u >= f.left - 1.8 && u <= f.outer + 1.8) { st.flags.skipSurface[i] = 1; if (st.shadowBy[i] < 0 || qi < st.shadowBy[i]) { st.shadow[i] = 1; st.shadowBy[i] = qi; } }
+          // Freeway mainlines are NEVER chopped by narrower ramp/transition stretches:
+          // Q only covers a mainline strip where Q is full twin-carriageway AND contains both edges of st.
+          const parS = Math.abs(st.tx[i] * f.tx + st.tz[i] * f.tz);
+          const isYcMain = st.strip.id === '397131196-1674673371' || st.strip.id === '277513832-1674673293';
+          let coversMain;
+          if (isYcMain) {
+            coversMain = Q.id === 'highway' && s >= 6266;
+          } else if (st.strip.kind === 'mainline') {
+            coversMain = Q.id === 'highway' && Q.cs.opp[f.i] > 0.98 && u - stripHalf >= f.left - 0.85 && u + stripHalf <= f.outer + 0.85;
+          } else if (st.strip.kind === 'connector' || st.strip.id === '1541008526-2152888116' || parS < 0.68) {
+            coversMain = u >= f.left + 1.2 && u <= f.outer - 1.2;
+          } else {
+            coversMain = u - stripHalf >= f.left - 0.12 && u + stripHalf <= f.outer + 0.12;
+          }
+          if (dy < 1.2 && !onIsland && coversMain) {
+            st.flags.skipSurface[i] = 1;
+            if (st.shadowBy[i] < 0 || qi < st.shadowBy[i]) { st.shadow[i] = 1; st.shadowBy[i] = qi; }
+          }
+          if (st.strip.kind === 'mainline' && dy < 1.2 && u >= f.left - stripHalf - 2.0 && u <= f.outer + stripHalf + 2.0) {
+            const qiF = f.i;
+            if (u < 0) for (let m = Math.max(0, qiF - 3); m <= Math.min(Q.n - 1, qiF + 3); m++) Q.flags.noRailL[m] = 1;
+            else for (let m = Math.max(0, qiF - 3); m <= Math.min(Q.n - 1, qiF + 3); m++) Q.flags.noRailR[m] = 1;
+          }
           const [lx, lz] = st.point(i, st.cs.left[i]), pl = Q.project(lx, lz, s);
           if (pl.u >= f.left - 1.2 && pl.u <= f.outer + 1.2) st.flags.noRailL[i] = 1;
           const [rx, rz] = st.point(i, st.cs.outer[i]), pr = Q.project(rx, rz, s);
@@ -743,10 +955,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
     }
   }
 
-  // --- strips on other strips at their level (user 2026-12-20, route overview): a connector (surface
-  // street) on a ramp or mainline strip, and a ramp running inside a mainline strip's pavement (OSM
-  // draws the deceleration / acceleration lane as its own way beside the mainline) are drawn once,
-  // by the strip they run on.
+  // --- strips on other strips at their level ---------------------------------------------------
   const RANK = { mainline: 0, ramp: 1, connector: 2, bypass: 2 };
   for (const st of roads) {
     if (st.full || st.strip.kind === 'mainline') continue;
@@ -756,23 +965,299 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       const h = Math.max(-st.cs.left[i], st.cs.outer[i]);
       for (const [qi, [k]] of nearSamples(st.x[i], st.z[i], 40, (Q, j) => !Q.full && RANK[Q.strip.kind] < RANK[st.strip.kind] && !Q.shadow[j])) {
         const Q = roads[qi], { s, u, f } = locate(Q, st.x[i], st.z[i], k);
-        if (s < -2 || s > Q.length + 2 || Math.abs(st.y[i] - f.y) > (conn ? 1.0 : 0.5)) continue;
-        if (conn ? u >= f.left - 1.8 && u <= f.outer + 1.8 : u >= f.left + h * 0.5 && u <= f.outer - h * 0.5) {
+        if (s < -2 || s > Q.length + 2 || Math.abs(st.y[i] - f.y) > (conn ? 1.0 : 0.75)) continue;
+        const parS = Math.abs(st.tx[i] * f.tx + st.tz[i] * f.tz);
+        const inside = (conn || parS < 0.68)
+          ? (u >= f.left + 1.2 && u <= f.outer - 1.2)
+          : (u - h >= f.left - 0.12 && u + h <= f.outer + 0.12);
+        if (inside) {
           st.shadow[i] = 1; st.shadowBy[i] = qi; st.flags.skipSurface[i] = 1;
           break;
         }
       }
     }
-    // up to 3 samples on from a hidden run, a ramp centred on the same strip is hidden too (the run
-    // otherwise ends a few metres short where the ramp starts to leave)
-    if (conn) continue;
-    for (let pass = 0; pass < 2; pass++) for (let i0 = 0; i0 < st.n; i0++) {
-      const i = pass ? st.n - 1 - i0 : i0, prev = pass ? i + 1 : i - 1;
-      if (st.shadow[i] || prev < 0 || prev >= st.n || !st.shadow[prev]) continue;
-      for (let m = 0, j = i; m < 3 && j >= 0 && j < st.n && !st.shadow[j]; m++, j += pass ? -1 : 1) {
-        const Q = roads[st.shadowBy[prev]], p = Q.project(st.x[j], st.z[j], null), s = p.s, u = p.u, f = Q.frame(Math.max(0, Math.min(Q.length, s)));
-        if (s < -2 || s > Q.length + 2 || Math.abs(st.y[j] - f.y) > 0.5 || u < f.left || u > f.outer) break;
-        st.shadow[j] = 1; st.shadowBy[j] = Q.idx; st.flags.skipSurface[j] = 1;
+  }
+
+  // --- Universal real-world ramp acceleration/deceleration taper & barrier opening -------------
+  if (!singleRoute) {
+    const ensureDraw = r => {
+      if (!r.drawLeft) {
+        r.drawLeft = Float32Array.from(r.cs.left);
+        r.drawOuter = Float32Array.from(r.cs.outer);
+        r.trimL = new Uint8Array(r.n);
+        r.trimR = new Uint8Array(r.n);
+      }
+    };
+    const openHostRail = (M, iM, rightSide, span = 3) => {
+      const arr = rightSide ? M.flags.noRailR : M.flags.noRailL;
+      for (let m = Math.max(0, iM - span); m <= Math.min(M.n - 1, iM + span); m++) arr[m] = 1;
+    };
+    const trimSampleAgainst = (R, i, M, fM, uC, cosT, keepOppHalf = false) => {
+      const mL = M.drawLeft ? M.drawLeft[fM.i] : fM.left;
+      const mO = M.drawOuter ? M.drawOuter[fM.i] : fM.outer;
+      const curL = keepOppHalf ? Math.max(0, R.drawLeft[i]) : R.drawLeft[i], curO = R.drawOuter[i];
+      const uA = uC + curL * cosT, uB = uC + curO * cosT;
+      const uMin = Math.min(uA, uB), uMax = Math.max(uA, uB);
+      const onIsland = fM.island > 0.6 && !fM.box && Math.abs(uC) < fM.island / 2 - 0.3;
+      if (onIsland) return false;
+      const same1LRamp = !R.switchRamp && !R.full && M.full && Math.round(M.lanes[fM.i]) <= 1 && Math.round(R.lanes[i]) <= 1 && Math.abs(uC) < 1.8;
+      const tol = (R.switchRamp || R.full) ? 0.12 : (same1LRamp ? 1.85 : 0.65);
+      if (uMin >= mL - tol && uMax <= mO + tol) {
+        if (keepOppHalf) {
+          R.drawOuter[i] = Math.min(R.drawOuter[i], 0.22);
+          R.trimR[i] = 1; R.flags.noRailR[i] = 1;
+          return true;
+        }
+        R.flags.skipSurface[i] = 1; R.flags.noRailL[i] = 1; R.flags.noRailR[i] = 1; R.flags.noPier[i] = 1;
+        if (!R.full && !M.shadow[fM.i]) { R.shadow[i] = 1; R.shadowBy[i] = M.idx; }
+        const isMainlineHandoff = (!R.full && R.strip.kind === 'mainline') || (R.full && R.cs.opp[i] > 0.85);
+        if (!isMainlineHandoff) {
+          const edgeTuck = (uC >= (mL + mO) / 2 ? mO - 0.15 : mL + 0.15) - uC;
+          const uCollapsed = edgeTuck / (Math.abs(cosT) > 0.25 ? cosT : Math.sign(cosT || 1));
+          R.drawLeft[i] = uCollapsed - 0.05; R.drawOuter[i] = uCollapsed + 0.05;
+        }
+        return true;
+      }
+      if (uMin < mO + 0.28 && uMax > mO + tol && uMin > mL - 0.5) {
+        openHostRail(M, fM.i, true, 3);
+        const outW = uMax - mO, tuck = Math.min(0.22, outW * 0.3);
+        const targetIn = (mO - tuck - uC) / cosT;
+        if (cosT > 0) {
+          if (!keepOppHalf && targetIn > R.drawLeft[i]) { R.drawLeft[i] = Math.min(R.drawOuter[i] - 0.12, targetIn); R.trimL[i] = 1; R.flags.noRailL[i] = 1; }
+        } else {
+          if (targetIn < R.drawOuter[i]) { R.drawOuter[i] = Math.max(R.drawLeft[i] + 0.12, targetIn); R.trimR[i] = 1; R.flags.noRailR[i] = 1; }
+        }
+        return true;
+      }
+      if (uMax > mL - 0.28 && uMin < mL - tol && uMax < mO + 0.5) {
+        openHostRail(M, fM.i, false, 3);
+        const outW = mL - uMin, tuck = Math.min(0.22, outW * 0.3);
+        const targetIn = (mL + tuck - uC) / cosT;
+        if (cosT > 0) {
+          if (targetIn < R.drawOuter[i]) { R.drawOuter[i] = Math.max(R.drawLeft[i] + 0.12, targetIn); R.trimR[i] = 1; R.flags.noRailR[i] = 1; }
+        } else {
+          if (!keepOppHalf && targetIn > R.drawLeft[i]) { R.drawLeft[i] = Math.min(R.drawOuter[i] - 0.12, targetIn); R.trimL[i] = 1; R.flags.noRailL[i] = 1; }
+        }
+        return true;
+      }
+      return false;
+    };
+
+    // 1. Renwu switchable ramps: un-skip 18 samples (72 m) along the freeway deck to form a real
+    //    parallel acceleration/deceleration taper (0 -> 3.4 m), and place physical gore noses cleanly.
+    const hwRef = roads.find(r => r.id === 'highway');
+    for (const st of roads) {
+      if (!st.switchRamp) continue;
+      ensureDraw(st);
+      const hostFrom = st.fromRoute.shadow[st.fromRoute.indexAt(st.fromRoute.project(st.x[st.iLeave], st.z[st.iLeave], null).s)] && hwRef ? hwRef : st.fromRoute;
+      const pL0 = hostFrom.project(st.x[st.iLeave], st.z[st.iLeave], null), fL0 = hostFrom.frame(Math.max(0, Math.min(hostFrom.length, pL0.s)));
+      if (fL0.island <= 0.6) {
+        const TAP = 18, k0 = Math.max(1, st.iLeave - TAP);
+        for (let i = k0 - 1; i <= Math.min(st.n - 1, st.iLeave + 16); i++) {
+          const p = hostFrom.project(st.x[i], st.z[i], pL0.s), fM = hostFrom.frame(Math.max(0, Math.min(hostFrom.length, p.s)));
+          if (Math.abs(st.y[i] - fM.y) > 0.85) continue;
+          const cosT = st.tx[i] * fM.tx + st.tz[i] * fM.tz;
+          if (Math.abs(cosT) < 0.68) continue;
+          if (i >= k0 && i <= st.iLeave) st.flags.skipSurface[i] = 0;
+          trimSampleAgainst(st, i, hostFrom, fM, p.u, cosT);
+          if (i >= k0 && i <= st.iLeave && !st.flags.skipSurface[i]) {
+            const t = (i - k0 + 1) / (st.iLeave - k0 + 2), sm = t * t * (3 - 2 * t);
+            if (st.trimL[i]) {
+              const edgeU = ((p.u >= 0 ? fM.outer : fM.left) - p.u) / cosT;
+              const outW = Math.max(0.08, (st.drawOuter[i] - edgeU) * sm);
+              st.drawLeft[i] = edgeU - Math.min(0.22, outW * 0.3); st.drawOuter[i] = edgeU + outW;
+            } else if (st.trimR[i]) {
+              const edgeU = ((p.u >= 0 ? fM.outer : fM.left) - p.u) / cosT;
+              const outW = Math.max(0.08, (edgeU - st.drawLeft[i]) * sm);
+              st.drawOuter[i] = edgeU + Math.min(0.22, outW * 0.3); st.drawLeft[i] = edgeU - outW;
+            }
+          } else if (i === k0 - 1 && st.flags.skipSurface[i]) {
+            const uE = ((p.u >= 0 ? fM.outer - 0.15 : fM.left + 0.15) - p.u) / cosT;
+            st.drawLeft[i] = uE - 0.05; st.drawOuter[i] = uE + 0.05;
+          }
+        }
+        const iPhys = Math.min(st.n - 1, st.iLeave + 7), pPhys = hostFrom.project(st.x[iPhys], st.z[iPhys], pL0.s);
+        for (const g of hostFrom.gores || []) if (g.ramp === st && g.isExit) g.sNose = pPhys.s;
+      }
+      const hostTo = st.targetRoute.shadow[st.targetRoute.indexAt(st.targetRoute.project(st.x[st.iJoin], st.z[st.iJoin], null).s)] && hwRef ? hwRef : st.targetRoute;
+      const pJ0 = hostTo.project(st.x[st.iJoin], st.z[st.iJoin], null), fJ0 = hostTo.frame(Math.max(0, Math.min(hostTo.length, pJ0.s)));
+      if (fJ0.island <= 0.6) {
+        const TAP = 18, k1 = Math.min(st.n - 2, st.iJoin + TAP);
+        for (let i = Math.max(0, st.iJoin - 16); i <= k1 + 1; i++) {
+          const p = hostTo.project(st.x[i], st.z[i], pJ0.s), fM = hostTo.frame(Math.max(0, Math.min(hostTo.length, p.s)));
+          if (Math.abs(st.y[i] - fM.y) > 0.85) continue;
+          const cosT = st.tx[i] * fM.tx + st.tz[i] * fM.tz;
+          if (Math.abs(cosT) < 0.68) continue;
+          if (i >= st.iJoin && i <= k1) st.flags.skipSurface[i] = 0;
+          trimSampleAgainst(st, i, hostTo, fM, p.u, cosT);
+          if (i >= st.iJoin && i <= k1 && !st.flags.skipSurface[i]) {
+            const t = (k1 - i + 1) / (k1 - st.iJoin + 2), sm = t * t * (3 - 2 * t);
+            if (st.trimL[i]) {
+              const edgeU = ((p.u >= 0 ? fM.outer : fM.left) - p.u) / cosT;
+              const outW = Math.max(0.08, (st.drawOuter[i] - edgeU) * sm);
+              st.drawLeft[i] = edgeU - Math.min(0.22, outW * 0.3); st.drawOuter[i] = edgeU + outW;
+            } else if (st.trimR[i]) {
+              const edgeU = ((p.u >= 0 ? fM.outer : fM.left) - p.u) / cosT;
+              const outW = Math.max(0.08, (edgeU - st.drawLeft[i]) * sm);
+              st.drawOuter[i] = edgeU + Math.min(0.22, outW * 0.3); st.drawLeft[i] = edgeU - outW;
+            }
+          } else if (i === k1 + 1 && st.flags.skipSurface[i]) {
+            const uE = ((p.u >= 0 ? fM.outer - 0.15 : fM.left + 0.15) - p.u) / cosT;
+            st.drawLeft[i] = uE - 0.05; st.drawOuter[i] = uE + 0.05;
+          }
+        }
+        const iPhys = Math.max(0, st.iJoin - 7), pPhys = hostTo.project(st.x[iPhys], st.z[iPhys], pJ0.s);
+        for (const g of hostTo.gores || []) if (g.ramp === st && !g.isExit) g.sNose = pPhys.s;
+      }
+    }
+
+    // 2. Highway & highway-north stretches alongside active unshadowed mainline strips
+    for (const R of mainRoutes) {
+      if (!isHighwayId(R.id)) continue;
+      ensureDraw(R);
+      R.noOppDraw = new Uint8Array(R.n);
+      for (let i = 0; i < R.n; i++) {
+        if (R.shadow[i] || R.flags.skipSurface[i] || R.kind[i] === 0) continue;
+        if ((R.id === 'highway' && R.s[i] < 5800) || (R.id === 'highway-north' && R.s[i] > 18700)) continue;
+        const nearMains = nearSamples(R.x[i], R.z[i], 48, (M, j) => !M.full && M.strip.kind === 'mainline' && !M.flags.skipSurface[j] && Math.abs(M.y[j] - R.y[i]) < 1.5);
+        if (!nearMains.size) continue;
+        let hasOppMain = R.cs.opp[i] < 0.98 && R.cs.opp[i] > 0.005;
+        const sameMains = [];
+        for (const [mi, [k]] of nearMains) {
+          const M = roads[mi], { s: sM, u: uC, f: fM } = locate(M, R.x[i], R.z[i], k);
+          if (M.flags.skipSurface[fM.i] || M.shadow[fM.i]) continue;
+          if (sM < -2 || sM > M.length + 2 || Math.abs(R.y[i] - fM.y) > 1.1) continue;
+          const cosT = R.tx[i] * fM.tx + R.tz[i] * fM.tz;
+          if (cosT < -0.68) hasOppMain = true;
+          else if (cosT > 0.68) sameMains.push([M, fM, uC, cosT]);
+        }
+        if (hasOppMain && R.cs.opp[i] > 0.005) {
+          R.noOppDraw[i] = 1;
+          R.drawLeft[i] = Math.max(R.drawLeft[i], R.cs.ownA[i] - 1.6);
+        }
+        const keepOppHalf = !hasOppMain && R.cs.opp[i] > 0.5;
+        for (const [M, fM, uC, cosT] of sameMains) {
+          trimSampleAgainst(R, i, M, fM, uC, cosT, keepOppHalf);
+          if (R.flags.skipSurface[i]) break;
+        }
+      }
+      for (let i = 1; i < R.n; i++) {
+        if (R.flags.skipSurface[i - 1] && !R.flags.skipSurface[i] && !R.noOppDraw[i] && R.cs.opp[i] > 0.5) {
+          R.drawLeft[i - 1] = R.cs.left[i - 1];
+        } else if (!R.flags.skipSurface[i - 1] && R.flags.skipSurface[i] && !R.noOppDraw[i - 1] && R.cs.opp[i - 1] > 0.5) {
+          R.drawLeft[i] = R.cs.left[i];
+        }
+      }
+    }
+
+    // Hide the two split Yanchao north C-D ways now merged continuously into ix:641603886-6041945693
+    const cdMerged = roads.find(r => r.id === 'ix:641603886-6041945693');
+    if (cdMerged) {
+      for (const dupId of ['ix:641603885-6041945692', 'ix:641603885-14028874855']) {
+        const dup = roads.find(r => r.id === dupId);
+        if (dup) {
+          dup.flags.skipSurface.fill(1); dup.flags.noRailL.fill(1); dup.flags.noRailR.fill(1); dup.flags.noPier.fill(1);
+        }
+      }
+    }
+
+    // 3. All off-route ramps and secondary mainline merges against higher-priority roads
+    //    (surface connectors keep full lane width at intersection mouths instead of needle-tapering)
+    const stripOrder = r => (RANK[r.strip.kind] ?? 1) * 10 + (r.strip.interchange ? 0 : 5);
+    for (const R of roads) {
+      if (R.full || R.switchRamp || R.strip.kind === 'connector' || R.strip.id === '1541008526-2152888116') continue;
+      ensureDraw(R);
+      R.roadOffset = -0.003;
+      const rRank = RANK[R.strip.kind] ?? 1, rOrd = stripOrder(R);
+      for (let i = 0; i < R.n; i++) {
+        if (R.flags.skipSurface[i]) continue;
+        const nearH = nearSamples(R.x[i], R.z[i], 48, (M, j) => {
+          if (M === R || M.flags.skipSurface[j] || M.shadow[j] || Math.abs(M.y[j] - R.y[i]) >= 1.5) return false;
+          if (M.full) return rRank > 0 || !isHighwayId(M.id);
+          const mOrd = stripOrder(M);
+          return mOrd < rOrd || (mOrd === rOrd && M.idx < R.idx);
+        });
+        for (const [mi, [k]] of nearH) {
+          const M = roads[mi], { s: sM, u: uC, f: fM } = locate(M, R.x[i], R.z[i], k);
+          if (M.flags.skipSurface[fM.i] || M.shadow[fM.i]) continue;
+          if (sM < -2 || sM > M.length + 2 || Math.abs(R.y[i] - fM.y) > 1.45) continue;
+          const cosT = R.tx[i] * fM.tx + R.tz[i] * fM.tz;
+          if (Math.abs(cosT) < 0.68) continue;
+          const dy = fM.y - R.y[i];
+          if (Math.abs(dy) < 1.1) {
+            const ty = Math.abs(dy) / 1.1, wy = 1 - ty * ty * (3 - 2 * ty);
+            R.y[i] += dy * wy;
+          }
+          trimSampleAgainst(R, i, M, fM, uC, cosT);
+          if (R.flags.skipSurface[i]) break;
+        }
+      }
+      // Clean up isolated <= 3-sample orphan speckles sandwiched between hidden runs
+      let k = 0;
+      while (k < R.n) {
+        while (k < R.n && R.flags.skipSurface[k]) k++;
+        const a = k;
+        while (k < R.n && !R.flags.skipSurface[k]) k++;
+        if (a > 0 && k < R.n && k - a <= 3) {
+          for (let m = a; m < k; m++) {
+            R.flags.skipSurface[m] = 1; R.flags.noRailL[m] = 1; R.flags.noRailR[m] = 1;
+            if (R.shadow[a - 1]) { R.shadow[m] = 1; R.shadowBy[m] = R.shadowBy[a - 1]; }
+          }
+        }
+      }
+    }
+
+    // 4. End-of-visible-run smooth outer-edge Hermite taper (one-way ramp ends only; never chop twin carriageways)
+    const isOneWayRampAt = (R, idx) => !R.full || R.cs.opp[idx] < 0.5 || !!(R.noOppDraw && R.noOppDraw[idx]);
+    for (const R of roads) {
+      if (!R.drawLeft || R.switchRamp) continue;
+      let i = 0;
+      while (i < R.n) {
+        while (i < R.n && R.flags.skipSurface[i]) i++;
+        if (i >= R.n) break;
+        const a = i;
+        while (i < R.n && !R.flags.skipSurface[i]) i++;
+        const b = i - 1, runLen = b - a + 1;
+        if (runLen >= 4) {
+          if (isOneWayRampAt(R, a) && (R.trimL[a] || R.trimR[a]) && (R.drawOuter[a] - R.drawLeft[a]) > 0.55) {
+            const K = Math.min(16, Math.max(3, Math.floor(runLen * 0.42)));
+            const trimLeft = !!R.trimL[a];
+            for (let m = 0; m < K; m++) {
+              const idx = a + m, t = (m + 0.35) / K, sm = t * t * (3 - 2 * t);
+              const rawW = R.drawOuter[idx] - R.drawLeft[idx], oldTuck = Math.min(0.22, rawW * 0.23);
+              if (trimLeft) {
+                const edgeU = R.drawLeft[idx] + oldTuck, outW = Math.max(0.12, (R.drawOuter[idx] - edgeU) * sm);
+                R.drawLeft[idx] = edgeU - Math.min(0.22, outW * 0.3); R.drawOuter[idx] = edgeU + outW;
+              } else {
+                const edgeU = R.drawOuter[idx] - oldTuck, outW = Math.max(0.12, (edgeU - R.drawLeft[idx]) * sm);
+                R.drawOuter[idx] = edgeU + Math.min(0.22, outW * 0.3); R.drawLeft[idx] = edgeU - outW;
+              }
+            }
+            if (a > 0 && R.flags.skipSurface[a - 1]) {
+              const base = trimLeft ? R.drawLeft[a] : R.drawOuter[a];
+              R.drawLeft[a - 1] = base - 0.05; R.drawOuter[a - 1] = base + 0.05;
+            }
+          }
+          if (isOneWayRampAt(R, b) && (R.trimL[b] || R.trimR[b]) && (R.drawOuter[b] - R.drawLeft[b]) > 0.55) {
+            const K = Math.min(16, Math.max(3, Math.floor(runLen * 0.42)));
+            const trimLeft = !!R.trimL[b];
+            for (let m = 0; m < K; m++) {
+              const idx = b - m, t = (m + 0.35) / K, sm = t * t * (3 - 2 * t);
+              const rawW = R.drawOuter[idx] - R.drawLeft[idx], oldTuck = Math.min(0.22, rawW * 0.23);
+              if (trimLeft) {
+                const edgeU = R.drawLeft[idx] + oldTuck, outW = Math.max(0.12, (R.drawOuter[idx] - edgeU) * sm);
+                R.drawLeft[idx] = edgeU - Math.min(0.22, outW * 0.3); R.drawOuter[idx] = edgeU + outW;
+              } else {
+                const edgeU = R.drawOuter[idx] - oldTuck, outW = Math.max(0.12, (edgeU - R.drawLeft[idx]) * sm);
+                R.drawOuter[idx] = edgeU + Math.min(0.22, outW * 0.3); R.drawLeft[idx] = edgeU - outW;
+              }
+            }
+            if (b + 1 < R.n && R.flags.skipSurface[b + 1]) {
+              const base = trimLeft ? R.drawLeft[b] : R.drawOuter[b];
+              R.drawLeft[b + 1] = base - 0.05; R.drawOuter[b + 1] = base + 0.05;
+            }
+          }
+        }
       }
     }
   }

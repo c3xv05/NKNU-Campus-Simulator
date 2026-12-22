@@ -19,7 +19,7 @@ export function roadLabel(r) {
 }
 
 // Is the point (x, z, y) on the paved surface of road Q (within `pad` m of its edge and `dy` m height)?
-function onPaved(Q, x, z, y, i, pad, dy) {
+function onPaved(Q, x, z, y, i, pad, dy, useDraw = false) {
   const a = Math.max(0, i - 3), b = Math.min(Q.n - 2, i + 3);
   for (let k = a; k <= b; k++) {
     const dx = Q.x[k + 1] - Q.x[k], dz = Q.z[k + 1] - Q.z[k], L2 = dx * dx + dz * dz || 1;
@@ -30,7 +30,9 @@ function onPaved(Q, x, z, y, i, pad, dy) {
     const u = ((x - qx) * -dz + (z - qz) * dx) / L;
     const fr = Q.frame(Q.s[k] + f * L);
     if (fr.island > 0.6 && !fr.box && Math.abs(u) < fr.island / 2 - pad) continue;   // the planted island is not paved (unless opened)
-    if (u >= fr.left - pad && u <= fr.outer + pad && Math.abs(fr.y - y) <= dy) return true;
+    const qL = useDraw && Q.drawLeft ? Q.drawLeft[k] + (Q.drawLeft[k + 1] - Q.drawLeft[k]) * f : fr.left;
+    const qO = useDraw && Q.drawOuter ? Q.drawOuter[k] + (Q.drawOuter[k + 1] - Q.drawOuter[k]) * f : fr.outer;
+    if (u >= qL - pad && u <= qO + pad && Math.abs(fr.y - y) <= dy) return true;
   }
   return false;
 }
@@ -120,12 +122,14 @@ export function inspectNetwork(net) {
       let hit = -1;
       const nearEnd = !r.full && (r.s[i] < 40 || r.length - r.s[i] < 40);   // ramps fork and merge at their ends
       if (drawn(r, i) && !nearEnd) {
-        const f = r.frame(r.s[i]), half = (f.outer - f.left) / 2, cu = (f.outer + f.left) / 2;
+        const f = r.frame(r.s[i]);
+        const dL = r.drawLeft ? r.drawLeft[i] : f.left, dO = r.drawOuter ? r.drawOuter[i] : f.outer;
+        const half = (dO - dL) / 2, cu = (dO + dL) / 2;
         const cx = r.x[i] - r.tz[i] * cu, cz = r.z[i] + r.tx[i] * cu;   // centre of the paved width
         for (const [qi, [k]] of net.nearSamples(cx, cz, 45)) {
           if (qi === r.idx) continue;
           const Q = net.roads[qi]; if (!drawn(Q, k) || (!Q.full && (Q.s[k] < 40 || Q.length - Q.s[k] < 40))) continue;
-          if (onPaved(Q, cx, cz, r.y[i], k, -Math.min(1.5, half * 0.4), 1.0)) { hit = qi; break; }
+          if (onPaved(Q, cx, cz, r.y[i], k, -Math.min(1.5, half * 0.4), 1.0, true)) { hit = qi; break; }
         }
       }
       if (hit >= 0 && (start < 0 || hit === other) && (start < 0 || i - last <= 6)) { if (start < 0) { start = i; other = hit; } last = i; }

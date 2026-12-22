@@ -407,5 +407,12 @@ assert(net.roads.filter(r=>!r.full&&r.strip.kind!=='bypass').every(r=>!r.allows.
   assert(net.byId['surface-n10'].exitRamps.every(e=>e.side===-1)&&net.byId['surface-n10'].exitRamps.length===2,'unified Renwu inner-side ramps on 澄觀路');
   assert(net.byId['surface-n10'].switchZones.length>=4&&net.byId.surface.switchZones.length>=3,'unified cross-route switchZones');
   assert(net.byId['highway-north'].frame(19000).lanes>=1.95,'嘉保路 northbound must be 2 lanes');
+  // 燕巢交流道 integration (user 2026-12-20): off-route strips marked bgOnly (air wall),
+  // 國10 eastbound mainline aligned flush to highway deck, bridge phantom stubs suppressed.
+  const ycStrips=net.roads.filter(r=>!r.full&&r.strip.interchange==='燕巢交流道');
+  assert(ycStrips.length>=15&&ycStrips.every(r=>r.bgOnly===true),'燕巢 off-route strips must be bgOnly');
+  const ebMain=net.byId['ix:277513832-1674673293'],pEb=net.byId.highway.project(ebMain.x[0],ebMain.z[0],null);
+  assert(Math.abs(ebMain.y[0]-net.byId.highway.frame(pEb.s).y)<0.1,'國10 eastbound height step');
+  assert(net.byId['highway-north'].junctions.filter(j=>Math.abs(j.s-18856)<25||Math.abs(j.s-18964)<25).every(j=>j.skipStub),'燕巢 bridge stubs');
 }
 console.log('drive-route: ok highway',Math.round(route.length),'m; highway-north',Math.round(nr.length),'m; surface',Math.round(sr.length),'m',sr.signals.length,'signals; surface-n10',Math.round(n10.length),'m',n10.signals.length,'signals');
