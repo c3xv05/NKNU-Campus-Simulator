@@ -1,13 +1,13 @@
 // 由 scripts/set-developer-password.mjs 產生；只有加鹽雜湊，沒有密碼。
 export const CREDENTIALS={
  "owner": {
-  "salt": "cbe0e78e6d291dfd2877ef2733efde58",
+  "salt": "570192353b839f5a15eb2fe3d23905f7",
   "iterations": 600000,
-  "hash": "725b34d9fae2af17d6a8133e0dad21443dca2f4bdbbadc159bccd53e41c67045"
+  "hash": "eb8a874920d66a16f1931d2b45b067ddc4097d4bd031b0a4d477560c0887ea15"
  },
  "helper": {
-  "salt": "006a3aec2ade7d302ac64f2d425a3fa4",
+  "salt": "f75af93a5f42a9e7b7277e7121912195",
   "iterations": 600000,
-  "hash": "6b61f6f268cafc8dfaf1df11db6be35e485ba34bc82c61d0921e3849309d3d4a"
+  "hash": "d8edc265185efc6eaecb0f0e16c28dddbdace49973786d9b2e1f5bacae9ea22f"
  }
 };

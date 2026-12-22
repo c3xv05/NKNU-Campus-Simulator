@@ -23,7 +23,7 @@ const cars=()=>page.locator('#devVehicleDock [data-limited]').evaluateAll(a=>a.f
 const openTools=()=>page.evaluate("document.getElementById('devOrbRecords').click()"),closeTools=()=>page.evaluate("document.getElementById('devPanel').close()");
 // 訪客
 let v=await s();assert(!v.access&&v.allowed!=='rmp4'&&v.barred.includes('rmp4'),'visitor '+JSON.stringify(v));
-await login('0315',false);assert(!await shown('#devOrb'),'old PIN logged in');await page.evaluate("document.getElementById('devLogin').close()");
+await login('wrong',false);assert(!await shown('#devOrb'),'wrong password logged in');await page.evaluate("document.getElementById('devLogin').close()");
 // 協作者
 await login('test-helper-pass');assert(await shown('#devOrb'),'helper orb');
 let list=await cars();assert(list.length===8&&!list.includes('zx')&&!list.includes('rmp4'),'helper cars '+list);

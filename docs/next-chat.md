@@ -6,7 +6,7 @@
 - `developer-auth.js`：`owner`（站長）／`helper`（協作者），`isDeveloper()` 兩級皆真、`isOwner()` 限站長、`canUseLimited(spec)` 判斷限定車。`ownerOnly:true` 目前只有 ZX、RMP4；要增減就改車款資料。
 - 只給站長：開發者紀錄（影響交接）、校園事件頁 `story-events.html`、故事備忘連結、ZX、RMP4。其餘工具兩級相同。RMP4 也不再是湖底車庫訪客的「今日開放駕駛」車。
 - 換級別或登出時，收回不能用的車、清掉站長編輯中的紀錄。
-- 密碼：舊的明碼密碼已失效；`developer-credentials.js` 只有加鹽 PBKDF2 雜湊。更換用 `node scripts/set-developer-password.mjs owner|helper`，密碼本身不可寫進倉庫、Issue 或紀錄。
+- 密碼：由使用者自訂（同日，使用者知道是短密碼並接受）；程式不再有明碼，`developer-credentials.js` 只有加鹽 PBKDF2 雜湊。更換用 `node scripts/set-developer-password.mjs owner|helper`，密碼本身不可寫進倉庫、Issue 或紀錄。
 - 這仍是介面分級，不是安全機制（公開靜態網站）；真正的把關是 GitHub `main` 分支保護與合併權限，需使用者在 GitHub 設定。
 - 測試：`tests/developer-auth.mjs`、`tests/developer-roles-browser.mjs`；瀏覽器測試用 `tests/developer-credentials-fixture.js` 的測試密碼或 `setDeveloperRole('owner')`，不使用真正的密碼。
 
