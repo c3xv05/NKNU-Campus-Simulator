@@ -384,6 +384,12 @@ for s in (1, -1):
     boolean(gh, prism('swin', SIDE_WIN, 'y', s * W * .735, s * W * 1.4))
 boolean(gh, prism('wind', [(1.24, -.70*W), (1.24, .70*W), (0.20, .755*W), (0.20, -.755*W)], 'z', .5, 1.6))
 boolean(gh, prism('rwin', [(-1.02, -.44*W), (-1.02, .44*W), (-1.86, .33*W), (-1.86, -.33*W)], 'z', .7, 1.6))
+# engine deck under the rear window in dark trim, so no body colour shows behind the seats (2026-12-22)
+deck_pts = [(-.615, .82), (-.95, .82), (-1.50, .72), (-1.90, .61)]
+rear_deck = copy(body, 'ZX_rear_deck')
+boolean(rear_deck, prism('deckcut', [(x, -w * W) for x, w in deck_pts] + [(x, w * W) for x, w in deck_pts[::-1]], 'z', .74, 1.3, SATIN), 'INTERSECT')
+for i_ in range(len(rear_deck.data.materials)): rear_deck.data.materials[i_] = SATIN
+rear_deck.location.z += .003
 # two-tone (user 2026-12-13): gloss-black roof, A-pillars and window frames; rear buttresses stay body colour
 gh.data.materials.append(BLACK)
 for p_ in gh.data.polygons:
@@ -1176,6 +1182,10 @@ def open_doors(deg):
 
 # glTF export first (doors closed)
 if 'glb' in SHOTS:
+    # procedural node textures are not exported: give the glb a plain colour (the game draws the weave, zx-materials.js)
+    nt_ = CARBON.node_tree; b_ = nt_.nodes['Principled BSDF']
+    for l_ in list(b_.inputs['Base Color'].links): nt_.links.remove(l_)
+    b_.inputs['Base Color'].default_value = (*srgb('1b1c1e'), 1)
     bpy.ops.export_scene.gltf(filepath=f'{OUT}/ZX.glb', export_apply=True, export_yup=True)
 floor = studio()
 CABIN_LIT = False
