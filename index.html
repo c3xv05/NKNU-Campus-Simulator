@@ -853,7 +853,7 @@ addEventListener('keyup',event=>photoMode.keyup(event),{capture:true});
 // Offline note in the 🌗 menu: how much this device keeps for offline use.
 async function refreshOfflineNote(){const el=document.getElementById('offlineNote'),o=await offlineSummary();if(!o||!o.files){el.textContent='📥 離線備援：用網站版開過一次後，這台裝置會保留檔案，斷網也能開。';return;}el.textContent=`📥 離線備援：這台裝置已保留 ${o.files} 個檔案${o.mb?'（約 '+o.mb+' MB）':''}，斷網也能開啟開過的頁面。${o.online?'':' 目前離線中。'}`;}
 document.getElementById('envMenu').addEventListener('toggle',e=>{if(e.target.open)refreshOfflineNote();});
-const audio=createAmbientAudio(),ap=readAudioPref();audio.state.enabled=ap?ap.enabled:(settings.sound!==false);audio.setVolume(ap?ap.volume:(settings.volume??.6));
+let ownEngine=null;const audio=createAmbientAudio(),ap=readAudioPref();audio.state.enabled=ap?ap.enabled:(settings.sound!==false);audio.setVolume(ap?ap.volume:(settings.volume??.6));
 const soundToggle=document.getElementById('soundToggle'),soundVolume=document.getElementById('soundVolume');soundVolume.value=audio.state.volume;
 function refreshSound(){soundToggle.textContent=audio.state.enabled?'🔊 音效：開':'🔇 音效：關';soundToggle.setAttribute('aria-pressed',String(audio.state.enabled));}refreshSound();
 soundToggle.onclick=()=>{audio.setEnabled(!audio.state.enabled);if(audio.state.enabled)audio.start();saveSettings({sound:audio.state.enabled});saveAudioPref(audio.state.enabled,audio.state.volume);refreshSound();};
@@ -1023,13 +1023,14 @@ function frame(now){
   updateGuide(now);
   if(audio.running){const px=player.position.x,pz=player.position.z,walking=!drivingCar&&!motion.riding&&!aerial.enabled&&lastWalkSpeed>0;
    const lake=campus.water.reduce((m,l)=>Math.min(m,distanceToRing(px,pz,l.ring)),Infinity),kind=walking?groundKindAt(px,pz,player.position.y,campus,terrain,roadNetwork):null;
-   audio.update({dt,daylight:dayNight.state.daylight,indoor:view.indoor,height:tour.active?Math.max(0,tour.eye.y-walkHeight(tour.eye.x,tour.eye.z)):aerial.enabled?aerial.height:0,nearWater:lake<30?lake:null,walkSpeed:walking?lastWalkSpeed:0,ground:view.indoor||kind==='tile'?'tile':kind==='road'||roadNetwork.onMotorRoad(px,pz)||siteDetails.sidewalkAt(px,pz)!=null?'road':'soft',vehicle:drivingCar?'car':motion.riding?'scooter':null,speed:motion.speed});}
+   audio.update({dt,daylight:dayNight.state.daylight,indoor:view.indoor,height:tour.active?Math.max(0,tour.eye.y-walkHeight(tour.eye.x,tour.eye.z)):aerial.enabled?aerial.height:0,nearWater:lake<30?lake:null,walkSpeed:walking?lastWalkSpeed:0,ground:view.indoor||kind==='tile'?'tile':kind==='road'||roadNetwork.onMotorRoad(px,pz)||siteDetails.sidewalkAt(px,pz)!=null?'road':'soft',vehicle:drivingCar?(drivingCar.mesh.userData.updateSound?null:'car'):motion.riding?'scooter':null,speed:motion.speed});}
   if(dayNight.state.mode==='real'&&now>(frame.clockAt||0)){frame.clockAt=now+15000;document.getElementById('timeNow').textContent='目前校園時間 '+formatHour(dayNight.hour())+'（依你的裝置時鐘）';}
  }
  // Campus name boards would show through walls from an interior eye view.
  const indoorEye=(view.indoor&&firstPerson())||lakeGarage.underground(player.position.x,player.position.z,player.position.y);for(const label of labelMeshes)label.visible=!indoorEye&&Math.hypot(label.position.x-viewCenter.x,label.position.z-viewCenter.z)<110;
  if(active&&!tour.active&&!photoMode.active)updateIndoorView();
  for(const c of garageCars.cars){c.mesh.userData.tickDoors?.(dt);c.mesh.userData.setDaylight?.(dayNight.state.daylight);}
+ {const own=drivingCar?.mesh.userData.updateSound?drivingCar.mesh.userData:null;if(ownEngine&&ownEngine!==own)ownEngine.muteSound();ownEngine=own;if(own&&audio.running)own.updateSound(audio.bus,dt,view.first);}
  if(drivingCar?.mesh.userData.updateScreen){const p=player.position,road=roadUnder(p);drivingCar.mesh.userData.updateScreen({kmh:motion.speed*3.6,daylight:dayNight.state.daylight,hour:dayNight.hour(),x:p.x,z:p.z,heading:drivingCar.yaw,roads:carMapRoads(),roadId:road.id,roadName:road.name,gateDistance:Math.hypot(p.x+268.2,p.z-525.5),firstPerson:view.first,volume:audio.state.enabled?audio.state.volume:0},dt);}
  const eye=firstPerson()&&!photoMode.active,inCarCockpit=!!drivingCar&&eye,ownCabin=!!drivingCar?.spec.ownCockpit;avatar.group.visible=!eye&&(!drivingCar||ownCabin)&&(!photoMode.active||photoMode.state.showAvatar);
  if(ownCabin)avatar.setSeated(true);avatar.backpack.visible=!avatar.isSeated();   // ZX: the driver stays visible in the seat (open roof, glass)
