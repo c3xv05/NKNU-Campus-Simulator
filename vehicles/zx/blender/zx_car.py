@@ -365,8 +365,8 @@ for s in (1, -1):
         c = prim('cylinder', 'arch', SATIN, loc=(wx, s * W * 1.02, R - .005), rot=(math.pi/2, 0, 0), vertices=64, radius=R + .05, depth=.64)
         boolean(body, c, transfer=True)   # dark wheel wells
     intake = prism('intake', [(-0.66, .40), (-1.00, .43), (-1.02, .72), (-0.64, .80)], 'y',
-                   s * W * .80, s * W * 1.4, MESH)
-    boolean(body, intake)
+                   s * W * .80, s * W * 1.4, SATIN)
+    boolean(body, intake, transfer=True)   # dark duct walls
 # front intake, rear lamp slot, exhaust ports
 boolean(body, prism('fintake', [(2.0, -.56), (2.0, .56), (2.5, .60), (2.5, -.60)], 'z', .17, .31, MESH))
 for pts_, ax_, a0_, a1_ in LAMP_CUTS:
