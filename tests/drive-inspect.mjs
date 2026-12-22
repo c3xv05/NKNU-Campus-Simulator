@@ -23,10 +23,9 @@ assert(issues.filter(it=>it.kind==='grade'&&it.detail.includes('校門')).every(
 const bad=issues.filter(it=>(it.kind==='dangling'||it.kind==='overlap')&&it.level>=2);
 assert(!bad.length,'dangling / overlapping roads '+JSON.stringify(bad.map(it=>[it.kind,it.road,it.s0|0])));
 // user 2026-12-22: 國道 and 國道北上 share one 中正一路 / 五福一路 — never two roads side by side, and
-// the road that is drawn paves the lanes of both (known corners, not changed: 燕巢 台22 × 嘉保路 and
-// the bend at the Heping gate).
+// the road that is drawn paves the lanes of both (known corner, not changed: 燕巢 台22 × 嘉保路).
 assert(!issues.some(it=>it.kind==='twin'&&it.level>=2),'same street drawn twice '+JSON.stringify(issues.filter(it=>it.kind==='twin')));
-const known=[[-3680,2470,170],[-8674,17369,25]];
+const known=[[-3680,2470,170]];
 const bare=issues.filter(it=>it.kind==='unpaved'&&it.level>=2&&!known.some(([x,z,d])=>Math.hypot(it.x-x,it.z-z)<d));
 assert(!bare.length,'own lanes without pavement '+JSON.stringify(bare));
 const conns=J('routes/interchanges.json').strips.filter(s=>s.kind==='connector');

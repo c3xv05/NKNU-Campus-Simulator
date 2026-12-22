@@ -219,11 +219,11 @@ export function createRoute(data, { terrain = null, network = false } = {}) {
       const e = lateral(j.i, g.x + g.dx * t0, g.z + g.dz * t0), side = e.u > 0 ? 1 : -1;
       const sn = Math.max(0.42, Math.abs(g.dx * -tz[e.i] + g.dz * tx[e.i])), cn = g.dx * tx[e.i] + g.dz * tz[e.i];
       if (!g.start) boxHalf = Math.max(boxHalf, Math.abs(s[e.i] - raw.s) + g.half / sn + 0.5);
-      j.legsGeo.push({ rel: raw.legs[raw.legSpec.indexOf(g)], side, dx: g.dx, dz: g.dz, x0: g.x, z0: g.z, t0, sn, cn, len: g.len, crossHalf: g.half, oneway: g.oneway || 0 });
+      j.legsGeo.push({ corner: g.corner, rel: raw.legs[raw.legSpec.indexOf(g)], side, dx: g.dx, dz: g.dz, x0: g.x, z0: g.z, t0, sn, cn, len: g.len, crossHalf: g.half, oneway: g.oneway || 0 });
       for (let k = Math.max(0, j.i - 40); k <= Math.min(n - 1, j.i + 40); k++) for (const sd of [1, -1]) {
         const u = sd > 0 ? cs.outer[k] + 1.75 : cs.left[k] - 1.75, px = x[k] - tz[k] * u, pz = z[k] + tx[k] * u;
         const al = (px - g.x) * g.dx + (pz - g.z) * g.dz, la = Math.abs((px - g.x) * -g.dz + (pz - g.z) * g.dx);
-        if (al > 0 && al < g.len && la < g.half + CROSS_WALK) (sd > 0 ? fl.noWalkR : fl.noWalkL)[k] = 1;
+        if (al > 0 && al < g.len && la < g.half + (g.corner ?? CROSS_WALK)) (sd > 0 ? fl.noWalkR : fl.noWalkL)[k] = 1;
       }
       if (raw.skipStub) continue;
       for (let t = t0; t < t0 + g.len + 2; t += 6) addPoint(g.x + g.dx * t, g.z + g.dz * t, g.half + CROSS_WALK + 1);
@@ -1252,6 +1252,30 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
           if (strip.s[i] > markFrom && onOther(px, pz, jy)) { strip.flags.skipSurface[i] = 1; strip.flags.noWalkL[i] = 1; strip.flags.noWalkR[i] = 1; }
         }
         buildRoadBody(B, strip, 0, strip.n - 1, ox, oz, inst, { under: true, markFrom: markFrom + 4 });
+        if (spec && leg.corner !== undefined) for (const sd of [1, -1]) {   // join its sidewalk to ours at the corner
+          const cut = sd > 0 ? strip.flags.noWalkR : strip.flags.noWalkL;
+          let a = 0; while (a < strip.n && cut[a]) a++;
+          if (a >= strip.n) continue;
+          const [ax, az] = strip.point(a, sd * ch), [bx2, bz2] = strip.point(a, sd * (ch + route.cs.sidewalk[j.i]));
+          let best = null;
+          for (let k = Math.max(0, j.i - 12); k <= Math.min(route.n - 1, j.i + 12); k++) {
+            const side = leg.side, off = side > 0 ? route.flags.noWalkR : route.flags.noWalkL;
+            if (off[k] || (k > 0 && off[k - 1] && k < j.i)) continue;
+            const e = side > 0 ? route.cs.outer[k] : route.cs.left[k], [px, pz] = route.point(k, e), [qx, qz] = route.point(k, e + side * route.cs.sidewalk[k]);
+            const d = Math.hypot(px - ax, pz - az);
+            if (!best || d < best.d) best = { d, px, pz, qx, qz, y: route.y[k] };
+          }
+          if (!best || best.d > 9) continue;
+          const ya = strip.y[a], up = (M, pts) => {
+            const v = pts.map(([x, y, z]) => M.vertex(x - ox, y, z - oz, 0, 1, 0));
+            M.quad(v[0], v[1], v[2], v[3]); M.quad(v[3], v[2], v[1], v[0]);
+          };
+          const h = 0.16;
+          up(B.walk, [[ax, ya + h, az], [bx2, ya + h, bz2], [best.qx, best.y + h, best.qz], [best.px, best.y + h, best.pz]]);
+          const cx = route.x[j.i], cz = route.z[j.i], low = 0.008;   // pavement up to the new kerb, just below ours
+          up(B.under, [[ax, ya + low, az], [best.px, best.y + low, best.pz], [cx, jy + low, cz], [cx, jy + low, cz]]);
+          up(B.curb, [[ax, ya, az], [ax, ya + h, az], [best.px, best.y + h, best.pz], [best.px, best.y, best.pz]]);
+        }
         // One-way street directional arrows (e.g. 河北一路 westbound 315 deg, 河南路 eastbound 135 deg)
         if (j.oneway && j.onewayDir != null) {
           const rad = j.onewayDir * Math.PI / 180;
@@ -1510,7 +1534,13 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
     function addSignList(list, dir) {
       for (const sg of list || []) {
         if (sg.s < route.s[i0] || sg.s >= route.s[i1] || sh[route.indexAt(sg.s)]) continue;
-        const f = route.frame(sg.s), yaw = Math.atan2(-f.tx * dir, -f.tz * dir);
+        // a street-name sign never stands in the mouth of a side street: on to the next sidewalk
+        let at = sg.s;
+        if (sg.kind === 'street' && route.junctions.some(j => j.legSpec && Math.abs(j.s - sg.s) < j.boxHalf)) {
+          const off = dir > 0 ? route.flags.noWalkR : route.flags.noWalkL, k0 = route.indexAt(sg.s);
+          for (let k = k0; k >= 0 && k < route.n && Math.abs(k - k0) < 12; k += dir) if (!off[k]) { at = route.s[k] + 0.5; break; }   // + 0.5: frame() must land on sample k
+        }
+        const f = route.frame(at), yaw = Math.atan2(-f.tx * dir, -f.tz * dir);
         const sgn = new THREE.Group();
         if (sg.kind === 'gantry' || sg.kind === 'exit') {
           const oneWay = f.opp < 0.5;

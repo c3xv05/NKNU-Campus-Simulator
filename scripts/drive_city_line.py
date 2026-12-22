@@ -22,15 +22,18 @@ LANES_WUFU = 2
 LANES_RAMP = 3
 LANE_W = 3.3
 ISLAND_MIN = 1.2
+GATE_TURN = (-8673.6, 17369.0)           # the turn from 和平一路 into the campus
+GATE_LENGTH = 60.0                       # m from the Heping gate where 國道北上 takes 國道's own bend
 
 # (x, z) = where the street meets 中正 / 五福 in OSM (moved onto the centre line along its bearing);
 # bearing clockwise from north, away from the junction; half = half road width.
 # box = zebra crossings before / after the junction centre (m, along the road, orthophoto);
 # `minor`: an unsignalled side street, the planted median stays closed.
-def _leg(x, z, brg, half=7.2, length=64, oneway=0, start=0):
+def _leg(x, z, brg, half=7.2, length=64, oneway=0, start=0, corner=None):
     leg = {'x': x, 'z': z, 'brg': brg, 'half': half, 'len': length}
     if oneway: leg['oneway'] = oneway     # 1 = away from the junction, -1 = towards it
     if start: leg['start'] = start        # m from the centre where its kerbs and zebra begin
+    if corner is not None: leg['corner'] = corner   # m of our sidewalk opened beside the street (default 3); the corner is paved
     return leg
 
 JUNCTIONS = [
@@ -55,6 +58,8 @@ JUNCTIONS = [
     {'name': '五福一路41巷', 'at': (-8655, 16948), 'legs': [_leg(-8654, 16951, 161, 3.5, oneway=1)], 'signal': True},
     # 五福 × 和平: its other two arms are drawn by the surface routes along 和平一路
     {'name': '和平一路', 'at': (-8799, 16997), 'legs': [_leg(-8802, 16997, 251), _leg(-8802, 16997, 342)], 'signal': True, 'skipStub': True, 'box': 19.0},
+    # 和平校門 (user 2026-12-22): 和平一路 runs straight on south, the routes turn off it to the gate
+    {'name': '和平校門', 'at': GATE_TURN, 'box': 15.8, 'legs': [_leg(-8677.6, 17368.6, 160.7, 5.6, corner=2.2)], 'signal': True},
 ]
 # 高雄交流道: every arm is an OSM ramp / connector strip or the other route
 RAMP_JUNCTIONS = {
@@ -152,6 +157,27 @@ def replace(route_id, pts, attrs, project, lon0, lat0):
     return head + mid + tail, ha + mat + ta
 
 
+def gate_bend(route_id, points, attrs):
+    """國道北上 leaves the Heping gate on 國道's bend, driven the other way (its own OSRM line wiggled up to
+    6 m off it, so the corner and its sidewalks were drawn twice). points: ~1 m apart, after twin_snap."""
+    if route_id != 'highway-north':
+        return points, attrs
+    T = json.loads((SRC.parents[1] / 'highway/route.json').read_text())['samples']
+    P = list(zip(T['x'], T['z']))[::-1]
+    bend, d = [P[0]], 0.0
+    for a, b in zip(P, P[1:]):
+        L = math.hypot(b[0] - a[0], b[1] - a[1])
+        n = max(1, round(L))
+        bend += [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(1, n + 1)]
+        d += L
+        if d >= GATE_LENGTH:
+            break
+    near = lambda q, m: min(range(m), key=lambda k: math.hypot(points[k][0] - q[0], points[k][1] - q[1]))
+    m = min(len(points), 200)
+    cut = near(bend[-1], m)
+    return bend[:-1] + points[cut:], [dict(attrs[near(q, m)], twin=1.0) for q in bend[:-1]] + attrs[cut:]
+
+
 def junctions(route_id, out, s, bearing_at):
     """The reviewed junction list as route.json junctions, by distance along this route."""
     res = []
@@ -168,7 +194,7 @@ def junctions(route_id, out, s, bearing_at):
             k = u / sn if abs(sn) > 0.3 else 0.0
             legs.append(round((g['brg'] - fwd + 180) % 360 - 180, 1))
             q = {'x': round(g['x'] - dx * k, 2), 'z': round(g['z'] - dz * k, 2), 'dx': round(dx, 5), 'dz': round(dz, 5), 'half': g['half'], 'len': g['len']}
-            for key in ('oneway', 'start'):
+            for key in ('oneway', 'start', 'corner'):
                 if key in g: q[key] = g[key]
             spec.append(q)
         j = {'s': round(s[i], 1), 'kind': 'urban', 'legs': legs, 'legSpec': spec, 'size': len(legs) + 2, 'signal': J.get('signal', False), 'place': J['name']}
@@ -187,7 +213,7 @@ def keep_junctions(old, out, s, fresh):
     res = []
     for j in old['junctions']:
         i = min(len(ox) - 1, round(j['s'] / step))
-        if j.get('legSpec') or (-8812 < ox[i] < -6900 and 16800 < oz[i] < 17290 and not (ox[i] < -8600 and oz[i] > 17030)):
+        if j.get('legSpec') or math.hypot(ox[i] - GATE_TURN[0], oz[i] - GATE_TURN[1]) < 20 or (-8812 < ox[i] < -6900 and 16800 < oz[i] < 17290 and not (ox[i] < -8600 and oz[i] > 17030)):
             continue
         k = min(range(len(out)), key=lambda q: math.hypot(out[q][0] - ox[i], out[q][1] - oz[i]))
         res.append(dict(j, s=round(s[k], 1)))

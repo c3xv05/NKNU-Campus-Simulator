@@ -435,6 +435,18 @@ assert(net.roads.filter(r=>!r.full&&r.strip.kind!=='bypass').every(r=>!r.allows.
     assert(a.length===1&&b.length===1&&a[0].signal&&b[0].signal,'signal junction '+place);
     for(let t=0;t<200;t+=5)assert(signalPhase(a[0],t).state===signalPhase(b[0],t).state,'two clocks at '+place);
   }
+  // Heping gate (user 2026-12-22: 修和平校門口的轉角): both directions on one bend, 和平一路 runs on
+  // south as the third arm, and no sidewalk of either route lies on the other's pavement
+  let bend=0;
+  for(let i=0;i<N.n&&N.s[i]<60;i++){
+    const p=D.project(N.x[i],N.z[i],null);bend++;
+    assert(Math.abs(p.u)<0.3,'gate bend lines apart '+p.u+' at '+N.s[i]);
+    assert(N.flags.skipSurface[i],'gate bend drawn twice at '+N.s[i]);
+  }
+  assert(bend>10,'gate bend samples '+bend);
+  const gD=D.junctions.filter(j=>j.place==='和平校門'),gN=N.junctions.filter(j=>j.place==='和平校門');
+  assert(gD.length===1&&gN.length===1&&gD[0].signal&&gN[0].signal&&gD[0].legsGeo.length===1,'gate junction');
+  for(let t=0;t<200;t+=5)assert(signalPhase(gD[0],t).state===signalPhase(gN[0],t).state,'two clocks at the gate');
   assert(D.junctions.find(j=>j.place==='大順三路').legsGeo.length===4&&D.junctions.find(j=>j.place==='凱旋路').legsGeo.length===3,'legs of the two large junctions');
 }
 console.log('drive-route: ok highway',Math.round(route.length),'m; highway-north',Math.round(nr.length),'m; surface',Math.round(sr.length),'m',sr.signals.length,'signals; surface-n10',Math.round(n10.length),'m',n10.signals.length,'signals');

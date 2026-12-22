@@ -26,7 +26,8 @@ function onPaved(Q, x, z, y, i, pad, dy, useDraw = false) {
   for (let k = a; k <= b; k++) {
     const dx = Q.x[k + 1] - Q.x[k], dz = Q.z[k + 1] - Q.z[k], L2 = dx * dx + dz * dz || 1;
     let f = ((x - Q.x[k]) * dx + (z - Q.z[k]) * dz) / L2;
-    if (f < -0.05 || f > 1.05) continue;
+    // outside a bend a point beside the shared node lies in neither segment's own strip
+    if (f < (k > 0 ? -0.4 : -0.05) || f > (k < Q.n - 2 ? 1.4 : 1.05)) continue;
     f = Math.max(0, Math.min(1, f));
     const L = Math.sqrt(L2), qx = Q.x[k] + dx * f, qz = Q.z[k] + dz * f;
     const u = ((x - qx) * -dz + (z - qz) * dx) / L;

@@ -1416,6 +1416,7 @@ def build(route_id):
     fine_attr = [dict(a, median=a.get('cityIsland', med_osm[i])) for i, a in enumerate(fine_attr)]
     sm, align_d = align_carriageway(route_id, sm, fine_attr)
     sm, fine_attr = twin_snap(route_id, sm, fine_attr)
+    sm, fine_attr = city.gate_bend(route_id, sm, fine_attr)
     out, out_attr = resample(sm, fine_attr, STEP)
 
     n = len(out)
