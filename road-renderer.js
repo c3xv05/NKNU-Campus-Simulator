@@ -5,6 +5,7 @@ import {roadMarkings} from './data/road-markings.js';
 import {junctionEdgeLines} from './data/junction-edge-lines.js';
 import {eachPlanTriangle} from './surface-plans.js';
 import {ringDistance} from './terrain.js';
+import {ringContains} from './planar.js';
 import {entranceMesh} from './data/entrance-mesh.js';
 import {routeSections,pavementIndex,SMOOTH_ENVELOPE,MARKING_CONTINUATIONS} from './pavement.js';
 // Original procedural pavement and orthophoto-verified markings; no external texture assets.
@@ -16,7 +17,7 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
   for(let i=0;i<image.data.length;i+=4){seed=(seed*1664525+1013904223)>>>0;const v=182+(seed%37);image.data[i]=v;image.data[i+1]=v;image.data[i+2]=v;image.data[i+3]=255;}
   context.putImageData(image,0,0);
   const texture=new THREE.CanvasTexture(textureCanvas);texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
-  texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=2;
+  texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=8;
   const asphalt=new THREE.MeshStandardMaterial({color:0x3d4248,map:texture,roughness:1,side:THREE.DoubleSide});
   const concrete=new THREE.MeshStandardMaterial({color:0xaaa99e,roughness:1,side:THREE.DoubleSide});
   const white=new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
@@ -56,8 +57,8 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
     // triangulated ground, without changing clipped terrain edge interpolation.
     const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz)||1,mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2;
     if(campus?.flowerbed&&ringDistance(mx,mz,campus.flowerbed.ring)<1.35)return;
-    if((campus?.skirtCuts||[]).some(r=>ringDistance(mx,mz,r)===0))return;
-    if(campusSiteLayout.levelAreas.some(a=>ringDistance(mx,mz,a.ring)===0)||elevatedCuts.some(a=>mx>=a.w&&mx<=a.e&&mz>=a.n&&mz<=a.s&&ringDistance(mx,mz,a.points)===0))return;
+    if((campus?.skirtCuts||[]).some(r=>ringContains(mx,mz,r)))return;
+    if(campusSiteLayout.levelAreas.some(a=>ringContains(mx,mz,a.ring))||elevatedCuts.some(a=>mx>=a.w&&mx<=a.e&&mz>=a.n&&mz<=a.s&&ringDistance(mx,mz,a.points)===0))return;
     const nx=-dz/l,nz=dx/l,plus=network.nearest(mx+nx,mz+nz),minus=network.nearest(mx-nx,mz-nz),sign=(plus?.d||0)>(minus?.d||0)?1:-1;
     const outer=p=>[p[0]+nx*sign*.85,p[1]+nz*sign*.85],oa=outer(a),ob=outer(b);
     const polygon=[a,b,ob,oa];

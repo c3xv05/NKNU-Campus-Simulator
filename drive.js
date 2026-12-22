@@ -27,7 +27,7 @@ import { createAmbientAudio } from './ambient-audio.js';
 import { createCockpit, driverEyeHeight } from './drive-cockpit.js';
 import { mountDriveSettings, mountSteeringWheel } from './drive-controls.js';
 import { mountStats } from './dev-stats.js';
-import { mountAdaptiveQuality } from './adaptive-quality.js';
+import { mountAdaptiveQuality, pixelRatioRange } from './adaptive-quality.js';
 
 const MULTIPLIERS = [1, 2, 5, 10, 20];
 const KMH = 1 / 3.6;
@@ -161,9 +161,8 @@ function setupStart() {
 // Scene
 // ---------------------------------------------------------------------------------------------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 const perfStats = mountStats(renderer);
-const quality = mountAdaptiveQuality(renderer, { maxRatio: Math.min(devicePixelRatio, 1.5) });
+const quality = mountAdaptiveQuality(renderer, pixelRatioRange(1.5));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 $('scene').append(renderer.domElement);
@@ -1104,7 +1103,7 @@ if ($('laneButton')) $('laneButton').onclick = () => { if (started && !car.passe
 try { if (sessionStorage.getItem('nknu-drive-lanekeep') === '0') car.laneKeep = false; } catch {}
 if ($('exitButton')) $('exitButton').onclick = exitToCampus;
 const hudToolsEl = document.querySelector('#hud .hud-tools') || $('hud');
-const driveSettings = mountDriveSettings(hudToolsEl);
+const driveSettings = mountDriveSettings(hudToolsEl, { quality });
 const steeringWheel = mountSteeringWheel({ showPedals: false });
 const useHighwayWheel = () => started && !car.done && !car.passenger && !car.spec?.scooter && !car.autopilot && driveSettings.getSettings().highway === 'wheel';
 $('minimap').onclick = () => toggleMinimapMode();
