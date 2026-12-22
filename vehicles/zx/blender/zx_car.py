@@ -1151,6 +1151,199 @@ else:
 if SCR != 'S4':
     cluster = quad('ZX_cluster', (.628, .40, .79), (0, -.13, 0), tilt(.20) * .044, screen_tex(f'{OUT}/tex-cluster.png', 'cluster'))
 
+# ------------------------------------------------------------------ centre console options (2026-12-22)
+# user: "sports car plus technology plus a collection of traditional keys", and the space between the seats was
+# still too empty. Both options are full-width consoles standing on the floor (ZX_CONSOLE):
+#   C0 the first narrow bridge, C1 cockpit, C2 dark glass panel (option only, see previews/26-console-options.jpg)
+# User's choice 2026-12-22: C1 with C2's status strip, then "fewer buttons and levers": one shift lever, four
+# keys and four toggles. The game redraws the strip and lights the keys (zx-screens.js createZxConsole), so the
+# atlas is drawn in neutral white; CELLS there must match the cell positions here.
+CONSOLE = os.environ.get('ZX_CONSOLE', 'C1')
+if CONSOLE != 'C0':
+    OLD = ('ZX_tunnel', 'ZX_spine', 'ZX_bridge', 'ZX_start_', 'ZX_guard_hinge', 'ZX_gate', 'ZX_lever_', 'ZX_knob', 'ZX_lower_deck',
+           'ZX_deck_glow', 'ZX_phone', 'ZX_cup', 'ZX_armrest')
+    for ob in [o for o in col.objects if o.name.startswith(OLD)]: bpy.data.objects.remove(ob)
+    GUN = principled('ZX_knob_gunmetal', '6a6c70', .3, 1.0)
+    KEYCAP = principled('ZX_console_key', '26282b', .5)
+    PAD = principled('ZX_pad_leather', '34353a', .5)
+
+    # ---- one atlas for every icon and readout: 8 columns x 4 rows, light on dark, slightly luminous
+    CELLS = {}
+    def console_atlas(path):
+        from PIL import Image, ImageDraw, ImageFont
+        S, C, R = 200, 8, 4
+        im = Image.new('RGB', (S * C, S * R), (5, 5, 6)); d = ImageDraw.Draw(im)
+        F = lambda s: ImageFont.truetype('/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc', s)
+        fg = acc = amb = (226, 224, 216)
+        def ln(p, c, w=9): d.line(p, fill=c, width=w, joint='curve')
+        def icon(k, x, y, c):   # drawn in a 200 x 125 area
+            P = lambda *q: [(x + a, y + b) for a, b in q]
+            if k == 'roof': ln(P((30, 95), (60, 60), (125, 60), (165, 95)), c); ln(P((70, 38), (118, 38)), c); ln(P((118, 24), (138, 38), (118, 52)), c)
+            if k == 'door': ln(P((40, 100), (150, 100)), c); ln(P((60, 96), (95, 25), (125, 30), (100, 96)), c)
+            if k == 'damper': ln(P((100, 18), (100, 40)), c); ln(P((70, 40), (130, 50), (70, 62), (130, 74), (70, 86), (100, 92), (100, 112)), c, 8)
+            if k == 'exhaust': d.ellipse([x + 30, y + 45, x + 80, y + 95], outline=c, width=9); [ln(P((98, b), (125, b - 9), (145, b + 9), (172, b)), c, 8) for b in (50, 72, 94)]
+            if k == 'lift': ln(P((40, 100), (160, 100)), c); ln(P((100, 88), (100, 25)), c); ln(P((74, 50), (100, 22), (126, 50)), c)
+            if k == 'launch': ln(P((40, 30), (75, 68), (40, 106)), c); ln(P((85, 30), (120, 68), (85, 106)), c); ln(P((150, 28), (150, 108)), c)
+            if k == 'trac': d.arc([x + 45, y + 15, x + 155, y + 115], 200, 340, fill=c, width=9); ln(P((60, 105), (75, 80), (95, 105), (115, 80), (135, 105)), c)
+            if k == 'light': d.arc([x + 85, y + 25, x + 155, y + 105], 270, 90, fill=c, width=9); ln(P((120, 25), (120, 105)), c); [ln(P((45, b), (100, b)), c, 8) for b in (42, 65, 88)]
+            if k == 'hazard': ln(P((100, 18), (155, 108), (45, 108), (100, 18), (110, 34)), c)
+            if k == 'wing': ln(P((35, 45), (165, 45)), c, 12); ln(P((70, 48), (70, 95)), c); ln(P((130, 48), (130, 95)), c); ln(P((45, 100), (155, 100)), c)
+            if k == 'fan':
+                for q in range(3): d.pieslice([x + 45, y + 10, x + 155, y + 120], q * 120, q * 120 + 62, fill=c)
+                d.ellipse([x + 84, y + 49, x + 116, y + 81], fill=(5, 5, 6))
+            if k == 'lock': d.rounded_rectangle([x + 60, y + 58, x + 140, y + 112], 8, outline=c, width=9); d.arc([x + 72, y + 18, x + 128, y + 90], 180, 360, fill=c, width=9)
+        items = [('roof', '敞篷', acc), ('door', '車門', fg), ('damper', '避震', fg), ('exhaust', '排氣', acc), ('lift', '升降', fg), ('launch', '彈射', fg),
+                 ('trac', '循跡', fg), ('light', '大燈', acc), ('hazard', '警示', fg), ('wing', '尾翼', fg), ('fan', '風扇', fg), ('lock', '門鎖', fg)]
+        for i, (k, t, c) in enumerate(items):
+            cx, cy = i % C * S, i // C * S
+            icon(k, cx, cy, c); d.text((cx + 100, cy + 160), t, font=F(66), fill=c, anchor='mm'); CELLS[k] = (cx, cy, S, S)
+        for i, (k, big, small, c) in enumerate((('mode', 'S', '模式', acc), ('temp', '22°', '溫度', fg), ('vol', '12', '音量', fg))):   # round knob displays
+            cx, cy = (4 + i) * S, S; d.text((cx + 100, cy + 82), big, font=F(88 if i else 104), fill=c, anchor='mm'); d.text((cx + 100, cy + 150), small, font=F(38), fill=(150, 156, 160), anchor='mm'); CELLS[k] = (cx, cy, S, S)
+        for i, t in enumerate(('點火', '油泵', '冷卻', '音響')):   # toggle labels
+            cx, cy = i * S, 2 * S; d.text((cx + 100, cy + 50), t, font=F(74), fill=fg, anchor='mm'); CELLS['t%d' % i] = (cx, cy, S, 100)
+        for i, t in enumerate('RND'):
+            cx, cy = i * S, 2 * S + 100; d.text((cx + 100, cy + 50), t, font=F(84), fill=acc if t == 'D' else fg, anchor='mm'); CELLS[t] = (cx, cy, S, 100)
+        y = 3 * S; d.rounded_rectangle([4, y + 2, 8 * S - 4, y + 102], 22, fill=(22, 25, 28))   # status strip
+        for i, (a, b) in enumerate((('車頂', '關閉'), ('車門', '已關'), ('大燈', '日行'), ('本趟', '0.0 km'))):
+            d.text((50 + i * 390, y + 52), a, font=F(46), fill=(140, 146, 150), anchor='lm'); d.text((160 + i * 390, y + 52), b, font=F(62), fill=fg, anchor='lm')
+        CELLS['strip'] = (0, y, 8 * S, 104)
+        im.save(path)
+        m = bpy.data.materials.new('ZX_console_atlas'); m.use_nodes = True; nt = m.node_tree; b = nt.nodes['Principled BSDF']
+        t = nt.nodes.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(path)
+        nt.links.new(t.outputs['Color'], b.inputs['Base Color']); nt.links.new(t.outputs['Color'], b.inputs['Emission Color'])
+        b.inputs['Emission Strength'].default_value = .9; b.inputs['Roughness'].default_value = .85
+        return m, S * C, S * R
+    ATLAS, AW, AH = console_atlas(f'{OUT}/tex-console.png')
+
+    class Face:
+        """A sloping panel between two (x, z) points on the centre plane; u runs forward/up along it, y is car y."""
+        def __init__(s, rear, front):
+            s.o = Vector((rear[0], 0, rear[1])); d = Vector((front[0] - rear[0], 0, front[1] - rear[1]))
+            s.len = d.length; s.f = d / s.len; s.a = math.atan2(d.z, d.x); s.n = Vector((-s.f.z, 0, s.f.x)); s.rot = (0, -s.a, 0)
+        def at(s, u, y, h=0.): return s.o + s.f * u + Vector((0, y, 0)) + s.n * h
+        def box(s, name, mat, u, y, h, su, sy, sh, bevel=0.): return prim('cube', name, mat, loc=s.at(u, y, h), rot=s.rot, scale=(su, sy, sh), bevel=bevel)
+        def cyl(s, name, mat, u, y, h, r, d, v=40, **k): return prim('cylinder', name, mat, loc=s.at(u, y, h), rot=s.rot, vertices=v, radius=r, depth=d, **k)
+        def decal(s, cell, u, y, h, w, hgt):
+            q = quad('ZX_console_decal', s.at(u, y, h), Vector((0, -w / 2, 0)), s.f * hgt / 2, ATLAS)
+            x, yy, cw, ch = CELLS[cell]; uv = q.data.uv_layers.active.data
+            for l in uv: l.uv = ((x + l.uv.x * cw) / AW, 1 - (yy + (1 - l.uv.y) * ch) / AH)
+            return q
+        def plate(s, name, mat, pts, h0, h1, bevel=.002):
+            """Panel with outline pts [(u, y)] between heights h0 and h1."""
+            bm = bmesh.new(); lo = [bm.verts.new(s.at(u, y, h0)) for u, y in pts]; hi = [bm.verts.new(s.at(u, y, h1)) for u, y in pts]
+            bm.faces.new(lo); bm.faces.new(hi)
+            for i in range(len(pts)): j = (i + 1) % len(pts); bm.faces.new((lo[i], lo[j], hi[j], hi[i]))
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces); return bevel_mod(bm_to_obj(name, bm, [mat]), bevel)
+        def key(s, k, u, y, su=.0145, sy=.0185):
+            s.box('ZX_key_well', GAP, u, y, .0004, su + .0022, sy + .0022, .0008)
+            s.box('ZX_key', KEYCAP, u, y, .004, su, sy, .004, .0022); s.decal(k, u, y, .0083, sy * 1.55, su * 1.75)
+        def toggle(s, u, y, label, on):
+            s.cyl('ZX_toggle_nut', GUN, u, y, .003, .0095, .006, 6, smooth_on=False); s.cyl('ZX_toggle_collar', GUN, u, y, .008, .0062, .006, 20)
+            ax = (s.n * math.cos(.42) + s.f * math.sin(.42 if on else -.42)).normalized()
+            rot = (0, math.atan2(ax.x, ax.z), 0); b = s.at(u, y, .010)
+            prim('cone', 'ZX_toggle_bat', LIP, loc=b + ax * .013, rot=rot, vertices=20, radius1=.0032, radius2=.0050, depth=.026)
+            prim('uv_sphere', 'ZX_toggle_tip', LIP, loc=b + ax * .026, segments=20, ring_count=10, radius=.0050)
+            s.decal(label, u - .029, y, .0006, .030, .015)
+        def levers(s, u, y, k=1.):
+            s.box('ZX_gate', SATIN, u, y, .010, .056 * k, .074 * k, .010, .005); s.box('ZX_gate_trim', KEYCAP, u, y, .0204, .051 * k, .069 * k, .0008)
+            for j, (dy, lab) in enumerate(((.042, 'R'), (0, 'N'), (-.042, 'D'))):
+                dy *= k; s.box('ZX_gate_slot', GAP, u - .006, y + dy, .0213, .032 * k, .0045, .0004); s.decal(lab, u + .040 * k, y + dy, .0216, .022, .011)
+                lean = .34 if lab == 'D' else -.18; ax = (s.n * math.cos(lean) + s.f * math.sin(lean)).normalized(); rot = (0, math.atan2(ax.x, ax.z), 0); b = s.at(u - .006, y + dy, .021)
+                prim('cylinder', 'ZX_lever', GUN, loc=b + ax * .024, rot=rot, vertices=20, radius=.0048, depth=.048)
+                prim('cube', 'ZX_lever_grip', ACCENT if lab == 'D' else SATIN, loc=b + ax * .052, rot=rot, scale=(.010, .0155, .009), bevel=.004)
+        def shifter(s, u, y):
+            """One lever in an R / N / D slot; its own object, origin at the pivot, upright = N."""
+            s.box('ZX_gate', SATIN, u, y, .008, .060, .046, .008, .007); s.box('ZX_gate_trim', KEYCAP, u, y, .0164, .055, .041, .0008)
+            s.box('ZX_gate_slot', GAP, u, y + .010, .0173, .044, .0055, .0004)
+            for du, lab in ((.032, 'R'), (0, 'N'), (-.032, 'D')): s.decal(lab, u + du, y - .020, .0176, .030, .015)
+            b = s.at(u, y + .010, .004); ax = s.n; rot = s.rot
+            stem = prim('cylinder', 'lever', GUN, loc=b + ax * .036, rot=rot, vertices=24, radius=.0062, depth=.064)
+            boot = prim('cone', 'boot', ALCANTARA, loc=b + ax * .020, rot=rot, vertices=32, radius1=.013, radius2=.007, depth=.014)
+            grip = prim('cube', 'grip', PAD, loc=b + ax * .082, rot=rot, scale=(.0165, .0205, .023), bevel=.010)
+            cap = prim('cube', 'cap', ACCENT, loc=b + ax * .1055, rot=rot, scale=(.0075, .012, .0012), bevel=.001)
+            ring = prim('cylinder', 'collar', LIP, loc=b + ax * .061, rot=rot, vertices=32, radius=.0095, depth=.005)
+            lever = join('ZX_shift_lever', [stem, boot, grip, cap, ring]); bpy.context.view_layer.update()
+            lever.data.transform(lever.matrix_world); lever.matrix_world = Matrix.Identity(4); set_origin(lever, b)
+        def knob(s, cell, u, y, r=.0225):
+            s.cyl('ZX_knob_glow', AMBIENT, u, y, .0012, r + .0045, .0016); s.cyl('ZX_knob_base', SATIN, u, y, .003, r + .003, .005)
+            s.cyl('ZX_knob', GUN, u, y, .015, r, .022, 60, smooth_on=False)
+            for q in range(30):   # knurled grip
+                a = q * math.tau / 30; p = s.at(u, y, .014) + s.f * math.cos(a) * r + Vector((0, math.sin(a) * r, 0))
+                prim('cylinder', 'ZX_knob_grip', GUN, loc=p, rot=s.rot, vertices=6, radius=.0012, depth=.016)
+            s.cyl('ZX_knob_cap', GAP, u, y, .0262, r - .002, .001, smooth_on=False); s.decal(cell, u, y, .0270, r * 1.3, r * 1.3)
+        def start(s, u, y, guard=True):
+            s.cyl('ZX_start_glow', AMBIENT, u, y, .001, .0285, .002); s.cyl('ZX_start_ring', GUN, u, y, .005, .026, .010); s.cyl('ZX_start_button', TAIL, u, y, .010, .0195, .007)
+            if guard:
+                hg = s.at(u + .028, y, .010); psi = s.a + math.radians(62); v = Vector((math.cos(psi), 0, math.sin(psi)))
+                prim('cube', 'ZX_start_guard', ACCENT, loc=hg + v * .015, rot=(0, -psi, 0), scale=(.015, .023, .002), bevel=.0018)
+                for d in (-1, 1): prim('cylinder', 'ZX_guard_hinge', GUN, loc=hg + Vector((0, d * .022, 0)), rot=(math.pi / 2, 0, 0), vertices=16, radius=.004, depth=.008)
+
+    def console_body(st, mat, top_r, sub=0):
+        """st: [(x, driver half width, passenger half width, top z)]; stands on the floor."""
+        ob = loft_x('ZX_console', [(x, [(l, .265), (l, h - top_r), (l - top_r, h), (-r + top_r, h), (-r, h - top_r), (-r, .265)]) for x, l, r, h in st], [mat], sub=0)
+        for p in ob.data.polygons: p.use_smooth = False
+        return bevel_mod(ob, .006)
+    def side_line(name, mat, pts, r=.0016):   # thin light / stitch line through 3-D points
+        for a, b in zip(pts, pts[1:]):
+            a, b = Vector(a), Vector(b); d = b - a
+            prim('cylinder', name, mat, loc=(a + b) / 2, rot=d.to_track_quat('Z', 'Y').to_euler(), vertices=8, radius=r, depth=d.length + r)
+    def armrest(z, w=.132):
+        loft_x('ZX_armrest', [(x, [(-w, .27), (-w, z - .035), (-w + .012, z), (w - .012, z), (w, z - .035), (w, .27)]) for x in (-.50, -.46, -.10, -.058)], [LEATHER], sub=2)
+        prim('cube', 'ZX_armrest_seam', SATIN, loc=(-.28, 0, z + .001), scale=(.19, .0015, .0012))
+        for d in (-1, 1): prim('cube', 'ZX_armrest_stitch', ACCENT, loc=(-.28, d * (w - .022), z), scale=(.18, .0015, .0012))
+
+    if CONSOLE == 'C1':     # ---- cockpit: upright switch stack under the screen, keys on both sides of the levers
+        st = [(-.055, .136, .136, .572), (.15, .136, .136, .592), (.27, .160, .175, .604), (.455, .163, .212, .622), (.575, .163, .212, .732), (.625, .163, .212, .732)]
+        console_body(st, ALCANTARA, .010)
+        up_, dk = Face((.455, .622), (.575, .732)), Face((-.055, .572), (.455, .622))
+        up_.plate('ZX_console_face', CARBON, [(.006, .154), (.157, .154), (.157, -.203), (.006, -.203)], -.001, .003)
+        dk.plate('ZX_console_top', CARBON, [(.125, .128), (.20, .128), (.33, .152), (.503, .154), (.503, -.203), (.33, -.166), (.20, -.128), (.125, -.128)], -.001, .003)
+        for F_ in (up_, dk): F_.o += F_.n * .003
+        up_.decal('strip', .1455, -.0245, .0036, .336, .0218)
+        for ys, first in (((.118, .064), 0), ((-.113, -.167), 2)):   # two toggles on each side of the start button
+            for i, y in enumerate(ys): up_.toggle(.082, y, 't%d' % (first + i), first + i != 3)
+            for y in (ys[0] + .026, (ys[0] + ys[1]) / 2, ys[1] - .026):   # guard hoops
+                for du in (-.014, .014): up_.cyl('ZX_toggle_guard', GUN, .082 + du, y, .013, .0020, .026, 12)
+                prim('cylinder', 'ZX_toggle_guard', GUN, loc=up_.at(.082, y, .026), rot=(0, math.pi / 2 - up_.a, 0), vertices=12, radius=.0020, depth=.030)
+        up_.start(.062, -.0245)
+        dk.shifter(.420, -.0245)
+        for k, u, y in (('roof', .447, .088), ('door', .395, .088), ('light', .447, -.137), ('exhaust', .395, -.137)): dk.key(k, u, y, .0185, .0265)
+        for c, y in (('mode', .068), ('temp', 0), ('vol', -.068)): dk.knob(c, .295, y)
+        for y in (.052, -.052):   # two cup holders
+            dk.cyl('ZX_cup_ring', GUN, .195, y, .002, .040, .005, 48); dk.cyl('ZX_cup', GAP, .195, y, .0036, .035, .003, 48, smooth_on=False); dk.cyl('ZX_cup_glow', AMBIENT, .195, y, .0048, .027, .0008, 48, smooth_on=False); dk.cyl('ZX_cup_floor', GAP, .195, y, .0054, .0258, .0008, 48, smooth_on=False)
+        dk.box('ZX_bridge_pad', PAD, .065, 0, .004, .056, .118, .009, .006)
+        for d in (-1, 1): dk.box('ZX_bridge_pad_stitch', ACCENT, .065, d * .106, .0133, .050, .0008, .0004)
+        rail = [dk.at(.21, -.150, -.01), dk.at(.24, -.158, .034), dk.at(.36, -.188, .046), dk.at(.47, -.196, .046), up_.at(.03, -.197, .034), up_.at(.05, -.197, 0)]
+        side_line('ZX_grab_rail', GUN, rail, .0065)
+        for p in rail[1:-1]: prim('uv_sphere', 'ZX_grab_rail', GUN, loc=p, segments=16, ring_count=8, radius=.0066)
+        armrest(.592)
+        for sg, i in ((1, 1), (-1, 2)):
+            side_line('ZX_console_glow', AMBIENT, [(s_[0], sg * (s_[i] + .001), s_[3] - .030) for s_ in st[:-1]])
+            side_line('ZX_console_glow', AMBIENT, [(s_[0], sg * (s_[i] + .001), .300) for s_ in st[1:-1]])
+        for sg, a_, b_ in ((1, .161, .164), (-1, .178, .211)):   # knee pads
+            pd_ = prim('cube', 'ZX_knee_pad', LEATHER, loc=(.37, sg * (a_ + b_) / 2, .47), rot=(0, -.07, sg * math.atan((b_ - a_) / .17)), scale=(.105, .010, .085), bevel=.009)
+    else:                   # ---- C2: one flowing slope, dark glass panel, lit keys, knobs in a row beside the levers
+        st = [(-.055, .136, .136, .560), (.15, .136, .136, .613), (.26, .158, .175, .641), (.42, .165, .215, .683), (.575, .165, .215, .728), (.625, .165, .215, .728)]
+        console_body(st, LEATHER, .022)
+        dk = Face((-.055, .560), (.575, .728))
+        out = [(.118, .100), (.130, .112), (.215, .114), (.33, .138), (.630, .143), (.642, .131), (.642, -.181), (.630, -.193), (.40, -.183), (.215, -.114), (.130, -.112), (.118, -.100)]
+        dk.plate('ZX_console_frame', GUN, [(u + (.004 if u > .4 else -.004), y * 1.035) for u, y in out], -.002, .002)
+        dk.plate('ZX_console_glass', BLACK, out, .000, .004); dk.o += dk.n * .004
+        dk.decal('strip', .612, -.025, .0006, .300, .0375)
+        for i, k in enumerate(('light', 'hazard', 'trac', 'launch', 'lock', 'fan')): dk.key(k, .562, .110 - i * .054, .0155, .0215)
+        dk.start(.480, -.128, False); dk.levers(.462, .030, 1.08)
+        for c, u in (('mode', .408), ('temp', .345), ('vol', .282)): dk.knob(c, u, -.110 + (.408 - u) * .30)
+        for i, k in enumerate(('roof', 'door', 'exhaust', 'damper', 'lift', 'wing')): dk.key(k, .365 - i // 3 * .042, .092 - i % 3 * .050, .0165, .0215)
+        side_line('ZX_console_glow', AMBIENT, [dk.at(.255, .108, .001), dk.at(.255, -.066, .001)], .0009)
+        dk.box('ZX_phone_glow', AMBIENT, .185, 0, .0004, .046, .084, .0006); dk.box('ZX_phone_pad', ALCANTARA, .185, 0, .001, .044, .082, .0012, .001)
+        armrest(.580)
+        for sg, i in ((1, 1), (-1, 2)):
+            side_line('ZX_console_glow', AMBIENT, [(s_[0], sg * (s_[i] + .001), s_[3] - .062) for s_ in st[:-1]])
+            side_line('ZX_console_stitch', ACCENT, [(s_[0], sg * (s_[i] + .0006), s_[3] - .040) for s_ in st[:-1]], .0008)
+            for x0, w in ((.36, .10),):   # open storage pocket low on each side
+                y_ = .165 if sg > 0 else .200
+                prim('cube', 'ZX_side_pocket', GAP, loc=(x0, sg * (y_ - .004 if sg > 0 else y_ - .002), .41), rot=(0, -.2, 0 if sg > 0 else -.21), scale=(w, .008, .055), bevel=.006)
+
 # ------------------------------------------------------------------ studio
 def studio():
     w = bpy.data.worlds.new('w'); scene.world = w; w.use_nodes = True
