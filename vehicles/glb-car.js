@@ -34,6 +34,7 @@ function sharedMaterials(THREE) {
     gloss: std({ vertexColors: true, metalness: .75, roughness: .3, envMapIntensity: .9 }),
     matte: std({ vertexColors: true, metalness: 0, roughness: .78, envMapIntensity: .25 }),
     glass: std({ color: 0x10181d, metalness: .2, roughness: .06, envMapIntensity: .8, transparent: true, opacity: .62, side: THREE.DoubleSide }),
+    clearGlass: std({ color: 0x10181d, metalness: .2, roughness: .06, envMapIntensity: .7, transparent: true, opacity: .42, side: THREE.DoubleSide }),   // ordinary cars: the cabin shows
     solidGlass: std({ color: 0x0c1013, metalness: .3, roughness: .07, envMapIntensity: .8 }),
     tail: std({ color: 0x8a120e, emissive: 0xd81a10, emissiveIntensity: .75, roughness: .3 }),
     shadow: new THREE.MeshBasicMaterial({ color: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
@@ -118,13 +119,13 @@ function load(THREE, file) {
   return e;
 }
 
-function install(THREE, g, model, colour) {
+function install(THREE, g, model, colour, clear) {
   const M = sharedMaterials(THREE), ud = g.userData, hex = colour ?? model.paint;
   g.traverse(o => { if (o.isMesh && !o.geometry.userData.shared) { o.geometry.dispose(); for (const m of [o.material].flat()) { m.map?.dispose(); m.dispose(); } } });
   g.clear();
   if (!M.paints.has(hex)) M.paints.set(hex, M.std({ color: hex, metalness: .42, roughness: .2, envMapIntensity: 1.15 }));
   const led = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf8f5ec, emissiveIntensity: ud.headMat?.emissiveIntensity ?? .4, roughness: .2 });
-  const mats = { paint: M.paints.get(hex), gloss: M.gloss, matte: M.matte, glass: M.glass, tail: M.tail, led };
+  const mats = { paint: M.paints.get(hex), gloss: M.gloss, matte: M.matte, glass: clear ? M.clearGlass : M.glass, tail: M.tail, led };
   const add = (parent, set, far = false) => {
     for (const [k, geo] of Object.entries(set)) {
       const m = new THREE.Mesh(geo, far && k === 'glass' ? M.solidGlass : mats[k]);
@@ -149,8 +150,8 @@ function install(THREE, g, model, colour) {
 
 export function withGlbModel(THREE, g, file, colour) {
   if (typeof document === 'undefined') return g;
-  const e = load(THREE, file);
-  if (e.model) install(THREE, g, e.model, colour);
-  else e.promise.then(model => install(THREE, g, model, colour)).catch(err => console.warn('car model not loaded, keeping the simple one: ' + file, err));
+  const e = load(THREE, file), clear = file.startsWith('everyday/');
+  if (e.model) install(THREE, g, e.model, colour, clear);
+  else e.promise.then(model => install(THREE, g, model, colour, clear)).catch(err => console.warn('car model not loaded, keeping the simple one: ' + file, err));
   return g;
 }

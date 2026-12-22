@@ -2,6 +2,10 @@
 // The user asked for an ordinary underground car park (2026-12-22, no site photos): everything here is a model
 // approximation. It is visual only, follows the reviewed garage outline, and stays between the B1 floor and the
 // underside of the 1F slab. Colours are unlit and even.
+// Light well (user 2026-12-22: the ceiling hid it): here the 1F slab is open up to the upper-plaza skylight. Inner faces of
+// the 1F walls around it, drawing metres [x0, y0, x1, y1]. Ceiling, beams, pipes and lamps stay out of it.
+export const LIGHT_WELL=[33.4,40.76,44.4,46.11];
+export const inLightWell=(x,z,m=0)=>x>LIGHT_WELL[0]-m&&x<LIGHT_WELL[2]+m&&z>LIGHT_WELL[1]-m&&z<LIGHT_WELL[3]+m;
 const CELL=.1,BEAM_DROP=.42,PIPE_DROP=.56;
 export function addGarageDetails(THREE,parent,{floor,y,height,frame,floorMesh}){
  const xs=floor.outline.map(p=>p[0]),ys=floor.outline.map(p=>p[1]),X0=Math.min(...xs)-1,Y0=Math.min(...ys)-1,W=Math.max(...xs)+1-X0,D=Math.max(...ys)+1-Y0;
@@ -14,7 +18,7 @@ export function addGarageDetails(THREE,parent,{floor,y,height,frame,floorMesh}){
  for(const r of floor.walls)for(let j=Math.max(0,Math.ceil((r[1]-Y0)/CELL-.5));j<(r[3]-Y0)/CELL-.5;j++)for(let i=Math.max(0,Math.ceil((r[0]-X0)/CELL-.5));i<(r[2]-X0)/CELL-.5;i++)open[j*nx+i]=0;
  const at=(x,z)=>{const i=Math.floor((x-X0)/CELL),j=Math.floor((z-Y0)/CELL);return i>=0&&j>=0&&i<nx&&j<ny&&open[j*nx+i]===1;};
  // Even light (user 2026-12-22: the baked tube light looked too real next to the other scenes): only the face direction shades a part.
- const lamps=floor.garageLights,light=()=>1;
+ const [wellX0,wellY0,wellX1,wellY1]=LIGHT_WELL,lamps=floor.garageLights.filter(p=>!inLightWell(p[0],p[1],.3)),light=()=>1;
  const group=new THREE.Group();group.name='zhili-garage-details';parent.add(group);
  const canvasTex=(w,h,draw)=>{const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;};
  let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;   // own sequence: never disturbs Math.random users
@@ -26,7 +30,9 @@ export function addGarageDetails(THREE,parent,{floor,y,height,frame,floorMesh}){
  concrete.wrapS=concrete.wrapT=THREE.RepeatWrapping;
  if(floorMesh){floorMesh.material=new THREE.MeshBasicMaterial({map:concrete});floorMesh.receiveShadow=false;}
  // --- ceiling: painted underside of the slab, seen from below only; the ramp mouth stays open
- {const pos=[],h=y+height-.07;   /* below the plaza foundation, which hangs 5 cm under the slab */for(const t of tris){const cut=[];for(let i=0;i<3;i++){const p=t[i],q=t[(i+1)%3];if(p[1]<=57.2)cut.push(p);if((p[1]<=57.2)!==(q[1]<=57.2)){const u=(57.2-p[1])/(q[1]-p[1]);cut.push([p[0]+(q[0]-p[0])*u,57.2]);}}
+ {const pos=[],h=y+height-.07;   /* below the plaza foundation, which hangs 5 cm under the slab */const half=(P,ax,lim,sg)=>{const out=[];P.forEach((p,i)=>{const q=P[(i+1)%P.length],a=(p[ax]-lim)*sg<=0,b=(q[ax]-lim)*sg<=0;if(a)out.push(p);if(a!==b){const u=(lim-p[ax])/(q[ax]-p[ax]);out.push([p[0]+(q[0]-p[0])*u,p[1]+(q[1]-p[1])*u]);}});return out;};
+  const [wx0,wy0,wx1,wy1]=LIGHT_WELL;
+  for(const t of tris){const c=half(t,1,57.2,1),band=half(half(c,1,wy0,-1),1,wy1,1);for(const cut of [half(c,1,wy0,1),half(c,1,wy1,-1),half(band,0,wx0,1),half(band,0,wx1,-1)])
    for(let j=1;j+1<cut.length;j++){const w=[cut[0],cut[j],cut[j+1]].map(p=>frame.toWorld(...p)),down=(w[1][0]-w[0][0])*(w[2][1]-w[0][1])-(w[1][1]-w[0][1])*(w[2][0]-w[0][0])>0;for(const i of down?[0,1,2]:[0,2,1])pos.push(w[i][0],h,w[i][1]);}}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0xcfcec7}));m.name='zhili-garage-ceiling';group.add(m);}
  // --- vertex-coloured solids
@@ -37,19 +43,20 @@ export function addGarageDetails(THREE,parent,{floor,y,height,frame,floorMesh}){
   quad(solid,[[x0,z0,a],[x1,z0,a],[x1,z1,a],[x0,z1,a]],L*.62,null,c);quad(solid,[[x0,z0,b],[x1,z0,b],[x1,z1,b],[x0,z1,b]],L*1.05,null,c);
   for(const [p,q,s] of [[[x0,z0],[x1,z0],.84],[[x0,z1],[x1,z1],.84],[[x0,z0],[x0,z1],.74],[[x1,z0],[x1,z1],.74]])quad(solid,[[...p,a],[...q,a],[...q,b],[...p,b]],L*s,null,c);};
  // continuous stretches of a line (axis 0 = along x) that stay over the open garage
- const runs=(axis,c,from,to,half,min)=>{const out=[];let s=null;for(let t=from;t<=to+.01;t+=.2){const ok=t<=to&&[-half,half].every(o=>axis?at(c+o,t):at(t,c+o))&&(axis?t:c)<56.8;if(ok&&s===null)s=t;if(!ok&&s!==null){if(t-.2-s>=min)out.push([s-.1,t-.1]);s=null;}}return out;};
+ const runs=(axis,c,from,to,half,min)=>{const out=[];let s=null;for(let t=from;t<=to+.01;t+=.2){const ok=t<=to&&[-half,half].every(o=>axis?at(c+o,t)&&!inLightWell(c+o,t,.16):at(t,c+o)&&!inLightWell(t,c+o,.16))&&(axis?t:c)<56.8;if(ok&&s===null)s=t;if(!ok&&s!==null){if(t-.2-s>=min)out.push([s-.1,t-.1]);s=null;}}return out;};
  const top=y+height;
  const beamX=[8.6,13.4,23,32.6,42.2,51.8],beamY=[5.6,15.2,24.9,34.4,44.1,53.7];   // midway between the tube rows
  for(const c of beamX)for(const [a,b] of runs(0,c,X0,X0+W,.16,2.4))for(let s=a;s<b-.01;s+=2.4)box([s,c-.17,Math.min(b,s+2.4),c+.17],top-BEAM_DROP,top-.005,'#b4b3ac');
  for(const c of beamY)for(const [a,b] of runs(1,c,Y0,Y0+D,.16,2.4))for(let s=a;s<b-.01;s+=2.4)box([c-.14,s,c+.14,Math.min(b,s+2.4)],top-BEAM_DROP+.09,top-.005,'#b4b3ac');
+ for(const e of [[wellX0-.16,wellY0-.16,wellX1+.16,wellY0],[wellX0-.16,wellY1,wellX1+.16,wellY1+.16],[wellX0-.16,wellY0,wellX0,wellY1],[wellX1,wellY0,wellX1+.16,wellY1]])box(e,top-BEAM_DROP+.09,top-.005,'#b4b3ac');   // edge beams of the light well
  for(const p of lamps)box([p[0]-.66,p[1]-.11,p[0]+.66,p[1]+.11],top-.095,top-.071,'#d8d8d2',1);
  // --- services: red sprinkler main with drops, grey conduits, a galvanised duct and a cable tray
  const pipe=(axis,c,a,b,h,r,hex)=>{const col=rgb(hex),N=8;for(let s=a;s<b-.01;s+=2.4){const e=Math.min(b,s+2.4),L=axis?light(c,(s+e)/2):light((s+e)/2,c);for(let i=0;i<N;i++){const p=i/N*2*Math.PI,q=(i+1)/N*2*Math.PI,P=(t,g)=>axis?[c+r*Math.cos(g),t,h+r*Math.sin(g)]:[t,c+r*Math.cos(g),h+r*Math.sin(g)];quad(solid,[P(s,p),P(e,p),P(e,q),P(s,q)],L*(.86+.3*Math.sin((p+q)/2)),null,col);}}};
  const line=(axis,c,o,r,hex,hangers=true)=>{for(const [a,b] of runs(axis,c,axis?Y0:X0,axis?Y0+D:X0+W,.18,4)){pipe(axis,c,a,b,top-o,r,hex);if(hangers)for(let s=a+.8;s<b;s+=2.8)box(axis?[c-.012,s-.012,c+.012,s+.012]:[s-.012,c-.012,s+.012,c+.012],top-o,top-.01,'#8b8f8e');}};
- for(const c of [30.3,43.2])line(1,c,PIPE_DROP,.055,'#a8463c');
- for(const c of [29.95,43.55])line(1,c,PIPE_DROP-.02,.028,'#9aa09e',false);
+ for(const c of [30.3,45.0])line(1,c,PIPE_DROP,.055,'#a8463c');
+ for(const c of [29.95,45.35])line(1,c,PIPE_DROP-.02,.028,'#9aa09e',false);
  line(0,47.1,PIPE_DROP,.055,'#a8463c');line(0,47.45,PIPE_DROP,.04,'#9aa09e',false);
- for(const [axis,c] of [[1,30.3],[1,43.2],[0,47.1]])for(const [a,b] of runs(axis,c,axis?Y0:X0,axis?Y0+D:X0+W,.18,4))for(let s=a+1.4;s<b-.3;s+=3){const p=axis?[c,s]:[s,c];box([p[0]-.014,p[1]-.014,p[0]+.014,p[1]+.014],top-PIPE_DROP-.13,top-PIPE_DROP,'#a8463c');box([p[0]-.035,p[1]-.035,p[0]+.035,p[1]+.035],top-PIPE_DROP-.145,top-PIPE_DROP-.13,'#c9c6b8');}
+ for(const [axis,c] of [[1,30.3],[1,45.0],[0,47.1]])for(const [a,b] of runs(axis,c,axis?Y0:X0,axis?Y0+D:X0+W,.18,4))for(let s=a+1.4;s<b-.3;s+=3){const p=axis?[c,s]:[s,c];box([p[0]-.014,p[1]-.014,p[0]+.014,p[1]+.014],top-PIPE_DROP-.13,top-PIPE_DROP,'#a8463c');box([p[0]-.035,p[1]-.035,p[0]+.035,p[1]+.035],top-PIPE_DROP-.145,top-PIPE_DROP-.13,'#c9c6b8');}
  for(const [a,b] of runs(1,46.4,Y0,Y0+D,.36,4))for(let s=a+.2;s<b-.3;s+=1.2){const e=Math.min(b-.2,s+1.2);box([46.1,s,46.7,e-.02],top-.80,top-.46,'#a9afae');box([46.08,e-.03,46.72,e],top-.82,top-.44,'#8f9695');}
  for(const [a,b] of runs(0,12.1,X0,X0+W,.2,4)){box([a,12.0,b,12.03],top-.62,top-.54,'#8b8f8e');box([a,12.27,b,12.3],top-.62,top-.54,'#8b8f8e');box([a,12.0,b,12.3],top-.62,top-.61,'#7c8180');}
  // --- wall paint on faces that look into the garage (rooms behind keep their own finish)
