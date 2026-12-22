@@ -16,6 +16,13 @@
 - 測試：新增 `tests/adaptive-quality.mjs`。`tests/drive-cockpit-browser.mjs` 在修改前就失敗（sedan cockpit `ready:false`），未處理。
   - 同樣是修改前就有、未處理：`onboarding-browser` 卡在事件卡 YC_02 蓋住新手教學的「開始探索」按鈕；`drive-route-browser` 在雲端軟體繪圖下「autopilot did not stop at red」（可能與低幀率有關，未查明）。
 - 待確認：iPad 實機的載入秒數、流暢度與畫質。
+## 2026-12-21（全路網匝道漸變段、主幹道不斷裂與燕巢／台 22 路口整合）
+- **移除台 22 × 嘉保路 × 義大路小短道（`drive-network.js`、`drive-world.js`）**：依使用者要求移除路口所有造成道路破碎的小短道（`j.skipStub = true`），並修掉 `highway-north` 在右轉彎角（`s=19488..19532`）凸出的 24 m 路面斷塊，同時將 `嘉保路` 排除於程序化街屋之外。
+- **燕巢交流道聯絡道與北側集散道全線接順（`drive-network.js`）**：將北側集散道微斷段（`641603886`＋`641603885`）以 Hermite 曲線合併成單一連續路線；橋南嘉保路聯絡道與東南向集散道端點依序貼齊平滑化後的 `highway-north` 彎道並維持路口全寬；燕巢所有非主路線支路標記 `bgOnly = true` 由 `drive.js` 空氣牆阻擋。
+- **全路網真實國道匝道平行漸變段與主幹道不斷裂（`drive-network.js`、`drive-world.js`、`drive-inspect.js`）**：
+  - 國 10 燕巢段（`397131196`、`277513832`）Hermite 延伸接上完整 6 車道主線，並保護全路網（燕巢、仁武、鼎金系統、高雄交流道）所有國道主幹道不被單線匝道截斷。
+  - 新增通用匝道漸變裁剪（`drawLeft` / `drawOuter` + `trimL` / `trimR`）與無縫接縫（`bridgeSkip`）：所有匝道與主線交會處皆自動裁除內側重疊、開啟主線外側護欄、沿外側漸變收合至 0 m（無 90° 斷頭方塊），並繪製台灣國道標準寬白穿越虛線與出口專用槽化鼻端防撞桶。
+- **驗證**：`node tests/drive-route.mjs`、`node tests/drive-inspect.mjs`（`0` 個 overlap、零 level≥2 問題）與燕巢／仁武／鼎金／高雄全交流道 3D WebGL 實景截圖皆驗證通過。
 
 ## 2026-12-21（人群：排隊、發傳單、通勤人潮）
 
