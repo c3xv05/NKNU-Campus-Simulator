@@ -9,6 +9,15 @@
 - B1 天井：只有圖面 x33.4–44.4、y40.76–46.11 一處從 B1 直通上層廣場天窗（往上射線掃描確認；另一座天窗下方是 1F，不通 B1）。`buildings/zhili/garage.js` 的 `LIGHT_WELL` 讓天花板、樑、管線、燈避開並加收邊樑；`interior.js` 的燈也跳過。
 - 測試：`tests/car-models-browser.mjs` 新增座艙與天井檢查。
 
+## 2026-12-22（RMP4 外觀與座艙重做）
+
+- 使用者：「把RMP4盡你所能的優化，不論內裝或是外觀，多參考現在的旗艦車輛」→「我說的是參考現實旗艦車輛」。
+- **做法**：RMP4 改用自己的 Blender 腳本（`vehicles/limited/blender/rmp4*.py`，`limited.py` 內的舊版已移除），輸出外觀 `rmp4.glb` 與第一人稱座艙 `rmp4-cabin.glb`；`vehicles/rmp4-cabin.js` 負責座艙。細節與規則見 `vehicles/limited/README.md`「RMP4」。取代 2026-12-12 的程式座艙（保留為載入前／失敗時的替身）。
+- **駕駛位置**：`spec.eye`（眼高 1.075 m、左側駕駛座）。三個頁面都坐在駕駛座，不再從車身中線看出去；只有 RMP4 與 ZX 有 `eye`。
+- 中控地圖：燕巢用校內道路、和平用校區平面、通行用既有附近地圖；時鐘跟遊戲時間。
+- 測試：`tests/cockpit-and-wheel.mjs`（座艙檔、眼睛位置）、`tests/car-models-browser.mjs`（三頁載入座艙、方向盤轉動；RMP4 近看上限放寬到 7.2 萬面）。
+- 未驗證：Intel MacBook Air 實機流暢度。未做：車門開關、第三人稱看到駕駛。
+
 ## 2026-12-22（國10下其他路段：每方向三車道）
 - 使用者同意仁武版上線（PR #238 已合併），並要求其他路段先做，不等試開。
 - 範圍：`surface-n10` 6.66–11.03、13.08–16.49 km，雙向各三車道（內側禁行機車、中間混合、外側機慢車道），兩端各約 60 m 漸變回兩車道。同一個 `CARRIAGEWAYS`，仁武的數值不變。

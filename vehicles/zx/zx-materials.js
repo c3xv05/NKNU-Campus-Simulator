@@ -22,7 +22,7 @@ function environment(THREE) {
   return env;
 }
 
-function carbonWeave(m) {
+export function carbonWeave(m) {
   m.color.set(0x1b1d20); m.roughness = 0.36; m.metalness = 0.15;
   m.onBeforeCompile = s => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vZxP; varying vec3 vZxN;')

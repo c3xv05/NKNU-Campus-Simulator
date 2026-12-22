@@ -1,5 +1,5 @@
 # Developer-limited cars (vehicles/limited-cars.js) rebuilt in Blender on the shared vehicles/blender/carbuild.py.
-# Known only by their in-game names; no badges or lettering.  大牛 has its own script, 超級卡車 is super_truck.py.
+# Known only by their in-game names; no badges or lettering.  大牛 has its own script, 超級卡車 is super_truck.py, RMP4 is rmp4.py.
 # Run:  python -I limited.py -- <out_dir> <model id> [glb,front,side,rear,top,low] [samples]
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'blender'))
@@ -95,14 +95,6 @@ def majin(c):           # carbon roof, S-duct vent, big side scoop, floating nos
     for s in (1, -1): c.parts.append(plate([(.36, .435), (-.12, .575), (-.50, .64), (-.52, .60), (-.10, .52)], 'y', *sorted((s * c.HW * .88, s * c.HW * .945)), c.PAINT, .008, 'blade'))
     c.parts.append(plate([(c.HL + .035, -.10), (c.HL + .035, .10), (c.HL - .02, .27), (c.HL - .20, .34), (c.HL - .20, -.34), (c.HL - .02, -.27)], 'z', .250, .278, c.PAINT, .010, 'noseblade'))
     for s in (1, -1): c.parts.append(plate([(c.HL - .02, .205), (c.HL - .06, .222), (c.HL - .26, .222), (c.HL - .26, .206)], 'y', *sorted((s * .12, s * .60)), c.CARBON, .003, 'canard'))
-def rmp4(c):            # panoramic dark glass roof, fender blade, lip spoiler
-    roof_panel(c, -.16, -.92, c.BLACK, .075)
-    WF = c.WF; side_cut(c, [(WF - .43, .60), (WF - .45, .735), (WF - .72, .72), (WF - .78, .64)], .94)
-    for s in (1, -1):
-        c.parts.append(beam((WF - .44, s * c.HW * .974, .672), (WF - .98, s * c.HW * .962, .690), .022, .014, c.BRIGHT, bw=.003))
-        c.groove(c.body, [(c.HL * .86, s * .24), (.80, s * .38)], 'z', c.at(1.2, 6) - .06, 2.)
-    hood_cut(c, [(1.10, .24), (.84, .27), (.82, .39), (1.06, .37)])
-    x = -c.HL * .935; z = c.at(x, 7); c.parts.append(plate([(x + .16, z + .004), (x - .05, z + .040), (x - .09, z + .034), (x - .05, z - .01)], 'y', -.66 * c.HW, .66 * c.HW, c.CARBON, .006, 'lip'))
 
 quad = [(.47, .285, .046), (.60, .285, .046), (-.47, .285, .046), (-.60, .285, .046)]
 MODELS = {
@@ -173,17 +165,6 @@ MODELS = {
       led=[dict(q=[(.645, .485), (.668, .485), (.80, .752), (.775, .752)]), dict(q=[(.71, .50), (.745, .50), (.80, .60), (.765, .60)]), dict(q=[(.775, .62), (.81, .62), (.845, .695), (.81, .695)])],
       tlens=[dict(q=disc(.66, .675, .098, .098, 24))], tled=ring4(.66, .675, .055, .086) + [dict(q=sq(0, .47, .030, .040), mid=1, sink=-.004)],
       topen=[dict(q=[(.26, .40), (.24, .54), (.78, .54), (.76, .40)], step=.032, depth=.07)], exhaust=quad, fins=(-.34, -.14, .14, .34)))),
- 'rmp4': (rmp4, dict(L=4.74, W=1.98, H=1.25, wx=(.60, -.58), R=.355, ww=.27, wwr=.31, wheel='ymesh', paint='530c18', rim='6a7078', caliper='cba662', trunk=True, noantenna=True,
-    body=[(1.0, .77, .19, .38, .51, .545, .56, .565), (.955, .90, .13, .45, .61, .655, .665, .67), (.82, .975, .12, .51, .725, .78, .755, .75), (.60, 1.0, .12, .565, .815, .87, .82, .81), (.36, .975, .12, .57, .81, .86, .86, .86), (.08, .955, .12, .58, .815, .855, .865, .865),
-          (-.25, .965, .12, .61, .85, .885, .88, .88), (-.58, 1.0, .13, .66, .90, .93, .91, .905), (-.84, .97, .18, .66, .875, .90, .89, .89), (-.955, .90, .27, .64, .83, .855, .86, .86), (-1.0, .83, .36, .62, .785, .805, .81, .815)],
-    cab=[(.22, .77, .83, .655, .85), (.08, .80, .84, .62, 1.05), (-.08, .81, .85, .595, 1.20), (-.26, .81, .87, .575, 1.25), (-.46, .79, .88, .545, 1.20), (-.70, .71, .89, .49, 1.04), (-.90, .61, .87, .44, .89)],
-    ws=(.18, -.065), rw=(-.42, -.82), side=(.08, -.38, None, -.58),
-    face=dict(open=[dict(q=[(-.54, .18), (-.62, .29), (-.50, .425), (.50, .425), (.62, .29), (.54, .18)], mid=1, step=.034, frame='carbon', fw=.016), dict(q=[(.72, .19), (.70, .30), (.85, .35), (.90, .25)])],
-      lens=[dict(q=[(.46, .555), (.80, .570), (.93, .655), (.92, .720), (.56, .628)]), dict(q=[(-.47, .515), (-.47, .537), (.47, .537), (.47, .515)], mid=1)],
-      led=[dict(q=[(-.46, .521), (-.46, .531), (.46, .531), (.46, .521)], mid=1), dict(q=[(.475, .562), (.80, .584), (.925, .665), (.925, .680), (.795, .600), (.48, .575)])] + [dict(q=sq(y, z, .024, .014)) for y, z in ((.67, .617), (.745, .635), (.82, .655))],
-      tlens=[dict(q=[(.26, .690), (.90, .665), (.935, .735), (.28, .725)])], tled=[dict(q=[(.28, .708), (.90, .705), (.925, .728), (.28, .719)]), dict(q=[(.50, .686), (.885, .672), (.893, .683), (.50, .696)])],
-      topen=[dict(q=[(.78, .40), (.77, .56), (.815, .58), (.835, .42)], step=.2, depth=.05)],
-      plate=.53, exhaust=[(.09, .285, .054), (-.09, .285, .054)], fins=(-.52, -.36, -.22, .22, .36, .52)))),
 }
 if __name__ == '__main__':
     hook, M = MODELS[ID]; M = dict(M, doors=2, sport=True, mid=ID in ('weimeng-long', 'old-mac', 'ma-jin'))
