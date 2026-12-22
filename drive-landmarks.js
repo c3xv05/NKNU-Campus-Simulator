@@ -4,6 +4,7 @@
 // school grounds with a track and classroom blocks, temples with a red hall and orange roof,
 // churches, hospitals, malls, named high-rises, parks, stations, a flag and monuments. Each gets a
 // name sign facing the road; procedural roadside buildings keep out of landmark footprints.
+import { addSheds } from './heping-sheds.js';
 
 const SIGN_COLOURS = {
   school: ['#56705f', '#f4f1ea'], university: ['#4e5f6e', '#f4f1ea'], hospital: ['#f4f1ea', '#9b2d30'], temple: ['#7a2a22', '#e9c46a'],
@@ -63,7 +64,7 @@ export function addCampusLandmarks(data, campuses, reach = 1400) {
     const j = Math.min(n - 1, bi + 1), k = j - 1, tx = S.x[j] - S.x[k], tz = S.z[j] - S.z[k];
     const side = Math.sign((cx - S.x[bi]) * -tz + (cz - S.z[bi]) * tx) || 1;
     let sb = 0; for (let i = 1; i <= bi; i++) sb += Math.hypot(S.x[i] - S.x[i - 1], S.z[i] - S.z[i - 1]);
-    out.push({ id: 'campus:' + c.id, name: c.name, label: c.label, kind: 'university', s: sb, side, dist: Math.round(best), levels: 0, poly: c.outline, buildings: c.buildings, grounds: c.grounds, gate: c.gate });
+    out.push({ id: 'campus:' + c.id, name: c.name, label: c.label, kind: 'university', s: sb, side, dist: Math.round(best), levels: 0, poly: c.outline, buildings: c.buildings, grounds: c.grounds, gate: c.gate, sheds: c.sheds });
   }
   // the single landmarks of the campus and of its buildings (OSM way ids) are part of it now
   const own = new Set(out.flatMap(o => o.buildings.filter(b => b.osm).map(b => 'w' + b.osm)));
@@ -77,7 +78,7 @@ export function addCampusLandmarks(data, campuses, reach = 1400) {
 export function hepingCampus(data, offset) {
   const p2 = ([x, z]) => [x - offset[0], z - offset[1]], ring = r => r.map(p2), rings = l => (l || []).map(ring);
   return {
-    id: 'heping', name: '國立高雄師範大學和平校區', label: '高師大和平校區', outline: ring(data.boundary), gate: false,
+    id: 'heping', sheds: (data.sheds || []).map(s => ({ ...s, ring: ring(s.ring) })), name: '國立高雄師範大學和平校區', label: '高師大和平校區', outline: ring(data.boundary), gate: false,
     grounds: {
       ground: rings(data.ground), track: rings(data.track), road: rings(data.road), paths: rings(data.paths),
       courts: (data.courts || []).map(c => ({ sport: c.sport, poly: ring(c.ring) })),
@@ -304,6 +305,7 @@ export function createLandmarkBuilder(THREE, route, mats) {
       }
     }
     if (l.grounds) campusGrounds(group, l.grounds, ox, oz);
+    if (l.sheds) addSheds(THREE, group, l.sheds, { ox, oz });
     let named = 0;
     for (const b of l.buildings) {
       if (b.tiers) { tieredBuilding(group, l, b, ox, oz); continue; }

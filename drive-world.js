@@ -10,6 +10,7 @@
 // continues past our diverge / arrives before our merge ("ghosts"), other interchanges' ramps
 // and urban cross streets. A strip exposes n, s, x, z, y, tx, tz, cs, lanes, flags, point(i,u).
 
+import { addYanchaoGate, gateCovers, LINK_NAMES } from './drive-gate.js';
 import { indexLandmarks, createLandmarkBuilder } from './drive-landmarks.js';
 
 export const CHUNK_SAMPLES = 100; // 400 m at 4 m sampling
@@ -144,7 +145,7 @@ export function createRoute(data, { terrain = null, network = false } = {}) {
   const fastN = S.fast ? Uint8Array.from(S.fast) : new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     const c = crossSection(KIND[kind[i]], lanes[i], S.island ? S.island[i] : (data.names[S.name[i]].median || 0), S.sep ? S.sep[i] : 0, fastN[i]);
-    if (KIND[kind[i]] === 'urban') c.sidewalk = 3.5;
+    if (KIND[kind[i]] === 'urban') c.sidewalk = LINK_NAMES.has(data.names[S.name[i]].name) ? 0 : 3.5;   // no sidewalk along 校區聯絡道
     for (const k of Object.keys(raw)) raw[k].push(c[k]);
   }
   const B = 12; // 48 m transitions
@@ -188,6 +189,13 @@ export function createRoute(data, { terrain = null, network = false } = {}) {
     return [x[i] - tz[i] * uc, z[i] + tx[i] * uc];
   }
   const fl = flags(n);
+  // the open forecourt outside the Yanchao gate (drive_gate_link.py OPEN): no island to cross there, and
+  // none is drawn beside the 警衛室 itself or where it is only painted (drive-gate.js hatch)
+  if (data.campusLinks?.yanchao && S.island) {
+    const atEnd = data.campusLinks.yanchao.end === 'end';
+    fl.noIsland = new Uint8Array(n);
+    for (let i = 0; i < n; i++) { const d = atEnd ? s[n - 1] - s[i] : s[i]; if (d < 9 || (d > 44 && d < 78)) fl.noIsland[i] = 1; else if (d <= 44) fl.box[i] = 1; }
+  }
   const mark = (arr, s0, s1) => { for (let i = indexAt(s0); i < n && s[i] <= s1; i++) if (s[i] >= s0) arr[i] = 1; };
 
   // Spatial hash for "distance to any road" (route, interchange loops, ghosts, cross streets).
@@ -692,7 +700,7 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
   line(B.yellow, () => -0.12, false, i => !twoWay(i) || isFreeway(i) || inBox(i));
 
   // planted median island (divided arterials): raised kerbed strip, open across junctions and bridge ramp mouths
-  const noIsland = i => !hasIsland(i) || f.box[i] || skipSurf(i) || !!(r.underRamp && r.underRamp[i]);
+  const noIsland = i => !hasIsland(i) || f.box[i] || (f.noIsland && f.noIsland[i]) || skipSurf(i) || !!(r.underRamp && r.underRamp[i]);
   if (cs.island) {
     // (where a one-way stretch begins the far kerb cuts the island: it starts at that kerb)
     const half = i => cs.island[i] / 2, near = i => Math.max(-half(i), cs.left[i]);
@@ -1052,7 +1060,7 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
   const sh = route.shadow;
   // scenery belongs to the nearest route of the network (drawn once where routes run close)
   const own = (px, pz) => !network || network.owns(route, px, pz);
-  const clear = (px, pz) => own(px, pz) ? route.clearance(px, pz) : -99;
+  const clear = (px, pz) => own(px, pz) && !gateCovers(route.data.yanchaoGate, px, pz) ? route.clearance(px, pz) : -99;
   // Hide a ghost mainline / ramp stub wherever it runs on our own road at the same level; none of
   // its piers stands on our carriageway (single-route mode, without the network).
   function maskStripAgainstRoute(strip) {
@@ -1399,6 +1407,7 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
         const urban = cs.sidewalk[i] > 2.5 && route.kind[i] === 0;
         const env = route.env[i];
         const rName = route.data.names[route.data.samples.name[i]].name;
+        if (route.data.yanchaoGate && LINK_NAMES.has(rName)) { i += 6; continue; }   // its forest: drive-gate.js
         if (urban && rName !== '校區聯絡道' && rName !== '嘉保路') {
           const w = env === 2 ? 4.5 + rand() * 4.5 : 6 + rand() * 10;
           const gap = env === 2 ? (rand() < 0.12 ? 6 + rand() * 10 : 0.2) : 4 + rand() * 22;
@@ -1611,8 +1620,14 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
     }
     const startCampus = route.data.campusLinks?.heping?.end === 'start' ? '和平校區' : '燕巢校區';
     const endCampus = startCampus === '和平校區' ? '燕巢校區' : '和平校區';
-    if (i0 === 0 && !sh[0]) addCampusGate(1, startCampus, -1);
-    if (i1 === route.n - 1 && !sh[route.n - 1]) addCampusGate(route.length - 1, endCampus, 1);
+    // the Yanchao gate is the campus page's own forecourt and 警衛室 (drive-gate.js, user 2026-12-22)
+    const addGate = (sAt, label, dir) => {
+      if (label !== '燕巢校區' || !route.data.yanchaoGate) return addCampusGate(sAt, label, dir);
+      const groundAt = (x, z) => { const p = route.project(x, z, sAt), i = route.indexAt(p.s); return z < 1 && route.terrain ? route.terrain.heightAt(x, z) : route.groundAtU(i, p.u); };
+      addYanchaoGate(THREE, group, route.data.yanchaoGate, { ox, oz, groundAt, clear: route.clearance, sign: textSign(THREE, ['國立高雄師範大學', label], { bg: '#4e6b5c', fg: '#f4f1ea', width: 640 }), route, fromEnd: dir > 0 });
+    };
+    if (i0 === 0 && !sh[0]) addGate(1, startCampus, -1);
+    if (i1 === route.n - 1 && !sh[route.n - 1]) addGate(route.length - 1, endCampus, 1);
 
     return assemble();
 

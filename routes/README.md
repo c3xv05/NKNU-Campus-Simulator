@@ -365,3 +365,7 @@ THREE_MODULE_PATH=<three@0.160.1/build/three.module.js> NODE_PATH=$(npm root -g)
 ## 和平校區在通行模式（2026-12-22）
 
 `hepingCampus()`（drive-landmarks.js）把 `campuses/heping/campus.json` 依 campus-link.js 的 offset 平移到行車座標，取代 OSM 地標的通用校園；`terrain.flatten()` 把校區整平到路線終點高程。不要另存一份和平建物資料。外觀仍為模型近似。護欄：只有實際畫在路緣外的主線帶會打開國道護欄（drive-network.js `coversMain`）。
+
+## 燕巢校門與校區聯絡道（2026-12-22）
+
+`scripts/drive_gate_link.py`：四條路線共用一條有分隔島的聯絡道，並產生 `routes/yanchao-gate.json`（`drive-gate.js` 繪製）。重建順序：highway → highway-north → surface → surface-n10，再執行該腳本。樹林、寬度與高度為模型近似。

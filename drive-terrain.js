@@ -76,5 +76,6 @@ export function createTerrain(data) {
     const xs = poly.map(p => p[0]), zs = poly.map(p => p[1]), r = margin + blend;
     pads.push({ poly, y, margin, blend, box: [Math.min(...xs) - r, Math.max(...xs) + r, Math.min(...zs) - r, Math.max(...zs) + r] });
   }
+  for (const p of data.pads || []) flatten(p.poly, p.y, p.margin, p.blend);
   return { heightAt, flatten, cell, origin: data.origin };
 }

@@ -16,6 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import drive_city_line as city  # noqa: E402
+import drive_gate_link as gate_link  # noqa: E402
 STEP = 4.0  # metres between output samples
 
 # Road-name rules (model approximations, not surveyed): kind, lanes per direction, km/h.
@@ -290,7 +291,22 @@ def terrain_height(x, z):
     for j in range(4):
         row = grid[max(0, min(nz - 1, r - 1 + j))]
         h += wz[j] * sum(wx[i] * row[max(0, min(nx - 1, c - 1 + i))] for i in range(4))
+    for p in d.get('pads', []):   # level grounds, as drive-terrain.js flatten()
+        t = max(0.0, _outside(p['poly'], x, z) - p['margin']) / p['blend']
+        if t < 1.0:
+            h = p['y'] + (h - p['y']) * t * t * (3 - 2 * t)
     return h
+
+
+def _outside(poly, x, z):
+    best, inside = math.inf, False
+    for (ax, az), (bx, bz) in zip(poly[-1:] + poly[:-1], poly):
+        dx, dz = bx - ax, bz - az
+        if (az > z) != (bz > z) and x < ax + (z - az) / dz * dx:
+            inside = not inside
+        f = max(0.0, min(1.0, ((x - ax) * dx + (z - az) * dz) / ((dx * dx + dz * dz) or 1.0)))
+        best = min(best, math.hypot(x - ax - dx * f, z - az - dz * f))
+    return 0.0 if inside else best
 
 # Landmarks along the routes (user 2026-12-05): named OSM features from
 # routes/source/landmarks-osm.json (scripts/fetch-drive-landmarks.py) within LANDMARK_RANGE m of
@@ -1398,6 +1414,7 @@ def build(route_id):
 
     if route_id in city.ROUTES:   # 中正一路 / 五福一路: one centre line for both 國道 routes (user 2026-12-22)
         pts, attrs = city.replace(route_id, pts, attrs, project, lon0, lat0)
+    pts, attrs = gate_link.replace(route_id, pts, attrs, project, lon0, lat0)   # 校區聯絡道: one divided road (user 2026-12-22)
     fine, fine_attr = resample(pts, attrs, 1.0)
     sig_raw = [{'freeway': 45.0, 'ramp': 16.0, 'urban': 11.0}[a['kind']] for a in fine_attr]
     sig = blend(sig_raw, 30)
@@ -1417,6 +1434,7 @@ def build(route_id):
     sm, align_d = align_carriageway(route_id, sm, fine_attr)
     sm, fine_attr = twin_snap(route_id, sm, fine_attr)
     sm, fine_attr = city.gate_bend(route_id, sm, fine_attr)
+    sm, fine_attr = gate_link.mirror(route_id, sm, fine_attr)
     out, out_attr = resample(sm, fine_attr, STEP)
 
     n = len(out)
@@ -1764,6 +1782,11 @@ def build(route_id):
         junctions = city.keep_junctions(json.loads(old.read_text()) if old.exists() else None, out, s, junctions)
         junctions += city.junctions(route_id, out, s, bearing_at)
         junctions.sort(key=lambda j: j['s'])
+    if route_id in ('surface', 'surface-n10'):
+        # the 4 m sampling shifts when the line changes elsewhere and the OSRM filter then drops a
+        # junction or two far away: committed junctions stay (re-measured along the new line)
+        old = ROOT / f'routes/{route_id}/route.json'
+        junctions = gate_link.restore_junctions(json.loads(old.read_text()) if old.exists() else None, out, s, junctions)
     ghosts = []
     for i in transitions:
         a, b = out_attr[i - 1], out_attr[i]

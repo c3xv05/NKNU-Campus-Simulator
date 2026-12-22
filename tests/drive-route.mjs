@@ -470,4 +470,24 @@ assert(net.roads.filter(r=>!r.full&&r.strip.kind!=='bypass').every(r=>!r.allows.
     for(const b of h.buildings)assert(b.poly.every(([x,z])=>r.clearance(x,z)>0.3),'Heping building on the road '+b.name);
   }
 }
+// 燕巢校門 (user 2026-12-22: 校門口不該長這樣): one divided 校區聯絡道 for all four routes; out west of the
+// 警衛室 and in east of it, through the campus page's own two gates; its forecourt data are the campus's
+{
+  const read=p=>JSON.parse(readFileSync(new URL('../'+p,import.meta.url),'utf8'));
+  const gate=read('routes/yanchao-gate.json'),campus=read('data/campus.json'),H=createRoute(read('routes/highway/route.json'));
+  campus.gatehouse.gates.forEach((g,k)=>{const [x,z]=toCampus('yanchao',...gate.gatehouse.gates[k],'highway');assert(Math.hypot(x-g[0],z-g[1])<0.02,'gate data off the campus');});
+  for(const id of ['highway','highway-north','surface','surface-n10']){
+    const r=createRoute(read(ROUTES[id].file.slice(2))),north=id==='highway-north',S=d=>north?r.length-d:d;
+    for(let d=2;d<440;d+=8){
+      const f=r.frame(S(d)),p=H.project(f.x,f.z,null);
+      assert(Math.abs(p.u)<0.35,'gate road drawn apart '+id+' '+d+' '+p.u);
+      if(d<420)assert(f.island>1.5&&f.sidewalk<0.1,'gate road not divided '+id+' '+d);
+    }
+    const f=r.frame(S(1)),u=f.ownA+f.laneW/2,x=f.x-f.tz*u,[gx]=gate.gatehouse.gates[north?1:0];
+    assert(Math.abs(x-gx)<1.6,'lane misses its gate '+id+' '+x+' '+gx);
+    assert(!r.flags.box[r.indexAt(S(3))]&&r.flags.box[r.indexAt(S(25))]&&!r.flags.box[r.indexAt(S(60))],'forecourt '+id);
+  }
+  const heping=read('campuses/heping/campus.json');
+  assert(heping.sheds.length===2,'Heping 車棚');
+}
 console.log('drive-route: ok highway',Math.round(route.length),'m; highway-north',Math.round(nr.length),'m; surface',Math.round(sr.length),'m',sr.signals.length,'signals; surface-n10',Math.round(n10.length),'m',n10.signals.length,'signals');
