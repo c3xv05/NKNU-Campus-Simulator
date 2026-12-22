@@ -4,6 +4,7 @@
 // for regular cars, up to 85 km/h for sports cars).
 
 import { LIMITED_MODELS, buildLimitedCarMesh } from './limited-cars.js';
+import { withGlbModel } from './glb-car.js';
 import { ZX_SPEC, buildZxMesh } from './zx/zx-car.js';
 
 const KMH = 1 / 3.6;
@@ -53,7 +54,11 @@ function extrudeProfile(THREE, pts, width, bevel, mat) {
   return mesh;
 }
 
+// The detailed models are Blender files (vehicles/everyday); the extruded build below only stands in while they load.
 function buildCarMesh(THREE, spec, colorHex) {
+  return withGlbModel(THREE, buildPlainCarMesh(THREE, spec, colorHex), `everyday/${spec.id}.glb`, colorHex);
+}
+function buildPlainCarMesh(THREE, spec, colorHex) {
   const g = new THREE.Group();
   const L = spec.len, W = spec.wid, H = spec.h;
   const paint = new THREE.MeshStandardMaterial({ color: colorHex, metalness: 0.55, roughness: 0.22 });
@@ -201,6 +206,10 @@ function buildCarMesh(THREE, spec, colorHex) {
 // Faceted stainless-steel electric pickup wedge (no brand marks).
 // Front is -Z, ground is Y = 0, units are metres.
 function buildSuperTruckMesh(THREE, spec) {
+  return withGlbModel(THREE, buildPlainSuperTruck(THREE, spec), 'limited/super-truck.glb', null);
+}
+
+function buildPlainSuperTruck(THREE, spec) {
   const g = new THREE.Group();
   const L = spec.len, W = spec.wid, H = spec.h, hL = L / 2, halfW = W / 2;
 
@@ -636,6 +645,7 @@ export function createGarageCars(THREE, parent, campus, terrain) {
     const dx = Math.max(b1Box[0] - viewX, 0, viewX - b1Box[2]);
     const dz = Math.max(b1Box[1] - viewZ, 0, viewZ - b1Box[3]);
     const far = !forceShow && Math.hypot(dx, dz) > showDistance;
+    if (campus.zhiliGarage) campus.zhiliGarage.group.visible = !far;
     for (const c of cars) {
       const m = c.mesh;
       if (m.parent !== group) continue;

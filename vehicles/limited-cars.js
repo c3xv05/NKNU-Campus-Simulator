@@ -2,6 +2,7 @@
 // Each model is sculpted to match the real-world silhouette, proportions, and signature design
 // cues of its prototype under the user's in-game nickname; no badges, logos or lettering.
 // Units are metres, front is -Z, ground is Y = 0.
+import { withGlbModel } from './glb-car.js';
 import { buildRmp4Mesh } from './rmp4.js';
 
 const KMH = 1 / 3.6;
@@ -767,6 +768,9 @@ export const LIMITED_MODELS = [
 ].map(s => ({ ...s, style: 'limited', topSpeed: s.maxKmh * KMH, colors: [s.paint], limited: true }));
 
 export function buildLimitedCarMesh(THREE, spec) {
+  return withGlbModel(THREE, buildPlainLimitedMesh(THREE, spec), spec.id === 'big-bull' ? 'big-bull/BigBull.glb' : `limited/${spec.id}.glb`, null);
+}
+function buildPlainLimitedMesh(THREE, spec) {
   if (spec.id === 'rmp4') return buildRmp4Mesh(THREE, spec);
   const g = new THREE.Group();
   const L = spec.len, W = spec.wid, hL = L / 2, halfW = W / 2;
