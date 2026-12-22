@@ -4,10 +4,10 @@
 
 // envMapIntensity by daylight = 1. Matte leather, alcantara and carpet get none, so they are not lit twice.
 const REFLECT = {
-  ZX_paint: 0.35, ZX_gloss_black: 0.8, ZX_carbon: 0.7, ZX_lamp_housing: 0.8, ZX_glass: 0.8,
+  ZX_paint: 0.35, ZX_paint_deep: 0.35, ZX_gloss_black: 0.8, ZX_carbon: 0.7, ZX_lamp_housing: 0.8, ZX_glass: 0.8,
   ZX_rim_forged: 1.9, ZX_rim_lip: 1.1, ZX_disc: 1.2, ZX_exhaust: 1.0, ZX_metal_trim: 1.0,
   ZX_knob_gunmetal: 0.65, ZX_wheel_gunmetal: 0.9, ZX_caliper: 0.4,
-  ZX_pedal_alu: 0.8, ZX_mirror: 1.0,
+  ZX_pedal_alu: 0.8, ZX_leather_dark: 0.12, ZX_mirror: 1.0,
 };
 let env = null;
 function environment(THREE) {
@@ -43,6 +43,49 @@ function carbonWeave(m) {
   m.customProgramCacheKey = () => 'zx-carbon';
 }
 
+// Leather grain: one small tileable normal map, laid on by object position (the parts have no uv).
+let grain = null;
+function grainMap(THREE) {
+  if (grain) return grain;
+  const n = 256, cells = 26, pts = [], h = new Float32Array(n * n);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let j = 0; j < cells; j++) for (let i = 0; i < cells; i++) pts.push([(i + 0.15 + 0.7 * rnd()) * n / cells, (j + 0.15 + 0.7 * rnd()) * n / cells]);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {   // rounded pebbles between creases: F2 - F1
+    const ci = Math.floor(x * cells / n), cj = Math.floor(y * cells / n); let a = 1e9, b = 1e9;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const q = pts[((cj + dj + cells) % cells) * cells + (ci + di + cells) % cells];
+      let dx = Math.abs(q[0] - x), dy = Math.abs(q[1] - y); dx = Math.min(dx, n - dx); dy = Math.min(dy, n - dy);
+      const d = Math.hypot(dx, dy); if (d < a) { b = a; a = d; } else if (d < b) b = d;
+    }
+    h[y * n + x] = Math.min(1, (b - a) / 4.5);
+  }
+  const data = new Uint8Array(n * n * 4), at = (x, y) => h[((y + n) % n) * n + (x + n) % n];
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const k = (y * n + x) * 4;
+    data[k] = 127.5 + 63 * (at(x - 1, y) - at(x + 1, y)); data[k + 1] = 127.5 + 63 * (at(x, y - 1) - at(x, y + 1)); data[k + 2] = 255 * at(x, y); data[k + 3] = 255;
+  }
+  grain = new THREE.DataTexture(data, n, n);
+  grain.wrapS = grain.wrapT = THREE.RepeatWrapping; grain.magFilter = THREE.LinearFilter; grain.minFilter = THREE.LinearMipmapLinearFilter;
+  grain.generateMipmaps = true; grain.anisotropy = 4; grain.needsUpdate = true;
+  return grain;
+}
+function leatherGrain(THREE, m) {
+  m.onBeforeCompile = s => {
+    s.uniforms.zxGrain = { value: grainMap(THREE) };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vZxP; varying vec3 vZxN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvZxP = position; vZxN = normal;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vZxP; varying vec3 vZxN; uniform sampler2D zxGrain; uniform mat3 normalMatrix;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { vec3 a = abs(vZxN); int k = a.y >= a.x && a.y >= a.z ? 1 : a.x >= a.z ? 0 : 2;
+        vec2 p = (k == 1 ? vZxP.xz : k == 0 ? vZxP.zy : vZxP.xy) / .062;   // 62 mm tile, pebbles about 2.4 mm
+        vec3 t = texture2D(zxGrain, p).xyz; vec2 d = (t.xy - .5) * 1.1;
+        vec3 o = k == 1 ? vec3(d.x, 0., d.y) : k == 0 ? vec3(0., d.y, d.x) : vec3(d.x, d.y, 0.);
+        normal = normalize(normal + normalMatrix * o);
+        diffuseColor.rgb *= mix(.86, 1.03, t.z); }`);
+  };
+  m.customProgramCacheKey = () => 'zx-leather';
+}
+
 /** Prepare the materials of one ZX; returns setDaylight(0..1) so reflections fade at night. */
 export function finishZxMaterials(THREE, model) {
   const mats = new Map();
@@ -50,6 +93,7 @@ export function finishZxMaterials(THREE, model) {
   const lit = [];
   for (const m of mats.values()) {
     if (m.name === 'ZX_carbon') carbonWeave(m);
+    if (/^ZX_(leather|leather_dark|pad_leather)$/.test(m.name)) leatherGrain(THREE, m);
     for (const t of [m.map, m.emissiveMap]) if (t) t.anisotropy = 8;   // key labels are seen at a flat angle
     if (m.name === 'ZX_rim_forged') m.color.set(0x55585d);
     if (m.name === 'ZX_knob_gunmetal') m.roughness = 0.5;   // no blown-out highlight on the lever gate
@@ -59,6 +103,7 @@ export function finishZxMaterials(THREE, model) {
   const setDaylight = day => {
     if (Math.abs(day - last) < 0.01) return;
     last = day;
+    for (const m of mats.values()) if (m.name === 'ZX_headliner') m.emissiveIntensity = 0.45 * (0.12 + 0.88 * day);   // stands in for light bouncing up
     for (const m of lit) m.envMapIntensity = REFLECT[m.name] * (0.12 + 0.88 * day);
   };
   setDaylight(1);
