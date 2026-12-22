@@ -29,6 +29,17 @@ function stripRouteData(src, step) {
   };
 }
 
+// Acceleration lanes as they are on the NLSC 2024 orthophoto (user 2026-12-22: longer merges, the photo
+// decides). tip = end of the gore chevrons, solid = end of the solid line, end = end of the 穿越虛線
+// (drive frame). wall = [m along from tip, m from the freeway's edge line to the parapet].
+export const ACCEL_LANES = {
+  '155021906-759519562': { route: 'highway', tip: [-4724.7, 9611.8], solid: [-4729.2, 9644.6], end: [-4765.3, 9843.4],
+    wall: [[-40, 5.6], [0, 5.0], [33, 4.6], [95, 3.6], [165, 3.0]] },
+  '155021908-275625586': { route: 'highway-north', tip: [-4498.5, 8012.2], solid: [-4502.5, 7948.3], end: [-4514.1, 7805.6],
+    wall: [[-31, 5.6], [0, 5.3], [64, 4.6], [107, 4.0], [152, 3.5], [207, 3.0]] },
+};
+const ACCEL_OUT = 64;   // m from the end of the dashes to the middle of the freeway's outer lane
+
 // Road extents at a frame (whole carriageway, both directions).
 const extent = f => [f.left, f.outer];
 
@@ -98,9 +109,21 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
         };
       }
     }
+    const accel = !singleRoute && ACCEL_LANES[st.id], accelRoute = accel && roads.find(r => r.id === accel.route);
+    const rawN = st.x.length;
+    if (accelRoute) {   // the ramp runs on beside the freeway to the end of its acceleration lane (placed below)
+      const Q = accelRoute, a = Q.project(st.x[rawN - 1], st.z[rawN - 1], null), s1 = Q.project(...accel.end, null).s + ACCEL_OUT;
+      const m = Math.max(0, Math.ceil((s1 - a.s) / 4)), ex = { x: [], z: [], y: [], groundY: [] };
+      for (let k = 1; k <= m; k++) {
+        const f = Q.frame(a.s + (s1 - a.s) * k / m);
+        ex.x.push(f.x - f.tz * a.u); ex.z.push(f.z + f.tx * a.u); ex.y.push(f.y); ex.groundY.push(f.groundY);
+      }
+      st = { ...st, x: [...st.x, ...ex.x], z: [...st.z, ...ex.z], y: [...st.y, ...ex.y], groundY: [...st.groundY, ...ex.groundY] };
+    }
     const road = createRoute(stripRouteData(st, interchanges.step || 4), { terrain, network: true });
     // a bypass carries the route's own traffic (scooters too); interchange strips cars / buses only
     Object.assign(road, { id: 'ix:' + st.id, strip: st, full: false, idx: roads.length, allows: st.kind === 'bypass' ? ['scooter', 'car', 'bus'] : ['car', 'bus'], oneway: true });
+    if (accelRoute) { road.accel = accel; road.rawN = rawN; }
     if (st.kind === 'connector' || st.kind === 'bypass') { road.flags.noRailL.fill(1); road.flags.noRailR.fill(1); road.flags.noPier.fill(1); }
     allStrips.push(road);
     if (!singleRoute) roads.push(road);
@@ -483,6 +506,30 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
     }
     indexRoad(st);
   }
+  // The ramp's lane from where it is level with the freeway to the end of its dashes: between the
+  // freeway's edge line and the parapet of the orthophoto, then over into the outer lane.
+  function placeAccelLane(st, Q) {
+    const A = st.accel, j = st.iJoin, p0 = Q.project(st.x[j], st.z[j], null), f0 = Q.frame(p0.s), sg = p0.u >= 0 ? 1 : -1;
+    const sTip = Q.project(...A.tip, null).s, sSolid = Q.project(...A.solid, null).s, sEnd = Q.project(...A.end, null).s;
+    const table = (T, v) => { if (v <= T[0][0]) return T[0][1]; for (let k = 1; k < T.length; k++) if (v <= T[k][0]) { const t = (v - T[k - 1][0]) / (T[k][0] - T[k - 1][0]); return T[k - 1][1] + (T[k][1] - T[k - 1][1]) * t; } return T[T.length - 1][1]; };
+    const mid = [[p0.s, Math.abs(p0.u) - f0.ownB], [Math.max(p0.s + 1, sTip), 2.3], [sSolid, 2.1], [sEnd, 1.5]];
+    const sLast = sEnd + ACCEL_OUT;
+    st.accelSpan = { sTip, sSolid, sEnd, side: sg };
+    const limit = st.data.samples.limit = new Array(st.n).fill(st.data.names[0].limit);   // speed up here to the freeway's limit
+    for (let i = j; i < st.n; i++) limit[i] = Math.max(limit[i], Q.frame(p0.s + (sLast - p0.s) * (i - j) / (st.n - 1 - j)).limit);
+    for (let i = j; i < st.n; i++) {
+      const s = p0.s + (sLast - p0.s) * (i - j) / (st.n - 1 - j), f = Q.frame(s), t = Math.min(1, Math.max(0, (s - sEnd) / (ACCEL_OUT - 4)));
+      let c = table(mid, s);
+      c += (-f.laneW / 2 - c) * t * t * (3 - 2 * t);
+      const u = sg * (f.ownB + c);
+      st.x[i] = f.x - f.tz * u; st.z[i] = f.z + f.tx * u; st.y[i] = f.y;
+      if (s > sEnd) continue;
+      st.iMerge = i;
+      const blend = Math.min(1, (i - j) / 6), out = table(A.wall, s - sTip) - c, k = sg > 0 ? 'outer' : 'left';
+      st.cs[k][i] += (sg * out - st.cs[k][i]) * blend;
+      if (sg > 0) st.cs.ownB[i] = Math.min(st.cs.ownB[i], st.cs.outer[i] - 0.4);
+    }
+  }
   // 1. Align switchable highway <-> surface ramps (仁武交流道 4 ramps) with smooth cubic elevation,
   //    strictly on the INNER (left) side of 澄觀路 (surface-n10) and clear of the 國10 deck edge.
   const hitsMainU = (x, z, y, tx, tz) => {
@@ -518,7 +565,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
 
     const fromQ = st.fromRoute, toQ = st.targetRoute;
     let iLeave = 0, hintF = fromHits[0].s;
-    const maxLeave = Math.floor(st.n * 0.42);
+    const maxLeave = Math.floor((st.rawN || st.n) * 0.42);
     for (let i = 0; i <= maxLeave; i++) {
       const p = fromQ.project(st.x[i], st.z[i], hintF); hintF = p.s;
       const fq = fromQ.frame(Math.max(0, Math.min(fromQ.length, p.s)));
@@ -526,7 +573,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       else if (i > 4) break;
     }
     let iJoin = st.n - 1, hintT = toHits[0].s;
-    const minJoin = Math.ceil(st.n * 0.58);
+    const minJoin = Math.ceil((st.rawN || st.n) * 0.58);
     for (let i = st.n - 1; i >= minJoin; i--) {
       const p = toQ.project(st.x[i], st.z[i], hintT); hintT = p.s;
       const fq = toQ.frame(Math.max(0, Math.min(toQ.length, p.s)));
@@ -585,6 +632,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
           st.z[i] = fq.z + fq.tx * wantU;
         }
       }
+      if (st.accel) placeAccelLane(st, toQ);
       st.s[0] = 0;
       for (let i = 1; i < st.n; i++) st.s[i] = st.s[i - 1] + Math.hypot(st.x[i] - st.x[i - 1], st.z[i] - st.z[i - 1]);
       st.length = st.s[st.n - 1];
@@ -1100,7 +1148,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       const hostTo = st.targetRoute.shadow[st.targetRoute.indexAt(st.targetRoute.project(st.x[st.iJoin], st.z[st.iJoin], null).s)] && hwRef ? hwRef : st.targetRoute;
       const pJ0 = hostTo.project(st.x[st.iJoin], st.z[st.iJoin], null), fJ0 = hostTo.frame(Math.max(0, Math.min(hostTo.length, pJ0.s)));
       if (fJ0.island <= 0.6) {
-        const TAP = 18, k1 = Math.min(st.n - 2, st.iJoin + TAP);
+        const TAP = 18, k1 = st.accelSpan ? st.iMerge : Math.min(st.n - 2, st.iJoin + TAP);   // (its own width: no artificial taper)
         for (let i = Math.max(0, st.iJoin - 16); i <= k1 + 1; i++) {
           const p = hostTo.project(st.x[i], st.z[i], pJ0.s), fM = hostTo.frame(Math.max(0, Math.min(hostTo.length, p.s)));
           if (Math.abs(st.y[i] - fM.y) > 0.85) continue;
@@ -1108,7 +1156,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
           if (Math.abs(cosT) < 0.68) continue;
           if (i >= st.iJoin && i <= k1) st.flags.skipSurface[i] = 0;
           trimSampleAgainst(st, i, hostTo, fM, p.u, cosT);
-          if (i >= st.iJoin && i <= k1 && !st.flags.skipSurface[i]) {
+          if (!st.accelSpan && i >= st.iJoin && i <= k1 && !st.flags.skipSurface[i]) {
             const t = (k1 - i + 1) / (k1 - st.iJoin + 2), sm = t * t * (3 - 2 * t);
             if (st.trimL[i]) {
               const edgeU = ((p.u >= 0 ? fM.outer : fM.left) - p.u) / cosT;
@@ -1126,6 +1174,13 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
         }
         const iPhys = Math.max(0, st.iJoin - 7), pPhys = hostTo.project(st.x[iPhys], st.z[iPhys], pJ0.s);
         for (const g of hostTo.gores || []) if (g.ramp === st && !g.isExit) g.sNose = pPhys.s;
+        if (st.accelSpan) {   // edge line of the freeway beside it: solid up to `solid`, then 穿越虛線
+          const at = xz => hostTo.project(...xz, null).s, sT = at(st.accel.tip), sS = at(st.accel.solid), sE = at(st.accel.end);
+          for (const g of hostTo.gores || []) if (g.ramp === st && !g.isExit) { g.len = Math.abs(sT - g.sNose); g.width = 1.3; g.noDashes = true; }
+          (hostTo.accelDashes ||= []).push({ s0: Math.min(sS, sE), s1: Math.max(sS, sE), side: pJ0.u >= 0 ? 1 : -1 });
+          // a car stays on this lane until the dashes end, although the freeway's shoulder lies under it
+          for (let i = st.iJoin; i <= st.iMerge; i++) { st.shadow[i] = 0; st.shadowBy[i] = -1; }
+        }
       }
     }
 
