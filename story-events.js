@@ -1,5 +1,5 @@
-// 開發者限定：事件草稿預覽頁。只讀取 docs/research 的草稿與註記，不寫入任何遠端。
-import {requireDeveloper} from './developer-gate.js';
+// 站長限定：事件草稿預覽頁。只讀取 docs/research 的草稿與註記，不寫入任何遠端。
+import {requireOwner} from './developer-gate.js';
 import {STATS,CAMPUS_LABEL,joinEvents,filterEvents,effectList,formatDelta} from './story-events-data.js';
 import {STORY_TRIGGERS,IMPLEMENTED_IDS} from './data/story-event-triggers.js';
 import {STORY_GROUPS,STORY_EVENT_CATALOG} from './data/story-event-catalog.js';
@@ -122,4 +122,4 @@ async function start(){
   const id=location.hash.slice(1);
   if(id&&events.some(e=>e.id===id)){const live=liveList.some(e=>e.id===id);setView(live?'live':'drafts');if(live)openLive(id);else{const i=shown.findIndex(e=>e.id===id);if(i>=0)open(i);}}else setView(id==='drafts'?'drafts':'live');
 }
-requireDeveloper(start);
+requireOwner(start);

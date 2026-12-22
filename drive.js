@@ -16,7 +16,7 @@ registerOffline();   // offline backup: pages opened once keep working without n
 import { createMaterials, createChunkBuilder, disposeGroup, updateSignals, signalPhase, laneOffsets, islandHalf, CHUNK_SAMPLES } from './drive-world.js';
 import { createNetwork, ROUTE_ORDER } from './drive-network.js';
 import { DRIVE_MODELS, buildVehicleMesh } from './vehicles/garage-cars.js';
-import { isDeveloper } from './developer-auth.js';
+import { isDeveloper, canUseLimited } from './developer-auth.js';
 import { CAMPUSES, DRIVE_HANDOFF, DRIVE_PROGRESS, CAMPUS_ARRIVAL, PROGRESS_MAX_AGE, ROUTES, routeAllows, gateSide, toCampus, readFresh, saveTimePref, readTimePref, saveAudioPref, readAudioPref, saveWeatherPref, readWeatherPref } from './campus-link.js';
 import { createScooter, SCOOTER_OUTER_SCALE } from './scooter.js';
 import { createAvatar } from './avatar.js';
@@ -147,7 +147,7 @@ function setupStart() {
     picker.hidden = !isDeveloper();
     if (picker.hidden) return;
     const list = $('devModels'); list.innerHTML = '';
-    const models = [...(routeInfo.allows.includes('scooter') ? [SCOOTER] : []), ...DRIVE_MODELS];
+    const models = [...(routeInfo.allows.includes('scooter') ? [SCOOTER] : []), ...DRIVE_MODELS.filter(m => !m.limited || canUseLimited(m))];
     for (const m of models) {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'secondary';
       b.textContent = m.label + (m.limited ? '（限定）' : '');

@@ -28,7 +28,7 @@ assert(v.cars>=28&&allLimited.every(id=>v.limitedIds.includes(id))&&v.limited>=a
 const {surface,hall}=await page.evaluate('window.__lg.g.levels');
 assert(Math.abs(surface-(-15.05))<.3&&surface-hall>6,'levels '+surface+' '+hall);
 // Developers pass the door without a code.
-await page.evaluate("import('./developer-auth.js').then(a=>a.loginDeveloper('0315'))");
+await page.evaluate("import('./developer-auth.js').then(a=>a.setDeveloperRole('owner'))");
 assert(await page.evaluate('window.__lg.g.access()'),'developer should have access');
 await page.evaluate("import('./developer-auth.js').then(a=>a.logoutDeveloper())");
 assert(!(await page.evaluate('window.__lg.g.access()')),'visitor must not have access before the code');

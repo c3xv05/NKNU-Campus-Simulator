@@ -5,7 +5,7 @@ Read the project's GitHub Issues containing `<!-- nknu-dev-record -->` (includin
 
 Read `docs/research/buildings.md` before changing unverified facades, and `docs/research/story-seeds.md` before adding NPCs/events. Separate verified source facts, user site observations and model approximations. Story seeds are notes, not approval to add gameplay.
 
-Each building definition lives in its own folder. Run `python scripts/build-building-catalog.py` after edits, then appropriate pure and browser checks. Do not put credentials in public browser code. Keep developer entry code as an interface convenience, not remote write authorization.
+Each building definition lives in its own folder. Run `python scripts/build-building-catalog.py` after edits, then appropriate pure and browser checks. Do not put credentials in public browser code. Keep developer entry code as an interface convenience, not remote write authorization. Developers have two levels (user 2026-12-22, developer-auth.js): owner (站長, the user) and helper (協作者, friends). Helpers get every tool except developer records, story-event drafts/notes and `ownerOnly` cars (ZX, RMP4). Only salted hashes live in developer-credentials.js (scripts/set-developer-password.mjs); never write a password into the repository, an Issue or a record.
 
 For a fresh conversation, also read `docs/next-chat.md` for the current state and preserved requirements; it summarizes the journal and does not override the user's latest instructions.
 

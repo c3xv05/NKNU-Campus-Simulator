@@ -1,5 +1,15 @@
 # 新對話接續摘要
 
+## 2026-12-22（開發者分級：站長／協作者）
+
+- 使用者：開發者權限分成自己用的最高級帳號與協助朋友用的一般開發者；湖底車庫開放給朋友，車輛除 ZX、RMP4 外都開放。
+- `developer-auth.js`：`owner`（站長）／`helper`（協作者），`isDeveloper()` 兩級皆真、`isOwner()` 限站長、`canUseLimited(spec)` 判斷限定車。`ownerOnly:true` 目前只有 ZX、RMP4；要增減就改車款資料。
+- 只給站長：開發者紀錄（影響交接）、校園事件頁 `story-events.html`、故事備忘連結、ZX、RMP4。其餘工具兩級相同。RMP4 也不再是湖底車庫訪客的「今日開放駕駛」車。
+- 換級別或登出時，收回不能用的車、清掉站長編輯中的紀錄。
+- 密碼：舊的明碼密碼已失效；`developer-credentials.js` 只有加鹽 PBKDF2 雜湊。更換用 `node scripts/set-developer-password.mjs owner|helper`，密碼本身不可寫進倉庫、Issue 或紀錄。
+- 這仍是介面分級，不是安全機制（公開靜態網站）；真正的把關是 GitHub `main` 分支保護與合併權限，需使用者在 GitHub 設定。
+- 測試：`tests/developer-auth.mjs`、`tests/developer-roles-browser.mjs`；瀏覽器測試用 `tests/developer-credentials-fixture.js` 的測試密碼或 `setDeveloperRole('owner')`，不使用真正的密碼。
+
 ## 2026-12-22（國10下其他路段：每方向三車道）
 - 使用者同意仁武版上線（PR #238 已合併），並要求其他路段先做，不等試開。
 - 範圍：`surface-n10` 6.66–11.03、13.08–16.49 km，雙向各三車道（內側禁行機車、中間混合、外側機慢車道），兩端各約 60 m 漸變回兩車道。同一個 `CARRIAGEWAYS`，仁武的數值不變。

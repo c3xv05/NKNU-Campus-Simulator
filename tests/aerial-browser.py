@@ -17,7 +17,7 @@ with sync_playwright() as p:
   page.mouse.move(700 if not mobile else 220,700);page.mouse.down();page.mouse.move(700 if not mobile else 220,200,steps=15);page.mouse.up();page.wait_for_timeout(500)
   state=page.evaluate('window.__view.state()');assert state['pitch']<0 and state['up']>.8,state
   page.screenshot(path=f'/tmp/nknu-look-up-{mobile}.png')
-  page.evaluate("async()=>{const a=await import('./developer-auth.js');a.loginDeveloper('0315')}")
+  page.evaluate("async()=>{const a=await import('./developer-auth.js');a.setDeveloperRole('owner')}")
   page.locator('#devOrb').click();assert page.locator('#aerialControls').is_visible();before=page.evaluate('window.__view.state().player');page.locator('#aerialToggle').click();assert page.evaluate('window.__view.state().enabled')
   for height in [10,200,80]:
    page.locator('#aerialHeight').evaluate('(e,h)=>{e.value=h;e.dispatchEvent(new Event("input"))}',height);page.wait_for_function('(h)=>Math.abs(window.__view.state().camera[1]-window.__view.state().player[1]-h)<1',arg=height);assert page.evaluate('window.__view.state().height')==height
@@ -26,6 +26,6 @@ with sync_playwright() as p:
   page.keyboard.down('e');page.wait_for_function('window.__view.state().height>80');page.keyboard.up('e');assert page.evaluate('window.__view.state().height')>80
   page.screenshot(path=f'/tmp/nknu-aerial-{mobile}.png');page.locator('#aerialToggle').click();assert page.evaluate('window.__view.state().player')==before;page.wait_for_function('window.__view.state().near<.11')
   page.evaluate('window.__view.ride();window.__view.enable()');page.evaluate("async()=>{const a=await import('./developer-auth.js');a.logoutDeveloper()}");assert page.locator('#aerialControls').is_hidden();state=page.evaluate('window.__view.state()');assert not state['enabled'] and state['ride'] and state['player']==before
-  page.evaluate("async()=>{const a=await import('./developer-auth.js');a.loginDeveloper('0315')}");page.evaluate('window.__view.enable();window.__view.teleport()');assert not page.evaluate('window.__view.state().enabled')
+  page.evaluate("async()=>{const a=await import('./developer-auth.js');a.setDeveloperRole('owner')}");page.evaluate('window.__view.enable();window.__view.teleport()');assert not page.evaluate('window.__view.state().enabled')
   assert not errors,errors;c.close();print(json.dumps({'result':'PASS','mobile':mobile,'checks':['visitor upward view','developer-only aerial','height slider','pan without moving player','keyboard altitude','return to original position','aerial near plane','logout while riding','teleport exits aerial','no JS errors']}))
  b.close()
