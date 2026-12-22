@@ -79,7 +79,7 @@ RULES = {
 # (route s, metres from the route line to the OUTER lane edge, lanes); lanes are counted from that
 # edge, so the inner lane opens and closes on the inner side. Read from the orthophoto unrolled along
 # the route; moved outward beside the climbing ramps so that no ramp stands on the lanes (model).
-# Whether the inner lane runs on where the 國10 deck hides the road is the user's statement, not the photo's.
+# Whether the inner lane runs on where the 國10 deck hides the road was confirmed by the user, not seen in the photo.
 # None = the general cross-section there. `ramp`: the innermost lane serves a 國10 ramp (s0 -> s1 in
 # travel order; enter = towards the freeway, exit = coming off it).
 CARRIAGEWAYS = {'surface-n10': {

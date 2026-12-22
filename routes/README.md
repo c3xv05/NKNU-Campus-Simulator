@@ -363,4 +363,4 @@ THREE_MODULE_PATH=<three@0.160.1/build/three.module.js> NODE_PATH=$(npm root -g)
 
 ## 仁武段車道（2026-12-22）
 
-`surface-n10` 11.03–13.08 km 由 `scripts/build-drive-route.py` 的 `CARRIAGEWAYS` 指定每個方向的外側車道線（離路線中心的公尺數）與車道數，寫入 `route.json` 的 `carriageways`（`own`＝往和平、`opp`＝往燕巢、`ramp`＝匝道專用車道）。依 NLSC 2024 正射影像判讀，屬模型近似。基本三車道：內側（禁行機車）、中間混合、外側機慢車道；遇匝道時內側那條就是匝道的車道（不另外加開），匝道旁剩兩條，過後內側再開回來；只有路口前依空拍超過三條。車道從外側往內數。延伸到其他路段時加新的區段並同樣檢查匝道斜坡不壓車道。測試：`tests/drive-route.mjs`、`tests/renwu-lanes-browser.mjs`。
+`surface-n10` 11.03–13.08 km 由 `scripts/build-drive-route.py` 的 `CARRIAGEWAYS` 指定每個方向的外側車道線（離路線中心的公尺數）與車道數，寫入 `route.json` 的 `carriageways`（`own`＝往和平、`opp`＝往燕巢、`ramp`＝匝道專用車道）。依 NLSC 2024 正射影像判讀，屬模型近似。基本三車道：內側（禁行機車）、中間混合、外側機慢車道；遇匝道時內側那條就是匝道的車道（不另外加開），匝道旁剩兩條，過後內側再開回來；只有路口前依空拍超過三條。手動開車時一直待在內側車道會直接上國10；其他車道仍須按住方向約 0.6 秒。車道從外側往內數。延伸到其他路段時加新的區段並同樣檢查匝道斜坡不壓車道。測試：`tests/drive-route.mjs`、`tests/renwu-lanes-browser.mjs`。

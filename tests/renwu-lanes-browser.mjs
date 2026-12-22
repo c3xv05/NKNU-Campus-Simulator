@@ -65,6 +65,28 @@ async function rampTraffic(){
   assert(got.enter>0&&got.exit>0&&!got.off,'ramp traffic '+JSON.stringify(got));
   assert(!errors.length,errors.join('\n'));await page.close();
 }
+// driven by hand without steering: the inner lane leads onto 國10, the middle one drives on; a car that
+// leaves the inner lane before the ramp stays on the road too (user 2026-12-22)
+async function innerLane(from,to,back,lane,want,away=false){
+  const {page,errors}=await open('sedan');
+  const seq=await page.evaluate(async([from,to,back,lane,away])=>{
+    const d=driveDebug,c=d.car,seq=[],t0=performance.now();
+    d.jumpTo(from);if(back){d.setAutopilot(true,true);d.turnBack();}d.setAutopilot(false,true);
+    const put=k=>{const f=d.route.frame(c.s),L=f.laneW,b=c.dir>0?f.ownB:f.oppB;c.u=c.dir*(b-(k+0.5)*L);c.x=f.x-f.tz*c.u;c.z=f.z+f.tx*c.u;c.heading=Math.atan2(-f.tx*c.dir,-f.tz*c.dir);};
+    put(lane);let moved=false;
+    while(performance.now()-t0<50000){
+      c.v=14;const id=d.route.id;if(seq.at(-1)!==id)seq.push(id);
+      if(away&&!moved&&(c.s-from)*c.dir>40){moved=true;put(1);}
+      if((!d.route.full&&c.s>120)||(d.route.full&&(c.s-to)*c.dir>0))break;
+      await new Promise(r=>setTimeout(r,50));
+    }
+    return seq.join(' → ')+' '+c.dir;
+  },[from,to,back,lane,away]);
+  assert(seq===want,`lane ${lane} from ${from}: ${seq}`);
+  assert(!errors.length,errors.join('\n'));await page.close();
+}
 await Promise.all([carWay(10960,13140,false,4),carWay(13160,10960,true,5),scooter(),rampTraffic()]);
+await Promise.all([innerLane(12400,12800,false,2,'surface-n10 → ix:155021906-759519562 1'),innerLane(11600,11200,true,2,'surface-n10 → ix:155021908-275625586 1'),
+  innerLane(12400,12800,false,1,'surface-n10 1'),innerLane(12400,12800,false,2,'surface-n10 1',true)]);
 console.log('renwu-lanes-browser: ok');
 await browser.close();

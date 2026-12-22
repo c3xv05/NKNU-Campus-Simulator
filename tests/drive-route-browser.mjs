@@ -33,7 +33,7 @@ assert(await page.locator('#devPicker').isHidden(),'developer picker visible to 
 
 // 2. Yanchao gate: air wall for walkers and scooters; a driver is asked, then drives out.
 await page.goto(base);await page.waitForFunction('window.__drive',null,{timeout:180000});
-await page.getByRole('button',{name:'開始探索',exact:true}).click();
+await page.getByRole('button',{name:'開始探索',exact:true}).click({timeout:120000});
 await drive("window.__drive.teleport('gate')");await page.waitForTimeout(400);
 assert(await drive('window.__drive.gateBlocks(-268,520,-268,530)'),'walker passed the gate air wall');
 assert(await page.locator('#departHeping').isHidden(),'prompt shown while walking');

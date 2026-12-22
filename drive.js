@@ -826,11 +826,28 @@ function findTransfer(x, z, y, off, fi, margin = off ? -0.8 : 1.5, side = 0) {
 // toward the ramp's side for a moment while the car is on the ramp's lane (user 2026-12-14: a
 // lane-change tap, either way, pulled the car onto the freeway); a car keeping or changing lanes
 // drives on past it.
+// At 仁武 the inner lane is the ramp's own lane (route.rampLanes): a car that stays in it drives up
+// the ramp without steering (user 2026-12-22); the hold rule stays for every other lane.
 const RAMP_HOLD_MS = 600;
+// The entrance whose lane the car is settled in (0.6 s, so crossing it does not count), or null.
+function watchRampLane() {
+  const rl = route.full && car.v > 0 && car.u * car.dir > 0 && !car.spec.scooter ? route.rampLanes.find(r => r.kind === 'enter' && r.dir === car.dir
+    && (car.s - r.s0) * r.dir >= 0 && (car.s - r.s1) * r.dir <= 15) : null;   // (a little past its end: the ramp starts there)
+  let inLane = false;
+  if (rl) {
+    const f = route.frame(clampS(car.s)), g = route.frame(rl.s1 - rl.dir * 4), through = laneOffsets(g, rl.dir).length - 1;   // lanes that pass the ramp
+    inLane = Math.abs(car.u) < (rl.dir > 0 ? f.ownB : f.oppB) - through * f.laneW;
+  }
+  if (!inLane) { car.rampLane = null; return; }
+  if (car.rampLane !== rl) { car.rampLane = rl; car.rampLaneSince = now(); }
+  if ((rl.s1 - car.s) * rl.dir < 250 && car.rampLaneTold !== rl) { car.rampLaneTold = rl; toast('內側車道直接上國道10號，續走平面道路請往右換車道', 3200); }
+}
 function rampAhead(x, z, p, f, steer = 0) {
   if (!route.full || car.v <= 0) return null;
   const nearEx = nearbyExitRamp(route, p.s, car.dir);
-  if (!nearEx || !steer || car.steerSide !== nearEx.side || now() - (car.steerSince || 0) < RAMP_HOLD_MS) return null;
+  if (!nearEx) return null;
+  const inLane = !!car.rampLane && now() - car.rampLaneSince >= RAMP_HOLD_MS && car.steerSide !== -nearEx.side && nearEx.ramp.strip.ways.includes(car.rampLane.way);
+  if (!inLane && (!steer || car.steerSide !== nearEx.side || now() - (car.steerSince || 0) < RAMP_HOLD_MS)) return null;
   const sg = Math.sign(car.v) || 1, fx = -Math.sin(car.heading) * sg, fz = -Math.cos(car.heading) * sg;
   const y = route.heightAt(clampS(car.s), car.u);
   for (const c of net.roadsAt(x, z, y, { margin: -1.2, exclude: route, dy: 0.8, allow: activeTransferSet() })) {
@@ -1347,11 +1364,12 @@ function step(realDt) {
   const diverging = !route.full && p.s < route.length * 0.5 && car.dir * (Math.sign(car.v) || 1) > 0;   // leaving a road along a ramp (stripTransfer)
   // over the lane edge beside an exit ramp: onto it only while the driver holds the wheel that way
   const intoRamp = !!(nearEx && overEdge && car.steerSide === nearEx.side && now() - (car.steerSince || 0) >= RAMP_HOLD_MS);
+  watchRampLane();
   // (held against the island kerb the next point is off the road: judge from where the car is)
   const ramp = offRoad ? rampAhead(car.x, car.z, route.project(car.x, car.z, car.s), f, steer) : rampAhead(nx, nz, p, f, steer);
   if (ramp) {
     // chosen: follow the ramp (heading along it, the wheel's turn spent), not slide off its far edge
-    setRoad(ramp.road, ramp.s, Math.max(-1, Math.min(1, ramp.u)), ramp.dir);
+    setRoad(ramp.road, ramp.s, Math.max(-1.6, Math.min(1.6, ramp.u)), ramp.dir);
     { const fr = route.frame(clampS(car.s)), uc = route.clampU(fr.i, car.u); car.x = fr.x - fr.tz * uc; car.z = fr.z + fr.tx * uc; car.heading = headingFor(fr, 1); car.steerSmooth = 0; }
     p = { s: car.s, u: car.u }; f = route.frame(clampS(p.s)); [lo, hi] = roadBounds(f, car.u, p.s);
   } else if (offRoad || intoRamp || (!route.full && route.shadowBy[f.i] >= 0 && !diverging)) {
@@ -1754,7 +1772,7 @@ function updateHud(f) {
       const arrow = ex.side > 0 ? '↗' : '↖', key = ex.side > 0 ? '靠右 D' : '靠左 A';
       hint.hidden = false;
       hint.className = 'hud-signal green';
-      hint.textContent = `${arrow} ${ex.interchange || '交流道'} ${d > 0 ? d + ' m · ' : ''}${key}可改走${ex.targetRoute.info.short}`;
+      hint.textContent = `${arrow} ${ex.interchange || '交流道'} ${d > 0 ? d + ' m · ' : ''}${CAR.rampLane && ex.ramp.strip.ways.includes(CAR.rampLane.way) ? '本車道直上' : key + '可改走'}${ex.targetRoute.info.short}`;
     } else {
       hint.hidden = true;
     }
