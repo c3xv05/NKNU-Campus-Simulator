@@ -22,10 +22,15 @@ async function check(name,url,extra){
   for(const [id,{mesh,spec}] of made){mesh.updateMatrixWorld(true);const u=mesh.userData,lod=mesh.children.find(o=>o.isLOD),size=new THREE.Vector3(),tri=l=>{let n=0;l.object.traverse(o=>{if(o.isMesh)n+=o.geometry.index.count/3;});return n;};
    new THREE.Box3().setFromObject(lod).getSize(size);let paint=null;lod?.traverse(o=>{if(o.name==='car-paint')paint=o.material.color.getHex();});
    out[id]={glb:!!u.glb,wheels:u.spinMeshes.length,front:u.frontPivots.length,head:!!u.headMat?.emissive,r:u.wheelR,near:tri(lod.levels[0]),far:tri(lod.levels[1]),dl:size.z-spec.len,h:size.y-spec.h,nose:Math.max(...u.frontPivots.map(p=>p.position.z)),paint};}
+  // The RMP4's driver's view: modelled cabin with a turning wheel, in place of the built-in dashboard.
+  const {createCockpit}=await import('./drive-cockpit.js'),spec=made.find(([id])=>id==='rmp4')[1].spec,ck=createCockpit(THREE,spec,spec.paint),ok=await ck.ready,node=ck.group.getObjectByName('RC_steering_wheel');
+  const at=steer=>{ck.update({steer,kmh:50,limit:50,gear:'D',roadName:'',night:false,dt:.05,accel:0,lateral:0,rain:false});return node?.quaternion.toArray();},a=at(0),b=at(.3);let n=0;ck.group.traverse(o=>{if(o.isMesh)n+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;});
+  out.cabin={ok,turns:!!a&&a.some((v,i)=>Math.abs(v-b[i])>.05),triangles:n,mirrors:ck.mirrors.length};ck.dispose();
   return out;},[models,limited]);
+ assert(got.cabin.ok&&got.cabin.turns&&got.cabin.mirrors===3&&got.cabin.triangles<130000,`${name} RMP4 cabin ${JSON.stringify(got.cabin)}`);
  for(const id of models){const m=got[id];assert(m.glb&&m.wheels===4&&m.front===2&&m.head&&m.r>.3&&m.r<(id==='super-truck'?.44:.4),`${name} ${id} ${JSON.stringify(m)}`);
   assert(m.nose<0,`${name} ${id}: front wheels must be on -Z`);assert(Math.abs(m.dl)<.2&&Math.abs(m.h)<.2,`${name} ${id} size ${JSON.stringify(m)}`);
-  assert(m.near<38000&&m.far<9500,`${name} ${id} triangles ${m.near}/${m.far}`);if(!limited.includes(id))assert(m.paint===0x123456,`${name} ${id} not repainted`);}
+  assert(m.near<(id==='rmp4'?72000:38000)&&m.far<9500,`${name} ${id} triangles ${m.near}/${m.far}`);if(!limited.includes(id))assert(m.paint===0x123456,`${name} ${id} not repainted`);}
  if(extra)await extra(page);
  assert(!errors.length,name+' page errors '+errors.join(' | '));await context.close();return got;
 }
@@ -39,5 +44,5 @@ const [m]=await Promise.all([check('drive','drive.html'),check('heping','heping.
  assert(v.glb&&v.n>=11&&v.names.length===5,JSON.stringify(v));
  assert(v.lo>=-.001&&v.hi<=3.401,`garage details leave the B1 storey ${v.lo} ${v.hi}`);assert(v.inside&&!v.above,'garage zone');
  assert(v.speed>1&&v.spin.every(a=>Math.abs(a)>.1)&&v.steer.every(a=>Math.abs(a)>.02)&&v.lamp>1,'driving contract '+JSON.stringify(v));})]);
-console.log('car models ok',Object.entries(m).map(([k,v])=>`${k} ${v.near}/${v.far}`).join(', '));
+console.log('car models ok',Object.entries(m).filter(([k])=>k!=="cabin").map(([k,v])=>`${k} ${v.near}/${v.far}`).join(', '));
 await browser.close();

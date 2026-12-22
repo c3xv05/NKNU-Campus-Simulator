@@ -685,6 +685,7 @@ export const LIMITED_MODELS = [
   // 8. RMP4（使用者高度訂製旗艦雙門 GT：酒紅金屬漆、全景深色玻璃車頂、貫穿極細日行燈、立體刀鋒尾燈、中置雙出排氣、香檳金卡鉗）
   {
     id: 'rmp4', label: 'RMP4', len: 4.74, wid: 1.98, h: 1.25,
+    eye: [-0.37, 1.075, 0.50],   // driver's eye in the car (x right, y up, z back); EYE in blender/rmp4_interior.py
     wheelR: 0.355, axle: [0.20, 0.79], cl: 0.115, faceted: false,
     maxKmh: 99, accel: 17.8,
     paint: 0x5c0f1b, paint2: 0x16181c, roofGlass: true, rimColor: 0x8e959e, caliperColor: 0xcba662, wheelStyle: 'multi12',
