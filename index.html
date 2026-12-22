@@ -334,7 +334,7 @@ function toggleRun(){if(!active||aerial.enabled)return;stamina.toggle=!stamina.t
 function setRunToggle(on){stamina.toggle=on;actionPad.setRun(on);}
 function jump(){if(!active||aerial.enabled||motion.air||drivingCar||document.getElementById('mapDialog').open||window.campusDeveloper?.isOpen?.())return;motion.air=true;motion.vy=motion.riding?5.5:6.5;}
 const destinations=findDestinations(campus,roadNetwork);
-const buildingDestinations=findBuildingDestinations(campus,roadNetwork,buildingProfiles,destinations);
+const buildingDestinations=findBuildingDestinations(campus,roadNetwork,buildingProfiles,destinations,(x,z)=>siteDetails.blocked(x,z,.8,walkHeight(x,z)));
 function refreshDeveloperTravel(){const section=document.getElementById('developerTravel'),list=document.getElementById('developerTravelList');list.replaceChildren();section.hidden=!isDeveloper();if(!isDeveloper())return;for(const place of buildingDestinations){if(destinations.some(p=>p.id===place.id))continue;const button=document.createElement('button');button.type='button';button.dataset.travel=place.id;button.textContent=place.label;list.append(button);}}
 window.addEventListener('campus-developer-auth',refreshDeveloperTravel);refreshDeveloperTravel();
 let toastUntil=0;
@@ -775,7 +775,10 @@ const coordinateDisplay=mountDeveloperCoordinates({container:document.getElement
 // Developer-only limited vehicles (超級卡車 and the named supercars): appear where the player stands and are boarded at once.
 function spawnLimitedCar(id){
  if(!canUseLimited(garageCars.limitedModels.find(s=>s.id===id))||!active||aerial.enabled||document.getElementById('mapDialog').open)return;
+ // Swapping one limited car for another (the old one is removed) puts the new one where the old one stood; otherwise every swap drifts to the exit side.
+ const old=drivingCar&&drivingCar.spec.limited&&!drivingCar.secret&&id!=='zx'?{x:drivingCar.x,y:drivingCar.y,z:drivingCar.z}:null;
  if(drivingCar)exitCar();
+ if(old)player.position.set(old.x,old.y,old.z);
  if(motion.riding){motion.riding=false;scooter.visible=false;avatar.setRiding(false);}
  const heading=player.rotation.y,p=player.position;
  if(id==='zx'){   // ZX parks beside you with its driver's door facing you; walk up and press E (scissor door + get-in animation)
