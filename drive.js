@@ -20,7 +20,7 @@ import { isDeveloper } from './developer-auth.js';
 import { CAMPUSES, DRIVE_HANDOFF, DRIVE_PROGRESS, CAMPUS_ARRIVAL, PROGRESS_MAX_AGE, ROUTES, routeAllows, gateSide, toCampus, readFresh, saveTimePref, readTimePref, saveAudioPref, readAudioPref, saveWeatherPref, readWeatherPref } from './campus-link.js';
 import { createScooter, SCOOTER_OUTER_SCALE } from './scooter.js';
 import { createAvatar } from './avatar.js';
-import { MAJOR_KINDS, addCampusLandmarks } from './drive-landmarks.js';
+import { MAJOR_KINDS, addCampusLandmarks, hepingCampus } from './drive-landmarks.js';
 import { createBasemap } from './drive-basemap.js';
 import { createDayNight } from './day-night.js';
 import { createAmbientAudio } from './ambient-audio.js';
@@ -99,7 +99,7 @@ if (!routeInfo.file) {
 }
 
 setLoadProgress(25, '讀取路線資料…');
-const [routeResList, terrainRes, ixRes, campusRes, basemapRes] = await Promise.all([Promise.all(ROUTE_ORDER.map(id => fetch(ROUTES[id].file))), fetch('./routes/terrain.json'), fetch('./routes/interchanges.json'), fetch('./routes/campuses.json'), fetch('./routes/basemap.json')]);
+const [routeResList, terrainRes, ixRes, campusRes, basemapRes, hepingRes] = await Promise.all([Promise.all(ROUTE_ORDER.map(id => fetch(ROUTES[id].file))), fetch('./routes/terrain.json'), fetch('./routes/interchanges.json'), fetch('./routes/campuses.json'), fetch('./routes/basemap.json'), fetch('./campuses/heping/campus.json')]);
 if (routeResList.some(r => !r.ok)) {
   $('loadBox')?.classList.add('error');
   setLoadProgress(100, '載入失敗');
@@ -113,6 +113,13 @@ const terrain = terrainRes.ok ? createTerrain(await terrainRes.json()) : null;
 const interchanges = ixRes.ok ? await ixRes.json() : null;   // OSM ramps and mainlines (build-drive-interchanges.py)
 // campuses passed on the way (高科大建工, 樹德科大): OSM building footprints (fetch-drive-campuses.py)
 const campuses = campusRes.ok ? (await campusRes.json()).campuses : [];
+// the Heping campus at the end of every route: the data of heping.html, level at its gate
+if (hepingRes.ok) {
+  const heping = hepingCampus(await hepingRes.json(), CAMPUSES.heping.offset);
+  campuses.push(heping);
+  const S = routeDataList[0].samples;
+  terrain?.flatten(heping.outline, S.groundY[S.groundY.length - 1]);
+}
 for (const d of routeDataList) addCampusLandmarks(d, campuses);
 // base map of the 2D maps: Kaohsiung roads, rail, water, districts (fetch-drive-basemap.py, Overture/OSM)
 const basemap = basemapRes.ok ? createBasemap(await basemapRes.json()) : null;
@@ -727,7 +734,7 @@ function findTransfer(x, z, y, off, fi, margin = off ? -0.8 : 1.5, side = 0) {
   for (const c of net.roadsAt(x, z, y, { margin, exclude: route, dy: 1.5, allow })) {
     // a ramp drawn by our road here is still taken (that is how it leaves); a twin route is not
     // (two routes both drawn here by a third one are twins too, e.g. every route at the Yanchao gate)
-    if (off && ((c.road.full && (c.road.shadowBy[c.f.i] === route.idx || (route.shadowBy[fi] >= 0 && c.road.shadowBy[c.f.i] === route.shadowBy[fi]))) || route.shadowBy[fi] === c.road.idx)) continue;
+    if (off && ((c.road.full && (c.road.shadowBy[c.f.i] === route.idx || (route.shadowBy[fi] >= 0 && c.road.shadowBy[c.f.i] === route.shadowBy[fi]))) || (route.full && route.shadowBy[fi] === c.road.idx))) continue;   // (a strip does run on into the route drawing it: 仁武 exit onto 澄觀路)
     if (!off && c.road.idx !== route.shadowBy[fi]) continue;
     // on a ramp's first half (still beside the road it leaves) back onto that road only by holding the wheel
     if (off && !route.full && c.road.full && car.s < route.length * 0.5 && car.dir * (Math.sign(car.v) || 1) > 0

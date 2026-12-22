@@ -58,6 +58,9 @@ JUNCTIONS = [
     {'name': '五福一路41巷', 'at': (-8655, 16948), 'legs': [_leg(-8654, 16951, 161, 3.5, oneway=1)], 'signal': True},
     # 五福 × 和平: its other two arms are drawn by the surface routes along 和平一路
     {'name': '和平一路', 'at': (-8799, 16997), 'legs': [_leg(-8802, 16997, 251), _leg(-8802, 16997, 342)], 'signal': True, 'skipStub': True, 'box': 19.0},
+    # 和平 × 同慶路 beside the campus' north-west corner: ~9 m street between 蘭苑／芝心樓 and the shops
+    # (NLSC 2024 orthophoto, zebras ~10 m either side); west is only the 文化中心 car park entrance (OSM service)
+    {'name': '同慶路', 'at': (-8729, 17221), 'box': 12.0, 'signal': True, 'legs': [_leg(-8702, 17211, 70.2, 4.5), _leg(-8740, 17225, 250.6, 3.5)]},
     # 和平校門 (user 2026-12-22): 和平一路 runs straight on south, the routes turn off it to the gate
     {'name': '和平校門', 'at': GATE_TURN, 'box': 15.8, 'legs': [_leg(-8677.6, 17368.6, 160.7, 5.6, corner=2.2)], 'signal': True},
 ]
@@ -213,7 +216,7 @@ def keep_junctions(old, out, s, fresh):
     res = []
     for j in old['junctions']:
         i = min(len(ox) - 1, round(j['s'] / step))
-        if j.get('legSpec') or math.hypot(ox[i] - GATE_TURN[0], oz[i] - GATE_TURN[1]) < 20 or (-8812 < ox[i] < -6900 and 16800 < oz[i] < 17290 and not (ox[i] < -8600 and oz[i] > 17030)):
+        if j.get('legSpec') or math.hypot(ox[i] - GATE_TURN[0], oz[i] - GATE_TURN[1]) < 20 or math.hypot(ox[i] + 8729, oz[i] - 17221) < 12 or (-8812 < ox[i] < -6900 and 16800 < oz[i] < 17290 and not (ox[i] < -8600 and oz[i] > 17030)):
             continue
         k = min(range(len(out)), key=lambda q: math.hypot(out[q][0] - ox[i], out[q][1] - oz[i]))
         res.append(dict(j, s=round(s[k], 1)))

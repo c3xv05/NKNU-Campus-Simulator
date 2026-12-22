@@ -945,15 +945,17 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
             st.flags.skipSurface[i] = 1;
             if (st.shadowBy[i] < 0 || qi < st.shadowBy[i]) { st.shadow[i] = 1; st.shadowBy[i] = qi; }
           }
-          if (st.strip.kind === 'mainline' && dy < 1.2 && u >= f.left - stripHalf - 2.0 && u <= f.outer + stripHalf + 2.0) {
+          // (a carriageway drawn by Q lies inside its edges and opens nothing: 國10's viaduct had no parapets, 2026-12-22)
+          if (st.strip.kind === 'mainline' && !(coversMain && !onIsland) && dy < 1.2 && u >= f.left - stripHalf - 2.0 && u <= f.outer + stripHalf + 2.0) {
             const qiF = f.i;
             if (u < 0) for (let m = Math.max(0, qiF - 3); m <= Math.min(Q.n - 1, qiF + 3); m++) Q.flags.noRailL[m] = 1;
             else for (let m = Math.max(0, qiF - 3); m <= Math.min(Q.n - 1, qiF + 3); m++) Q.flags.noRailR[m] = 1;
           }
+          const lap = st.strip.kind === 'mainline' ? 0.85 : 1.2;   // (as coversMain: from there on it is drawn, with its own rail)
           const [lx, lz] = st.point(i, st.cs.left[i]), pl = Q.project(lx, lz, s);
-          if (pl.u >= f.left - 1.2 && pl.u <= f.outer + 1.2) st.flags.noRailL[i] = 1;
+          if (pl.u >= f.left - lap && pl.u <= f.outer + lap) st.flags.noRailL[i] = 1;
           const [rx, rz] = st.point(i, st.cs.outer[i]), pr = Q.project(rx, rz, s);
-          if (pr.u >= f.left - 1.2 && pr.u <= f.outer + 1.2) st.flags.noRailR[i] = 1;
+          if (pr.u >= f.left - lap && pr.u <= f.outer + lap) st.flags.noRailR[i] = 1;
         }
       }
     }

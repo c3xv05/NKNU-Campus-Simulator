@@ -449,4 +449,25 @@ assert(net.roads.filter(r=>!r.full&&r.strip.kind!=='bypass').every(r=>!r.allows.
   for(let t=0;t<200;t+=5)assert(signalPhase(gD[0],t).state===signalPhase(gN[0],t).state,'two clocks at the gate');
   assert(D.junctions.find(j=>j.place==='大順三路').legsGeo.length===4&&D.junctions.find(j=>j.place==='凱旋路').legsGeo.length===3,'legs of the two large junctions');
 }
+// Heping campus at the route end (user 2026-12-22: buildings inside were not aligned): the volumes seen
+// from the drive are those of campuses/heping/campus.json, moved by the gate link offset, on level ground
+{
+  const {addCampusLandmarks,hepingCampus}=await import('../drive-landmarks.js');
+  const {createTerrain}=await import('../drive-terrain.js');
+  const read=p=>JSON.parse(readFileSync(new URL('../'+p,import.meta.url),'utf8'));
+  const src=read('campuses/heping/campus.json'),h=hepingCampus(src,CAMPUSES.heping.offset),T=createTerrain(read('routes/terrain.json'));
+  assert(h.buildings.length===src.buildings.length&&h.buildings.length>15,'Heping buildings '+h.buildings.length);
+  h.buildings.forEach((b,k)=>b.poly.forEach(([x,z],i)=>{const [cx,cz]=toCampus('heping',x,z,'highway'),q=src.buildings[k].ring[i];assert(Math.hypot(cx-q[0],cz-q[1])<0.01,'Heping building off its campus place '+b.name);}));
+  const far=T.heightAt(-8000,16000);T.flatten(h.outline,7.88);
+  for(const b of h.buildings)for(const [x,z] of b.poly)assert(Math.abs(T.heightAt(x,z)-7.88)<1e-6,'Heping ground not level at '+b.name);
+  assert(T.heightAt(-8000,16000)===far,'flatten reaches too far');
+  for(const id of ['highway','highway-north','surface','surface-n10']){
+    const d=read(ROUTES[id].file.slice(2));addCampusLandmarks(d,[h]);
+    const own=d.landmarks.filter(l=>l.name===h.name);
+    assert(own.length===1&&own[0].buildings&&!d.landmarks.some(l=>l.id==='w179163373'),'Heping campus drawn twice on '+id);
+    if(!id.startsWith('highway'))continue;   // 和平一路 here is drawn by 國道
+    const r=createRoute(d);
+    for(const b of h.buildings)assert(b.poly.every(([x,z])=>r.clearance(x,z)>0.3),'Heping building on the road '+b.name);
+  }
+}
 console.log('drive-route: ok highway',Math.round(route.length),'m; highway-north',Math.round(nr.length),'m; surface',Math.round(sr.length),'m',sr.signals.length,'signals; surface-n10',Math.round(n10.length),'m',n10.signals.length,'signals');

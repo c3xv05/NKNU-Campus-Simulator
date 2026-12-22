@@ -63,10 +63,30 @@ export function addCampusLandmarks(data, campuses, reach = 1400) {
     const j = Math.min(n - 1, bi + 1), k = j - 1, tx = S.x[j] - S.x[k], tz = S.z[j] - S.z[k];
     const side = Math.sign((cx - S.x[bi]) * -tz + (cz - S.z[bi]) * tx) || 1;
     let sb = 0; for (let i = 1; i <= bi; i++) sb += Math.hypot(S.x[i] - S.x[i - 1], S.z[i] - S.z[i - 1]);
-    out.push({ id: 'campus:' + c.id, name: c.name, label: c.label, kind: 'university', s: sb, side, dist: Math.round(best), levels: 0, poly: c.outline, buildings: c.buildings });
+    out.push({ id: 'campus:' + c.id, name: c.name, label: c.label, kind: 'university', s: sb, side, dist: Math.round(best), levels: 0, poly: c.outline, buildings: c.buildings, grounds: c.grounds, gate: c.gate });
   }
-  data.landmarks = [...(data.landmarks || []).filter(l => !out.some(o => l.name === o.name)), ...out];
+  // the single landmarks of the campus and of its buildings (OSM way ids) are part of it now
+  const own = new Set(out.flatMap(o => o.buildings.filter(b => b.osm).map(b => 'w' + b.osm)));
+  data.landmarks = [...(data.landmarks || []).filter(l => !own.has(l.id) && !out.some(o => l.name === o.name)), ...out];
   return out.length;
+}
+
+// The Heping campus itself (campuses/heping/campus.json, the data of heping.html; user 2026-12-22: its
+// buildings did not line up): moved into the drive frame by the gate link offset (campus-link.js), so
+// what is seen from the road is what the campus page shows. Returns an addCampusLandmarks entry.
+export function hepingCampus(data, offset) {
+  const p2 = ([x, z]) => [x - offset[0], z - offset[1]], ring = r => r.map(p2), rings = l => (l || []).map(ring);
+  return {
+    id: 'heping', name: '國立高雄師範大學和平校區', label: '高師大和平校區', outline: ring(data.boundary), gate: false,
+    grounds: {
+      ground: rings(data.ground), track: rings(data.track), road: rings(data.road), paths: rings(data.paths),
+      courts: (data.courts || []).map(c => ({ sport: c.sport, poly: ring(c.ring) })),
+    },
+    buildings: data.buildings.map((b, k) => ({
+      id: b.osm || k, osm: b.osm, name: b.name, levels: b.levels || 1, height: b.height, color: b.color, poly: ring(b.ring),
+      tiers: (b.tiers?.length ? b.tiers : [{ y0: 0, y1: b.height, ring: b.ring }]).map(t => ({ y0: t.y0, y1: t.y1, color: t.color, poly: ring(t.ring), holes: rings(t.holes) })),
+    })),
+  };
 }
 
 export function indexLandmarks(route) {
@@ -104,7 +124,12 @@ export function indexLandmarks(route) {
     }
     return null;
   }
-  return { list, hit, viewHit };
+  // the strip between the road and a campus drawn from its own data is pavement and street trees
+  // (和平校區, NLSC 2024 orthophoto): no procedural street houses there
+  function campusFront(x, z, depth = 14) {
+    return list.some(l => l.grounds && x > l.box[0] - depth && x < l.box[1] + depth && z > l.box[2] - depth && z < l.box[3] + depth && edgeDistance(l.poly, x, z) < depth);
+  }
+  return { list, hit, viewHit, campusFront };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -192,19 +217,21 @@ export function createLandmarkBuilder(THREE, route, mats) {
     const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), signTexture(THREE, l.kind === 'station' ? stationLabel(l) : l.name, SIGN_COLOURS[l.kind] || SIGN_COLOURS.civic));
     p.position.set(x - ox, y, z - oz); p.rotation.y = yaw; group.add(p); return p;
   }
-  function flatPolygon(poly, y, mat, ox, oz, group) {
-    const contour = poly.map(([x, z]) => new THREE.Vector2(x - ox, z - oz));
+  function flatPolygon(poly, y, mat, ox, oz, group, holes = []) {
+    let contour = poly.map(([x, z]) => new THREE.Vector2(x - ox, z - oz));
     if (THREE.ShapeUtils.isClockWise(contour)) contour.reverse();
-    const tris = THREE.ShapeUtils.triangulateShape(contour, []);
+    const inner = holes.map(h => { const r = h.map(([x, z]) => new THREE.Vector2(x - ox, z - oz)); return THREE.ShapeUtils.isClockWise(r) ? r : r.reverse(); });
+    const tris = THREE.ShapeUtils.triangulateShape(contour, inner);
+    contour = contour.concat(...inner);
     const pos = [];
     for (const t of tris) for (const k of [t[0], t[2], t[1]]) pos.push(contour[k].x, y, contour[k].y);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
     const m = new THREE.Mesh(g, mat); group.add(m); return m;
   }
-  function extrude(poly, y0, h, colour, ox, oz, group) {
+  function extrude(poly, y0, h, colour, ox, oz, group, holes = []) {
     const pos = [], nor = [], uv = [], col = [], idx = [];
-    const ccw = polygonArea(poly) > 0;
-    for (let i = 0; i < poly.length; i++) {
+    for (const [ring, hole] of [[poly, false], ...holes.map(r => [r, true])]) walls(ring, (polygonArea(ring) > 0) !== hole);   // courtyards face inwards
+    function walls(poly, ccw) { for (let i = 0; i < poly.length; i++) {
       const [ax, az] = poly[i], [bx, bz] = poly[(i + 1) % poly.length], len = Math.hypot(bx - ax, bz - az);
       if (len < 0.05) continue;
       let nx = (bz - az) / len, nz = -(bx - ax) / len; if (!ccw) { nx = -nx; nz = -nz; }
@@ -213,14 +240,14 @@ export function createLandmarkBuilder(THREE, route, mats) {
         pos.push(x - ox, yy, z - oz); nor.push(nx, 0, nz); uv.push(u, v); col.push(...colour);
       }
       if (ccw) idx.push(b, b + 3, b + 2, b, b + 2, b + 1); else idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
-    }
+    } }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
     group.add(new THREE.Mesh(g, mats.building));
     const key = colour.map(v => v.toFixed(3)).join();
     if (!roofMats.has(key)) roofMats.set(key, new THREE.MeshLambertMaterial({ color: new THREE.Color(colour[0] * 0.8, colour[1] * 0.8, colour[2] * 0.8) }));
-    flatPolygon(poly, y0 + h, roofMats.get(key), ox, oz, group);
+    flatPolygon(poly, y0 + h, roofMats.get(key), ox, oz, group, holes);
   }
   const roadSafe = (poly, need = 0.5) => poly.every(([x, z]) => route.clearance(x, z) > need);
   const nearestEdgePoint = poly => {
@@ -236,6 +263,31 @@ export function createLandmarkBuilder(THREE, route, mats) {
   // Campus with its OSM building footprints (routes/campuses.json, user 2026-12-12): each footprint
   // is extruded at its own terrain height (levels from OSM, else a model default); facades are
   // model approximations. The grounds stay on the shared terrain where it is not level.
+  // Heping: same level ground, colours and stepped volumes as heping.js (which draws them at y = 0)
+  const groundMats = new Map(), groundMat = c => groundMats.get(c) || groundMats.set(c, new THREE.MeshLambertMaterial({ color: c })).get(c);
+  function campusGrounds(group, g, ox, oz) {
+    const sheet = (tris, colour, y) => {
+      const pos = [], nor = [];
+      for (const [a, b, c] of tris) {
+        const up = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) < 0;
+        for (const [x, z] of up ? [a, b, c] : [a, c, b]) { pos.push(x - ox, y, z - oz); nor.push(0, 1, 0); }
+      }
+      if (!pos.length) return;
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      group.add(new THREE.Mesh(geo, groundMat(colour)));
+    };
+    sheet(g.ground, '#97b887', 0); sheet(g.track, '#b36a56', 0); sheet(g.road, '#62696a', 0); sheet(g.paths, '#ded8c7', 0);
+    for (const c of g.courts) flatPolygon(c.poly, 0.03, groundMat(c.sport === 'swimming' ? '#4cabc4' : c.sport === 'soccer' ? '#649d6d' : '#b58169'), ox, oz, group);
+  }
+  function tieredBuilding(group, l, b, ox, oz) {
+    for (const t of b.tiers) {
+      const c = new THREE.Color(t.color || b.color);
+      extrude(t.poly, t.y0, t.y1 - t.y0, [c.r, c.g, c.b], ox, oz, group, t.holes);
+    }
+    if (!b.name || Math.abs(polygonArea(b.poly)) < 300) return;
+    const [fx, fz] = nearestEdgePoint(b.poly), dir = toRoad(l, fx, fz);
+    sign(group, { ...l, name: b.name }, fx + dir[0] * 0.3, fz + dir[1] * 0.3, Math.min(12, 2 + b.name.length * 1.05), 1.5, Math.min(b.height - 1.2, 5.5), ox, oz, yawFacing(dir) + Math.PI);
+  }
   function footprintCampus(group, l, ox, oz) {
     const base = group.position.y, H = (x, z) => (route.terrain ? route.terrain.heightAt(x, z) : base) - base;
     const hs = l.poly.map(([x, z]) => H(x, z)), lo = Math.min(...hs), hi = Math.max(...hs);
@@ -251,8 +303,10 @@ export function createLandmarkBuilder(THREE, route, mats) {
         mesh(unit, M.fence, (px + qx) / 2 - ox, y, (pz + qz) / 2 - oz, 0.25, top - y, len / k, group, yaw);
       }
     }
+    if (l.grounds) campusGrounds(group, l.grounds, ox, oz);
     let named = 0;
     for (const b of l.buildings) {
+      if (b.tiers) { tieredBuilding(group, l, b, ox, oz); continue; }
       const poly = b.poly; if (!roadSafe(poly, 0.3)) continue;
       const bh = poly.map(([x, z]) => H(x, z)), y0 = Math.min(...bh) - 0.6, y1 = Math.max(...bh);
       const col = CAMPUS_COLOURS[Math.abs(b.id) % CAMPUS_COLOURS.length], h = b.levels * 3.6 + (y1 - y0);
@@ -263,6 +317,7 @@ export function createLandmarkBuilder(THREE, route, mats) {
         sign(group, { ...l, name: b.name }, fx + dir[0] * 0.3, fz + dir[1] * 0.3, Math.min(12, 2 + b.name.length * 1.05), 1.5, y0 + Math.min(h - 1.2, 5.5), ox, oz, yaw + Math.PI);
       }
     }
+    if (l.gate === false) return;   // the route ends in the campus gate itself
     const [gx0, gz0] = nearestEdgePoint(l.poly), [gx, gz] = clearOf(l, gx0, gz0, 2.5), dir = toRoad(l, gx, gz);
     const g = new THREE.Group(); g.position.set(gx - ox, H(gx, gz), gz - oz); g.rotation.y = yawFacing(dir); group.add(g);
     mesh(unit, M.stone, -3.6, -0.5, 0, 0.8, 3.1, 0.8, g); mesh(unit, M.stone, 3.6, -0.5, 0, 0.8, 3.1, 0.8, g);

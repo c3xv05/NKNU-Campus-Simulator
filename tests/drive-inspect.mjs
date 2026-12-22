@@ -35,4 +35,18 @@ for(const c of conns)assert(net.byId['ix:'+c.id]&&net.byId['ix:'+c.id].allows.jo
 const base=J('routes/basemap.json');
 assert(base.rivers.length>50&&base.rivers.length<200,'basemap rivers '+base.rivers.length);
 const c={};for(const it of issues)c[it.kind]=(c[it.kind]||0)+1;
+// user 2026-12-22: the 國10 viaduct had lost its parapets for 10 km, opened by OSM carriageways that
+// 國道 itself draws; an edge without one needs another drawn road beside it at the same level
+{
+  const r=net.byId.highway,open=[];let n=0;
+  for(let i=r.indexAt(6400);i<r.indexAt(16100);i++){
+    if(r.flags.skipSurface[i]||r.y[i]-r.groundY[i]<2.4)continue;
+    for(const [bare,u] of [[r.flags.noRailR[i],r.cs.outer[i]],[r.flags.noRailL[i],r.cs.left[i]]]){
+      n++;if(!bare)continue;
+      const x=r.x[i]-r.tz[i]*u,z=r.z[i]+r.tx[i]*u;
+      if(!net.roads.some(o=>{if(o===r||o.full)return false;const p=o.project(x,z,null),k=o.indexAt(p.s);return Math.hypot(o.x[k]-x,o.z[k]-z)<60&&Math.abs(o.y[k]-r.y[i])<3&&p.u>o.cs.left[k]-6&&p.u<o.cs.outer[k]+6;}))open.push(Math.round(r.s[i]));
+    }
+  }
+  assert(n>3000&&open.length===0,'viaduct edges without a parapet '+open.length+'/'+n+' '+open.slice(0,8));
+}
 console.log('drive-inspect: ok',issues.length,'issues',JSON.stringify(c));

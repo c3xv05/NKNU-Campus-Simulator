@@ -414,7 +414,7 @@ export function createRoute(data, { terrain = null, network = false } = {}) {
   // Landmarks (OSM footprints / points; drive-landmarks.js): procedural scenery keeps out of them.
   const lm = indexLandmarks(out);
   out.landmarks = lm.list; out.landmarkHit = (x, z, pad = 0, except = null) => lm.hit(x, z, pad, except) || (except === null && lm.viewHit(x, z, pad)) || null;
-  out.landmarkOnly = lm.hit;
+  out.landmarkOnly = lm.hit; out.campusFront = lm.campusFront;
   return out;
 }
 
@@ -1411,7 +1411,7 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
             const [px, pz] = route.point(i, u);
             const ax = route.tx[i], az = route.tz[i];
             // keep clear of cross streets: test the frontage corners too
-            const ok = [[0, 0], [w / 2, -d / 2], [-w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].every(([p, qd]) => clear(px + ax * p - az * qd * side, pz + az * p + ax * qd * side) > -0.5 && !route.landmarkHit(px + ax * p - az * qd * side, pz + az * p + ax * qd * side, 3)) && clear(px, pz) > d / 2 - 1;
+            const ok = [[0, 0], [w / 2, -d / 2], [-w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].every(([p, qd]) => clear(px + ax * p - az * qd * side, pz + az * p + ax * qd * side) > -0.5 && !route.landmarkHit(px + ax * p - az * qd * side, pz + az * p + ax * qd * side, 3)) && clear(px, pz) > d / 2 - 1 && !route.campusFront(px, pz);
             if (ok) {
               const gy = Math.min(route.groundAtU(i, u - side * d / 2), route.groundAtU(i, u + side * d / 2));
               const col = FACADE_COLOURS[Math.floor(rand() * FACADE_COLOURS.length)];

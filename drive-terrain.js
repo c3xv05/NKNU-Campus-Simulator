@@ -16,6 +16,18 @@ function decodeRow(b64) {
   return out;
 }
 
+// Distance from (x, z) to a polygon, 0 inside it.
+function outside(poly, x, z) {
+  let best = Infinity, inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [ax, az] = poly[j], [bx, bz] = poly[i], dx = bx - ax, dz = bz - az;
+    if ((az > z) !== (bz > z) && x < ax + (z - az) / (bz - az) * dx) inside = !inside;
+    const f = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    best = Math.min(best, Math.hypot(x - ax - dx * f, z - az - dz * f));
+  }
+  return inside ? 0 : best;
+}
+
 export function createTerrain(data) {
   const { nx, nz, cell, x0, z0 } = data;
   const grid = new Float32Array(nx * nz);
@@ -36,7 +48,8 @@ export function createTerrain(data) {
   }
   const at = (c, r) => grid[Math.max(0, Math.min(nz - 1, r)) * nx + Math.max(0, Math.min(nx - 1, c))];
   const w = t => [((-0.5 * t + 1) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1, ((-1.5 * t + 2) * t + 0.5) * t, (0.5 * t - 0.5) * t * t];
-  function heightAt(x, z) {
+  const pads = [];   // level grounds laid into the grid (flatten)
+  function gridAt(x, z) {
     const gx = (x - x0) / cell, gz = (z - z0) / cell;
     const c = Math.floor(gx), r = Math.floor(gz);
     const wx = w(gx - c), wz = w(gz - r);
@@ -47,5 +60,21 @@ export function createTerrain(data) {
     }
     return h;
   }
-  return { heightAt, cell, origin: data.origin };
+  function heightAt(x, z) {
+    let h = gridAt(x, z);
+    for (const p of pads) {
+      if (x < p.box[0] || x > p.box[1] || z < p.box[2] || z > p.box[3]) continue;
+      const d = Math.max(0, outside(p.poly, x, z) - p.margin);
+      if (d >= p.blend) continue;
+      const t = d / p.blend, w1 = t * t * (3 - 2 * t);
+      h = p.y + (h - p.y) * w1;
+    }
+    return h;
+  }
+  // Level the ground inside `poly` (and `margin` m around it) at y, easing back to the grid over `blend` m.
+  function flatten(poly, y, margin = 40, blend = 60) {
+    const xs = poly.map(p => p[0]), zs = poly.map(p => p[1]), r = margin + blend;
+    pads.push({ poly, y, margin, blend, box: [Math.min(...xs) - r, Math.max(...xs) + r, Math.min(...zs) - r, Math.max(...zs) + r] });
+  }
+  return { heightAt, flatten, cell, origin: data.origin };
 }

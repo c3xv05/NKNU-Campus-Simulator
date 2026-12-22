@@ -361,3 +361,7 @@ THREE_MODULE_PATH=<three@0.160.1/build/three.module.js> NODE_PATH=$(npm root -g)
 - **合流同高**（`build-drive-interchanges.py`，`W_MERGE`／`MERGE_REACH`）：兩條 strip 在同一節點合流時，從節點往回、平面仍重疊（< 0.8 倍兩者半寬和）的部分拉成同一高度，避免路面上下相差約 1 m 而兩層都畫（鼎金 `210397751` 併入高雄支線）。只做合流，不做分流（試過，分流也耦合會把鼎金四層堆疊抬高、讓國10 主線坡度變陡）。有路線錨點的 strip 不參與。
 - **結果**：求解後淨高不足 4.9 m 的路線交錯從 125 處降到約 60 處、strip 之間從 30 處降到約 10 處（剩下的在民族一路端，原本就有）；`drive-inspect` 可疑處 21 → 20；大中路匝道 `ix:25303532` 坡度 13.6% → 11.7%（測試上限改為 12%）。
 - **重建**：與上一節相同（路線 → 交流道 → 路線），國道兩條保留已提交的 `junctions`。這些高度、寬度、車道數仍是**模型近似**。
+
+## 和平校區在通行模式（2026-12-22）
+
+`hepingCampus()`（drive-landmarks.js）把 `campuses/heping/campus.json` 依 campus-link.js 的 offset 平移到行車座標，取代 OSM 地標的通用校園；`terrain.flatten()` 把校區整平到路線終點高程。不要另存一份和平建物資料。外觀仍為模型近似。護欄：只有實際畫在路緣外的主線帶會打開國道護欄（drive-network.js `coversMain`）。
