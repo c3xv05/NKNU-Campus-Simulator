@@ -413,6 +413,28 @@ assert(net.roads.filter(r=>!r.full&&r.strip.kind!=='bypass').every(r=>!r.allows.
   assert(ycStrips.length>=15&&ycStrips.every(r=>r.bgOnly===true),'燕巢 off-route strips must be bgOnly');
   const ebMain=net.byId['ix:277513832-1674673293'],pEb=net.byId.highway.project(ebMain.x[0],ebMain.z[0],null);
   assert(Math.abs(ebMain.y[0]-net.byId.highway.frame(pEb.s).y)<0.1,'國10 eastbound height step');
-  assert(net.byId['highway-north'].junctions.filter(j=>Math.abs(j.s-18856)<25||Math.abs(j.s-18964)<25).every(j=>j.skipStub),'燕巢 bridge stubs');
+  const hnShift=net.byId['highway-north'].length-24698.6;   // distances read on the 24698.6 m line
+  const stubs=net.byId['highway-north'].junctions.filter(j=>Math.abs(j.s-18856-hnShift)<25||Math.abs(j.s-18964-hnShift)<25);
+  assert(stubs.length&&stubs.every(j=>j.skipStub),'燕巢 bridge stubs');
+}
+// 中正一路 / 五福一路 (user 2026-12-22): one centre line for 國道 and 國道北上, reviewed junctions,
+// each signal junction one clock in both directions
+{
+  const D=net.byId.highway,N=net.byId['highway-north'],nm=(r,i)=>r.data.names[r.data.samples.name[i]].name;
+  let count=0;
+  for(let i=0;i<D.n;i++){
+    if(!['中正一路','五福一路'].includes(nm(D,i))||D.x[i]>-7060||D.x[i]<-8780)continue;
+    const p=N.project(D.x[i],D.z[i],null),f=N.frame(p.s);count++;
+    assert(Math.abs(p.u)<0.3,'中正/五福 centre lines apart '+p.u+' at '+D.s[i]);
+    assert(Math.abs(f.lanes-D.frame(D.s[i]).lanes)<0.35&&Math.abs(f.island-D.cs.island[i])<0.8,'中正/五福 cross-sections differ at '+D.s[i]);
+    assert(N.flags.skipSurface[N.indexAt(p.s)]&&!D.flags.skipSurface[i],'中正/五福 not drawn exactly once at '+D.s[i]);
+  }
+  assert(count>400,'中正/五福 samples '+count);
+  for(const place of ['輔仁路','正言路','福德二路／福德三路','福安路','大順三路','凱旋路','五福一路41巷']){
+    const a=D.junctions.filter(j=>j.place===place),b=N.junctions.filter(j=>j.place===place);
+    assert(a.length===1&&b.length===1&&a[0].signal&&b[0].signal,'signal junction '+place);
+    for(let t=0;t<200;t+=5)assert(signalPhase(a[0],t).state===signalPhase(b[0],t).state,'two clocks at '+place);
+  }
+  assert(D.junctions.find(j=>j.place==='大順三路').legsGeo.length===4&&D.junctions.find(j=>j.place==='凱旋路').legsGeo.length===3,'legs of the two large junctions');
 }
 console.log('drive-route: ok highway',Math.round(route.length),'m; highway-north',Math.round(nr.length),'m; surface',Math.round(sr.length),'m',sr.signals.length,'signals; surface-n10',Math.round(n10.length),'m',n10.signals.length,'signals');

@@ -202,9 +202,41 @@ export function createRoute(data, { terrain = null, network = false } = {}) {
 
   // --- junctions (positions and leg bearings from OSRM intersections) -----------------------
   const junctions = [];
+  // Lateral offset of a point from the centre line near sample i, with the edges there.
+  const lateral = (i, px, pz, reach = 40) => {
+    let b = i, bd = Infinity;
+    for (let k = Math.max(0, i - reach); k <= Math.min(n - 1, i + reach); k++) { const d = (x[k] - px) ** 2 + (z[k] - pz) ** 2; if (d < bd) { bd = d; b = k; } }
+    return { i: b, u: (px - x[b]) * -tz[b] + (pz - z[b]) * tx[b], left: cs.left[b], outer: cs.outer[b] };
+  };
+  // Reviewed junctions (route.json legSpec, scripts/drive_city_line.py, user 2026-12-22): every
+  // street has its own point on the centre line, bearing and width, so streets that meet the road
+  // side by side or at a flat angle are drawn where they are; sidewalks open where a street passes.
+  function specJunction(raw, j) {
+    let boxHalf = 0;
+    for (const g of raw.legSpec) {
+      let t0 = g.start || 0;
+      if (!t0) for (; t0 < 60; t0 += 0.5) { const q = lateral(j.i, g.x + g.dx * t0, g.z + g.dz * t0); if (q.u < q.left || q.u > q.outer) break; }
+      const e = lateral(j.i, g.x + g.dx * t0, g.z + g.dz * t0), side = e.u > 0 ? 1 : -1;
+      const sn = Math.max(0.42, Math.abs(g.dx * -tz[e.i] + g.dz * tx[e.i])), cn = g.dx * tx[e.i] + g.dz * tz[e.i];
+      if (!g.start) boxHalf = Math.max(boxHalf, Math.abs(s[e.i] - raw.s) + g.half / sn + 0.5);
+      j.legsGeo.push({ rel: raw.legs[raw.legSpec.indexOf(g)], side, dx: g.dx, dz: g.dz, x0: g.x, z0: g.z, t0, sn, cn, len: g.len, crossHalf: g.half, oneway: g.oneway || 0 });
+      for (let k = Math.max(0, j.i - 40); k <= Math.min(n - 1, j.i + 40); k++) for (const sd of [1, -1]) {
+        const u = sd > 0 ? cs.outer[k] + 1.75 : cs.left[k] - 1.75, px = x[k] - tz[k] * u, pz = z[k] + tx[k] * u;
+        const al = (px - g.x) * g.dx + (pz - g.z) * g.dz, la = Math.abs((px - g.x) * -g.dz + (pz - g.z) * g.dx);
+        if (al > 0 && al < g.len && la < g.half + CROSS_WALK) (sd > 0 ? fl.noWalkR : fl.noWalkL)[k] = 1;
+      }
+      if (raw.skipStub) continue;
+      for (let t = t0; t < t0 + g.len + 2; t += 6) addPoint(g.x + g.dx * t, g.z + g.dz * t, g.half + CROSS_WALK + 1);
+    }
+    j.boxHalf = raw.box || boxHalf;
+    if (!raw.minor) mark(fl.box, raw.s - j.boxHalf, raw.s + j.boxHalf);   // minor: the planted median stays closed
+    j.stopS = raw.s - j.boxHalf - 4.5;
+    j.oppStopS = raw.s + j.boxHalf + 4.5;
+  }
   for (const raw of data.junctions || []) {
     const i = indexAt(raw.s), j = { ...raw, i, legsGeo: [] };
-    if (raw.kind === 'urban') {
+    if (raw.legSpec) specJunction(raw, j);
+    else if (raw.kind === 'urban') {
       let boxHalf = 0;
       const crossHalf = raw.oneway ? 3.7 : CROSS_HALF;
       for (let li = 0; li < raw.legs.length; li++) {
@@ -368,7 +400,17 @@ export function createRoute(data, { terrain = null, network = false } = {}) {
     return g0 + (terrain.heightAt(px, pz) - g0) * tt;
   }
   const shadow = new Uint8Array(n);   // 1 = this stretch is drawn by another road of the network
-  const out = { data, n, step, shadow, hash, length: s[n - 1], x, z, y, groundY, s, tx, tz, curv, kind, lanes, cs, env: S.env, flags: fl, junctions, signals, ghosts, scooterPaths, overhead, underDeck, underRamp, scooterAt, heightAt, clearance, indexAt, point, groundAtU, terrain, clampU, frame, project };
+  // Height of a reviewed side street `d` m from the centre line: our road's height at the kerb, then
+  // the ground (highest across its width), so its end is not buried where the terrain rises.
+  function legHeight(j, leg, d) {
+    let h = -Infinity;
+    for (const w of [-leg.crossHalf - 2, 0, leg.crossHalf + 2]) {
+      const q = lateral(j.i, leg.x0 + leg.dx * d - leg.dz * w, leg.z0 + leg.dz * d + leg.dx * w, 45);
+      h = Math.max(h, groundAtU(q.i, q.u));
+    }
+    return h + (y[j.i] - groundY[j.i]);
+  }
+  const out = { legHeight, data, n, step, shadow, hash, length: s[n - 1], x, z, y, groundY, s, tx, tz, curv, kind, lanes, cs, env: S.env, flags: fl, junctions, signals, ghosts, scooterPaths, overhead, underDeck, underRamp, scooterAt, heightAt, clearance, indexAt, point, groundAtU, terrain, clampU, frame, project };
   // Landmarks (OSM footprints / points; drive-landmarks.js): procedural scenery keeps out of them.
   const lm = indexLandmarks(out);
   out.landmarks = lm.list; out.landmarkHit = (x, z, pad = 0, except = null) => lm.hit(x, z, pad, except) || (except === null && lm.viewHit(x, z, pad)) || null;
@@ -1188,10 +1230,23 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
       if (!j.skipStub) for (const leg of j.legsGeo) {
         if (leg.skip) continue;
         const ch = leg.crossHalf || CROSS_HALF, len = leg.len || 64;
+        const spec = leg.x0 !== undefined, bx = spec ? leg.x0 : route.x[j.i], bz = spec ? leg.z0 : route.z[j.i];
         const t0 = Math.max(0, leg.t0 - ch * Math.abs(leg.cn / leg.sn) - 1.5);
-        const strip = makeStraight({ x0: route.x[j.i] + leg.dx * t0, z0: route.z[j.i] + leg.dz * t0, dx: leg.dx, dz: leg.dz, length: len, kindName: 'urban', lanes: 2, height: () => jy, groundHeight: () => jgy, roadOffset: -0.004, oneway: !!j.oneway });
-        const markFrom = leg.t0 - t0 + 1.5, walkFrom = markFrom + CROSS_WALK / leg.sn;
-        for (let i = 0; i < strip.n; i++) if (strip.s[i] < walkFrom) { strip.flags.noWalkL[i] = 1; strip.flags.noWalkR[i] = 1; }
+        const strip = makeStraight({ x0: bx + leg.dx * t0, z0: bz + leg.dz * t0, dx: leg.dx, dz: leg.dz, length: len, kindName: 'urban', lanes: spec ? Math.max(1, Math.floor((ch - 0.6) / (leg.oneway || ch < 5 ? 1.65 : 3.3) / (leg.oneway ? 1 : ch < 5 ? 2 : 1))) : 2, height: spec ? t => route.legHeight(j, leg, t0 + t) : () => jy, groundHeight: spec ? t => route.legHeight(j, leg, t0 + t) : () => jgy, roadOffset: -0.004, oneway: !!j.oneway || !!leg.oneway });
+        const markFrom = leg.t0 - t0 + (spec && !j.signal ? 0 : 1.5), walkFrom = spec ? 0 : markFrom + CROSS_WALK / leg.sn;
+        if (spec) {   // own width; its sidewalks stop at our road, at the other streets here and at other routes
+          strip.cs.outer.fill(ch); strip.cs.left.fill(-ch);
+          for (let i = 0; i < strip.n; i++) for (const sd of [1, -1]) {
+            const hit = [0.3, CROSS_WALK / 2, CROSS_WALK - 0.2].some(w => {
+              const [px, pz] = strip.point(i, sd * (ch + w)), p = route.project(px, pz, j.s), f = route.frame(p.s);
+              if (p.u > f.left - 0.2 && p.u < f.outer + 0.2) return true;
+              if (j.legsGeo.some(o => o !== leg && (px - o.x0) * o.dx + (pz - o.z0) * o.dz > 0 && Math.abs((px - o.x0) * -o.dz + (pz - o.z0) * o.dx) < o.crossHalf + 0.2)) return true;
+              return onOther(px, pz, jy);
+            });
+            if (hit) (sd > 0 ? strip.flags.noWalkR : strip.flags.noWalkL)[i] = 1;
+          }
+        }
+        for (let i = 0; i < strip.n; i++) if (!spec && strip.s[i] < walkFrom) { strip.flags.noWalkL[i] = 1; strip.flags.noWalkR[i] = 1; }
         for (let i = 0; i < strip.n; i++) {
           const [px, pz] = strip.point(i, 0);
           if (strip.s[i] > markFrom && onOther(px, pz, jy)) { strip.flags.skipSurface[i] = 1; strip.flags.noWalkL[i] = 1; strip.flags.noWalkR[i] = 1; }
@@ -1214,6 +1269,7 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
             }
           }
         }
+        if (spec && !j.signal) continue;   // side streets without a signal have no zebra
         // crosswalk across the side street at its mouth
         const zs = markFrom + 1.2;
         for (let u = -ch + 0.6; u < ch - 0.4; u += 1.0) {
@@ -1226,19 +1282,23 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
       if (!j.signal) continue;
       // zebra crossings across our road on both sides, stop lines, signal masts
       const f = route.frame(j.s);
+      // (an approach another route draws has that route's zebra, stop line and waiting box)
+      const drawn = sv => !sh[route.indexAt(Math.max(0, Math.min(route.length, sv)))];
       for (const sz of [j.s - j.boxHalf - 1.8, j.s + j.boxHalf + 1.8]) {
         const fz = route.frame(Math.max(0, Math.min(route.length, sz)));
         for (let u = f.left + 0.6; u < f.outer - 0.5; u += 1.0) {
           const uc = u + 0.25;
-          if (onOther(fz.x - fz.tz * uc, fz.z + fz.tx * uc, jy)) continue;
+          if (!drawn(sz) || onOther(fz.x - fz.tz * uc, fz.z + fz.tx * uc, jy)) continue;
           roadQuad(B.white, route, sz - 1.5, sz + 1.5, u, u + 0.5, 0.05, ox, oz);
         }
       }
-      roadQuad(B.white, route, j.stopS, j.stopS + 0.4, f.ownA, f.ownB, 0.05, ox, oz);
-      roadQuad(B.white, route, j.oppStopS - 0.4, j.oppStopS, -f.ownB, -f.ownA, 0.05, ox, oz);
+      const fs = route.frame(Math.max(0, j.stopS)), fo = route.frame(Math.min(route.length, j.oppStopS));
+      if (drawn(j.stopS)) roadQuad(B.white, route, j.stopS, j.stopS + 0.4, fs.ownA, fs.ownB, 0.05, ox, oz);
+      if (drawn(j.oppStopS)) roadQuad(B.white, route, j.oppStopS - 0.4, j.oppStopS, -fo.ownB, -fo.ownA, 0.05, ox, oz);
       // Scooter waiting box (機車停等區) ahead of the stop line on urban signalized junctions
       const boxLen = 3.2;
-      for (const [sA, sB, u0, u1] of [[j.stopS - boxLen, j.stopS, f.ownB - f.laneW, f.ownB], [j.oppStopS, j.oppStopS + boxLen, -f.ownB, -f.ownB + f.laneW]]) {
+      for (const [sA, sB, u0, u1] of [[j.stopS - boxLen, j.stopS, fs.ownB - fs.laneW, fs.ownB], [j.oppStopS, j.oppStopS + boxLen, -fo.ownB, -fo.ownB + fo.laneW]]) {
+        if (!drawn(sA)) continue;
         roadQuad(B.white, route, sA, sA + 0.2, u0, u1, 0.05, ox, oz);
         roadQuad(B.white, route, sA, sB, u0, u0 + 0.2, 0.05, ox, oz);
         roadQuad(B.white, route, sA, sB, u1 - 0.2, u1, 0.05, ox, oz);
@@ -1257,8 +1317,8 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
       }
       const lamps = { r: new THREE.MeshBasicMaterial({ color: 0x4a2020 }), y: new THREE.MeshBasicMaterial({ color: 0x4a4020 }), g: new THREE.MeshBasicMaterial({ color: 0x1f3a2a }) };
       const yawOurs = Math.atan2(-f.tx, -f.tz); // lenses (local +z) face the drivers approaching the stop line
-      signalAssembly(group, route, j.stopS - 1, f.outer + 0.8, (f.ownA + f.ownB) / 2 - 0.5, yawOurs, lamps, ox, oz);
-      signalAssembly(group, route, j.oppStopS + 1, f.left - 0.8, -(f.ownA + f.ownB) / 2 + 0.5, yawOurs + Math.PI, lamps, ox, oz);
+      signalAssembly(group, route, j.stopS - 1, fs.outer + 0.8, (fs.ownA + fs.ownB) / 2 - 0.5, yawOurs, lamps, ox, oz);
+      signalAssembly(group, route, j.oppStopS + 1, fo.left - 0.8, -(fo.ownA + fo.ownB) / 2 + 0.5, yawOurs + Math.PI, lamps, ox, oz);
       group.userData.signals.push({ junction: j, lamps });
     }
 

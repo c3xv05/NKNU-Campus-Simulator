@@ -7,6 +7,8 @@ const KIND = {
   gap: { label: '取樣斷開', level: 3 },
   dangling: { label: '端點未接上其他道路', level: 3 },
   overlap: { label: '路面重疊（兩條都畫）', level: 2 },
+  twin: { label: '同一條路畫成兩條', level: 3 },
+  unpaved: { label: '自己的車道沒有路面', level: 3 },
   grade: { label: '坡度過陡／高度跳動', level: 2 },
   curve: { label: '急彎', level: 1 },
 };
@@ -136,6 +138,34 @@ export function inspectNetwork(net) {
       else { flush(); if (hit >= 0) { start = i; last = i; other = hit; } }
     }
     flush();
+  }
+  // 6. the same street drawn as two two-way roads side by side (user 2026-12-22, 中正一路): two routes
+  // with the same road name, both drawn, running parallel at one level less than 30 m apart
+  // 7. a stretch another road draws for a route must pave the route's own lanes
+  const routes = net.roads.filter(r => r.full), nameOf = (r, i) => r.data.names[r.data.samples.name[i]].name;
+  for (const r of routes) {
+    runs(r, i => {
+      if (r.kind[i] !== 0 || r.flags.skipSurface[i] || r.cs.opp[i] < 0.5) return 0;
+      for (const [qi, [k]] of net.nearSamples(r.x[i], r.z[i], 30)) {
+        const Q = net.roads[qi];
+        if (qi <= r.idx || !Q.full || Q.kind[k] !== 0 || Q.flags.skipSurface[k] || Q.cs.opp[k] < 0.5 || nameOf(Q, k) !== nameOf(r, i)) continue;
+        if (Math.abs(Q.y[k] - r.y[i]) > 1.5 || Math.abs(Q.tx[k] * r.tx[i] + Q.tz[k] * r.tz[i]) < 0.9) continue;
+        return Math.max(0.1, Math.hypot(Q.x[k] - r.x[i], Q.z[k] - r.z[i]));
+      }
+      return 0;
+    }, 'twin', v => `兩條路線各畫一條雙向道路，相距最多 ${v.toFixed(0)} m`);
+    runs(r, i => {
+      if (r.kind[i] !== 0 || !r.flags.skipSurface[i]) return 0;
+      const a = r.cs.ownA[i], b = r.cs.ownB[i];
+      let miss = 0;
+      for (let u = a + 0.3; u <= b - 0.3; u += 0.8) {
+        const x = r.x[i] - r.tz[i] * u, z = r.z[i] + r.tx[i] * u;
+        if (![...net.nearSamples(x, z, 40)].some(([qi, [k]]) => qi !== r.idx && !net.roads[qi].flags.skipSurface[k] && onPaved(net.roads[qi], x, z, r.y[i], k, 0.4, 1.5, true))) miss += 0.8;
+      }
+      return miss;
+    }, 'unpaved', v => `約 ${v.toFixed(1)} m 寬的車道沒有鋪面`);
+    // short or narrow ones lie in junction boxes and tapers, where the side streets pave the rest
+    for (const it of issues) if (it.road === r.id && ((it.kind === 'unpaved' && (it.s1 - it.s0 < 10 || parseFloat(it.detail.slice(2)) < 2)) || (it.kind === 'twin' && it.s1 - it.s0 < 10))) it.level = 1;
   }
   issues.sort((a, b) => b.level - a.level || a.road.localeCompare(b.road) || a.s0 - b.s0);
   return issues;

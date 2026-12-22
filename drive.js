@@ -583,13 +583,13 @@ function updateCrossTraffic(simDt) {
     if ((!greenForCross || playerInBox) && cc.d > stopD && cc.d < -13.0 && prevV < 1.5) { cc.d = stopD; cc.v = 0; }
     if (cc.d > 58) { cc.d = -58; cc.v = greenForCross ? cc.maxV * 0.7 : 4; }
     const leg = j.legsGeo[0], jy = route.y[j.i];
-    const [cx, cz] = [route.x[j.i], route.z[j.i]];
+    const [cx, cz] = leg.x0 !== undefined ? [leg.x0, leg.z0] : [route.x[j.i], route.z[j.i]];
     const lat = 2.0 * side;
     const px = cx + leg.dx * cc.d * side - leg.dz * lat;
     const pz = cz + leg.dz * cc.d * side + leg.dx * lat;
     const yaw = Math.atan2(-leg.dx * side, -leg.dz * side);
     cc.mesh.visible = true;
-    cc.mesh.position.set(px - world.ox, jy + 0.03, pz - world.oz);
+    cc.mesh.position.set(px - world.ox, (leg.x0 !== undefined && Math.abs(cc.d) > 12 && route.legHeight ? route.legHeight(j, leg, cc.d * side) : jy) + 0.03, pz - world.oz);
     cc.mesh.rotation.set(0, yaw, 0);
     if (cc.mesh.userData.brake) cc.mesh.userData.brake.material = (cc.v < prevV - 0.04 || (cc.v < 0.3 && !greenForCross)) ? tBrakeBright : tBrakeDim;
   }
@@ -2043,8 +2043,8 @@ function drawNearbyTo(ctx, W, H, compact) {
   ctx.strokeStyle = '#7e8a84cc'; ctx.lineWidth = Math.max(1.8, 12 * scale);
   for (const j of route.junctions || []) {
     if (Math.abs(j.s - car.s) > 700 || !j.legsGeo) continue;
-    const [jx, jz] = [route.x[j.i], route.z[j.i]];
     for (const leg of j.legsGeo) {
+      const [jx, jz] = leg.x0 !== undefined ? [leg.x0, leg.z0] : [route.x[j.i], route.z[j.i]];
       const len = leg.len || 70;
       ctx.beginPath();
       ctx.moveTo(...P(jx, jz));

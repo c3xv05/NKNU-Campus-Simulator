@@ -14,6 +14,8 @@ import re, math, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import drive_city_line as city  # noqa: E402
 STEP = 4.0  # metres between output samples
 
 # Road-name rules (model approximations, not surveyed): kind, lanes per direction, km/h.
@@ -1394,6 +1396,8 @@ def build(route_id):
                 continue
             pts.append(p); attrs.append(a)
 
+    if route_id in city.ROUTES:   # 中正一路 / 五福一路: one centre line for both 國道 routes (user 2026-12-22)
+        pts, attrs = city.replace(route_id, pts, attrs, project, lon0, lat0)
     fine, fine_attr = resample(pts, attrs, 1.0)
     sig_raw = [{'freeway': 45.0, 'ramp': 16.0, 'urban': 11.0}[a['kind']] for a in fine_attr]
     sig = blend(sig_raw, 30)
@@ -1403,12 +1407,13 @@ def build(route_id):
     front = frontage(route_id, sm, fine_attr, lon0, lat0)
     lane_n = [f[1] + f[2] if f[0] else v for v, f in zip(lane_n, front)]
     lane_t = taper_lanes(lane_n, sm)
+    lane_t = [a.get('cityLanes', v) for a, v in zip(fine_attr, lane_t)]
     # where the lane taper leaves no slow lane beside the fast ones, there is no separator
     front = [f if f[0] and lane_t[i] >= f[1] + 1 - 1e-6 else (None, 0, 0, 0.0) for i, f in enumerate(front)]
     fine_attr = [dict(a, lanes=lane_t[i], lanesFull=lane_n[i], lanesOsm=lane_osm[i], role=front[i][0], fast=front[i][1], sep=front[i][3])
                  for i, a in enumerate(fine_attr)]
     med_osm = median_osm(route_id, sm, fine_attr, lon0, lat0)
-    fine_attr = [dict(a, median=med_osm[i]) for i, a in enumerate(fine_attr)]
+    fine_attr = [dict(a, median=a.get('cityIsland', med_osm[i])) for i, a in enumerate(fine_attr)]
     sm, align_d = align_carriageway(route_id, sm, fine_attr)
     sm, fine_attr = twin_snap(route_id, sm, fine_attr)
     out, out_attr = resample(sm, fine_attr, STEP)
@@ -1462,7 +1467,7 @@ def build(route_id):
         'fast': [a['fast'] for a in out_attr],
         'sep': [round(a['sep'], 2) for a in out_attr],
     }
-    if MEDIAN_OSM.get(route_id) or route_id in ('surface', 'surface-n10'):   # per-sample planted median (OSM-measured, else the name's value)
+    if MEDIAN_OSM.get(route_id) or route_id in ('surface', 'surface-n10') or route_id in city.ROUTES:   # per-sample planted median (OSM-measured, else the name's value)
         isl = [a['median'] if a.get('median') is not None else (MEDIAN.get(route_id, {}).get(a['name']) or 0.0)
                for a in out_attr]
         if route_id in ('surface', 'surface-n10'):
@@ -1753,6 +1758,11 @@ def build(route_id):
         dx, dz = out[b][0] - out[a][0], out[b][1] - out[a][1]
         l = math.hypot(dx, dz) or 1
         return dx / l, dz / l
+    if route_id in city.ROUTES:
+        old = ROOT / f'routes/{route_id}/route.json'
+        junctions = city.keep_junctions(json.loads(old.read_text()) if old.exists() else None, out, s, junctions)
+        junctions += city.junctions(route_id, out, s, bearing_at)
+        junctions.sort(key=lambda j: j['s'])
     ghosts = []
     for i in transitions:
         a, b = out_attr[i - 1], out_attr[i]
