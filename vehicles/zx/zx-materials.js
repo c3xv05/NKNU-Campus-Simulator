@@ -7,6 +7,7 @@ const REFLECT = {
   ZX_paint: 0.35, ZX_gloss_black: 0.8, ZX_carbon: 0.7, ZX_lamp_housing: 0.8, ZX_glass: 0.8,
   ZX_rim_forged: 1.9, ZX_rim_lip: 1.1, ZX_disc: 1.2, ZX_exhaust: 1.0, ZX_metal_trim: 1.0,
   ZX_knob_gunmetal: 0.65, ZX_wheel_gunmetal: 0.9, ZX_caliper: 0.4,
+  ZX_pedal_alu: 0.8, ZX_mirror: 1.0,
 };
 let env = null;
 function environment(THREE) {

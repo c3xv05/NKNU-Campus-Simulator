@@ -8,6 +8,7 @@
 // is a developer-limited car that stays on campus (campusOnly).
 
 import { createZxScreen, createZxEngine, createZxConsole } from './zx-screens.js';
+import { createZxMirror } from './zx-mirror.js';
 import { finishZxMaterials } from './zx-materials.js';
 
 const KMH = 1 / 3.6;
@@ -67,7 +68,7 @@ export function buildZxMesh(THREE, spec = ZX_SPEC) {
   // headlight material placeholder until the model arrives (the driving code sets its emissive intensity)
   const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf6f4ee, emissiveIntensity: 0.4 });
   const frontPivots = [], spinMeshes = [];
-  const state = { engine: createZxEngine(), screen: null, screenAge: 1, console: null, lever: null, trip: 0, setDaylight: null, roofOn: true, roof: 0, roofRig: null, roofParts: [], steeringWheel: null, axis: new THREE.Vector3(...COLUMN_AXIS).normalize(),
+  const state = { engine: createZxEngine(), screen: null, screenAge: 1, console: null, lever: null, mirror: null, trip: 0, setDaylight: null, roofOn: true, roof: 0, roofRig: null, roofParts: [], steeringWheel: null, axis: new THREE.Vector3(...COLUMN_AXIS).normalize(),
     doors: { L: { node: null, open: 0, target: 0, side: 1 }, R: { node: null, open: 0, target: 0, side: -1 } } };
   const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
   const poseRoof = () => {
@@ -107,6 +108,8 @@ export function buildZxMesh(THREE, spec = ZX_SPEC) {
       state.screen.draw(now);
       state.console?.draw(now);
     },
+    // live rear-view mirror, called just before the main render while driving in first person
+    renderMirror(renderer, scene) { return state.mirror ? state.mirror.render(renderer, scene, g) : false; },
     setDaylight: day => state.setDaylight?.(day),
     setDoor(tag, open) { state.doors[tag].target = open ? 1 : 0; },
     doorOpen: tag => state.doors[tag].open,
@@ -175,6 +178,7 @@ export function buildZxMesh(THREE, spec = ZX_SPEC) {
       o.material.map = o.material.emissiveMap = state.console.texture;
     });
     state.console?.draw({ roof: 0, roofOn: true, trip: 0, daylight: 1, rpm: 0 });
+    model.traverse(o => { if (o.isMesh && o.material.name === 'ZX_mirror') state.mirror ??= createZxMirror(THREE, o); });
     state.lever = model.getObjectByName('ZX_shift_lever');
     state.screen.draw({ kmh: 0, gear: 'P', rpm: 0, hour: 0, x: 0, z: 0, heading: 0, roads: [], gateDistance: null, roofOn: true });
 
