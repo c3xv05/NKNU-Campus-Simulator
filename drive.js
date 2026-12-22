@@ -734,7 +734,7 @@ function findTransfer(x, z, y, off, fi, margin = off ? -0.8 : 1.5, side = 0) {
   for (const c of net.roadsAt(x, z, y, { margin, exclude: route, dy: 1.5, allow })) {
     // a ramp drawn by our road here is still taken (that is how it leaves); a twin route is not
     // (two routes both drawn here by a third one are twins too, e.g. every route at the Yanchao gate)
-    if (off && ((c.road.full && (c.road.shadowBy[c.f.i] === route.idx || (route.shadowBy[fi] >= 0 && c.road.shadowBy[c.f.i] === route.shadowBy[fi]))) || (route.full && route.shadowBy[fi] === c.road.idx))) continue;   // (a strip does run on into the route drawing it: 仁武 exit onto 澄觀路)
+    if (off && ((c.road.full && (c.road.shadowBy[c.f.i] === route.idx || (route.shadowBy[fi] >= 0 && c.road.shadowBy[c.f.i] === route.shadowBy[fi]))) || (route.shadowBy[fi] === c.road.idx && (route.full || car.s < route.length * 0.5)))) continue;   // (a strip's far half does run on into the route drawing it: 仁武 exit onto 澄觀路)
     if (!off && c.road.idx !== route.shadowBy[fi]) continue;
     // on a ramp's first half (still beside the road it leaves) back onto that road only by holding the wheel
     if (off && !route.full && c.road.full && car.s < route.length * 0.5 && car.dir * (Math.sign(car.v) || 1) > 0
