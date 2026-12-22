@@ -197,7 +197,7 @@ await Promise.all([page.waitForURL(/drive\.html\?route=surface-n10/),drive('wind
 const n10=await (await page.waitForFunction('window.driveDebug&&driveDebug.car.spec&&({id:driveDebug.car.spec.id,dir:driveDebug.car.dir,s:driveDebug.car.s,len:driveDebug.route.length})',null,{timeout:60000})).jsonValue();
 assert(n10.id==='scooter'&&n10.dir===1&&n10.s<12&&n10.len>23500&&n10.len<24800,'n10 start '+JSON.stringify(n10));
 await drive('driveDebug.jumpTo(13600);driveDebug.setAutopilot(true,true);driveDebug.setMultiplier(1)');await page.waitForTimeout(3000);
-const uv=await drive('(()=>{const c=driveDebug.car,r=driveDebug.route,f=r.frame(c.s);let deck=0;for(const g of driveDebug.chunks.values())g.traverse(o=>{if(o.name==="viaduct-fascia")deck++;});return {name:f.name.name,island:f.island,u:c.u,ownA:f.ownA,outer:f.outer,under:r.underDeck[r.indexAt(c.s)],deck,lane:c.lane,lanes:Math.round(f.lanes)};})()');
+const uv=await drive('(()=>{const c=driveDebug.car,r=driveDebug.route,f=r.frame(c.s);let deck=0;for(const g of driveDebug.chunks.values())g.traverse(o=>{if(o.name==="viaduct-underside")deck++;});return {name:f.name.name,island:f.island,u:c.u,ownA:f.ownA,outer:f.outer,under:r.underDeck[r.indexAt(c.s)],deck,lane:c.lane,lanes:Math.round(f.lanes)};})()');
 assert(uv.name.startsWith('澄觀路')&&uv.island>20&&uv.under===1&&uv.deck>0&&uv.u>uv.ownA&&uv.u<uv.outer&&uv.lane===uv.lanes-1,'under the 國10 viaduct '+JSON.stringify(uv));
 // 大中一路 at 鼎金 (user 2026-12-21): westbound on its layer-2 viaduct over 國1 and the ramps; back the
 // other way the scooter rides eastbound 大中一路's own road (bridge, embankment) and rejoins the route

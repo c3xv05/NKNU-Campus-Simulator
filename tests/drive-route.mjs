@@ -171,7 +171,7 @@ assert(!n10.junctions.some(j=>j.s<500),'surface-n10 spurious junction before 深
   assert(!nm.includes('高楠公路')&&!nm.includes('德民新橋'),'surface-n10 takes the other surface route');}
 assert(ndat.samples.limit.every(v=>[30,40,50,60,70].includes(v))&&n10.signals.length>=30,'surface-n10 limits / signals');
 // (the far kerb closes in on our lanes where the one-way stretch begins: left / island move faster there)
-for(let i=1;i<n10.n;i++)for(const k of ['ownA','ownB','outer','left','island'])if(!((k==='left'||k==='island')&&ndat.samples.oneway.slice(Math.max(0,i-8),i+8).some(v=>v)))assert(Math.abs(n10.cs[k][i]-n10.cs[k][i-1])<0.6,`surface-n10 ${k} jumps at ${i}`);
+for(let i=1;i<n10.n;i++)for(const k of ['ownA','ownB','outer','left','island'])if(!((k==='left'||k==='island')&&ndat.samples.oneway.slice(Math.max(0,i-8),i+8).some(v=>v)))assert(Math.abs(n10.cs[k][i]-n10.cs[k][i-1])<(k==='island'&&n10.cw[i]?1.2:0.6),`surface-n10 ${k} jumps at ${i}`);
 {let folds=0;for(let i=1;i<n10.n;i++)for(const u of [n10.cs.outer[i]+n10.cs.sidewalk[i],n10.cs.left[i]-n10.cs.sidewalk[i]]){const [ax,az]=n10.point(i-1,u),[bx,bz]=n10.point(i,u);if((bx-ax)*n10.tx[i]+(bz-az)*n10.tz[i]<=0)folds++;}
   assert(folds===0,'surface-n10 folded edge samples '+folds);}
 checkLinks(ndat,n10,'surface-n10');
@@ -184,7 +184,7 @@ checkLinks(ndat,n10,'surface-n10');
   let piers=0,under=0;
   for(const o of ndat.overhead){assert(o.height>=7&&o.width>8,'deck size');
     for(const [x,z,i,p] of o.pts){if(!p)continue;piers++;const pr=n10.project(x,z,n10.s[i]);const a=Math.abs(pr.u);
-      assert(a<n10.cs.island[pr.i]/2-0.9||pr.u<n10.cs.left[pr.i]-0.9||pr.u>n10.cs.outer[pr.i]+0.9,'pier on the road at '+pr.s+' u '+pr.u);}}
+      assert(a<(pr.u>=0?n10.cs.island:n10.cs.islandOpp)[pr.i]/2-0.9||pr.u<n10.cs.left[pr.i]-0.9||pr.u>n10.cs.outer[pr.i]+0.9,'pier on the road at '+pr.s+' u '+pr.u);}}
   for(let i=0;i<n10.n;i++)under+=n10.underDeck[i];
   assert(piers>200&&under*ndat.step>7000,'piers '+piers+' under '+under*ndat.step);
   assert(!data.overhead,'no overhead on highway');
@@ -414,5 +414,23 @@ assert(net.roads.filter(r=>!r.full&&r.strip.kind!=='bypass').every(r=>!r.allows.
   const ebMain=net.byId['ix:277513832-1674673293'],pEb=net.byId.highway.project(ebMain.x[0],ebMain.z[0],null);
   assert(Math.abs(ebMain.y[0]-net.byId.highway.frame(pEb.s).y)<0.1,'國10 eastbound height step');
   assert(net.byId['highway-north'].junctions.filter(j=>Math.abs(j.s-18856)<25||Math.abs(j.s-18964)<25).every(j=>j.skipStub),'燕巢 bridge stubs');
+}
+// 仁武 (user 2026-12-22): at least three lanes each way, more beside the ramps; the lanes clear the ramps' climbing bodies
+{
+  const C=ndat.carriageways,nr=net.byId['surface-n10'];
+  assert(C&&C.own.b.length===C.opp.b.length,'surface-n10 carriageways');
+  for(let i=n10.indexAt(11120);i<n10.indexAt(12980);i++){
+    assert(n10.cw[i]&&n10.lanes[i]>=3&&n10.lanesOpp[i]>=3&&n10.lanes[i]<=5&&n10.lanesOpp[i]<=5,'仁武 lanes at '+n10.s[i]);
+    assert(n10.cs.ownA[i]>1&&n10.cs.oppA[i]>1,'仁武 carriageways overlap at '+n10.s[i]);
+  }
+  for(const [s,own,opp] of [[11300,3,3],[11600,4,4],[11980,3,5],[12200,4,5],[12460,4,3],[12700,3,3]]){const f=n10.frame(s);assert(f.lanes===own&&f.lanesOpp===opp,`仁武 ${s}: ${f.lanes}/${f.lanesOpp} lanes`);}
+  for(const q of C.ramp){
+    const r=net.roads.find(r=>!r.full&&r.strip.ways.includes(q.way));
+    for(let i=0;i<r.n;i++){
+      const p=nr.project(r.x[i],r.z[i],null),f=nr.frame(p.s),dy=r.y[i]-f.y,au=Math.abs(p.u);
+      if(dy<0.5||dy>5||p.s<11050||p.s>13060)continue;
+      assert(au+3.4<(p.u>0?f.ownA:f.oppA)+0.6,`ramp ${q.way} stands on a lane at ${p.s.toFixed(0)}: ${(au+3.4).toFixed(1)} vs ${(p.u>0?f.ownA:f.oppA).toFixed(1)}`);
+    }
+  }
 }
 console.log('drive-route: ok highway',Math.round(route.length),'m; highway-north',Math.round(nr.length),'m; surface',Math.round(sr.length),'m',sr.signals.length,'signals; surface-n10',Math.round(n10.length),'m',n10.signals.length,'signals');

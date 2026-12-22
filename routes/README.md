@@ -360,3 +360,7 @@ THREE_MODULE_PATH=<three@0.160.1/build/three.module.js> NODE_PATH=$(npm root -g)
 - **合流同高**（`build-drive-interchanges.py`，`W_MERGE`／`MERGE_REACH`）：兩條 strip 在同一節點合流時，從節點往回、平面仍重疊（< 0.8 倍兩者半寬和）的部分拉成同一高度，避免路面上下相差約 1 m 而兩層都畫（鼎金 `210397751` 併入高雄支線）。只做合流，不做分流（試過，分流也耦合會把鼎金四層堆疊抬高、讓國10 主線坡度變陡）。有路線錨點的 strip 不參與。
 - **結果**：求解後淨高不足 4.9 m 的路線交錯從 125 處降到約 60 處、strip 之間從 30 處降到約 10 處（剩下的在民族一路端，原本就有）；`drive-inspect` 可疑處 21 → 20；大中路匝道 `ix:25303532` 坡度 13.6% → 11.7%（測試上限改為 12%）。
 - **重建**：與上一節相同（路線 → 交流道 → 路線），國道兩條保留已提交的 `junctions`。這些高度、寬度、車道數仍是**模型近似**。
+
+## 仁武段車道（2026-12-22）
+
+`surface-n10` 11.03–13.08 km 由 `scripts/build-drive-route.py` 的 `CARRIAGEWAYS` 指定每個方向的外側車道線（離路線中心的公尺數）與車道數，寫入 `route.json` 的 `carriageways`（`own`＝往和平、`opp`＝往燕巢、`ramp`＝匝道專用車道）。依 NLSC 2024 正射影像判讀，屬模型近似。每方向至少三車道：內側（禁行機車）、中間混合、外側機慢車道；車道從外側往內數。延伸到其他路段時加新的區段並同樣檢查匝道斜坡不壓車道。測試：`tests/drive-route.mjs`、`tests/renwu-lanes-browser.mjs`。

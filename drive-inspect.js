@@ -29,7 +29,7 @@ function onPaved(Q, x, z, y, i, pad, dy, useDraw = false) {
     const L = Math.sqrt(L2), qx = Q.x[k] + dx * f, qz = Q.z[k] + dz * f;
     const u = ((x - qx) * -dz + (z - qz) * dx) / L;
     const fr = Q.frame(Q.s[k] + f * L);
-    if (fr.island > 0.6 && !fr.box && Math.abs(u) < fr.island / 2 - pad) continue;   // the planted island is not paved (unless opened)
+    if (fr.island > 0.6 && !fr.box && Math.abs(u) < (u >= 0 ? fr.island : fr.islandOpp) / 2 - pad) continue;   // the planted island is not paved (unless opened)
     const qL = useDraw && Q.drawLeft ? Q.drawLeft[k] + (Q.drawLeft[k + 1] - Q.drawLeft[k]) * f : fr.left;
     const qO = useDraw && Q.drawOuter ? Q.drawOuter[k] + (Q.drawOuter[k + 1] - Q.drawOuter[k]) * f : fr.outer;
     if (u >= qL - pad && u <= qO + pad && Math.abs(fr.y - y) <= dy) return true;
