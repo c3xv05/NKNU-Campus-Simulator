@@ -15,7 +15,7 @@ const KMH = 1 / 3.6;
 const GLB_URL = new URL('./ZX.glb', import.meta.url).href;
 
 export const ZX_SPEC = {
-  id: 'zx', label: 'ZX', style: 'limited', limited: true, campusOnly: true, ownCockpit: true,
+  id: 'zx', label: 'ZX', style: 'limited', limited: true, ownerOnly: true, campusOnly: true, ownCockpit: true,
   len: 4.40, wid: 2.02, h: 1.22, maxKmh: 100, topSpeed: 100 * KMH, accel: 18.5,
   colors: [0x6fa8c8], paint: 0x6fa8c8,
   // driver's eye in the car frame (left seat), used by the first-person view

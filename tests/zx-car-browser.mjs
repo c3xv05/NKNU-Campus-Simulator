@@ -24,7 +24,7 @@ await page.goto(base);await page.waitForFunction('window.__zx',null,{timeout:240
 await page.getByRole('button',{name:'開始探索',exact:true}).click();
 const s=()=>page.evaluate('window.__zx.s()');
 const until=async(test,ms=120000)=>{const end=Date.now()+ms;for(;;){const v=await s();if(test(v))return v;assert(Date.now()<end,'timeout '+JSON.stringify(v));await page.waitForTimeout(300);}};
-await page.evaluate("import('./developer-auth.js').then(a=>a.loginDeveloper('0315'))");
+await page.evaluate("import('./developer-auth.js').then(a=>a.setDeveloperRole('owner'))");
 await page.evaluate("window.__zx.spawn('zx')");
 // ZX parks beside the player; E opens the scissor door (1.2 s), the character steps in, the door closes
 const doorState=()=>page.evaluate('window.__zx.door()');

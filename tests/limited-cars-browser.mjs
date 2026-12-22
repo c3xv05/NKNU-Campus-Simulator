@@ -22,7 +22,7 @@ await page.goto(base);await page.waitForFunction('window.__truck',null,{timeout:
 await page.getByRole('button',{name:'開始探索',exact:true}).click();
 assert(await page.locator('#spawnSuperTruck').isHidden(),'button visible to visitors');
 await page.evaluate('window.__truck.spawn()');assert(await page.evaluate('window.__truck.state().trucks')===0,'visitor spawned a truck');
-await page.evaluate("import('./developer-auth.js').then(a=>a.loginDeveloper('0315'))");
+await page.evaluate("import('./developer-auth.js').then(a=>a.setDeveloperRole('owner'))");
 await page.evaluate("window.__truck.teleport('gate')");await page.waitForTimeout(300);
 await page.locator('#devOrb').click();await page.locator('#devVehicleDock summary').click();await page.locator('#spawnSuperTruck').click();
 let s=await page.evaluate('window.__truck.state()');assert(s.driving==='super-truck'&&s.inScene&&s.label.includes('超級卡車'),JSON.stringify(s));
