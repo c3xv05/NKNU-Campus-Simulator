@@ -489,5 +489,17 @@ assert(net.roads.filter(r=>!r.full&&r.strip.kind!=='bypass').every(r=>!r.allows.
   }
   const heping=read('campuses/heping/campus.json');
   assert(heping.sheds.length===2,'Heping 車棚');
+  // (user 2026-12-22) the north 車棚 runs on to the gate; neither shed stands in the gate road
+  const [north,south]=heping.sheds.map(s=>s.ring);
+  assert(Math.max(...north.map(p=>p[1]))>-22&&Math.max(...north.map(p=>p[1]))<-18,'north shed does not reach the gate');
+  assert(Math.min(...south.map(p=>p[1]))>-7,'south shed in the gate road');
+  // 高雄市文化中心 across the road: nothing of it on the carriageway of any route
+  const cc=read('routes/culture-center.json');
+  for(const id of ['highway','highway-north','surface','surface-n10']){
+    const data=read(ROUTES[id].file.slice(2)),r=createRoute(data);
+    assert(data.landmarks.some(l=>l.id===cc.landmark),'no 文化中心 on '+id);
+    for(const ring of [cc.site,cc.main.ring,cc.entrance,cc.forecourt,cc.parking,cc.scooters,cc.strip,...cc.grass,...cc.annexes.map(a=>a.ring)])
+      for(let i=0;i<ring.length;i++)for(let k=0;k<8;k++){const a=ring[i],b=ring[(i+1)%ring.length],x=a[0]+(b[0]-a[0])*k/8,z=a[1]+(b[1]-a[1])*k/8;const q=r.project(x,z,null),f=r.frame(q.s);assert(Math.hypot(f.x-x,f.z-z)>(q.u>0?f.outer:-f.left)+1,'文化中心 on the road '+id+' '+x+' '+z+' '+q.u);}
+  }
 }
 console.log('drive-route: ok highway',Math.round(route.length),'m; highway-north',Math.round(nr.length),'m; surface',Math.round(sr.length),'m',sr.signals.length,'signals; surface-n10',Math.round(n10.length),'m',n10.signals.length,'signals');

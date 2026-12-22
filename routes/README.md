@@ -369,3 +369,7 @@ THREE_MODULE_PATH=<three@0.160.1/build/three.module.js> NODE_PATH=$(npm root -g)
 ## 燕巢校門與校區聯絡道（2026-12-22）
 
 `scripts/drive_gate_link.py`：四條路線共用一條有分隔島的聯絡道，並產生 `routes/yanchao-gate.json`（`drive-gate.js` 繪製）。重建順序：highway → highway-north → surface → surface-n10，再執行該腳本。樹林、寬度與高度為模型近似。
+
+## 高雄市文化中心（2026-12-22）
+
+`routes/culture-center.json`（OSM 與 NLSC 2024 正射影像描圖，通行座標系）由 `drive-culture.js` 繪製，掛在路線地標 `w108131874` 上；`inside` 列出的地標屬於主建築，不另外畫。高度與立面為模型近似。園區缺口是同慶路口的西側支線。

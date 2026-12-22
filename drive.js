@@ -99,7 +99,7 @@ if (!routeInfo.file) {
 }
 
 setLoadProgress(25, '讀取路線資料…');
-const [routeResList, terrainRes, ixRes, campusRes, basemapRes, hepingRes, gateRes] = await Promise.all([Promise.all(ROUTE_ORDER.map(id => fetch(ROUTES[id].file))), fetch('./routes/terrain.json'), fetch('./routes/interchanges.json'), fetch('./routes/campuses.json'), fetch('./routes/basemap.json'), fetch('./campuses/heping/campus.json'), fetch('./routes/yanchao-gate.json')]);
+const [routeResList, terrainRes, ixRes, campusRes, basemapRes, hepingRes, gateRes, cultureRes] = await Promise.all([Promise.all(ROUTE_ORDER.map(id => fetch(ROUTES[id].file))), fetch('./routes/terrain.json'), fetch('./routes/interchanges.json'), fetch('./routes/campuses.json'), fetch('./routes/basemap.json'), fetch('./campuses/heping/campus.json'), fetch('./routes/yanchao-gate.json'), fetch('./routes/culture-center.json')]);
 if (routeResList.some(r => !r.ok)) {
   $('loadBox')?.classList.add('error');
   setLoadProgress(100, '載入失敗');
@@ -120,8 +120,9 @@ if (hepingRes.ok) {
   const S = routeDataList[0].samples;
   terrain?.flatten(heping.outline, S.groundY[S.groundY.length - 1]);
 }
+const culture = cultureRes.ok ? await cultureRes.json() : null;   // 高雄市文化中心 across from the Heping gate (drive-culture.js)
 const yanchaoGate = gateRes.ok ? await gateRes.json() : null;   // what is seen around the Yanchao gate (drive_gate_link.py)
-for (const d of routeDataList) { addCampusLandmarks(d, campuses); d.yanchaoGate = yanchaoGate; }
+for (const d of routeDataList) { addCampusLandmarks(d, campuses); d.yanchaoGate = yanchaoGate; d.culture = culture; }
 // base map of the 2D maps: Kaohsiung roads, rail, water, districts (fetch-drive-basemap.py, Overture/OSM)
 const basemap = basemapRes.ok ? createBasemap(await basemapRes.json()) : null;
 const net = createNetwork({ routes: ROUTE_ORDER.map((id, k) => ({ id, data: routeDataList[k], info: ROUTES[id] })), interchanges, terrain, singleRoute: false });

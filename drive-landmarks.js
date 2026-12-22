@@ -5,6 +5,7 @@
 // churches, hospitals, malls, named high-rises, parks, stations, a flag and monuments. Each gets a
 // name sign facing the road; procedural roadside buildings keep out of landmark footprints.
 import { addSheds } from './heping-sheds.js';
+import { addCultureCenter } from './drive-culture.js';
 
 const SIGN_COLOURS = {
   school: ['#56705f', '#f4f1ea'], university: ['#4e5f6e', '#f4f1ea'], hospital: ['#f4f1ea', '#9b2d30'], temple: ['#7a2a22', '#e9c46a'],
@@ -547,9 +548,11 @@ export function createLandmarkBuilder(THREE, route, mats) {
     }
   }
 
+  const culture = route.data?.culture;   // 高雄市文化中心 has its own plan (routes/culture-center.json)
   return function addLandmarks(chunk, group, ox, oz, rand) {
     const list = byChunk.get(chunk); if (!list) return 0;
     for (const l of list) {
+      if (culture?.inside.includes(l.id)) continue;   // a room of the main building
       if (l.view) guideSign(group, l, ox, oz);
       const other = (x, z) => { const h = route.landmarkOnly(x, z, 2, l); return !!h && h.kind !== 'park' && h.area < l.area; };
       const g = new THREE.Group(); g.name = 'landmark:' + l.name; g.userData.landmark = l.id;
@@ -557,6 +560,10 @@ export function createLandmarkBuilder(THREE, route, mats) {
       const [lx, lz] = l.centre || l.at || [0, 0];
       g.position.y = route.groundAtU && route.terrain ? route.groundAtU(l.i, route.project(lx, lz, l.s).u) : (route.groundY ? route.groundY[l.i] : 0);
       group.add(g);
+      if (culture && l.id === culture.landmark) {
+        addCultureCenter(THREE, g, culture, { ox, oz, base: g.position.y, heightAt: (x, z) => route.terrain ? route.terrain.heightAt(x, z) : g.position.y, clear: route.clearance, trunk: M.trunk, leaves: [M.leaves, M.leavesDark], sign: (w, h) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), signTexture(THREE, '高雄市文化中心', SIGN_COLOURS.civic)) });
+        continue;
+      }
       if ((l.kind === 'school' || l.kind === 'university') && l.poly && l.area > 2500) campus(g, l, ox, oz, rand, other);
       else if (l.kind === 'temple') temple(g, l, ox, oz);
       else if (l.kind === 'church') church(g, l, ox, oz);
