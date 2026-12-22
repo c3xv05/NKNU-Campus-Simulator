@@ -71,6 +71,35 @@ RULES = {
         ('和平一路', 'urban', 2, 50), ('和平校區入口', 'urban', 1, 20),
     ],
 }
+# 國10下 at 仁武 (user 2026-12-22): each direction has its own kerb and lane count. Three lanes: the
+# inner car lane (禁行機車), the middle lane (mixed) and the outer 機慢車道. At a 國10 ramp the inner of the
+# three IS the ramp's lane (user follow-up; the NLSC 2024 orthophoto shows the same): it runs on up the
+# entrance, or comes down from the exit; two lanes pass beside the ramp and the inner lane opens again
+# behind it. More than three only at the 仁雄路 / 水管路 junctions, where the photo shows more.
+# (route s, metres from the route line to the OUTER lane edge, lanes); lanes are counted from that
+# edge, so the inner lane opens and closes on the inner side. Read from the orthophoto unrolled along
+# the route; moved outward beside the climbing ramps so that no ramp stands on the lanes (model).
+# Whether the inner lane runs on where the 國10 deck hides the road was confirmed by the user, not seen in the photo.
+# None = the general cross-section there. `ramp`: the innermost lane serves a 國10 ramp (s0 -> s1 in
+# travel order; enter = towards the freeway, exit = coming off it).
+CARRIAGEWAYS = {'surface-n10': {
+    'own': [(11028, None, 2), (11100, 26.6, 3), (11190, 28.6, 3), (11212, 28.8, 3), (11254, 28.9, 2), (11440, 28.8, 2),
+            (11478, 28.7, 3), (11600, 28.2, 3), (11680, 27.2, 3), (11730, 24.9, 4), (11800, 20.7, 4), (11868, 16.6, 4),
+            (11904, 15.2, 3), (11990, 14.8, 3), (12092, 15.4, 3), (12128, 16.2, 3), (12200, 17.6, 3), (12250, 19.9, 3),
+            (12300, 22.5, 3), (12350, 25.3, 3), (12400, 28.0, 3), (12450, 30.6, 3), (12494, 33.5, 3), (12537, 36.4, 2),
+            (12560, 37.2, 2), (12610, 36.6, 2), (12690, 35.6, 2), (12735, 33.2, 2), (12780, 31.4, 3), (12850, 29.8, 3),
+            (12984, 27.1, 3), (13020, 26.0, 3), (13084, None, 2)],
+    'opp': [(11028, None, 2), (11100, 26.2, 3), (11200, 29.0, 3), (11295, 31.6, 3), (11340, 31.4, 2), (11445, 30.7, 2),
+            (11488, 30.4, 3), (11600, 31.2, 3), (11700, 34.0, 3), (11770, 37.0, 3), (11810, 38.6, 4), (11860, 40.0, 4),
+            (11912, 43.6, 5), (12050, 43.2, 5), (12130, 42.0, 5), (12200, 39.3, 5), (12250, 36.5, 5), (12300, 33.5, 5),
+            (12370, 32.0, 5), (12405, 31.8, 3.7), (12435, 31.7, 3), (12470, 31.4, 2), (12500, 30.8, 2), (12700, 30.4, 2),
+            (12745, 30.2, 3), (12900, 29.4, 3), (13000, 26.8, 3), (13084, None, 2)],
+    'ramp': [{'dir': 1, 'way': 155021905, 'kind': 'exit', 's0': 11480, 's1': 11680},
+             {'dir': 1, 'way': 155021906, 'kind': 'enter', 's0': 12140, 's1': 12496},
+             {'dir': -1, 'way': 155021904, 'kind': 'exit', 's0': 12360, 's1': 12270},
+             {'dir': -1, 'way': 155021908, 'kind': 'enter', 's0': 11770, 's1': 11492}],
+}}
+CARRIAGEWAY_SMOOTH = 5   # samples each side, twice (the lane edges run in curves, not corners)
 # OSRM step names that only describe a few metres of a side lane are folded into the main road.
 NAME_ALIAS = {'surface': {'高楠公路1003巷': '高楠公路'}}
 # Planted median island (m) on divided arterials (MODEL APPROXIMATION, not surveyed).
@@ -1018,6 +1047,40 @@ def landmark_kind(tags):
     return 'tower'
 
 
+def carriageways(route_id, samples, attrs):
+    """Per-direction lane edges for the CARRIAGEWAYS stretch: outer edge b and lanes n per sample."""
+    spec = CARRIAGEWAYS.get(route_id)
+    if not spec:
+        return None
+    i0, i1 = int(spec['own'][0][0] / STEP), int(spec['own'][-1][0] / STEP)
+    res = {'i0': i0, 'source': 'NLSC 2024 orthophoto (PHOTO2), model reading; user 2026-12-22', 'ramp': spec['ramp']}
+    for side in ('own', 'opp'):
+        pts = [(s, b if b is not None else
+                (samples['island'][int(s / STEP)] / 2 + 0.35 + samples['lanes'][int(s / STEP)] * LANE_W['urban']), n)
+               for s, b, n in spec[side]]
+        assert int(pts[0][0] / STEP) == i0 and int(pts[-1][0] / STEP) == i1, 'both sides span the same stretch'
+        B, N, k = [], [], 0
+        for i in range(i0, i1 + 1):
+            while k < len(pts) - 2 and i * STEP > pts[k + 1][0]:
+                k += 1
+            (s0, b0, n0), (s1, b1, n1) = pts[k], pts[k + 1]
+            f = min(1.0, max(0.0, (i * STEP - s0) / (s1 - s0)))
+            B.append(b0 + (b1 - b0) * f); N.append(n0 + (n1 - n0) * f)
+        for _ in range(2):
+            W = CARRIAGEWAY_SMOOTH
+            B = [sum(B[j - min(W, j, len(B) - 1 - j):j + min(W, j, len(B) - 1 - j) + 1]) / (2 * min(W, j, len(B) - 1 - j) + 1) for j in range(len(B))]
+        res[side] = {'b': [round(v, 2) for v in B], 'n': [round(v, 2) for v in N]}
+    return res
+
+
+def carriageway_edges(cw, i, side, base, outer):
+    """(inner, outer) lane edges at sample i on one side, else the general ones."""
+    if cw and cw['i0'] <= i < cw['i0'] + len(cw[side]['b']):
+        b, n = cw[side]['b'][i - cw['i0']], cw[side]['n'][i - cw['i0']]
+        return b - n * LANE_W['urban'], b + 0.4
+    return base, outer
+
+
 def scooter_paths(route_id, out, s, lanes, out_attr, elev, lon0, lat0):
     """機車專用道 beside urban overpasses (SCOOTER_PATHS): per-sample lateral offset u (signed in
     the route frame, + = right of the southbound direction) and transition progress `open`."""
@@ -1093,7 +1156,7 @@ def scooter_paths(route_id, out, s, lanes, out_attr, elev, lon0, lat0):
     return res
 
 
-def overhead_viaduct(route_id, out, samples, junction_s):
+def overhead_viaduct(route_id, out, samples, junction_s, cw=None):
     """Overhead viaducts above the route corridor: [{name, ref, width, height, pts: [[x, z, i, pier, ...], ...]}]."""
     path = ROOT / f'routes/source/{route_id}-viaduct.json'
     lon0, lat0 = samples['_origin']
@@ -1114,10 +1177,11 @@ def overhead_viaduct(route_id, out, samples, junction_s):
                         if d < best:
                             best, bi = d, i
             return math.sqrt(best), bi
-        def road(i):   # |u| range of each carriageway (kerb to kerb)
+        def road(i, u):   # |u| range of the carriageway on that side (kerb to kerb)
             isl = samples['island'][i] if 'island' in samples else 0.0
             a = isl / 2 if isl > 0 else 0.0
-            return a, a + 0.75 + samples['lanes'][i] * LANE_W['urban'] + samples['sep'][i]
+            a, b = carriageway_edges(cw, i, 'own' if u >= 0 else 'opp', a + 0.35, a + 0.75 + samples['lanes'][i] * LANE_W['urban'] + samples['sep'][i])
+            return a - 0.35, b
         ways = json.loads(path.read_text())['ways']
         for wid in sorted(ways, key=int):
             w = ways[wid]
@@ -1140,7 +1204,7 @@ def overhead_viaduct(route_id, out, samples, junction_s):
                 tx, tz = out[min(n - 1, i + 1)][0] - out[max(0, i - 1)][0], out[min(n - 1, i + 1)][1] - out[max(0, i - 1)][1]
                 tl = math.hypot(tx, tz) or 1.0
                 u = ((x - out[i][0]) * -tz + (z - out[i][1]) * tx) / tl
-                ra, rb = road(i)
+                ra, rb = road(i, u)
                 on_road = ra - 1.0 < abs(u) < rb + 1.0
                 near_j = any(abs(samples_s(i) - js) < 30 for js in junction_s)
                 pier = 1 if k % 8 == 0 and not on_road and not near_j else 0
@@ -1835,8 +1899,11 @@ def build(route_id):
         'landmarkSource': 'routes/source/landmarks-osm.json (api.openstreetmap.org, © OpenStreetMap contributors, ODbL 1.0); models are generic per kind (model approximation)',
         'samples': samples,
     }
+    cw = carriageways(route_id, samples, out_attr)
+    if cw:
+        result['carriageways'] = cw
     samples['_origin'] = (lon0, lat0)
-    over = overhead_viaduct(route_id, out, samples, [j['s'] for j in junctions])
+    over = overhead_viaduct(route_id, out, samples, [j['s'] for j in junctions], cw)
     del samples['_origin']
     if over:
         result['overhead'] = over
