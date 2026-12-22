@@ -2,7 +2,7 @@ import {ringDistance} from '../../planar.js';
 import {sidewalkPlan} from '../../data/sidewalk-plan.js';
 import {ROAD_SURFACE_LIFT} from '../../sidewalk-layout.js';
 import {createLibrarySurface} from '../library/interior.js';
-import {addGarageDetails} from './garage.js';
+import {addGarageDetails,inLightWell} from './garage.js';
 // Zhili B1–2F interior and plan-driven facade compiled from the reviewed floor plans (scripts/build-zhili-interior.py).
 // Geometry is authored in the drawing frame (axis-aligned rectangles) and placed with one rigid transform.
 export const ZHILI_OSM=444867693;
@@ -196,7 +196,7 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
    {const e=V(r[0],r[3],top(r[3])),e2=V(r[2],r[3],top(r[3])),l1=V(r[0],r[3],low),l2=V(r[2],r[3],low);S(e,e2,l2);S(e,l2,l1);}
    for(const [pos,mat,nm,rep] of [[posT,surf.garage||surf.floor,'ramp',4],[posL,surf.floor||surf.garage,'ramp-tiles',surf.floorRepeat||.6]]){if(!pos.length)continue;const uv=[];for(let k=0;k<pos.length;k+=3){const d=f.toDrawing(pos[k],pos[k+2]);uv.push(d[0]/rep,d[1]/rep);}
     const gT=new THREE.BufferGeometry();gT.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));gT.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));gT.computeVertexNormals();const mT=new THREE.Mesh(gT,mat);mT.name=key+'-'+nm+'-'+fl.label;mT.receiveShadow=true;group.add(mT);blockers.push(mT);}
-   const gS=new THREE.BufferGeometry();gS.setAttribute('position',new THREE.Float32BufferAttribute(posS,3));gS.computeVertexNormals();const mS=new THREE.Mesh(gS,mats.outer);mS.name=key+'-ramp-base-'+fl.label;group.add(mS);}for(const p of fl.garageLights||[])rectBox([p[0]-.6,p[1]-.06,p[0]+.6,p[1]+.06],y+fh-SLAB-.1,y+fh-SLAB-.04,'lamp');
+   const gS=new THREE.BufferGeometry();gS.setAttribute('position',new THREE.Float32BufferAttribute(posS,3));gS.computeVertexNormals();const mS=new THREE.Mesh(gS,mats.outer);mS.name=key+'-ramp-base-'+fl.label;group.add(mS);}for(const p of (fl.garageLights||[]).filter(p=>osm!==ZHILI_OSM||!inLightWell(p[0],p[1],.3)))rectBox([p[0]-.6,p[1]-.06,p[0]+.6,p[1]+.06],y+fh-SLAB-.1,y+fh-SLAB-.04,'lamp');
   if(osm===ZHILI_OSM)campus.zhiliGarage=addGarageDetails(THREE,group,{floor:fl,y,height:fh-SLAB,frame:f,floorMesh:group.getObjectByName(key+'-garage-'+fl.label)});}
   if(fin){surface(fl.tileTriangles||fl.slabTriangles,y+.004,surf.floor,surf.floorRepeat,key+'-tiles-'+fl.label);if(fl.ceilingTriangles)surface(fl.ceilingTriangles,y+(fl.ceilingHeight??fin.ceilingHeight),surf.ceiling,surf.ceilingRepeat,key+'-ceiling-'+fl.label);}
   const wRing=fl.wallOutline||fl.outline;

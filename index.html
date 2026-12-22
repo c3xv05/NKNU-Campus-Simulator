@@ -794,7 +794,7 @@ window.addEventListener('campus-developer-auth',()=>{
 });
 // Plan A thumb-arc action pad (shared with Heping via action-pad.js); ride/speed live in it on touch screens.
 // ZX folding roof (T key, or the 敞篷 button on touch screens): the roof folds behind the seats in 3 s, at any speed
-let zxMapRoads=null;function toggleCarRoof(){const u=drivingCar?.mesh.userData;if(!active||!u?.setRoof)return;const on=u.setRoof(!u.zx.roofOn);showToast(on?'ZX 車頂關上中…':'ZX 敞篷：車頂收進座椅後方…',1600);}
+const roadUnder=p=>{const road=roadNetwork.nearest(p.x,p.z,true),id=road&&road.d<road.width?road.segment.route.osm:null,named=id&&roadName(id);return{id,name:named&&!named.startsWith('未命名')?named:''};};let zxMapRoads=null;const carMapRoads=()=>zxMapRoads??=[...new Set(roadNetwork.segments.map(s=>s.route))].filter(r=>!r.style.path);function toggleCarRoof(){const u=drivingCar?.mesh.userData;if(!active||!u?.setRoof)return;const on=u.setRoof(!u.zx.roofOn);showToast(on?'ZX 車頂關上中…':'ZX 敞篷：車頂收進座椅後方…',1600);}
 const actionPad=mountActionPad(document.getElementById('touchright'),{jump,run:toggleRun,act:()=>{if(active)interact();},ride:()=>{if(active&&!aerial.enabled)toggleRide();},roof:toggleCarRoof});actionPad.setMode('walk');
 mountMobileHud({tools:document.getElementById('tools'),touchRight:document.getElementById('touchright'),mobileControls:[],travelMenu:document.getElementById('travelMenu')});
 function movePlayer(dx,dz,radius){
@@ -1030,7 +1030,7 @@ function frame(now){
  const indoorEye=(view.indoor&&firstPerson())||lakeGarage.underground(player.position.x,player.position.z,player.position.y);for(const label of labelMeshes)label.visible=!indoorEye&&Math.hypot(label.position.x-viewCenter.x,label.position.z-viewCenter.z)<110;
  if(active&&!tour.active&&!photoMode.active)updateIndoorView();
  for(const c of garageCars.cars){c.mesh.userData.tickDoors?.(dt);c.mesh.userData.setDaylight?.(dayNight.state.daylight);}
- if(drivingCar?.mesh.userData.updateScreen){const p=player.position,road=roadNetwork.nearest(p.x,p.z,true),id=road&&road.d<road.width?road.segment.route.osm:null,named=id&&roadName(id);drivingCar.mesh.userData.updateScreen({kmh:motion.speed*3.6,daylight:dayNight.state.daylight,hour:dayNight.hour(),x:p.x,z:p.z,heading:drivingCar.yaw,roads:zxMapRoads??=[...new Set(roadNetwork.segments.map(s=>s.route))].filter(r=>!r.style.path),roadId:id,roadName:named&&!named.startsWith('未命名')?named:'',gateDistance:Math.hypot(p.x+268.2,p.z-525.5),firstPerson:view.first,volume:audio.state.enabled?audio.state.volume:0},dt);}
+ if(drivingCar?.mesh.userData.updateScreen){const p=player.position,road=roadUnder(p);drivingCar.mesh.userData.updateScreen({kmh:motion.speed*3.6,daylight:dayNight.state.daylight,hour:dayNight.hour(),x:p.x,z:p.z,heading:drivingCar.yaw,roads:carMapRoads(),roadId:road.id,roadName:road.name,gateDistance:Math.hypot(p.x+268.2,p.z-525.5),firstPerson:view.first,volume:audio.state.enabled?audio.state.volume:0},dt);}
  const eye=firstPerson()&&!photoMode.active,inCarCockpit=!!drivingCar&&eye,ownCabin=!!drivingCar?.spec.ownCockpit;avatar.group.visible=!eye&&(!drivingCar||ownCabin)&&(!photoMode.active||photoMode.state.showAvatar);
  if(ownCabin)avatar.setSeated(true);avatar.backpack.visible=!avatar.isSeated();   // ZX: the driver stays visible in the seat (open roof, glass)
  avatar.group.position.set(ownCabin?ZX_SEAT[0]:0,avatar.isSeated()?-.6:0,ownCabin?ZX_SEAT[2]:0);
@@ -1057,7 +1057,8 @@ function frame(now){
    carCockpit.group.rotation.order='YXZ';
    carCockpit.group.rotation.set(drivingCar.mesh.rotation.x,motion.heading,0);
    const gear=motion.speed<-.1?'R':Math.abs(motion.speed)<.05?'P':'D';
-   carCockpit.update({steer:drivingCar.steer,kmh:Math.abs(motion.speed)*3.6,limit:0,autopilot:false,gear,roadName:near?.name||'燕巢校區',rain:false,night:dayNight.state.daylight<.45,dt});
+   const map=sp.eye?{...roadUnder(player.position),roads:carMapRoads()}:{};   // the RMP4's displays: campus roads, the game's own clock
+   carCockpit.update({steer:drivingCar.steer,kmh:Math.abs(motion.speed)*3.6,limit:0,autopilot:false,gear,roadName:near?.name||map.name||'燕巢校區',rain:false,night:dayNight.state.daylight<.45,x:player.position.x,z:player.position.z,heading:motion.heading,roads:map.roads,roadId:map.id,...(sp.eye?{laneKeep:false,clock:formatHour(dayNight.hour())}:{}),dt});
   }
  } else if(eye){
   if(carCockpit)carCockpit.group.visible=false;

@@ -141,6 +141,8 @@ def build(ID, M, OUT, SHOTS, SAMPLES, detail=None):
     PLATE = material('plate', 'e8e8e2', .5)
     SEAT = material('seat', '4b4a48' if not SPORTY else '2b2b2e', .85)
     CABIN = material('cabin', '26282b', .9)
+    IN = G('inside')   # own cabin colours: dash top, lower dash and doors, seat centre, seat bolsters, trim insert, roof lining
+    UPPER, LOWER, CENTRE, BOLSTER, INSERT, LINING = [material('in_' + n, c, .8) for n, c in zip(('upper', 'lower', 'seat', 'bolster', 'insert', 'lining'), IN)] if IN else [CABIN, CABIN, SEAT, SEAT, CABIN, CABIN]
 
     # ---------------------------------------------------------------- body
     XS, BY = {}, M['body']
@@ -173,7 +175,7 @@ def build(ID, M, OUT, SHOTS, SAMPLES, detail=None):
         return out
     CR = {2: .7, 4: .7, 3: .2}
     cab = loft('cabin', cab_rings(), CR, PAINT)
-    inner = loft('inner', cab_rings(.032, .60), CR, CABIN)
+    inner = loft('inner', cab_rings(.032, .60), CR, LINING)
     boolean(cab, inner)
     def roof(x):
         for a, b in zip(CAB, CAB[1:]):
@@ -219,7 +221,19 @@ def build(ID, M, OUT, SHOTS, SAMPLES, detail=None):
     # interior tub, seats, dashboard, steering wheel
     tx0, tx1 = CAB[1][0] + .10, (CAB[-2][0] if not G('mid') else CAB[3][0] - .25); tw = HW * .80
     boolean(body, prism([(tx0, -tw), (tx0, tw), (tx1, tw * .92), (tx1, -tw * .92)], 'z', .30, 2., CABIN))
+    def soft_seat(x, y, wide=.25, bench=False):
+        """Seat with a contrasting centre panel, raised side bolsters and a two-tone headrest."""
+        z = .36 if not SPORTY else .26; z += (M['H'] - 1.44) * .55 if not SPORTY else 0
+        h = min(roof(x - .35) - .30 if roof(x - .35) else 1.0, z + .72); b = .055 if not bench else .09
+        cush = lambda u: [(x + .25, z), (x + .27, z + .10 + u), (x + .21, z + .145 + u), (x - .24, z + .11 + u), (x - .26, z)]
+        rest = lambda u: [(x - .20 + u, z + .08), (x - .37 + u, h - .02), (x - .40 + u * .4, h + .005), (x - .47, h - .01), (x - .33, z + .06)]
+        parts.append(bevel(prism(cush(0), 'y', y - wide + b, y + wide - b, CENTRE, 'seat'), .015, 1)); parts.append(bevel(prism(rest(0), 'y', y - wide * .92 + b, y + wide * .92 - b, CENTRE, 'seatback'), .015, 1))
+        for s in (1, -1):
+            parts.append(plate(cush(.035), 'y', *sorted((y + s * (wide - b - .004), y + s * wide)), BOLSTER, .018, 'bolster')); parts.append(plate(rest(.045), 'y', *sorted((y + s * (wide * .92 - b - .004), y + s * wide * .92)), BOLSTER, .018, 'bolster'))
+        for q in ((0,) if not bench else (-wide * .55, wide * .55)):
+            parts.append(plate([(x - .385, h + .03), (x - .395, h + .165), (x - .46, h + .155), (x - .45, h + .02)], 'y', y + q - .12, y + q + .12, BOLSTER, .02, 'headrest'))
     def seat(x, y, k=1., wide=.25):
+        if IN: return soft_seat(x, y, wide, wide > .3)
         z = .36 if not SPORTY else .26; z += (M['H'] - 1.44) * .55 if not SPORTY else 0
         parts.append(plate([(x + .25, z), (x + .26, z + .12), (x + .20, z + .15), (x - .24, z + .11), (x - .26, z)], 'y', y - wide, y + wide, SEAT, .03, 'seat'))
         h = roof(x - .35) - .30 if roof(x - .35) else 1.0; h = min(h, z + .72)
@@ -229,7 +243,18 @@ def build(ID, M, OUT, SHOTS, SAMPLES, detail=None):
     for s in (1, -1): seat(fx, s * HW * .40)
     if M['doors'] == 4: seat(fx - .88, 0, wide=HW * .66)
     dz = belt(tx0) - .02
-    parts.append(plate([(tx0 + .02, dz - .36), (tx0 + .02, dz - .02), (tx0 - .16, dz + .02), (tx0 - .30, dz - .06), (tx0 - .28, dz - .34)], 'y', -tw * .98, tw * .98, CABIN, .02, 'dash'))
+    parts.append(plate([(tx0 + .02, dz - .36), (tx0 + .02, dz - .02), (tx0 - .16, dz + .02), (tx0 - .30, dz - .06), (tx0 - .28, dz - .34)], 'y', -tw * .98, tw * .98, UPPER, .02, 'dash'))
+    if IN:   # lower dash, trim insert, centre console with a selector, door cards with an armrest
+        parts.append(bevel(prism([(tx0 - .26, dz - .37), (tx0 - .29, dz - .33), (tx0 - .325, dz - .20), (tx0 - .315, dz - .125), (tx0 - .26, dz - .12)], 'y', -tw * .97, tw * .97, LOWER, 'dash_low'), .015, 1))
+        parts.append(bevel(prism([(tx0 - .28, dz - .125), (tx0 - .322, dz - .120), (tx0 - .318, dz - .075), (tx0 - .28, dz - .070)], 'y', -tw * .97, tw * .97, INSERT, 'dash_insert'), .004, 1))
+        cz = (.36 if not SPORTY else .26) + ((M['H'] - 1.44) * .55 if not SPORTY else 0) + .17
+        parts.append(bevel(prism([(tx0 - .28, cz - .20), (tx0 - .28, dz - .19), (tx0 - .36, dz - .21), (tx0 - .50, cz), (fx - .30, cz + .01), (fx - .30, cz - .20)], 'y', -.095, .095, UPPER, 'console'), .012, 1))
+        parts.append(plate([(fx + .14, cz + .005), (fx + .14, cz + .05), (fx - .28, cz + .06), (fx - .28, cz + .005)], 'y', -.09, .09, BOLSTER, .016, 'armrest'))
+        parts.append(beam((tx0 - .60, 0, cz - .01), (tx0 - .61, 0, cz + .085), .026, .026, INSERT))
+        xd0, xd1 = tx0 - .10, min(b for a, b in wins) + .10; wd = lambda x: tw * (1 - .08 * (tx0 - x) / (tx0 - tx1)); zd = min(belt(xd0), belt((xd0 + xd1) / 2)) - .03
+        for s in (1, -1):
+            strip = lambda d: [(xd0, s * (wd(xd0) - .002)), (xd1, s * (wd(xd1) - .002)), (xd1, s * (wd(xd1) - d)), (xd0, s * (wd(xd0) - d))]
+            parts += [prism(strip(.030), 'z', zd - .34, zd - .13, LOWER), prism(strip(.022), 'z', zd - .13, zd - .07, INSERT), prism(strip(.034), 'z', zd - .07, zd, UPPER), prism(strip(.085), 'z', zd - .19, zd - .145, LOWER)]
     bpy.ops.mesh.primitive_torus_add(major_radius=.175, minor_radius=.016, major_segments=28, minor_segments=6, location=(tx0 - .40, HW * .40, dz - .05), rotation=(0, math.radians(66), 0))
     o = bpy.context.object; o.data.materials.append(CABIN); bpy.ops.object.transform_apply(location=True, rotation=True); parts.append(shade(o, 50))
     parts.append(beam((tx0 - .40, HW * .40 - .17, dz - .05), (tx0 - .40, HW * .40 + .17, dz - .05), .05, .02, CABIN))

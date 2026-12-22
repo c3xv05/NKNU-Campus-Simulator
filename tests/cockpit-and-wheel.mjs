@@ -15,7 +15,7 @@ for (const model of LIMITED_MODELS) {
   const spec = { ...model, limited: true };
   const expectedTrim = model.id === 'rmp4' ? 'rmp4' : 'modern';
   assert.equal(cockpitTrim(spec), expectedTrim, `expected ${expectedTrim} trim for ${model.id}`);
-  assert.equal(driverEyeHeight(spec), 1.16, `expected low supercar/GT eye height for ${model.id}`);
+  assert.equal(driverEyeHeight(spec), model.id === 'rmp4' ? 1.075 : 1.16, `expected low supercar/GT eye height for ${model.id}`);
 }
 assert.ok(LIMITED_MODELS.some(m => m.id === 'rmp4' && m.label === 'RMP4' && m.roofGlass === true), 'expected RMP4 in LIMITED_MODELS with panoramic glass roof');
 
@@ -128,6 +128,15 @@ const drive = readFileSync(new URL('../drive.js', import.meta.url), 'utf8');
 
 assert.ok(cockpitSrc.includes('isSuperTruck') && cockpitSrc.includes('addTurbineVent'));
 assert.ok(cockpitSrc.includes('buildRmp4Instruments') && cockpitSrc.includes('drawRmp4Cluster') && cockpitSrc.includes('drawChrono') && cockpitSrc.includes('quiltedBurgundyTexture'));
+// The RMP4's own cabin: the file is there, the eye agrees with the Blender script, and every page sits in that seat.
+const rmp4 = LIMITED_MODELS.find(m => m.id === 'rmp4'), interior = readFileSync(new URL('../vehicles/limited/blender/rmp4_interior.py', import.meta.url), 'utf8');
+const [ex, ey, ez] = interior.match(/EYE = \(([^)]+)\)/)[1].split(',').map(Number);
+assert.deepEqual(rmp4.eye, [-ey, ez, -ex], 'RMP4 eye differs from rmp4_interior.py');
+const cabinFile = readFileSync(new URL('../vehicles/limited/rmp4-cabin.glb', import.meta.url)), cabinJson = JSON.parse(cabinFile.toString('utf8', 20, 20 + cabinFile.readUInt32LE(12)));
+const cabinNames = cabinJson.nodes.map(n => n.name), cabinMats = cabinJson.materials.map(m => m.name);
+for (const n of ['RC_cabin', 'RC_glass', 'RC_steering_wheel']) assert.ok(cabinNames.includes(n), 'RMP4 cabin lacks ' + n);
+for (const n of ['screen_cluster', 'screen_info', 'screen_passenger', 'screen_clock', 'ambient', 'suede', 'quilt_burg']) assert.ok(cabinMats.includes(n), 'RMP4 cabin lacks ' + n);
+assert.ok(yanchao.includes('...sp.eye') && heping.includes('...sp.eye') && drive.includes('car.spec.eye[0]'), 'a page ignores the driver seat position');
 assert.ok(garageSrc.includes('speedSoften') && garageSrc.includes('steerSmooth'), 'garage-cars.js missing high-speed steering fixes');
 for (const [name, src] of [['index.html', yanchao], ['heping.js', heping], ['drive.js', drive]]) {
   assert.ok(src.includes('./drive-controls.js'), `${name} missing drive-controls.js import`);

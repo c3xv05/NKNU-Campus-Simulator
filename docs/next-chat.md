@@ -10,6 +10,24 @@
 - 這仍是介面分級，不是安全機制（公開靜態網站）；真正的把關是 GitHub `main` 分支保護與合併權限，需使用者在 GitHub 設定。
 - 測試：`tests/developer-auth.mjs`、`tests/developer-roles-browser.mjs`；瀏覽器測試用 `tests/developer-credentials-fixture.js` 的測試密碼或 `setDeveloperRole('owner')`，不使用真正的密碼。
 
+## 2026-12-22（一般車內裝重做、致理 B1 天井）
+
+- 使用者：「把一般車輛的內裝也做修改，然後地下室有天井的部分被天花板遮住了」。
+- 第一人稱座艙：七款一般車（`standard`、`sport`）的儀表台、門板、中控、座椅、車頂、踏板與方向盤細節移到 `vehicles/cabin/everyday-cabin.js`，每款有自己的配色與飾板（`CABIN_THEMES`）。儀表、小中控螢幕、換檔燈、三環錶、後照鏡沿用 `drive-cockpit.js`（2026-12-12 使用者選的類比／賽車風格不變）。限定車、超級卡車、RMP4、ZX、校車、機車的座艙沒動。
+- 靜止零件依材質合併（`mergeStill`）：繪製次數比原本少（房車 79 → 67、GT 106 → 93），三角形由約 1.2–1.5 萬增為約 7 萬；Intel Mac 實機未測。
+- 車外：`vehicles/blender/carbuild.py` 收到 `M['inside']` 時做雙色座椅、下儀表台、飾板、中控、門板與淺色頂篷，配色與第一人稱一致（兩邊顏色要一起改）；一般車的玻璃改用較透的 `clearGlass`。限定車的 GLB 與玻璃沒動。
+- B1 天井：只有圖面 x33.4–44.4、y40.76–46.11 一處從 B1 直通上層廣場天窗（往上射線掃描確認；另一座天窗下方是 1F，不通 B1）。`buildings/zhili/garage.js` 的 `LIGHT_WELL` 讓天花板、樑、管線、燈避開並加收邊樑；`interior.js` 的燈也跳過。
+- 測試：`tests/car-models-browser.mjs` 新增座艙與天井檢查。
+
+## 2026-12-22（RMP4 外觀與座艙重做）
+
+- 使用者：「把RMP4盡你所能的優化，不論內裝或是外觀，多參考現在的旗艦車輛」→「我說的是參考現實旗艦車輛」。
+- **做法**：RMP4 改用自己的 Blender 腳本（`vehicles/limited/blender/rmp4*.py`，`limited.py` 內的舊版已移除），輸出外觀 `rmp4.glb` 與第一人稱座艙 `rmp4-cabin.glb`；`vehicles/rmp4-cabin.js` 負責座艙。細節與規則見 `vehicles/limited/README.md`「RMP4」。取代 2026-12-12 的程式座艙（保留為載入前／失敗時的替身）。
+- **駕駛位置**：`spec.eye`（眼高 1.075 m、左側駕駛座）。三個頁面都坐在駕駛座，不再從車身中線看出去；只有 RMP4 與 ZX 有 `eye`。
+- 中控地圖：燕巢用校內道路、和平用校區平面、通行用既有附近地圖；時鐘跟遊戲時間。
+- 測試：`tests/cockpit-and-wheel.mjs`（座艙檔、眼睛位置）、`tests/car-models-browser.mjs`（三頁載入座艙、方向盤轉動；RMP4 近看上限放寬到 7.2 萬面）。
+- 未驗證：Intel MacBook Air 實機流暢度。未做：車門開關、第三人稱看到駕駛。
+
 ## 2026-12-22（國10下其他路段：每方向三車道）
 - 使用者同意仁武版上線（PR #238 已合併），並要求其他路段先做，不等試開。
 - 範圍：`surface-n10` 6.66–11.03、13.08–16.49 km，雙向各三車道（內側禁行機車、中間混合、外側機慢車道），兩端各約 60 m 漸變回兩車道。同一個 `CARRIAGEWAYS`，仁武的數值不變。

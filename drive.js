@@ -1628,10 +1628,10 @@ function render(realDt) {
     camLook.copy(camPos).addScaledVector(lookDir, 18);
     car.mesh.visible = true;
   } else if (car.view === 'driver') {
-    const eyeFwd = car.spec.scooter ? -0.1 : car.spec.bus ? 4.2 : 0.2;
+    const eyeFwd = car.spec.eye ? -car.spec.eye[2] : car.spec.scooter ? -0.1 : car.spec.bus ? 4.2 : 0.2;
     const eyeY = driverEyeHeight(car.spec);
     camPos.copy(car.mesh.position).addScaledVector(fwd, eyeFwd).add(new THREE.Vector3(0, eyeY, 0));
-    camPos.addScaledVector(right, car.spec.scooter ? 0 : car.spec.bus ? -0.65 : -0.35);
+    camPos.addScaledVector(right, car.spec.eye ? car.spec.eye[0] : car.spec.scooter ? 0 : car.spec.bus ? -0.65 : -0.35);
     camera.position.copy(camPos);
     const hLook = car.heading + look.yaw;
     const lookFwd = new THREE.Vector3(-Math.sin(hLook), 0, -Math.cos(hLook));
