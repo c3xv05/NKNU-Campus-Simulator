@@ -54,6 +54,7 @@ def textured(m, kind, scale, strength=.3, tint=None):
     return m
 
 PAINT = principled('ZX_paint', PAINT_HEX, PAINT_ROUGH, .12, 0. if PAINT_ROUGH > .45 else 1.)  # matte by default
+PAINT_DEEP = principled('ZX_paint_deep', '5786a2', PAINT_ROUGH, .12)   # one step deeper, so the scoop reads on matte paint
 GLASS = principled('ZX_glass', '3a4446', .03, 0., 0., 1.0)
 BLACK = principled('ZX_gloss_black', '121314', .18, 0., .8)
 SATIN = principled('ZX_satin_black', '1a1b1c', .55)
@@ -82,6 +83,8 @@ LEATHER = textured(principled('ZX_leather', INTERIORS[INT][0], .5), 'noise', 260
 ALCANTARA = textured(principled('ZX_alcantara', INTERIORS[INT][1], .95), 'noise', 500, .08)
 ACCENT = principled('ZX_accent', INTERIORS[INT][2], .45)
 # ambient light strips (user 2026-12-13: yes), glacier blue, glow at night
+DARK_LEATHER = principled('ZX_leather_dark', '3d3f44', .5)   # passenger seat, so the driver's side stands out
+HEADLINER = principled('ZX_headliner', '4a4743', .95, emit='8a857d', estr=.45)
 AMBIENT = principled('ZX_ambient', '6fa8c8', .3, emit='6fa8c8', estr=2.5)
 WEBBING = textured(principled('ZX_harness_webbing', '2f3236', .8), 'noise', 1200, .15)
 TRIM = principled('ZX_interior_trim', '2a2b2e', .6)
@@ -313,13 +316,57 @@ elif TL_STYLE == 'dots':
 TUB_X0, TUB_X1, TUB_W = 1.02, -0.62, W * .86
 tub = prism('tub', [(TUB_X0, -TUB_W), (TUB_X0, TUB_W), (TUB_X1, TUB_W), (TUB_X1, -TUB_W)], 'z', .25, 2.0, LEATHER)
 boolean(body, tub, transfer=True)   # cockpit walls in the interior leather, not body paint
+# exterior details: user chose N1 + S1 + B1 on 2026-12-22 (previews/29-exterior-options.jpg; '0' = the older plain shape)
+#   ZX_SIDE  S1 sharp crease with a scoop running into the intake | S2 recessed carbon flank under a rising line
+#   ZX_NOSE  N1 two bonnet air outlets | N2 centre spine with one wide outlet and corner air curtains
+#   ZX_TAILF B1 black centre only, painted corners with vertical outlets | B2 T-shaped black panel
+SIDE, NOSE, TAILF = (os.environ.get(k, v) for k, v in (('ZX_SIDE', 'S1'), ('ZX_NOSE', 'N1'), ('ZX_TAILF', 'B1')))
+def hit_y(x, z, s):
+    ok, p, *_ = body.ray_cast(Vector((x, s * 3, z)), Vector((0, -s, 0))); return p.y if ok else s * W * .9
+def hit_z(x, y):
+    ok, p, *_ = body.ray_cast(Vector((x, y, 3)), Vector((0, 0, -1))); return p.z if ok else .5
+def strip_cut(rows, mat):
+    """Cut a recess that follows the body: rows of (outer a, outer b, floor b, floor a) points, lofted."""
+    bm = bmesh.new(); vs = [[bm.verts.new(p) for p in row] for row in rows]
+    for a, b in zip(vs, vs[1:]):
+        for i in range(4): bm.faces.new((a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i]))
+    bm.faces.new(vs[0]); bm.faces.new(vs[-1][::-1])
+    bmesh.ops.triangulate(bm, faces=bm.faces); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    boolean(body, bm_to_obj('scut', bm, [mat]), transfer=True)
+def flank(s, st, mat):          # st: x, z top, z bottom, depth at top, depth at bottom
+    strip_cut([[(x, s * 1.6, zt), (x, s * 1.6, zb), (x, hit_y(x, zb, s) - s * db, zb), (x, hit_y(x, max(zb, zt - .006), s) - s * dt, zt)] for x, zt, zb, dt, db in st], mat)
+def bonnet(st, mat):            # st: x, y0, y1, depth at y0, depth at y1
+    strip_cut([[(x, y0, 1.4), (x, y1, 1.4), (x, y1, hit_z(x, y1) - d1), (x, y0, hit_z(x, y0) - d0)] for x, y0, y1, d0, d1 in st], mat)
+def lerp_rows(st, n=5):
+    out = []
+    for a, b in zip(st, st[1:]): out += [tuple(p + (q - p) * i / n for p, q in zip(a, b)) for i in range(n)]
+    return out + [st[-1]]
+NOSE_Z = (hit_z(1.52, .33), hit_z(1.68, .2))
+if SIDE == 'S1':
+    for s in (1, -1): flank(s, lerp_rows([(.94, .560, .520, .010, -.003), (.35, .618, .500, .036, -.003), (-.25, .682, .470, .058, -.003), (-.70, .735, .440, .066, .004)]), PAINT_DEEP)
+    for s in (1, -1):                                   # dark shadow gap under the crease, widening toward the intake
+        rows = [(.90, .5635, .5595, .003), (.35, .618, .6080, .005), (-.25, .682, .6640, .006), (-.70, .735, .7090, .006)]
+        flank(s, lerp_rows([(x, a, b, d, d) for x, a, b, d in rows]), SATIN)
+if SIDE == 'S2':
+    for s in (1, -1): flank(s, lerp_rows([(.985, .345, .235, .012, .012), (.30, .395, .235, .014, .012), (-.30, .470, .235, .016, .012), (-.70, .560, .235, .018, .012)]), CARBON)
+if NOSE == 'N1':
+    for s in (1, -1): bonnet(lerp_rows([(1.86, s * .30, s * .36, .001, .001), (1.62, s * .22, s * .43, .022, .014), (1.40, s * .19, s * .47, .052, .036)]), SATIN)
+if NOSE == 'N2':
+    def chevron(yo, x0, x1, xo0, xo1, d0, d1):   # one V-shaped slot across the bonnet, centre tip forward
+        ys = [k / 12 * yo for k in range(-12, 13)]; rows = []
+        for y in ys:
+            t = abs(y) / yo; a, b = x0 + (xo0 - x0) * t, x1 + (xo1 - x1) * t
+            rows.append([(a, y, 1.4), (b, y, 1.4), (b, y, hit_z(b, y) - d1), (a, y, hit_z(a, y) - d0)])
+        strip_cut(rows, SATIN)
+    chevron(.50, 1.86, 1.70, 1.56, 1.50, .003, .046)
+    for s in (1, -1): boolean(body, prism('curtain', [(s * .800, .40), (s * .835, .40), (s * .815, .20), (s * .780, .20)], 'x', 1.96, 2.5, SATIN), transfer=True)
 for s in (1, -1):
     for wx, R in ((WF, RF), (WR, RR)):
         c = prim('cylinder', 'arch', SATIN, loc=(wx, s * W * 1.02, R - .005), rot=(math.pi/2, 0, 0), vertices=64, radius=R + .05, depth=.64)
-        boolean(body, c)
+        boolean(body, c, transfer=True)   # dark wheel wells
     intake = prism('intake', [(-0.66, .40), (-1.00, .43), (-1.02, .72), (-0.64, .80)], 'y',
-                   s * W * .80, s * W * 1.4, MESH)
-    boolean(body, intake)
+                   s * W * .80, s * W * 1.4, SATIN)
+    boolean(body, intake, transfer=True)   # dark duct walls
 # front intake, rear lamp slot, exhaust ports
 boolean(body, prism('fintake', [(2.0, -.56), (2.0, .56), (2.5, .60), (2.5, -.60)], 'z', .17, .31, MESH))
 for pts_, ax_, a0_, a1_ in LAMP_CUTS:
@@ -357,10 +404,16 @@ DIFF_RX = surface_x(0, DZ + .01)
 if RFACE != 'plain':  # lower rear face in a contrasting finish, split along a clean line
     VAL = [(-2.02, -1.3), (-2.02, 1.3), (-2.6, 1.3), (-2.6, -1.3)]
     valance = copy(body, 'ZX_rear_valance')
-    boolean(valance, prism('vcut', VAL, 'z', .25, .63), 'INTERSECT')
+    def vcut():
+        if TAILF == 'B1': return prism('vcut', [(-.60, .63), (.60, .63), (.46, .25), (-.46, .25)], 'x', -2.6, -1.95)
+        if TAILF == 'B2': return prism('vcut', [(-1.3, .635), (1.3, .635), (1.3, .545), (.50, .545), (.38, .25), (-.38, .25), (-.50, .545), (-1.3, .545)], 'x', -2.6, -2.02)
+        return prism('vcut', VAL, 'z', .25, .63)
+    if TAILF == 'B1':                                  # vertical outlets in the painted corners
+        for s in (1, -1): boolean(body, prism('cvent', [(s * .690, .59), (s * .715, .59), (s * .655, .36), (s * .630, .36)], 'x', -2.6, -2.03, SATIN), transfer=True)
+    boolean(valance, vcut(), 'INTERSECT')
     for i_ in range(len(valance.data.materials)):
         if valance.data.materials[i_] == PAINT: valance.data.materials[i_] = SATIN if RFACE == 'black' else CARBON
-    boolean(body, prism('vcut', VAL, 'z', .25, .63))
+    boolean(body, vcut())
 
 # ------------------------------------------------------------------ greenhouse
 def gh_ring(w, base, top):
@@ -372,7 +425,7 @@ GH = [(1.30, .80, .62, .64), (1.05, .88, .64, .81), (0.60, .905, .70, 1.03), (0.
 def greenhouse(name, mats, shrink=0.):
     ob = loft_x(name, [(x, gh_ring(W*f - shrink, b - shrink, t - shrink)) for x, f, b, t in GH], mats, closed=False, caps=False, creases={2: .9, 5: .9, 1: .4, 6: .4})
     return ob
-gh = greenhouse('ZX_greenhouse', [PAINT, ALCANTARA])
+gh = greenhouse('ZX_greenhouse', [PAINT, HEADLINER])
 so = gh.modifiers.new('solid', 'SOLIDIFY'); so.thickness = .022; so.offset = -1; so.material_offset = 1; so.use_rim = True
 bake(gh)
 glass = greenhouse('ZX_glass', [GLASS], shrink=.009)
@@ -392,6 +445,10 @@ for i_ in range(len(rear_deck.data.materials)): rear_deck.data.materials[i_] = S
 rear_deck.location.z += .003
 # two-tone (user 2026-12-13): gloss-black roof, A-pillars and window frames; rear buttresses stay body colour
 gh.data.materials.append(BLACK)
+_bm = bmesh.new(); _bm.from_mesh(gh.data)
+for co, no in (((0, 0, .84), (0, 0, 1)), ((-.98, 0, 0), (1, 0, 0))):   # cut along the colour line, so it is not a saw-tooth
+    bmesh.ops.bisect_plane(_bm, geom=_bm.verts[:] + _bm.edges[:] + _bm.faces[:], plane_co=co, plane_no=no, dist=1e-5)
+_bm.to_mesh(gh.data); _bm.free()
 for p_ in gh.data.polygons:
     if p_.material_index == 0 and p_.center.x > -0.98 and p_.center.z > .84:
         p_.material_index = 2
@@ -492,6 +549,11 @@ else:
 
 # ------------------------------------------------------------------ exterior details
 details = []
+if NOSE == 'N1':                        # two slats inside each bonnet outlet
+    for s in (1, -1):
+        for x in (1.47, 1.56): details.append(prim('cube', 'ZX_bonnet_slat', CARBON, loc=(x, s * .33, NOSE_Z[0] - .012 - (1.56 - x) * .02), rot=(0, .30, 0), scale=(.022, .115, .003), bevel=.002))
+if SIDE == 'S1':                        # carbon blade standing in the intake mouth
+    for s in (1, -1): details.append(prim('cube', 'ZX_intake_blade', CARBON, loc=(-.80, s * W * .955, .59), rot=(s * -.05, .06, 0), scale=(.075, .006, .165), bevel=.005))
 for s in (1, -1):
     details.append(prim('plane', f'ZX_intake_mesh_{s}', MESH, loc=(-.84, s * W * .82, .58), rot=(math.pi/2, 0, 0), scale=(.2, .2, 1)))
 details.append(prim('plane', 'ZX_front_mesh', MESH, loc=(2.08, 0, .24), rot=(0, math.pi/2, 0), scale=(.08, .58, 1)))
@@ -713,7 +775,8 @@ def strap(name, pts, w, t, mat):
 
 def seat(s):
     """Racing bucket seat: carbon shell outside, light leather wings, dark alcantara inserts, accent stitching."""
-    y0, R = s * .40, .30                  # recline from vertical
+    y0, R = s * .40, .30 if s > 0 else .25   # recline from vertical; the passenger's sits further back
+    HIDE = LEATHER if s > 0 else DARK_LEATHER
     base = Vector((-.36, y0, .30))
     up = Vector((-math.sin(R), 0, math.cos(R))); back = Vector((-math.cos(R), 0, -math.sin(R)))
     side = Vector((0, 1, 0))
@@ -732,7 +795,7 @@ def seat(s):
         for i in range(n): bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
     bm.faces.new(rings[0][::-1]); bm.faces.new(rings[-1])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    shell = bm_to_obj('seat_shell', bm, [LEATHER, CARBON])
+    shell = bm_to_obj('seat_shell', bm, [HIDE, CARBON])
     sub = shell.modifiers.new('sub', 'SUBSURF'); sub.levels = sub.render_levels = 2
     bake(shell)
     for p in shell.data.polygons:   # carbon on the outside of the shell (back and outer sides)
@@ -749,15 +812,15 @@ def seat(s):
     cush = []
     for x, w, hb, hc in ((-.38, .25, .39, .34), (-.22, .255, .42, .345), (-.02, .26, .44, .35), (.10, .25, .42, .35), (.14, .23, .37, .33)):
         cush.append((x, [(-w, .27), (-w, hb - .02), (-w + .03, hb), (-w + .065, hb - .01), (-w + .08, hc), (w - .08, hc), (w - .065, hb - .01), (w - .03, hb), (w, hb - .02), (w, .27)]))
-    co = loft_x('seat_cushion', [(x, [(y0 + yy, zz) for yy, zz in r]) for x, r in cush], [LEATHER], sub=2)
+    co = loft_x('seat_cushion', [(x, [(y0 + yy, zz) for yy, zz in r]) for x, r in cush], [HIDE], sub=2)
     obs.append(co)
     # alcantara inserts with accent stitching
     ins = prim('cube', 'back_insert', ALCANTARA, loc=base + up * .33 + back * -.012, rot=(0, -R, 0), scale=(.012, .15, .26), bevel=.01, seg=3)
     obs.append(ins)
-    obs.append(prim('cube', 'cush_insert', ALCANTARA, loc=(-.13, y0, .352), scale=(.21, .15, .006), bevel=.004))
+    obs.append(prim('cube', 'cush_insert', ALCANTARA, loc=(-.13, y0, .358), scale=(.21, .15, .006), bevel=.004))
     for d in (-1, 1):
         obs.append(prim('cube', 'stitch', ACCENT, loc=base + up * .33 + back * -.026 + side * (d * .152), rot=(0, -R, 0), scale=(.002, .003, .25)))
-        obs.append(prim('cube', 'stitchc', ACCENT, loc=(-.13, y0 + d * .152, .359), scale=(.20, .003, .002)))
+        obs.append(prim('cube', 'stitchc', ACCENT, loc=(-.13, y0 + d * .152, .365), scale=(.20, .003, .002)))
     obs.append(prim('cube', 'stripe', ACCENT, loc=base + up * .36 + back * -.026, rot=(0, -R, 0), scale=(.002, .004, .24)))   # centre pinstripe
     # side mount brackets
     for d in (-1, 1):
@@ -775,6 +838,8 @@ def seat(s):
         obs.append(strap('harness_lap', lap, .045, .004, WEBBING))
     obs.append(prim('cylinder', 'buckle', METAL_TRIM, loc=buckle + Vector((0, 0, .01)), vertices=32, radius=.032, depth=.014))
     obs.append(prim('cylinder', 'buckle_cap', ACCENT, loc=buckle + Vector((0, 0, .019)), vertices=32, radius=.02, depth=.006))
+    if s < 0:
+        for o in obs: o.location.x -= .04
     return join(f'ZX_seat_{"L" if s > 0 else "R"}', obs)
 seats = [seat(1), seat(-1)]
 
@@ -1091,6 +1156,8 @@ def screen_tex(path, kind):
         d.text((680 + ox, 220), '4800', font=Fn(60), fill=SCREEN_FG); d.text((700 + ox, 290), 'rpm', font=Fn(26), fill=SCREEN_DIM)
         d.rectangle([1310, 0, 2600, 400], fill=SCREEN_BG)
         top_bar(d, 1310, 0, 2600); tyres(d, 1350, 90); map_(d, 1700, 80, 2580, 390)
+    elif kind == 'pass':
+        im = Image.new('RGB', (900, 180), (16, 18, 20)); d = ImageDraw.Draw(im); d.text((40, 40), 'ZX', font=Fn(90), fill=SCREEN_FG)
     elif kind == 'gauge':
         im = Image.new('RGB', (600, 600), (5, 5, 5)); d = ImageDraw.Draw(im)
         d.ellipse([0, 0, 600, 600], fill=(20, 23, 26))
@@ -1170,6 +1237,66 @@ elif SCR == 'S3':
 else:
     SC_C = Vector((.585, .17, .80))   # in front of the driver hood so nothing crosses the glass
     centre, bez, SC_N = screen_frame(SC_C, 0, .20, .40, .056, 'wide', .012)
+def own_object(ob, pivot):
+    """Bake the transform and put the origin on the pivot, so the game can turn it from an identity rotation."""
+    bake(ob); bpy.context.view_layer.update(); ob.data.transform(ob.matrix_world); ob.matrix_world = Matrix.Identity(4); set_origin(ob, pivot)
+def gauges():
+    """Two physical dials standing on the strip (user 2026-12-22: real needles plus the screen). Faces and figures are
+    drawn on the live screen (zx-screens.js, same centres and radii); bezel, markers and needles are metal."""
+    pitch = .20; n = SC_N.normalized(); u = Vector((0, -1, 0)); v = tilt(pitch); rot = (0, pitch - math.pi / 2, 0)
+    NEEDLE = principled('ZX_needle', 'e8552f', .4, emit='e8552f', estr=.7)
+    for name, y, R_, marks in (('rpm', .400, .0500, 10), ('speed', .492, .0305, 7)):
+        c = Vector((SC_C.x, y, SC_C.z)); W_ = lambda a, q, h: c + u * math.cos(a) * q + v * math.sin(a) * q + n * h
+        prim('torus', 'ZX_gauge_bezel', LIP, loc=c + n * .012, rot=rot, major_radius=R_ + .0036, minor_radius=.0026, major_segments=72, minor_segments=10)
+        prim('cylinder', 'ZX_gauge_wall', SATIN, loc=c + n * .006, rot=rot, vertices=72, radius=R_ + .0030, depth=.013, end_fill_type='NOTHING')
+        prim('torus', 'ZX_gauge_glow', AMBIENT, loc=c + n * .0026, rot=rot, major_radius=R_ + .0014, minor_radius=.0007, major_segments=72, minor_segments=6)
+        for i in range(marks):                            # applied metal hour markers, 225 deg to -45 deg
+            a = math.radians(225 - 270 * i / (marks - 1)); q = R_ - .0050; d_ = u * math.cos(a) + v * math.sin(a); t_ = n.cross(d_)
+            m_ = Matrix((d_, t_, n)).transposed()
+            prim('cube', 'ZX_gauge_mark', LIP, loc=W_(a, q, .0036), rot=m_.to_euler(), scale=(.0038 * R_ / .05, .0011 * (R_ / .05) ** .5, .0012), bevel=.0004, seg=1)
+        a = math.radians(225); d_ = u * math.cos(a) + v * math.sin(a); t_ = n.cross(d_); L_ = R_ - .006; k = R_ / .05
+        bm = bmesh.new(); outl = [(-.014 * k, -.0016 * k), (-.014 * k, .0016 * k), (0, .0021 * k), (L_, .0005), (L_, -.0005), (0, -.0021 * k)]
+        lo = [bm.verts.new(c + d_ * x + t_ * w + n * .0062) for x, w in outl]; hi = [bm.verts.new(c + d_ * x + t_ * w + n * .0076) for x, w in outl]
+        bm.faces.new(lo); bm.faces.new(hi)
+        for i in range(6): bm.faces.new((lo[i], lo[(i + 1) % 6], hi[(i + 1) % 6], hi[i]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces); arm = bm_to_obj('needle', bm, [NEEDLE])
+        cap = prim('cylinder', 'cap', LIP, loc=c + n * .0080, rot=rot, vertices=32, radius=.0052 * k, depth=.005, bevel=.0008)
+        own_object(join(f'ZX_needle_{name}', [arm, cap]), c)
+def dash_details():
+    for ob in [o for o in col.objects if o.name.startswith('ZX_vent_p')]: bpy.data.objects.remove(ob)
+    # carbon visor over the driver's instruments, clear of the sight line to the top of the strip
+    st = []
+    for y, z, dep in ((.612, .800, .030), (.606, .850, .045), (.585, .874, .060), (.52, .880, .068), (.40, .883, .072), (.28, .880, .066), (.18, .872, .040), (.13, .864, .010)):
+        st.append((y, [(.604, z - .003), (.604, z + .003), (.604 - dep, z + .0045), (.604 - dep, z + .0005)]))
+    loft_y('ZX_visor_hood', st, [CARBON], sub=2)
+    # Y-shaped skeleton across the passenger side, light leather between its arms
+    Y = [(-.245, .764), (-.36, .766), (-.80, .774), (-.80, .757), (-.41, .744), (-.392, .727), (-.41, .716), (-.80, .640), (-.80, .620), (-.36, .698), (-.245, .702)]
+    bevel_mod(prism('ZX_dash_y', Y, 'x', .590, .606, SATIN), .004)
+    bevel_mod(prism('ZX_dash_y_back', [(-.245, .762), (-.80, .771), (-.80, .758), (-.41, .746), (-.36, .70), (-.245, .704)], 'x', .604, .668, SATIN), .002)
+    for a, b in (((-.41, .7415), (-.795, .7545)), ((-.41, .7185), (-.795, .6430))):   # light along the inside of the arms
+        p, q = Vector((.592, *a)), Vector((.592, *b)); d_ = q - p
+        prim('cylinder', 'ZX_dash_y_glow', AMBIENT, loc=(p + q) / 2, rot=d_.to_track_quat('Z', 'Y').to_euler(), vertices=8, radius=.0013, depth=d_.length)
+    prim('cube', 'ZX_dash_y_badge', ACCENT, loc=(.5893, -.30, .733), scale=(.0008, .022, .0022))
+    # small passenger display between the arms
+    pc, pu, pv = Vector((.600, -.640, .7215)), Vector((0, -.088, 0)), tilt(.12) * .0170
+    quad('ZX_pass_screen', pc + Vector((-.0052, 0, 0)), pu, pv, screen_tex(f'{OUT}/tex-pass.png', 'pass'))
+    prim('cube', 'ZX_pass_bezel', BLACK, loc=pc, rot=(0, .12, 0), scale=(.0045, .092, .0205), bevel=.003)
+def headliner():
+    """Seams and light lines on the roof lining; they belong to the folding panels, so they move with them."""
+    for half, (x0, x1) in (('front', (.150, -.205)), ('rear', (-.225, -.585))):
+        ob = bpy.data.objects[f'ZX_roof_{half}']; parts = []
+        def under(x, y):
+            ok, p, *_ = ob.ray_cast(Vector((x, y, .95)), Vector((0, 0, 1))); return p if ok else None
+        for y, mat, w in ((.34, AMBIENT, .0040), (-.34, AMBIENT, .0040), (.12, ACCENT, .0016), (-.12, ACCENT, .0016), (.128, SATIN, .0016), (-.128, SATIN, .0016)):
+            pts = [q for q in (under(x0 + (x1 - x0) * i / 8, y) for i in range(9)) if q]
+            if len(pts) > 1: parts.append(strap('lining', [q + Vector((0, 0, -.0006)) for q in pts], w, .0024, mat))
+        join(f'ZX_roof_{half}', [ob] + parts)
+    for s in (1, -1):                                    # thin carbon sun visors on the header, clear of the folding roof
+        a_ = .26
+        prim('cube', 'ZX_sun_visor', CARBON, loc=(.138, s * .40, 1.1255), rot=(0, a_, 0), scale=(.050, .135, .0018), bevel=.0015)
+        prim('cube', 'ZX_sun_visor_edge', ACCENT, loc=(.0890, s * .40, 1.1383), rot=(0, a_, 0), scale=(.0012, .125, .0012))
+        for d in (-1, 1): prim('cylinder', 'ZX_sun_visor_hinge', GUN if 'GUN' in globals() else METAL_TRIM, loc=(.186, s * .40 + d * .10, 1.1130), rot=(math.pi / 2, 0, 0), vertices=16, radius=.0045, depth=.030)
+gauges(); dash_details(); headliner()
 if SCR != 'S4':
     cluster = quad('ZX_cluster', (.628, .40, .79), (0, -.13, 0), tilt(.20) * .044, screen_tex(f'{OUT}/tex-cluster.png', 'cluster'))
 
@@ -1275,15 +1402,29 @@ if CONSOLE != 'C0':
                 prim('cube', 'ZX_lever_grip', ACCENT if lab == 'D' else SATIN, loc=b + ax * .052, rot=rot, scale=(.010, .0155, .009), bevel=.004)
         def shifter(s, u, y):
             """One lever in an R / N / D slot; its own object, origin at the pivot, upright = N."""
-            s.box('ZX_gate', SATIN, u, y, .008, .060, .046, .008, .007); s.box('ZX_gate_trim', KEYCAP, u, y, .0164, .055, .041, .0008)
-            s.box('ZX_gate_slot', GAP, u, y + .010, .0173, .044, .0055, .0004)
-            for du, lab in ((.032, 'R'), (0, 'N'), (-.032, 'D')): s.decal(lab, u + du, y - .020, .0176, .030, .015)
-            b = s.at(u, y + .010, .004); ax = s.n; rot = s.rot
-            stem = prim('cylinder', 'lever', GUN, loc=b + ax * .036, rot=rot, vertices=24, radius=.0062, depth=.064)
-            boot = prim('cone', 'boot', ALCANTARA, loc=b + ax * .020, rot=rot, vertices=32, radius1=.013, radius2=.007, depth=.014)
-            grip = prim('cube', 'grip', PAD, loc=b + ax * .082, rot=rot, scale=(.0165, .0205, .023), bevel=.010)
-            cap = prim('cube', 'cap', ACCENT, loc=b + ax * .1055, rot=rot, scale=(.0075, .012, .0012), bevel=.001)
-            ring = prim('cylinder', 'collar', LIP, loc=b + ax * .061, rot=rot, vertices=32, radius=.0095, depth=.005)
+            s.box('ZX_gate', SATIN, u, y, .003, .060, .046, .003, .0025)
+            yc = y + .010
+            def rod(name, mat, p, q, r_, v=16): d_ = q - p; return prim('cylinder', name, mat, loc=(p + q) / 2, rot=d_.to_track_quat('Z', 'Y').to_euler(), vertices=v, radius=r_, depth=d_.length)
+            for sg in (1, -1):                               # milled side plates, drilled for lightness
+                pr = [(-.057, .005), (.057, .005), (.049, .015), (.024, .029), (-.024, .029), (-.049, .015)]; y0 = yc + sg * .0200
+                bm = bmesh.new(); A_ = [bm.verts.new(s.at(u + du, y0 - .002, h)) for du, h in pr]; B_ = [bm.verts.new(s.at(u + du, y0 + .002, h)) for du, h in pr]
+                bm.faces.new(A_); bm.faces.new(B_)
+                for q in range(6): bm.faces.new((A_[q], A_[(q + 1) % 6], B_[(q + 1) % 6], B_[q]))
+                bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bevel_mod(bm_to_obj('ZX_gate_plate', bm, [GUN]), .0008, 2)
+                for du, rr in ((-.033, .0046), (.033, .0046), (-.0165, .0058), (.0165, .0058)): rod('ZX_gate_hole', GAP, s.at(u + du, y0 - .0022, .0135), s.at(u + du, y0 + .0022, .0135), rr, 20)
+            rod('ZX_gate_shaft', LIP, s.at(u, yc - .0250, .0190), s.at(u, yc + .0250, .0190), .0042, 20)
+            for sg in (1, -1): rod('ZX_gate_bolt', GUN, s.at(u, yc + sg * .0220, .0190), s.at(u, yc + sg * .0262, .0190), .0070, 6)
+            for sg in (1, -1):                               # selector rods running into the dash, with centring springs
+                yr = yc + sg * .0100; rod('ZX_gate_rod', LIP, s.at(u - .054, yr, .0115), s.at(u + .062, yr, .0115), .0024)
+                for q in range(9): prim('torus', 'ZX_gate_spring', ACCENT, loc=s.at(u + .016 + q * .0036, yr, .0115), rot=(0, math.pi / 2 - s.a, 0), major_radius=.0047, minor_radius=.0008, major_segments=16, minor_segments=5)
+            s.box('ZX_gate_scale', KEYCAP, u, y - .0275, .0075, .052, .0115, .0035, .0015)
+            for du, lab in ((.032, 'R'), (0, 'N'), (-.032, 'D')): s.decal(lab, u + du, y - .0275, .0114, .030, .015)
+            b = s.at(u, yc, .0190); ax = s.n; rot = s.rot
+            stem = prim('cylinder', 'lever', LIP, loc=b + ax * .028, rot=rot, vertices=24, radius=.0052, depth=.056)
+            boot = prim('uv_sphere', 'ball', GUN, loc=b, segments=24, ring_count=12, radius=.0090)
+            grip = prim('cube', 'grip', PAD, loc=b + ax * .067, rot=rot, scale=(.0165, .0205, .023), bevel=.010)
+            cap = prim('cube', 'cap', ACCENT, loc=b + ax * .0905, rot=rot, scale=(.0075, .012, .0012), bevel=.001)
+            ring = prim('cylinder', 'collar', LIP, loc=b + ax * .046, rot=rot, vertices=32, radius=.0095, depth=.005)
             lever = join('ZX_shift_lever', [stem, boot, grip, cap, ring]); bpy.context.view_layer.update()
             lever.data.transform(lever.matrix_world); lever.matrix_world = Matrix.Identity(4); set_origin(lever, b)
         def knob(s, cell, u, y, r=.0225):
@@ -1292,6 +1433,7 @@ if CONSOLE != 'C0':
             for q in range(30):   # knurled grip
                 a = q * math.tau / 30; p = s.at(u, y, .014) + s.f * math.cos(a) * r + Vector((0, math.sin(a) * r, 0))
                 prim('cylinder', 'ZX_knob_grip', GUN, loc=p, rot=s.rot, vertices=6, radius=.0012, depth=.016)
+            for h_, q_ in ((.0258, .0011), (.0055, .0008)): prim('torus', 'ZX_knob_ring', LIP, loc=s.at(u, y, h_), rot=s.rot, major_radius=r - .0004, minor_radius=q_, major_segments=48, minor_segments=6)   # turned edges
             s.cyl('ZX_knob_cap', GAP, u, y, .0262, r - .002, .001, smooth_on=False); s.decal(cell, u, y, .0270, r * 1.3, r * 1.3)
         def start(s, u, y, guard=True):
             s.cyl('ZX_start_glow', AMBIENT, u, y, .001, .0285, .002); s.cyl('ZX_start_ring', GUN, u, y, .005, .026, .010); s.cyl('ZX_start_button', TAIL, u, y, .010, .0195, .007)
@@ -1346,6 +1488,8 @@ if CONSOLE != 'C0':
         for d in (-1, 1): dk.box('ZX_bridge_pad_stitch', ACCENT, .065, d * .106, .0133, .050, .0008, .0004)
         rail = [dk.at(.21, -.140, -.01), dk.at(.24, -.148, .030), dk.at(.36, -.156, .040), dk.at(.47, -.159, .040), up_.at(.03, -.159, .030), up_.at(.05, -.159, 0)]
         side_line('ZX_grab_rail', GUN, rail, .0065)
+        sail = [dk.at(.215, 0, -.006), dk.at(.245, 0, .026), dk.at(.36, 0, .037), dk.at(.47, 0, .037), up_.at(.03, 0, .027), up_.at(.05, 0, -.004), up_.at(0, 0, -.008)]
+        bevel_mod(prism('ZX_console_sail', [(p.x, p.z) for p in sail], 'y', -.1545, -.1475, CARBON), .002)   # closes the driver's cockpit off
         for p in rail[1:-1]: prim('uv_sphere', 'ZX_grab_rail', GUN, loc=p, segments=16, ring_count=8, radius=.0066)
         armrest(.592)
         for sg, i in ((1, 1), (-1, 2)):
@@ -1463,6 +1607,21 @@ def open_doors(deg):
     for tag, s in (('L', 1), ('R', -1)):
         doors[tag].rotation_euler = (math.radians(-s * 9 * deg / 80), math.radians(deg), 0)
 
+# apply bevels and scales, and keep edges above 40 degrees crisp
+for ob in [o for o in col.objects if o.type == 'MESH']:
+    if ob.modifiers: bake(ob)
+    if any(abs(k - 1) > 1e-6 for k in ob.scale):
+        if ob.data.users > 1: ob.data = ob.data.copy()
+        ob.data.transform(Matrix.Diagonal((*ob.scale, 1))); ob.scale = (1, 1, 1)
+    if any(p.use_smooth for p in ob.data.polygons): ob.data.set_sharp_from_angle(angle=math.radians(40))
+# everything that never moves on its own becomes one object: one draw call per material instead of one per part
+import re
+MOVING = re.compile(r'ZX_(body|door_|roof_|tonneau|steering|wheel|rim|tire|caliper|disc|hub|needle_|shift_lever|mirror_glass)')
+static = [o for o in col.objects if o.type == 'MESH' and not MOVING.match(o.name) and o.parent is None and not o.children]
+for o in static:
+    for l_ in o.data.uv_layers[:1]: l_.name = 'UVMap'
+print('STATIC', len(static), sorted({o.name for o in col.objects if o.type == 'MESH'} - {o.name for o in static}))
+join('ZX_static', static)
 # glTF export first (doors closed)
 if 'glb' in SHOTS:
     # procedural node textures are not exported: give the glb a plain colour (the game draws the weave, zx-materials.js)

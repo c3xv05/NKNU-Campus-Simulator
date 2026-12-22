@@ -6,7 +6,7 @@
 const W = 2600, H = 400, SCALE = 0.75;   // logical layout, canvas pixels per unit
 const BG = '#101214', PANEL = '#1a1d20', FG = '#e8e4da', DIM = '#98a0a5', ACC = '#6fa8c8', AMBER = '#e0b021', RED = '#d8352a', OFF = '#3a3f44';
 const FONT = '"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif';
-export const REDLINE = 8000, MAX_RPM = 9000;
+export const REDLINE = 8000, MAX_RPM = 9000, SPEED_MAX = 120;
 const GEAR_TOP = [24, 42, 62, 82, 112];   // km/h at the redline in each gear (campus speeds, limit 100)
 
 /** Simple gearbox: gear and rpm from the road speed. The later engine sound can read the same values. */
@@ -35,20 +35,26 @@ export function createZxScreen(THREE) {
     g.font = `${weight} ${size}px ${FONT}`; g.textAlign = align; g.fillStyle = color; g.fillText(s, x, y);
   };
 
+  // Dial faces under the physical bezels and needles (zx_car.py gauges(): same centres, radii and 270 degree sweep).
+  function dial(cx, R, max, step, minor, red, label, figures) {
+    g.save(); g.translate(cx, H / 2); g.scale(3.25, 3.571);   // millimetres on the strip
+    g.fillStyle = '#0b0d0f'; g.beginPath(); g.arc(0, 0, R + 2.5, 0, 7); g.fill();
+    const at = v => (135 + 270 * v / max) * Math.PI / 180;
+    if (red < max) { g.lineWidth = R * 0.05; g.strokeStyle = RED; g.beginPath(); g.arc(0, 0, R - 1.6, at(red), at(max)); g.stroke(); }
+    g.strokeStyle = DIM; g.lineWidth = R * 0.013;
+    for (let v = 0; v <= max + 1e-6; v += minor) { const a = at(v); g.beginPath(); g.moveTo(Math.cos(a) * (R - 1), Math.sin(a) * (R - 1)); g.lineTo(Math.cos(a) * R * 0.92, Math.sin(a) * R * 0.92); g.stroke(); }
+    g.textBaseline = 'middle';
+    for (let v = 0; v <= max; v += step) text(String(v), Math.cos(at(v)) * R * 0.71, Math.sin(at(v)) * R * 0.71, figures, v >= red ? RED : FG, 'center', 600);
+    if (label) text(label, 0, -R * 0.34, R * 0.13, DIM, 'center');
+    g.textBaseline = 'alphabetic'; g.restore();
+  }
   function cluster(s) {
-    const cx = 543, cy = 465, r = 403, n = 36, a0 = 200, sweep = 140;
-    g.lineWidth = 34;
-    for (let i = 0; i < n; i++) {
-      const rpm = i / n * MAX_RPM, a = (a0 + i * sweep / n) * Math.PI / 180;
-      g.strokeStyle = rpm >= s.rpm ? OFF : rpm >= REDLINE * 0.94 ? RED : rpm >= 6300 ? AMBER : ACC;
-      g.beginPath(); g.arc(cx, cy, r, a, a + (sweep / n - 1) * Math.PI / 180); g.stroke();
-    }
-    text(s.gear, cx, 262, 180, s.rpm > REDLINE * 0.94 ? RED : FG, 'center', 700);
-    // speed and rpm sit inside the arc, clear of its segments
-    text(String(Math.round(Math.abs(s.kmh))), 330, 318, 112, FG, 'center', 700);
-    text('km/h', 330, 366, 38, DIM, 'center');
-    text((s.rpm / 1000).toFixed(1), 756, 318, 88, FG, 'center', 700);
-    text('×1000 rpm', 756, 366, 34, DIM, 'center');
+    dial(552, 50, MAX_RPM / 1000, 1, 0.2, 7.5, '×1000 rpm', 9.5);
+    dial(253, 30.5, SPEED_MAX, 40, 10, SPEED_MAX + 1, '', 7.4);
+    text(s.gear, 552, 342, 118, s.rpm > REDLINE * 0.94 ? RED : FG, 'center', 700);   // gear below the needle hub
+    text('km/h', 253, 282, 30, DIM, 'center');
+    text(String(Math.round(Math.abs(s.kmh))), 866, 236, 150, FG, 'center', 700);
+    text('km/h', 866, 298, 42, DIM, 'center');
   }
 
   function carStatus(s) {
@@ -131,6 +137,31 @@ export function createZxConsole(THREE, image) {
       strip.forEach(([a, b, on], i) => { text(a, 40 + i * 325, y + 54, 46, DIM, 'left'); text(b, 145 + i * 325, y + 54, 62, on ? (i === 1 ? AMBER : ACC) : FG, 'left'); });
       texture.needsUpdate = true;
       return true;
+    },
+  };
+}
+
+/** Slim passenger display between the arms of the dash skeleton. */
+export function createZxPassenger(THREE) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 900; canvas.height = 180;
+  const g = canvas.getContext('2d');
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.flipY = false; texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8;
+  const text = (s, x, y, size, color, align = 'left') => { g.font = `600 ${size}px ${FONT}`; g.textAlign = align; g.fillStyle = color; g.fillText(s, x, y); };
+  let last = '';
+  return {
+    texture, canvas,
+    draw(s) {
+      const kmh = Math.round(Math.abs(s.kmh)), bar = Math.round(s.rpm / MAX_RPM * 24), key = [kmh, bar, s.gear, s.roadName].join();
+      if (key === last) return;
+      last = key;
+      g.fillStyle = BG; g.fillRect(0, 0, 900, 180);
+      text(s.roadName || '燕巢校區', 36, 82, 58, FG);
+      for (let i = 0; i < 24; i++) { g.fillStyle = i >= bar ? OFF : i >= 20 ? RED : ACC; g.fillRect(36 + i * 20, 116, 14, 32); }
+      text(String(kmh), 730, 132, 128, FG, 'right'); text('km/h', 748, 132, 36, DIM);
+      text(s.gear, 836, 76, 60, ACC, 'right');
+      texture.needsUpdate = true;
     },
   };
 }
