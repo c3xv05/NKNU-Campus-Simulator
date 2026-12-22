@@ -1154,8 +1154,11 @@ if SCR != 'S4':
 # ------------------------------------------------------------------ centre console options (2026-12-22)
 # user: "sports car plus technology plus a collection of traditional keys", and the space between the seats was
 # still too empty. Both options are full-width consoles standing on the floor (ZX_CONSOLE):
-#   C0 the first narrow bridge, C1 cockpit (toggle row, physical keys around the levers), C2 dark glass panel
-CONSOLE = os.environ.get('ZX_CONSOLE', 'C0')
+#   C0 the first narrow bridge, C1 cockpit, C2 dark glass panel (option only, see previews/26-console-options.jpg)
+# User's choice 2026-12-22: C1 with C2's status strip, then "fewer buttons and levers": one shift lever, four
+# keys and four toggles. The game redraws the strip and lights the keys (zx-screens.js createZxConsole), so the
+# atlas is drawn in neutral white; CELLS there must match the cell positions here.
+CONSOLE = os.environ.get('ZX_CONSOLE', 'C1')
 if CONSOLE != 'C0':
     OLD = ('ZX_tunnel', 'ZX_spine', 'ZX_bridge', 'ZX_start_', 'ZX_guard_hinge', 'ZX_gate', 'ZX_lever_', 'ZX_knob', 'ZX_lower_deck',
            'ZX_deck_glow', 'ZX_phone', 'ZX_cup', 'ZX_armrest')
@@ -1171,7 +1174,7 @@ if CONSOLE != 'C0':
         S, C, R = 200, 8, 4
         im = Image.new('RGB', (S * C, S * R), (5, 5, 6)); d = ImageDraw.Draw(im)
         F = lambda s: ImageFont.truetype('/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc', s)
-        fg, acc, amb = (226, 224, 216), (120, 184, 220), (232, 184, 44)
+        fg = acc = amb = (226, 224, 216)
         def ln(p, c, w=9): d.line(p, fill=c, width=w, joint='curve')
         def icon(k, x, y, c):   # drawn in a 200 x 125 area
             P = lambda *q: [(x + a, y + b) for a, b in q]
@@ -1190,20 +1193,20 @@ if CONSOLE != 'C0':
                 d.ellipse([x + 84, y + 49, x + 116, y + 81], fill=(5, 5, 6))
             if k == 'lock': d.rounded_rectangle([x + 60, y + 58, x + 140, y + 112], 8, outline=c, width=9); d.arc([x + 72, y + 18, x + 128, y + 90], 180, 360, fill=c, width=9)
         items = [('roof', '敞篷', acc), ('door', '車門', fg), ('damper', '避震', fg), ('exhaust', '排氣', acc), ('lift', '升降', fg), ('launch', '彈射', fg),
-                 ('trac', '循跡', fg), ('light', '大燈', acc), ('hazard', '警示', (222, 70, 56)), ('wing', '尾翼', fg), ('fan', '風扇', fg), ('lock', '門鎖', fg)]
+                 ('trac', '循跡', fg), ('light', '大燈', acc), ('hazard', '警示', fg), ('wing', '尾翼', fg), ('fan', '風扇', fg), ('lock', '門鎖', fg)]
         for i, (k, t, c) in enumerate(items):
             cx, cy = i % C * S, i // C * S
             icon(k, cx, cy, c); d.text((cx + 100, cy + 160), t, font=F(66), fill=c, anchor='mm'); CELLS[k] = (cx, cy, S, S)
         for i, (k, big, small, c) in enumerate((('mode', 'S', '模式', acc), ('temp', '22°', '溫度', fg), ('vol', '12', '音量', fg))):   # round knob displays
             cx, cy = (4 + i) * S, S; d.text((cx + 100, cy + 82), big, font=F(88 if i else 104), fill=c, anchor='mm'); d.text((cx + 100, cy + 150), small, font=F(38), fill=(150, 156, 160), anchor='mm'); CELLS[k] = (cx, cy, S, S)
-        for i, t in enumerate(('油泵', '點火', '冷卻', '電瓶', '霧燈', '音響')):   # toggle labels
+        for i, t in enumerate(('點火', '油泵', '冷卻', '音響')):   # toggle labels
             cx, cy = i * S, 2 * S; d.text((cx + 100, cy + 50), t, font=F(74), fill=fg, anchor='mm'); CELLS['t%d' % i] = (cx, cy, S, 100)
         for i, t in enumerate('RND'):
             cx, cy = i * S, 2 * S + 100; d.text((cx + 100, cy + 50), t, font=F(84), fill=acc if t == 'D' else fg, anchor='mm'); CELLS[t] = (cx, cy, S, 100)
-        y = 3 * S; d.rounded_rectangle([8, y + 14, 8 * S - 8, y + 186], 30, fill=(22, 25, 28))   # C2 status strip
-        for i, (a, b, c) in enumerate((('驅動', '運動', acc), ('懸吊', '賽道', fg), ('排氣', '全開', amb), ('車頂', '關閉', fg))):
-            d.text((60 + i * 390, y + 100), a, font=F(54), fill=(140, 146, 150), anchor='lm'); d.text((190 + i * 390, y + 100), b, font=F(76), fill=c, anchor='lm')
-        CELLS['strip'] = (0, y, 8 * S, S)
+        y = 3 * S; d.rounded_rectangle([4, y + 2, 8 * S - 4, y + 102], 22, fill=(22, 25, 28))   # status strip
+        for i, (a, b) in enumerate((('車頂', '關閉'), ('車門', '已關'), ('大燈', '日行'), ('本趟', '0.0 km'))):
+            d.text((50 + i * 390, y + 52), a, font=F(46), fill=(140, 146, 150), anchor='lm'); d.text((160 + i * 390, y + 52), b, font=F(62), fill=fg, anchor='lm')
+        CELLS['strip'] = (0, y, 8 * S, 104)
         im.save(path)
         m = bpy.data.materials.new('ZX_console_atlas'); m.use_nodes = True; nt = m.node_tree; b = nt.nodes['Principled BSDF']
         t = nt.nodes.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(path)
@@ -1248,6 +1251,19 @@ if CONSOLE != 'C0':
                 lean = .34 if lab == 'D' else -.18; ax = (s.n * math.cos(lean) + s.f * math.sin(lean)).normalized(); rot = (0, math.atan2(ax.x, ax.z), 0); b = s.at(u - .006, y + dy, .021)
                 prim('cylinder', 'ZX_lever', GUN, loc=b + ax * .024, rot=rot, vertices=20, radius=.0048, depth=.048)
                 prim('cube', 'ZX_lever_grip', ACCENT if lab == 'D' else SATIN, loc=b + ax * .052, rot=rot, scale=(.010, .0155, .009), bevel=.004)
+        def shifter(s, u, y):
+            """One lever in an R / N / D slot; its own object, origin at the pivot, upright = N."""
+            s.box('ZX_gate', SATIN, u, y, .008, .060, .046, .008, .007); s.box('ZX_gate_trim', KEYCAP, u, y, .0164, .055, .041, .0008)
+            s.box('ZX_gate_slot', GAP, u, y + .010, .0173, .044, .0055, .0004)
+            for du, lab in ((.032, 'R'), (0, 'N'), (-.032, 'D')): s.decal(lab, u + du, y - .020, .0176, .030, .015)
+            b = s.at(u, y + .010, .004); ax = s.n; rot = s.rot
+            stem = prim('cylinder', 'lever', GUN, loc=b + ax * .036, rot=rot, vertices=24, radius=.0062, depth=.064)
+            boot = prim('cone', 'boot', ALCANTARA, loc=b + ax * .020, rot=rot, vertices=32, radius1=.013, radius2=.007, depth=.014)
+            grip = prim('cube', 'grip', PAD, loc=b + ax * .082, rot=rot, scale=(.0165, .0205, .023), bevel=.010)
+            cap = prim('cube', 'cap', ACCENT, loc=b + ax * .1055, rot=rot, scale=(.0075, .012, .0012), bevel=.001)
+            ring = prim('cylinder', 'collar', LIP, loc=b + ax * .061, rot=rot, vertices=32, radius=.0095, depth=.005)
+            lever = join('ZX_shift_lever', [stem, boot, grip, cap, ring]); bpy.context.view_layer.update()
+            lever.data.transform(lever.matrix_world); lever.matrix_world = Matrix.Identity(4); set_origin(lever, b)
         def knob(s, cell, u, y, r=.0225):
             s.cyl('ZX_knob_glow', AMBIENT, u, y, .0012, r + .0045, .0016); s.cyl('ZX_knob_base', SATIN, u, y, .003, r + .003, .005)
             s.cyl('ZX_knob', GUN, u, y, .015, r, .022, 60, smooth_on=False)
@@ -1283,15 +1299,15 @@ if CONSOLE != 'C0':
         up_.plate('ZX_console_face', CARBON, [(.006, .154), (.157, .154), (.157, -.203), (.006, -.203)], -.001, .003)
         dk.plate('ZX_console_top', CARBON, [(.125, .128), (.20, .128), (.33, .152), (.503, .154), (.503, -.203), (.33, -.166), (.20, -.128), (.125, -.128)], -.001, .003)
         for F_ in (up_, dk): F_.o += F_.n * .003
-        ys = [.128 - i * .0605 for i in range(6)]
-        for i, y in enumerate(ys): up_.toggle(.128, y, 't%d' % i, i in (0, 1, 3))
-        for y in [ys[0] + .021] + [(a + b) / 2 for a, b in zip(ys, ys[1:])] + [ys[-1] - .030 + .009]:   # guard hoops between the toggles
-            for du in (-.014, .014): up_.cyl('ZX_toggle_guard', GUN, .128 + du, y, .013, .0020, .026, 12)
-            prim('cylinder', 'ZX_toggle_guard', GUN, loc=up_.at(.128, y, .026), rot=(0, math.pi / 2 - up_.a, 0), vertices=12, radius=.0020, depth=.032)
-        up_.start(.036, -.026)
-        for k, y in (('light', .128), ('hazard', .083), ('lock', .038), ('fan', -.090), ('trac', -.135), ('launch', -.180)): up_.key(k, .040, y)
-        dk.levers(.425, -.022)
-        for k, u, y in (('roof', .465, .098), ('door', .425, .098), ('exhaust', .385, .098), ('lift', .465, -.145), ('damper', .425, -.145), ('wing', .385, -.145)): dk.key(k, u, y)
+        up_.decal('strip', .1455, -.0245, .0036, .336, .0218)
+        for ys, first in (((.118, .064), 0), ((-.113, -.167), 2)):   # two toggles on each side of the start button
+            for i, y in enumerate(ys): up_.toggle(.082, y, 't%d' % (first + i), first + i != 3)
+            for y in (ys[0] + .026, (ys[0] + ys[1]) / 2, ys[1] - .026):   # guard hoops
+                for du in (-.014, .014): up_.cyl('ZX_toggle_guard', GUN, .082 + du, y, .013, .0020, .026, 12)
+                prim('cylinder', 'ZX_toggle_guard', GUN, loc=up_.at(.082, y, .026), rot=(0, math.pi / 2 - up_.a, 0), vertices=12, radius=.0020, depth=.030)
+        up_.start(.062, -.0245)
+        dk.shifter(.420, -.0245)
+        for k, u, y in (('roof', .447, .088), ('door', .395, .088), ('light', .447, -.137), ('exhaust', .395, -.137)): dk.key(k, u, y, .0185, .0265)
         for c, y in (('mode', .068), ('temp', 0), ('vol', -.068)): dk.knob(c, .295, y)
         for y in (.052, -.052):   # two cup holders
             dk.cyl('ZX_cup_ring', GUN, .195, y, .002, .040, .005, 48); dk.cyl('ZX_cup', GAP, .195, y, .0036, .035, .003, 48, smooth_on=False); dk.cyl('ZX_cup_glow', AMBIENT, .195, y, .0048, .027, .0008, 48, smooth_on=False); dk.cyl('ZX_cup_floor', GAP, .195, y, .0054, .0258, .0008, 48, smooth_on=False)

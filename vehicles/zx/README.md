@@ -99,9 +99,14 @@ python3.13 -m venv venv && ./venv/bin/pip install -r vehicles/zx/blender/require
 - 後窗下的引擎蓋板 `ZX_rear_deck` 改深色，從座椅往後看不再露出車身藍色
 - 前後對照：`previews/25-in-game-materials-live-screen.jpg`
 
+### 中控定案（2026-12-22）
+
+- 使用者選 **C1 座艙式＋C2 的狀態顯示條**（`previews/26-console-options.jpg` 是選項），接著要求「按鈕跟拉桿不用這麼多」：1 支排檔桿、4 顆按鍵（敞篷／車門／大燈／排氣）、4 個撥動開關、掀蓋啟動鈕、3 顆旋鈕。不要再加回去。成品 `previews/27-console-final.jpg`
+- 全寬落地，前接螢幕、後接扶手；腳本 `ZX_CONSOLE`（預設 `C1`）
+- `zx-screens.js` `createZxConsole`：狀態條（車頂／車門／大燈／本趟里程）、按鍵燈、音量旋鈕隨遊戲即時更新；排檔桿 `ZX_shift_lever` 跟著 R／P／D 移動。模式、溫度與撥動開關是固定的；排氣燈依模型轉速（>5500）亮
+
 ## 已知待辦
 
-- 中控（使用者方向「跑車＋科技＋傳統按鍵集合」）：兩種全寬配置已出圖 `previews/26-console-options.jpg`，等使用者選；腳本 `ZX_CONSOLE=C1`（座艙式、撥動開關排）或 `C2`（黑玻璃面板），預設仍是 `C0`（遊戲內現況）
 - 內裝：沒有踏板、車內後照鏡；門板素。外觀：車側腰線、車頭、車尾黑色區塊待出圖
 
 - 車身摺線在消光漆下仍不夠明顯；骨架需要加線才能更銳利。A 柱底部黑／藍分色交界有鋸齒
