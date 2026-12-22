@@ -11,11 +11,18 @@ const GEAR_TOP = [24, 42, 62, 82, 112];   // km/h at the redline in each gear (c
 
 /** Simple gearbox: gear and rpm from the road speed. The later engine sound can read the same values. */
 export function createZxEngine() {
-  const e = { gear: 1, rpm: 900, label: 'P' };
+  const e = { gear: 1, rpm: 900, label: 'P', load: 0, shifts: 0 };
+  let last = 0, pull = 0;
   e.step = (kmh, dt) => {
-    const v = Math.abs(kmh);
+    const v = Math.abs(kmh), was = e.gear;
+    if (dt > 0) pull += ((v - last) / dt - pull) * (1 - Math.exp(-dt * 14));   // km/h per second
+    last = v;
+    // throttle is not an input here, so it is read from how the car moves: pulling, cruising or slowing down
+    const goalLoad = pull > 2 ? Math.min(1, 0.45 + pull / 25) : pull < -2 ? 0 : v < 0.5 ? 0.08 : 0.35;
+    e.load += (goalLoad - e.load) * (1 - Math.exp(-dt * 16));
     while (e.gear < GEAR_TOP.length && v > GEAR_TOP[e.gear - 1] * 0.92) e.gear++;
     while (e.gear > 1 && v < GEAR_TOP[e.gear - 2] * 0.70) e.gear--;
+    if (e.gear > was) e.shifts++;
     const reverse = kmh < -0.4, stopped = v < 0.2;
     const goal = Math.max(900, REDLINE * v / GEAR_TOP[reverse ? 0 : e.gear - 1]);
     e.rpm += (Math.min(goal, MAX_RPM) - e.rpm) * (1 - Math.exp(-dt * 9));
