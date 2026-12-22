@@ -673,7 +673,7 @@ function start(h, developerTest = false) {
 // or an interchange strip to its end and then the road it joins.
 // ---------------------------------------------------------------------------------------------
 const vehicleKind = () => car.spec.scooter ? 'scooter' : car.spec.id === 'school-bus' ? 'bus' : 'car';
-const usable = r => r.allows.includes(vehicleKind());
+const usable = r => !r.bgOnly && r.allows.includes(vehicleKind());
 const navDir = () => route.full ? car.dir : (car.navDir || 1);
 // Follow route r: HUD, minimap, destination and gates; the address bar names it so a reload resumes it.
 function setNav(r) {
@@ -755,7 +755,9 @@ function findTransfer(x, z, y, off, fi, margin = off ? -0.8 : 1.5, side = 0) {
   // (a route whose stretch here is drawn by another one comes after the one drawing it)
   const rank = o => (o.road.full ? (o.dir > 0 ? 0 : 2) : 1) * 1000 + (o.road.shadow[o.f.i] ? 500 : 0) + o.road.idx;
   options.sort((a, b) => rank(a) - rank(b));
-  if (!options.length && blocked && off && car.spec.scooter && now() - (car.noScooterAt || 0) > 3500) {
+  if (!options.length && blocked && off && blocked.road.bgOnly && now() - (car.noScooterAt || 0) > 3000) {
+    toast('⛔ 非兩校區通行路線（往大社／旗山，前方空氣牆阻擋）', 2400); car.noScooterAt = now();
+  } else if (!options.length && blocked && off && car.spec.scooter && now() - (car.noScooterAt || 0) > 3500) {
     toast('⛔ 機車不得行駛國道及交流道匝道', 2600); car.noScooterAt = now(); car.noScooterWarns++;
   }
   return options[0] || null;

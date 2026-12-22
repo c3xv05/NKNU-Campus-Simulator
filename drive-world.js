@@ -474,16 +474,19 @@ class Builder {
 }
 
 // Horizontal ribbon between offsets ua(i) and ub(i) at road height + yOff (down = facing down).
-function ribbon(B, r, i0, i1, ua, ub, yOff, ox, oz, skip = null, down = false) {
-  let prev = null;
+function ribbon(B, r, i0, i1, ua, ub, yOff, ox, oz, skip = null, down = false, bridgeSkip = false) {
+  let prev = null, prevSk = true;
   for (let i = i0; i <= i1; i++) {
-    if (skip && skip(i)) { prev = null; continue; }
-    const yy = typeof yOff === 'function' ? yOff(i) : r.y[i] + yOff, ny = down ? -1 : 1;
+    const sk = !!(skip && skip(i));
+    const adjVis = bridgeSkip && ((i > i0 && !(skip && skip(i - 1))) || (i < i1 && !(skip && skip(i + 1))));
+    if (sk && !adjVis) { prev = null; prevSk = true; continue; }
+    const baseY = typeof yOff === 'function' ? yOff(i) : r.y[i] + yOff;
+    const yy = baseY + (sk && !down ? -0.006 : 0), ny = down ? -1 : 1;
     const [ax, az] = r.point(i, ua(i)), [bx, bz] = r.point(i, ub(i));
     const a = B.vertex(ax - ox, yy, az - oz, 0, ny, 0, 0, r.s[i] / 4);
     const b = B.vertex(bx - ox, yy, bz - oz, 0, ny, 0, 1, r.s[i] / 4);
-    if (prev) { if (down) B.quad(prev[0], a, b, prev[1]); else B.quad(prev[0], prev[1], b, a); }
-    prev = [a, b];
+    if (prev && !(prevSk && sk)) { if (down) B.quad(prev[0], a, b, prev[1]); else B.quad(prev[0], prev[1], b, a); }
+    prev = [a, b]; prevSk = sk;
   }
 }
 
@@ -538,41 +541,71 @@ function roadQuad(B, r, sA, sB, u0, u1, yOff, ox, oz) {
 // ---------------------------------------------------------------------------------------------
 function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
   const cs = r.cs, f = r.flags, Y = r.y, GY = r.groundY || new Float32Array(r.n);
+  const dL = r.drawLeft || cs.left, dO = r.drawOuter || cs.outer;
+  const trimL = r.trimL, trimR = r.trimR, noOpp = r.noOppDraw;
   const clr = i => Y[i] - GY[i];
   const isSwitchRamp = !!r.switchRamp;
   const elevated = i => clr(i) > (isSwitchRamp ? 0.15 : 0.8);
   const skipSurf = i => !!f.skipSurface[i];
-  // surface
-  ribbon(opt.under ? B.under : (r.kind[i0] === 2 || isSwitchRamp ? B.roadFreeway : B.road), r, i0, i1, i => cs.left[i], i => cs.outer[i], 0.02 + (isSwitchRamp ? -0.003 : (r.roadOffset || 0)), ox, oz, skipSurf);
+  // surface (bridgeSkip closes 1-sample seam gaps under host roads)
+  ribbon(opt.under ? B.under : (r.kind[i0] === 2 || isSwitchRamp ? B.roadFreeway : B.road), r, i0, i1, i => dL[i], i => dO[i], 0.02 + (isSwitchRamp ? -0.003 : (r.roadOffset || 0)), ox, oz, skipSurf, false, true);
   // sidewalks & curbs
-  const noWalkR = i => cs.sidewalk[i] < 0.6 || f.noWalkR[i] || elevated(i) || skipSurf(i);
-  const noWalkL = i => cs.sidewalk[i] < 0.6 || f.noWalkL[i] || elevated(i) || skipSurf(i);
-  ribbon(B.walk, r, i0, i1, i => cs.outer[i], i => cs.outer[i] + cs.sidewalk[i], 0.16, ox, oz, noWalkR);
-  ribbon(B.walk, r, i0, i1, i => cs.left[i] - cs.sidewalk[i], i => cs.left[i], 0.16, ox, oz, noWalkL);
-  wall(B.curb, r, i0, i1, i => cs.outer[i], i => Y[i], i => Y[i] + 0.16, ox, oz, -1, noWalkR);
-  wall(B.curb, r, i0, i1, i => cs.left[i], i => Y[i], i => Y[i] + 0.16, ox, oz, 1, noWalkL);
+  const noWalkR = i => cs.sidewalk[i] < 0.6 || f.noWalkR[i] || (trimR && trimR[i]) || elevated(i) || skipSurf(i);
+  const noWalkL = i => cs.sidewalk[i] < 0.6 || f.noWalkL[i] || (trimL && trimL[i]) || elevated(i) || skipSurf(i);
+  ribbon(B.walk, r, i0, i1, i => dO[i], i => dO[i] + cs.sidewalk[i], 0.16, ox, oz, noWalkR);
+  ribbon(B.walk, r, i0, i1, i => dL[i] - cs.sidewalk[i], i => dL[i], 0.16, ox, oz, noWalkL);
+  wall(B.curb, r, i0, i1, i => dO[i], i => Y[i], i => Y[i] + 0.16, ox, oz, -1, noWalkR);
+  wall(B.curb, r, i0, i1, i => dL[i], i => Y[i], i => Y[i] + 0.16, ox, oz, 1, noWalkL);
 
   // markings
   const lw = 0.15;
   const line = (M, u, dashed, skip) => ribbon(M, r, i0, i1, i => u(i) - lw / 2, i => u(i) + lw / 2, 0.05, ox, oz,
     i => skipSurf(i) || (skip && skip(i)) || (dashed && Math.round(r.s[i] / 4) % 3 === 2));   // 4 m dash, 8 m gap at 4 m sampling
-  const twoWay = i => cs.opp[i] > 0.5, inBox = i => f.box[i] || (opt.markFrom && r.s[i] < opt.markFrom);
-  const hasIsland = i => cs.island && cs.island[i] > 0.6;
+  const twoWay = i => cs.opp[i] > 0.5 && !(noOpp && noOpp[i]);
+  const inBox = i => f.box[i] || (opt.markFrom && r.s[i] < opt.markFrom);
+  const hasIsland = i => cs.island && cs.island[i] > 0.6 && !(noOpp && noOpp[i]);
   const isFreeway = i => cs.median[i] > 0.5 || hasIsland(i);   // divided: edge lines instead of the yellow centre line
-  line(B.white, i => cs.ownB[i] + 0.1, false, inBox);
-  line(B.white, i => cs.ownA[i] - 0.1, false, i => (twoWay(i) && !isFreeway(i)) || inBox(i));
+  const narrowWedge = i => dO[i] - dL[i] < 1.05;
+  line(B.white, i => Math.min(cs.ownB[i] + 0.1, dO[i] - 0.35), false, i => inBox(i) || (trimR && trimR[i]) || narrowWedge(i));
+  line(B.white, i => Math.max(cs.ownA[i] - 0.1, dL[i] + 0.35), false, i => (twoWay(i) && !isFreeway(i)) || inBox(i) || (trimL && trimL[i]) || narrowWedge(i));
+  // Thick white dotted acceleration/deceleration guide line (台灣國道加減速車道寬白穿越虛線) along trimmed merge seam
+  if (trimL || trimR) {
+    for (let i = i0; i < i1; i++) {
+      if (skipSurf(i) || dO[i] - dL[i] < 0.75) continue;
+      if (trimL && trimL[i]) {
+        const uDot = dL[i] + 0.32, sA = r.s[i] + 0.4, sB = Math.min(r.s[i + 1], r.s[i] + 2.4);
+        if (sB - sA > 0.5) {
+          const fa = r.frame(sA), fb = r.frame(sB);
+          const p = (fr, u) => [fr.x - fr.tz * u - ox, fr.z + fr.tx * u - oz];
+          const [ax, az] = p(fa, uDot - 0.14), [bx, bz] = p(fa, uDot + 0.14), [cx, cz] = p(fb, uDot + 0.14), [dx, dz] = p(fb, uDot - 0.14);
+          const v = [B.white.vertex(ax, fa.y + 0.055, az, 0, 1, 0), B.white.vertex(bx, fa.y + 0.055, bz, 0, 1, 0), B.white.vertex(cx, fb.y + 0.055, cz, 0, 1, 0), B.white.vertex(dx, fb.y + 0.055, dz, 0, 1, 0)];
+          B.white.quad(v[0], v[1], v[2], v[3]);
+        }
+      }
+      if (trimR && trimR[i]) {
+        const uDot = dO[i] - 0.32, sA = r.s[i] + 0.4, sB = Math.min(r.s[i + 1], r.s[i] + 2.4);
+        if (sB - sA > 0.5) {
+          const fa = r.frame(sA), fb = r.frame(sB);
+          const p = (fr, u) => [fr.x - fr.tz * u - ox, fr.z + fr.tx * u - oz];
+          const [ax, az] = p(fa, uDot - 0.14), [bx, bz] = p(fa, uDot + 0.14), [cx, cz] = p(fb, uDot + 0.14), [dx, dz] = p(fb, uDot - 0.14);
+          const v = [B.white.vertex(ax, fa.y + 0.055, az, 0, 1, 0), B.white.vertex(bx, fa.y + 0.055, bz, 0, 1, 0), B.white.vertex(cx, fb.y + 0.055, cz, 0, 1, 0), B.white.vertex(dx, fb.y + 0.055, dz, 0, 1, 0)];
+          B.white.quad(v[0], v[1], v[2], v[3]);
+        }
+      }
+    }
+  }
   // 快慢車道分隔: lane k sits beyond the separator when k >= fast
   const hasSep = i => cs.sep && cs.sep[i] > 0.6 && cs.fast[i] > 0;
   const laneLine = (i, k) => cs.ownA[i] + k * cs.laneW[i] + (hasSep(i) && k > cs.fast[i] ? cs.sep[i] : 0);
   for (let k = 1; k < 6; k++) {
     const has = i => Math.round(r.lanes[i]) > k, atSep = i => hasSep(i) && k === cs.fast[i];
-    line(B.white, i => laneLine(i, k), true, i => !has(i) || inBox(i) || atSep(i));
-    line(B.white, i => -laneLine(i, k), true, i => !has(i) || !twoWay(i) || inBox(i) || atSep(i));
+    line(B.white, i => laneLine(i, k), true, i => !has(i) || inBox(i) || atSep(i) || laneLine(i, k) < dL[i] + 0.7 || laneLine(i, k) > dO[i] - 0.7);
+    line(B.white, i => -laneLine(i, k), true, i => !has(i) || !twoWay(i) || inBox(i) || atSep(i) || -laneLine(i, k) < dL[i] + 0.7);
   }
   // Switchable ramp markings: directional forward arrows & deceleration transverse stripes (台灣國道匝道標線)
   if (isSwitchRamp) {
     for (let i = i0; i < i1; i++) {
-      if (skipSurf(i) || skipSurf(Math.min(r.n - 1, i + 2))) continue;
+      if (skipSurf(i) || skipSurf(Math.min(r.n - 1, i + 2)) || (trimL && trimL[i]) || (trimR && trimR[i])) continue;
       const sv = r.s[i];
       if (sv > 20 && sv < r.length - 25 && sv % 64 < r.step) {
         const sA = Math.max(0, sv - 2.2), sB = Math.min(r.length, sv + 1.8), sTip = Math.min(r.length, sv + 3.8);
@@ -611,7 +644,7 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
       }
     }
   }
-  line(B.white, i => -cs.ownB[i] - 0.1, false, i => !twoWay(i) || inBox(i));
+  line(B.white, i => Math.max(-cs.ownB[i] - 0.1, dL[i] + 0.35), false, i => !twoWay(i) || inBox(i) || (trimL && trimL[i]));
   line(B.white, i => -cs.ownA[i] + 0.1, false, i => !twoWay(i) || !isFreeway(i) || (hasIsland(i) && inBox(i)));
   line(B.yellow, () => 0.12, false, i => !twoWay(i) || isFreeway(i) || inBox(i));
   line(B.yellow, () => -0.12, false, i => !twoWay(i) || isFreeway(i) || inBox(i));
@@ -632,19 +665,19 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
     }
   }
   // median barrier
-  const noMedian = i => cs.median[i] < 0.5 || f.noMedian[i] || skipSurf(i);
+  const noMedian = i => cs.median[i] < 0.5 || f.noMedian[i] || (noOpp && noOpp[i]) || skipSurf(i);
   wall(B.concrete, r, i0, i1, () => 0.3, i => Y[i], i => Y[i] + 0.85, ox, oz, 1, noMedian);
   wall(B.concrete, r, i0, i1, () => -0.3, i => Y[i], i => Y[i] + 0.85, ox, oz, -1, noMedian);
   ribbon(B.concrete, r, i0, i1, () => -0.3, () => 0.3, 0.85, ox, oz, noMedian);
 
   // guardrails at grade, concrete parapets on viaducts & switchable ramps (with solid retaining wall to ground)
   const sides = [
-    { u: i => cs.outer[i] + 0.3, sgn: 1, off: f.noRailR, on: opt.railR ?? true },
-    { u: i => cs.left[i] - 0.3, sgn: -1, off: f.noRailL, on: opt.railL ?? true },
+    { u: i => dO[i] + 0.3, sgn: 1, off: i => f.noRailR[i] || (trimR && trimR[i]), on: opt.railR ?? true },
+    { u: i => dL[i] - 0.3, sgn: -1, off: i => f.noRailL[i] || (trimL && trimL[i]), on: opt.railL ?? true },
   ];
   for (const sd of sides) {
     if (!sd.on) continue;
-    const noRail = i => cs.rail[i] < 0.5 || sd.off[i] || skipSurf(i);
+    const noRail = i => cs.rail[i] < 0.5 || sd.off(i) || skipSurf(i);
     const metal = i => noRail(i) || elevated(i);
     wall(B.rail, r, i0, i1, sd.u, i => Y[i] + 0.45, i => Y[i] + 0.8, ox, oz, -sd.sgn, metal);
     wall(B.rail, r, i0, i1, sd.u, i => Y[i] + 0.45, i => Y[i] + 0.8, ox, oz, sd.sgn, metal);
@@ -652,23 +685,23 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
       const [px, pz] = r.point(i, sd.u(i) + sd.sgn * 0.15);
       inst.posts.push([px - ox, Y[i], pz - oz, 0, 1, 0.8, 1]);
     }
-    const para = i => !elevated(i) || sd.off[i] || skipSurf(i);
+    const para = i => !elevated(i) || sd.off(i) || skipSurf(i);
     const uIn = i => sd.u(i) - sd.sgn * 0.2, uOut = i => sd.u(i) + sd.sgn * 0.1;
     wall(B.concrete, r, i0, i1, uIn, i => Y[i], i => Y[i] + 0.95, ox, oz, -sd.sgn, para);
     ribbon(B.concrete, r, i0, i1, sd.sgn > 0 ? uIn : uOut, sd.sgn > 0 ? uOut : uIn, 0.95, ox, oz, para);
     // deck fascia (outer face): on switchable ramps with clr <= DECK + 0.6, extend solid retaining wall to ground
     const fasciaBot = i => isSwitchRamp && clr(i) <= DECK + 0.6 ? GY[i] - 0.5 : Math.max(GY[i] - 0.3, Y[i] - DECK);
-    wall(B.deck, r, i0, i1, uOut, fasciaBot, i => Y[i] + 0.95, ox, oz, sd.sgn, i => clr(i) < (isSwitchRamp ? 0.1 : 0.25) || sd.off[i] || skipSurf(i));
+    wall(B.deck, r, i0, i1, uOut, fasciaBot, i => Y[i] + 0.95, ox, oz, sd.sgn, i => clr(i) < (isSwitchRamp ? 0.1 : 0.25) || sd.off(i) || skipSurf(i));
   }
   // deck underside
-  ribbon(B.deckUnder, r, i0, i1, i => cs.left[i] - 0.4, i => cs.outer[i] + 0.4, -DECK, ox, oz, i => clr(i) < DECK + 0.4 || skipSurf(i), true);
+  ribbon(B.deckUnder, r, i0, i1, i => dL[i] - 0.4, i => dO[i] + 0.4, -DECK, ox, oz, i => clr(i) < DECK + 0.4 || skipSurf(i), true, true);
   // ramp street lamps along the outer parapet (every 36 m)
   if (isSwitchRamp) {
     for (let i = i0; i < i1; i++) {
       if (skipSurf(i) || r.s[i] % 36 >= r.step) continue;
-      const sg = !f.noRailR[i] ? 1 : !f.noRailL[i] ? -1 : 0;
+      const sg = !(f.noRailR[i] || (trimR && trimR[i])) ? 1 : !(f.noRailL[i] || (trimL && trimL[i])) ? -1 : 0;
       if (!sg) continue;
-      const uPole = sg > 0 ? cs.outer[i] + 0.25 : cs.left[i] - 0.25;
+      const uPole = sg > 0 ? dO[i] + 0.25 : dL[i] - 0.25;
       const [px, pz] = r.point(i, uPole), [hx, hz] = r.point(i, uPole - sg * 1.8);
       inst.poles.push([px - ox, Y[i] + 0.6, pz - oz, 0, 1.3, 9.2, 1.3]);
       inst.heads.push([hx - ox, Y[i] + 9.7, hz - oz, Math.atan2(-r.tz[i], r.tx[i]), 1, 1, 1]);
@@ -676,17 +709,17 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
   }
   // piers
   for (let i = i0; i < i1; i++) {
-    if (f.noPier[i] || skipSurf(i) || clr(i) < DECK + 1.2 || (r.s[i] % PIER_SPACING) >= (r.s[i + 1] - r.s[i])) continue;
+    if (f.noPier[i] || skipSurf(i) || dO[i] - dL[i] < 4.5 || clr(i) < DECK + 1.2 || (r.s[i] % PIER_SPACING) >= (r.s[i + 1] - r.s[i])) continue;
     const yaw = Math.atan2(r.tx[i], r.tz[i]);
-    const cols = cs.opp[i] > 0.5 ? [(cs.ownA[i] + cs.outer[i]) / 2, -(cs.ownA[i] + cs.outer[i]) / 2] : [(cs.left[i] + cs.outer[i]) / 2];
-    const [cx, cz] = r.point(i, (cs.left[i] + cs.outer[i]) / 2);
+    const cols = twoWay(i) ? [(cs.ownA[i] + dO[i]) / 2, -(cs.ownA[i] + Math.abs(dL[i])) / 2] : [(dL[i] + dO[i]) / 2];
+    const [cx, cz] = r.point(i, (dL[i] + dO[i]) / 2);
     if (opt.avoidPier && opt.avoidPier(cx, cz, Y[i])) continue;
     for (const u of cols) {
       const [px, pz] = r.point(i, u);
       if (opt.avoidPier && opt.avoidPier(px, pz, Y[i])) continue;
       inst.piers.push([px - ox, GY[i], pz - oz, yaw, 1.5, clr(i) - DECK, 1.5]);
     }
-    inst.piers.push([cx - ox, Y[i] - DECK - 0.8, cz - oz, yaw, (cs.outer[i] - cs.left[i]) * 0.8, 0.8, 1.8]);
+    inst.piers.push([cx - ox, Y[i] - DECK - 0.8, cz - oz, yaw, (dO[i] - dL[i]) * 0.8, 0.8, 1.8]);
   }
 }
 
@@ -1057,22 +1090,21 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
 
     // --- our road --------------------------------------------------------------------------
     buildRoadBody(B, route, i0, i1, ox, oz, inst, { avoidPier: avoidMainPier });
-    if (roadOnly) { addOverheadGantries(); return assemble(); }   // interchange ramps: road + overhead ramp gantry
-    for (const sp of route.scooterPaths) buildScooterPath(B, route, sp, i0, i1, ox, oz, inst);
-    for (const o of route.overhead) buildOverhead(B, route, o, i0, i1, ox, oz, inst);
 
-    // --- switchable interchange gore markings (台灣高速公路出入口白色楔形槽化線＋穿越虛線＋鼻端防撞桶)
+    // --- interchange gore markings (台灣高速公路出入口白色楔形槽化線＋穿越虛線＋鼻端防撞桶)
     for (const g of route.gores || []) {
-      if (g.sNose < route.s[i0] || g.sNose >= route.s[i1]) continue;
+      const iNose = route.indexAt(g.sNose);
+      if (g.sNose < route.s[i0] || g.sNose >= route.s[i1] || sh[iNose] || route.flags.skipSurface[iNose]) continue;
       const fN = route.frame(Math.max(0, Math.min(route.length, g.sNose)));
-      const innerSide = fN.island > 0.6 && g.side < 0;
-      const uBase = innerSide ? g.dir * fN.ownA : g.dir * fN.ownB;
-      const uSign = innerSide ? -g.dir : g.dir * g.side;
-      const sDir = (g.isExit ? 1 : -1) * g.dir;   // direction from gore tip toward physical nose
-      const L = 32, W = 3.2, sTip = Math.max(0, Math.min(route.length, g.sNose - sDir * L));
+      const oneWay = fN.opp < 0.5;
+      const innerSide = !oneWay && fN.island > 0.6 && g.side < 0;
+      const uBase = oneWay ? (g.side > 0 ? fN.ownB : fN.ownA) : (innerSide ? g.dir * fN.ownA : g.dir * fN.ownB);
+      const uSign = oneWay ? g.side : (innerSide ? -g.dir : g.dir * g.side);
+      const sDir = (g.isExit ? 1 : -1) * (oneWay ? 1 : g.dir);
+      const L = 28, W = innerSide ? 2.8 : 2.5, sTip = Math.max(0, Math.min(route.length, g.sNose - sDir * L));
       const pAt = (sv, u) => {
         const fr = route.frame(Math.max(0, Math.min(route.length, sv)));
-        const uc = route.clampU(fr.i, u);
+        const uc = innerSide ? route.clampU(fr.i, u) : u;
         return [fr.x - fr.tz * uc - ox, fr.y + 0.055, fr.z + fr.tx * uc - oz];
       };
       const quadW = (a, b, c, d) => {
@@ -1080,16 +1112,12 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
         const vc = B.white.vertex(c[0], c[1], c[2], 0, 1, 0), vd = B.white.vertex(d[0], d[1], d[2], 0, 1, 0);
         B.white.quad(va, vb, vc, vd);
       };
-      // V-shaped 15 cm white border lines of the gore wedge
       for (let t = 0; t < L; t += 4) {
         const t1 = Math.min(L, t + 4), s0 = sTip + sDir * t, s1 = sTip + sDir * t1;
         const w0 = (t / L) * W, w1 = (t1 / L) * W;
-        // Main-lane edge of wedge
         quadW(pAt(s0, uBase - 0.08), pAt(s0, uBase + 0.08), pAt(s1, uBase + 0.08), pAt(s1, uBase - 0.08));
-        // Ramp-side slanted edge of wedge
         quadW(pAt(s0, uBase + uSign * (w0 - 0.08)), pAt(s0, uBase + uSign * (w0 + 0.08)), pAt(s1, uBase + uSign * (w1 + 0.08)), pAt(s1, uBase + uSign * (w1 - 0.08)));
       }
-      // 45° white chevron hatching stripes inside the gore wedge (寬 0.45 m，間距 2.0 m)
       for (let t = 3; t <= L - 1.5; t += 2.0) {
         const w = (t / L) * W;
         if (w < 0.35) continue;
@@ -1097,21 +1125,23 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
         const ds = sDir * 0.45;
         quadW(pAt(sIn, uBase + uSign * 0.12), pAt(sOut, uBase + uSign * (w - 0.12)), pAt(sOut + ds, uBase + uSign * (w - 0.12)), pAt(sIn + ds, uBase + uSign * 0.12));
       }
-      // Thick white dashed diverge/merge line (穿越虛線) upstream of the gore tip
-      for (let d = 2; d < 52; d += 4) {
+      for (let d = 2; d < 46; d += 4) {
         const sA = Math.max(0, Math.min(route.length, sTip - sDir * (d + 2)));
         const sB = Math.max(0, Math.min(route.length, sTip - sDir * d));
-        if (Math.abs(sB - sA) > 0.5) roadQuad(B.white, route, Math.min(sA, sB), Math.max(sA, sB), uBase - 0.1, uBase + 0.1, 0.055, ox, oz);
+        if (Math.abs(sB - sA) > 0.5) roadQuad(B.white, route, Math.min(sA, sB), Math.max(sA, sB), uBase - 0.12, uBase + 0.12, 0.055, ox, oz);
       }
-      // Yellow-black gore nose crash attenuator drums (鼻端防撞桶)
-      for (let k = 0; k < 3; k++) {
-        const [bx, by, bz] = pAt(g.sNose + sDir * (k * 1.1), uBase + uSign * (W * 0.45 + k * 0.18));
+      if (g.isExit) for (let k = 0; k < 3; k++) {
+        const [bx, by, bz] = pAt(g.sNose + sDir * (k * 1.1), uBase + uSign * (W * 0.52 + k * 0.18));
         const drum = new THREE.Mesh(cylinder, mats.yellow);
-        drum.scale.set(3.2, 0.95, 3.2); drum.position.set(bx, by - 0.05, bz); group.add(drum);
+        drum.scale.set(2.8, 0.92, 2.8); drum.position.set(bx, by - 0.05, bz); group.add(drum);
         const cap = new THREE.Mesh(cylinder, mats.signalBody);
-        cap.scale.set(3.3, 0.18, 3.3); cap.position.set(bx, by + 0.85, bz); group.add(cap);
+        cap.scale.set(2.9, 0.18, 2.9); cap.position.set(bx, by + 0.82, bz); group.add(cap);
       }
     }
+
+    if (roadOnly) { addOverheadGantries(); return assemble(); }   // interchange ramps: road + gores + overhead ramp gantry
+    for (const sp of route.scooterPaths) buildScooterPath(B, route, sp, i0, i1, ox, oz, inst);
+    for (const o of route.overhead) buildOverhead(B, route, o, i0, i1, ox, oz, inst);
 
     // --- ghost mainlines anchored in this chunk -------------------------------------------
     for (const g of route.ghosts) {
@@ -1151,11 +1181,12 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
         }
         continue;
       }
-      // urban cross streets (in the network, not where another route draws that street itself:
-      // user 2026-12-13, doubled pavement and markings where two routes meet)
+      // urban cross streets (in the network, not where another route or OSM strip draws that street
+      // itself: user 2026-12-13 / 2026-12-20, doubled pavement and phantom stubs at 燕巢交流道)
       const onOther = (px, pz, py) => !!network && !network.singleRoute && network.roadsAt(px, pz, py, { margin: 0.5, exclude: route, dy: 1.2 })
-        .some(c => c.road.full && !c.road.shadow[c.f.i]);
-      for (const leg of j.legsGeo) {
+        .some(c => !c.road.shadow[c.f.i]);
+      if (!j.skipStub) for (const leg of j.legsGeo) {
+        if (leg.skip) continue;
         const ch = leg.crossHalf || CROSS_HALF, len = leg.len || 64;
         const t0 = Math.max(0, leg.t0 - ch * Math.abs(leg.cn / leg.sn) - 1.5);
         const strip = makeStraight({ x0: route.x[j.i] + leg.dx * t0, z0: route.z[j.i] + leg.dz * t0, dx: leg.dx, dz: leg.dz, length: len, kindName: 'urban', lanes: 2, height: () => jy, groundHeight: () => jgy, roadOffset: -0.004, oneway: !!j.oneway });
@@ -1283,7 +1314,8 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
         if (sh[i]) { i += 2; continue; }
         const urban = cs.sidewalk[i] > 2.5 && route.kind[i] === 0;
         const env = route.env[i];
-        if (urban && route.data.names[route.data.samples.name[i]].name !== '校區聯絡道') {
+        const rName = route.data.names[route.data.samples.name[i]].name;
+        if (urban && rName !== '校區聯絡道' && rName !== '嘉保路') {
           const w = env === 2 ? 4.5 + rand() * 4.5 : 6 + rand() * 10;
           const gap = env === 2 ? (rand() < 0.12 ? 6 + rand() * 10 : 0.2) : 4 + rand() * 22;
           const dense = env === 2 || (env === 1 && rand() < 0.7) || rand() < 0.35;
