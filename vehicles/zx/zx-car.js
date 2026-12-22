@@ -3,11 +3,11 @@
 // and wires it to the campus driving code. It does not use drive-cockpit.js: the first-person view looks
 // through ZX's own modelled cabin. Units are metres, front is -Z, ground is Y = 0.
 //
-// Still pending (see vehicles/zx/README.md): scissor-door get-in animation, its own engine sound,
-// who may drive it, where it parks and whether it may leave the campus gate. Until those are decided it
+// Its V8 sound is in zx-sound.js. Still undecided (see vehicles/zx/README.md): who may drive it, where it parks and whether it may leave the campus gate. Until those are decided it
 // is a developer-limited car that stays on campus (campusOnly).
 
 import { createZxScreen, createZxEngine, createZxConsole, createZxPassenger, MAX_RPM, SPEED_MAX } from './zx-screens.js';
+import { createZxSound } from './zx-sound.js';
 import { createZxMirror } from './zx-mirror.js';
 import { finishZxMaterials } from './zx-materials.js';
 
@@ -15,7 +15,7 @@ const KMH = 1 / 3.6;
 const GLB_URL = new URL('./ZX.glb', import.meta.url).href;
 
 export const ZX_SPEC = {
-  id: 'zx', label: 'ZX', style: 'limited', limited: true, campusOnly: true, ownCockpit: true,
+  id: 'zx', label: 'ZX', style: 'limited', limited: true, ownerOnly: true, campusOnly: true, ownCockpit: true,
   len: 4.40, wid: 2.02, h: 1.22, maxKmh: 100, topSpeed: 100 * KMH, accel: 18.5,
   colors: [0x6fa8c8], paint: 0x6fa8c8,
   // driver's eye in the car frame (left seat), used by the first-person view
@@ -70,7 +70,7 @@ export function buildZxMesh(THREE, spec = ZX_SPEC) {
   // headlight material placeholder until the model arrives (the driving code sets its emissive intensity)
   const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf6f4ee, emissiveIntensity: 0.4 });
   const frontPivots = [], spinMeshes = [];
-  const state = { engine: createZxEngine(), screen: null, screenAge: 1, console: null, lever: null, mirror: null, pass: null, needles: {}, trip: 0, setDaylight: null, roofOn: true, roof: 0, roofRig: null, roofParts: [], steeringWheel: null, axis: new THREE.Vector3(...COLUMN_AXIS).normalize(),
+  const state = { engine: createZxEngine(), screen: null, screenAge: 1, console: null, lever: null, mirror: null, pass: null, sound: null, needles: {}, trip: 0, setDaylight: null, roofOn: true, roof: 0, roofRig: null, roofParts: [], steeringWheel: null, axis: new THREE.Vector3(...COLUMN_AXIS).normalize(),
     doors: { L: { node: null, open: 0, target: 0, side: 1 }, R: { node: null, open: 0, target: 0, side: -1 } } };
   const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
   const dialAxis = new THREE.Vector3(...DIAL_AXIS).normalize(), needleAt = { rpm: 0, speed: 0 };
@@ -118,6 +118,13 @@ export function buildZxMesh(THREE, spec = ZX_SPEC) {
       state.console?.draw(now);
       state.pass?.draw(now);
     },
+    // own V8 sound; bus = { ctx, out } of the page's audio. Call every frame while driving, muteSound() when leaving.
+    updateSound(bus, dt, firstPerson) {
+      state.sound ??= createZxSound(bus.ctx, bus.out);
+      state.sound.update(state.engine, dt, { inside: firstPerson, open: state.roof > 0.3 || state.doors.L.open > 0.2 });
+    },
+    get soundReady() { return !!state.sound?.ready && state.sound.out.gain.value > 0.05; },
+    muteSound() { state.sound?.mute(); },
     // live rear-view mirror, called just before the main render while driving in first person
     renderMirror(renderer, scene) { return state.mirror ? state.mirror.render(renderer, scene, g) : false; },
     setDaylight: day => state.setDaylight?.(day),

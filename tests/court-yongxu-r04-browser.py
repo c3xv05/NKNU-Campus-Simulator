@@ -9,7 +9,7 @@ with sync_playwright() as p:
  for mode in ['yongxu','yongxu-ground','court','west-exit','forest']:
   page.evaluate('(m)=>window.__perimeter.view(m)',mode);page.wait_for_timeout(500);page.screenshot(path='/tmp/nknu-latest-'+mode+'.png')
  page.locator('#mapOpen').click();assert page.locator('#largeMap [aria-label="詠絮樓內側草皮"]').count()==1;page.set_viewport_size({'width':390,'height':844});page.screenshot(path='/tmp/nknu-latest-mobile-map.png');assert not result['failures'],result;assert not errors,errors
- c.add_init_script("sessionStorage.setItem('nknu-developer-session-v1','active')");editor=c.new_page();editor.on('pageerror',lambda e:errors.append(str(e)));editor.goto(base+'zones.html');editor.wait_for_selector('#zoneList button');assert editor.locator('#zoneList button').filter(has_text='R04-').count()==7
+ c.add_init_script("sessionStorage.setItem('nknu-developer-session-v1','owner')");editor=c.new_page();editor.on('pageerror',lambda e:errors.append(str(e)));editor.goto(base+'zones.html');editor.wait_for_selector('#zoneList button');assert editor.locator('#zoneList button').filter(has_text='R04-').count()==7
  for id in ['R04-L1','R04-O1','R04-O2','R04-O3','R04-F1','R04-F2','R04-F3']:
   editor.locator('#zoneList button').filter(has_text=id).click();assert id in editor.locator('#mapSelection').inner_text()
  editor.screenshot(path='/tmp/nknu-latest-zones-mobile.png');assert not errors,errors;print('PASS: south road-edge sidewalk, west exit, Yongxu road bidirectional walking/riding; lawn map and seven selectable developer subregions; no JS/Shader errors');b.close()

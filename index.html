@@ -67,7 +67,7 @@ import {createJiyuanSurface,JIYUAN_OSM} from './buildings/foresight/surface.js';
 import {createZhiliSurface,ZHILI_OSM,planSurfaces,PLAN_OSMS} from './buildings/zhili/interior.js';
 import {LIBRARY_OSM} from './buildings/library/interior.js';
 import {passageAt} from './building-passages.js';
-import {isDeveloper} from './developer-auth.js';
+import {isDeveloper,canUseLimited} from './developer-auth.js';
 import {mountDeveloperCoordinates} from './developer-coordinates.js';
 import {dockDeveloperTool} from './developer.js';
 import {createFloorCut,buildingFloors} from './developer-floorcut.js';
@@ -324,7 +324,7 @@ const {body,head,backpack}=avatar;const initialGate=roadNetwork.nearest(-279,512
 const scooter=createScooter(THREE);scooter.scale.setScalar(.62);player.add(scooter);
 const garageCars=createGarageCars(THREE,scene,campus,terrain);
 garageCars.spawnCampusBus(-254,walkHeight(-254,507),507,Math.PI);
-const lakeGarage=createLakeGarage(THREE,scene,{walkHeight,garageCars,isDeveloper,toast:(text,ms)=>showToast(text,ms)});cameraObstacles.push(...lakeGarage.blockers);
+const lakeGarage=createLakeGarage(THREE,scene,{walkHeight,garageCars,isDeveloper,canUseLimited,toast:(text,ms)=>showToast(text,ms)});cameraObstacles.push(...lakeGarage.blockers);
 let drivingCar=null,nearCar=null;
 const motion={riding:false,speed:0,heading:0,air:false,vy:0};
 const GRAVITY=22,STEP_DROP=.45;
@@ -770,11 +770,11 @@ const coordinateDisplay=mountDeveloperCoordinates({container:document.getElement
 // Developer-only controls live in the movable developer orb menu instead of the public HUD.
 {const travelDock=document.createElement('details');travelDock.id='devTravelDock';travelDock.innerHTML='<summary>🚀 其他建築傳送</summary>';travelDock.append(document.getElementById('developerTravel'));travelDock.addEventListener('click',event=>{const button=event.target.closest('[data-travel]');if(button)teleport(button.dataset.travel);});dockDeveloperTool(document.getElementById('developerCoordinates'));dockDeveloperTool(document.getElementById('aerialControls'));dockDeveloperTool(travelDock);
  const vehicleDock=document.createElement('details');vehicleDock.id='devVehicleDock';vehicleDock.innerHTML='<summary>🚚 限定車種</summary>';
- for(const spec of garageCars.limitedModels){const button=document.createElement('button');button.type='button';button.dataset.limited=spec.id;button.textContent=`${spec.id==='super-truck'?'🚚':'🏎'} ${spec.label}（極速 ${spec.maxKmh} km/h）`;if(spec.id==='super-truck')button.id='spawnSuperTruck';vehicleDock.append(button);}
+ for(const spec of garageCars.limitedModels){const button=document.createElement('button');button.type='button';button.dataset.limited=spec.id;button.textContent=`${spec.id==='super-truck'?'🚚':'🏎'} ${spec.label}（極速 ${spec.maxKmh} km/h）`;button.hidden=!canUseLimited(spec);if(spec.id==='super-truck')button.id='spawnSuperTruck';vehicleDock.append(button);}
  vehicleDock.addEventListener('click',event=>{const button=event.target.closest('[data-limited]');if(button)spawnLimitedCar(button.dataset.limited);});dockDeveloperTool(vehicleDock);}
 // Developer-only limited vehicles (超級卡車 and the named supercars): appear where the player stands and are boarded at once.
 function spawnLimitedCar(id){
- if(!isDeveloper()||!active||aerial.enabled||document.getElementById('mapDialog').open)return;
+ if(!canUseLimited(garageCars.limitedModels.find(s=>s.id===id))||!active||aerial.enabled||document.getElementById('mapDialog').open)return;
  if(drivingCar)exitCar();
  if(motion.riding){motion.riding=false;scooter.visible=false;avatar.setRiding(false);}
  const heading=player.rotation.y,p=player.position;
@@ -786,7 +786,12 @@ function spawnLimitedCar(id){
  if(car)enterCar(car);
 }
 function spawnSuperTruck(){spawnLimitedCar('super-truck');}
-window.addEventListener('campus-developer-auth',()=>{if(isDeveloper())return;if(drivingCar&&(drivingCar.secret?!lakeGarage.canDrive(drivingCar):drivingCar.spec.limited))exitCar();garageCars.removeLimited();});
+window.addEventListener('campus-developer-auth',()=>{
+ for(const spec of garageCars.limitedModels)document.querySelector(`#devVehicleDock [data-limited="${spec.id}"]`).hidden=!canUseLimited(spec);
+ const barred=car=>car.secret?!lakeGarage.canDrive(car):car.spec.limited&&!canUseLimited(car.spec);
+ if(drivingCar&&barred(drivingCar))exitCar();
+ if(garageCars.cars.some(car=>!car.secret&&barred(car)))garageCars.removeLimited();
+});
 // Plan A thumb-arc action pad (shared with Heping via action-pad.js); ride/speed live in it on touch screens.
 // ZX folding roof (T key, or the 敞篷 button on touch screens): the roof folds behind the seats in 3 s, at any speed
 const roadUnder=p=>{const road=roadNetwork.nearest(p.x,p.z,true),id=road&&road.d<road.width?road.segment.route.osm:null,named=id&&roadName(id);return{id,name:named&&!named.startsWith('未命名')?named:''};};let zxMapRoads=null;const carMapRoads=()=>zxMapRoads??=[...new Set(roadNetwork.segments.map(s=>s.route))].filter(r=>!r.style.path);function toggleCarRoof(){const u=drivingCar?.mesh.userData;if(!active||!u?.setRoof)return;const on=u.setRoof(!u.zx.roofOn);showToast(on?'ZX 車頂關上中…':'ZX 敞篷：車頂收進座椅後方…',1600);}
@@ -848,7 +853,7 @@ addEventListener('keyup',event=>photoMode.keyup(event),{capture:true});
 // Offline note in the 🌗 menu: how much this device keeps for offline use.
 async function refreshOfflineNote(){const el=document.getElementById('offlineNote'),o=await offlineSummary();if(!o||!o.files){el.textContent='📥 離線備援：用網站版開過一次後，這台裝置會保留檔案，斷網也能開。';return;}el.textContent=`📥 離線備援：這台裝置已保留 ${o.files} 個檔案${o.mb?'（約 '+o.mb+' MB）':''}，斷網也能開啟開過的頁面。${o.online?'':' 目前離線中。'}`;}
 document.getElementById('envMenu').addEventListener('toggle',e=>{if(e.target.open)refreshOfflineNote();});
-const audio=createAmbientAudio(),ap=readAudioPref();audio.state.enabled=ap?ap.enabled:(settings.sound!==false);audio.setVolume(ap?ap.volume:(settings.volume??.6));
+let ownEngine=null;const audio=createAmbientAudio(),ap=readAudioPref();audio.state.enabled=ap?ap.enabled:(settings.sound!==false);audio.setVolume(ap?ap.volume:(settings.volume??.6));
 const soundToggle=document.getElementById('soundToggle'),soundVolume=document.getElementById('soundVolume');soundVolume.value=audio.state.volume;
 function refreshSound(){soundToggle.textContent=audio.state.enabled?'🔊 音效：開':'🔇 音效：關';soundToggle.setAttribute('aria-pressed',String(audio.state.enabled));}refreshSound();
 soundToggle.onclick=()=>{audio.setEnabled(!audio.state.enabled);if(audio.state.enabled)audio.start();saveSettings({sound:audio.state.enabled});saveAudioPref(audio.state.enabled,audio.state.volume);refreshSound();};
@@ -1005,7 +1010,7 @@ function frame(now){
    if(lakeGarage.nearKeypad(player.position)){info.innerHTML=`<strong>抽水站</strong> · 鐵門深鎖，${action} 輸入門禁密碼`;info.classList.remove('idle');}
    else if(drivingCar){info.innerHTML=`駕駛中：<strong>${drivingCar.label}</strong> · V 切換車內視角 · ${action} 或 R 下車`;info.classList.remove('idle');}
    else if(!motion.riding&&lakeGarage.nearClue(player.position)){info.innerHTML=`地上插著一張紙條，${action} 閱讀`;info.classList.remove('idle');}
-   else if(nearCar){info.innerHTML=lakeGarage.canDrive(nearCar)?`靠近 <strong>${nearCar.label}</strong>，${action} 上車駕駛`:`<strong>${nearCar.label}</strong> · 🔒 僅限開發者駕駛`;info.classList.remove('idle');}
+   else if(nearCar){info.innerHTML=lakeGarage.canDrive(nearCar)?`靠近 <strong>${nearCar.label}</strong>，${action} 上車駕駛`:`<strong>${nearCar.label}</strong> · 🔒 僅限${nearCar.spec.ownerOnly?"站長":"開發者"}駕駛`;info.classList.remove('idle');}
    else{info.innerHTML=near?`靠近 <strong>${near.name}</strong>，${action} 查看介紹`:`靠近建築，${action} 查看資訊`;info.classList.toggle('idle',!near&&!nearLake);if(!near&&nearLake)info.innerHTML=`<strong>${nearLake.name}</strong> · 湖面不可通行，請沿湖岸行走`;}}
  }
  if(now>toastUntil)document.getElementById('travelToast').classList.remove('visible');
@@ -1018,13 +1023,14 @@ function frame(now){
   updateGuide(now);
   if(audio.running){const px=player.position.x,pz=player.position.z,walking=!drivingCar&&!motion.riding&&!aerial.enabled&&lastWalkSpeed>0;
    const lake=campus.water.reduce((m,l)=>Math.min(m,distanceToRing(px,pz,l.ring)),Infinity),kind=walking?groundKindAt(px,pz,player.position.y,campus,terrain,roadNetwork):null;
-   audio.update({dt,daylight:dayNight.state.daylight,indoor:view.indoor,height:tour.active?Math.max(0,tour.eye.y-walkHeight(tour.eye.x,tour.eye.z)):aerial.enabled?aerial.height:0,nearWater:lake<30?lake:null,walkSpeed:walking?lastWalkSpeed:0,ground:view.indoor||kind==='tile'?'tile':kind==='road'||roadNetwork.onMotorRoad(px,pz)||siteDetails.sidewalkAt(px,pz)!=null?'road':'soft',vehicle:drivingCar?'car':motion.riding?'scooter':null,speed:motion.speed});}
+   audio.update({dt,daylight:dayNight.state.daylight,indoor:view.indoor,height:tour.active?Math.max(0,tour.eye.y-walkHeight(tour.eye.x,tour.eye.z)):aerial.enabled?aerial.height:0,nearWater:lake<30?lake:null,walkSpeed:walking?lastWalkSpeed:0,ground:view.indoor||kind==='tile'?'tile':kind==='road'||roadNetwork.onMotorRoad(px,pz)||siteDetails.sidewalkAt(px,pz)!=null?'road':'soft',vehicle:drivingCar?(drivingCar.mesh.userData.updateSound?null:'car'):motion.riding?'scooter':null,speed:motion.speed});}
   if(dayNight.state.mode==='real'&&now>(frame.clockAt||0)){frame.clockAt=now+15000;document.getElementById('timeNow').textContent='目前校園時間 '+formatHour(dayNight.hour())+'（依你的裝置時鐘）';}
  }
  // Campus name boards would show through walls from an interior eye view.
  const indoorEye=(view.indoor&&firstPerson())||lakeGarage.underground(player.position.x,player.position.z,player.position.y);for(const label of labelMeshes)label.visible=!indoorEye&&Math.hypot(label.position.x-viewCenter.x,label.position.z-viewCenter.z)<110;
  if(active&&!tour.active&&!photoMode.active)updateIndoorView();
  for(const c of garageCars.cars){c.mesh.userData.tickDoors?.(dt);c.mesh.userData.setDaylight?.(dayNight.state.daylight);}
+ {const own=drivingCar?.mesh.userData.updateSound?drivingCar.mesh.userData:null;if(ownEngine&&ownEngine!==own)ownEngine.muteSound();ownEngine=own;if(own&&audio.running)own.updateSound(audio.bus,dt,view.first);}
  if(drivingCar?.mesh.userData.updateScreen){const p=player.position,road=roadUnder(p);drivingCar.mesh.userData.updateScreen({kmh:motion.speed*3.6,daylight:dayNight.state.daylight,hour:dayNight.hour(),x:p.x,z:p.z,heading:drivingCar.yaw,roads:carMapRoads(),roadId:road.id,roadName:road.name,gateDistance:Math.hypot(p.x+268.2,p.z-525.5),firstPerson:view.first,volume:audio.state.enabled?audio.state.volume:0},dt);}
  const eye=firstPerson()&&!photoMode.active,inCarCockpit=!!drivingCar&&eye,ownCabin=!!drivingCar?.spec.ownCockpit;avatar.group.visible=!eye&&(!drivingCar||ownCabin)&&(!photoMode.active||photoMode.state.showAvatar);
  if(ownCabin)avatar.setSeated(true);avatar.backpack.visible=!avatar.isSeated();   // ZX: the driver stays visible in the seat (open roof, glass)

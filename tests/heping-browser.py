@@ -15,7 +15,7 @@ with sync_playwright() as p:
   page.get_by_role('button',name='開始探索',exact=True).click(timeout=90000);page.wait_for_function('window.__heping')
   assert page.locator('#top [aria-current=page], #tools [aria-current=page]').inner_text()=='和平校區 測試版'
   assert not page.locator('#developerCoordinates').is_visible()
-  page.evaluate("async()=>{const auth=await import('./developer-auth.js');auth.loginDeveloper('0315');}")
+  page.evaluate("async()=>{const auth=await import('./developer-auth.js');auth.setDeveloperRole('owner');}")
   page.locator('#devOrb').click();page.locator('#developerCoordinates').wait_for(state='visible');assert page.evaluate('campusDeveloperContext().campus')=='heping'
   page.evaluate("async()=>{const auth=await import('./developer-auth.js');auth.logoutDeveloper();}");assert not page.locator('#developerCoordinates').is_visible()
   original=page.evaluate('({x:__heping.player.position.x,z:__heping.player.position.z})')

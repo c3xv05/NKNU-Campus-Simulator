@@ -16,7 +16,7 @@ await context.route('https://cdn.jsdelivr.net/npm/three@0.160.1/**',r=>{
   return existsSync(file)?r.fulfill({path:file,contentType:'text/javascript'}):r.abort();
 });
 await context.route('https://api.github.com/**',r=>r.fulfill({json:[]}));
-const hook="window.__zx={door:()=>{const c=garageCars.cars.find(c=>c.spec.id==='zx');return c?{open:c.mesh.userData.doorOpen('L'),loaded:!!c.mesh.getObjectByName('ZX_body')}:null;},busy:()=>zxBoard.busy(),seated:()=>avatar.isSeated(),avatarVisible:()=>avatar.group.visible,s:()=>{const c=drivingCar,u=c?.mesh.userData;return{rpm:u?.zx?.engine?.rpm,gear:u?.zx?.engine?.label,screen:!!u?.zx?.screen,lit:u?.zx?.console?.lit??null,lever:u?.zx?.lever?.rotation.z??null,trip:u?.zx?.trip??0,mirror:u?.zx?.mirror?.count??-1,needle:u?.zx?.needles?.rpm?.quaternion.w??1,pass:!!u?.zx?.pass,drv:c?.id??null,loaded:!!c?.mesh.getObjectByName('ZX_body'),cockpit:!!carCockpit,visible:!!c?.mesh.visible,roof:u?.zx?.roofOn,roofP:u?.zx?.roof??-1,rig:!!u?.zx?.roofRig,front:u?.zx?.roofRig?.front.pivot.position.toArray()??null,roofBtn:!document.getElementById('padRoof').hidden,roofParts:u?.zx?.roofParts.length??0,pivots:u?.frontPivots.length??0,spin:u?.spinMeshes.map(m=>m.rotation.x)??[],steer:c?.steer??0,wheel:u?.zx?.steeringWheel?.quaternion.toArray()??null,speed:motion.speed,gate:gateVehicle(),cam:cam.position.toArray(),pos:player.position.toArray()};},mirrorNow:()=>{for(let i=0;i<4;i++)if(drivingCar.mesh.userData.renderMirror(renderer,scene))return drivingCar.mesh.visible&&renderer.shadowMap.autoUpdate&&renderer.getRenderTarget()===null;return false;},spawn:id=>spawnLimitedCar(id),pose:(x,z,h)=>{player.position.set(x,walkHeight(x,z),z);yaw=h;motion.heading=h;player.rotation.y=h;},view:()=>toggleView()};let previous=performance.now();";
+const hook="window.__zx={door:()=>{const c=garageCars.cars.find(c=>c.spec.id==='zx');return c?{open:c.mesh.userData.doorOpen('L'),loaded:!!c.mesh.getObjectByName('ZX_body')}:null;},busy:()=>zxBoard.busy(),seated:()=>avatar.isSeated(),avatarVisible:()=>avatar.group.visible,s:()=>{const c=drivingCar,u=c?.mesh.userData;return{rpm:u?.zx?.engine?.rpm,gear:u?.zx?.engine?.label,screen:!!u?.zx?.screen,lit:u?.zx?.console?.lit??null,lever:u?.zx?.lever?.rotation.z??null,trip:u?.zx?.trip??0,mirror:u?.zx?.mirror?.count??-1,needle:u?.zx?.needles?.rpm?.quaternion.w??1,pass:!!u?.zx?.pass,snd:!!u?.soundReady,shifts:u?.zx?.engine?.shifts??0,load:u?.zx?.engine?.load??0,ownSnd:!!ownEngine,drv:c?.id??null,loaded:!!c?.mesh.getObjectByName('ZX_body'),cockpit:!!carCockpit,visible:!!c?.mesh.visible,roof:u?.zx?.roofOn,roofP:u?.zx?.roof??-1,rig:!!u?.zx?.roofRig,front:u?.zx?.roofRig?.front.pivot.position.toArray()??null,roofBtn:!document.getElementById('padRoof').hidden,roofParts:u?.zx?.roofParts.length??0,pivots:u?.frontPivots.length??0,spin:u?.spinMeshes.map(m=>m.rotation.x)??[],steer:c?.steer??0,wheel:u?.zx?.steeringWheel?.quaternion.toArray()??null,speed:motion.speed,gate:gateVehicle(),cam:cam.position.toArray(),pos:player.position.toArray()};},mirrorNow:()=>{for(let i=0;i<4;i++)if(drivingCar.mesh.userData.renderMirror(renderer,scene))return drivingCar.mesh.visible&&renderer.shadowMap.autoUpdate&&renderer.getRenderTarget()===null;return false;},spawn:id=>spawnLimitedCar(id),pose:(x,z,h)=>{player.position.set(x,walkHeight(x,z),z);yaw=h;motion.heading=h;player.rotation.y=h;},view:()=>toggleView()};let previous=performance.now();";
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8').replace('let previous=performance.now();',hook);
 await context.route(u=>u.pathname==='/'||u.pathname==='/index.html',r=>r.fulfill({body:html,contentType:'text/html'}));
 const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
@@ -24,7 +24,7 @@ await page.goto(base);await page.waitForFunction('window.__zx',null,{timeout:240
 await page.getByRole('button',{name:'開始探索',exact:true}).click();
 const s=()=>page.evaluate('window.__zx.s()');
 const until=async(test,ms=120000)=>{const end=Date.now()+ms;for(;;){const v=await s();if(test(v))return v;assert(Date.now()<end,'timeout '+JSON.stringify(v));await page.waitForTimeout(300);}};
-await page.evaluate("import('./developer-auth.js').then(a=>a.loginDeveloper('0315'))");
+await page.evaluate("import('./developer-auth.js').then(a=>a.setDeveloperRole('owner'))");
 await page.evaluate("window.__zx.spawn('zx')");
 // ZX parks beside the player; E opens the scissor door (1.2 s), the character steps in, the door closes
 const doorState=()=>page.evaluate('window.__zx.door()');
@@ -52,6 +52,8 @@ assert(v.pass&&Math.abs(v.needle)<.995,'dial needle should leave its rest pose '
 assert(v.lit&&!v.lit.roof&&v.lever>.02&&v.trip>0,'console should follow the car '+JSON.stringify([v.lit,v.lever,v.trip]));
 assert(v.spin.some(a=>Math.abs(a)>.1),'wheels should spin '+JSON.stringify(v.spin));
 assert(Math.abs(v.steer)>.05&&v.wheel&&Math.abs(v.wheel[3])<.999,'steering wheel should turn '+JSON.stringify(v));
+// own V8: generated loops are playing (the shared car engine is off for ZX)
+await until(x=>x.snd&&x.ownSnd,60000);
 // folding roof: T folds the panel behind the seats in 3 s, T again unfolds it
 assert(v.rig,'roof rig should be built');
 const restFront=v.front;
