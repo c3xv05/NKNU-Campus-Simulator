@@ -99,3 +99,38 @@ export function createZxScreen(THREE) {
     },
   };
 }
+
+// Centre console: one atlas texture for the key icons, the knob displays and the status strip. The glb holds it in
+// neutral white (cells from zx_car.py console_atlas, 200 px grid); here the cells are tinted or rewritten.
+const CELL = 200, KEY_CELLS = { roof: [0, 0], door: [1, 0], exhaust: [3, 0], light: [7, 0] };
+export function createZxConsole(THREE, image) {
+  const canvas = document.createElement('canvas');
+  canvas.width = image.width; canvas.height = image.height;
+  const g = canvas.getContext('2d');
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.flipY = false; texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8;
+  const tint = (x, y, w, h, color) => { g.globalCompositeOperation = 'multiply'; g.fillStyle = color; g.fillRect(x, y, w, h); g.globalCompositeOperation = 'source-over'; };
+  const text = (s, x, y, size, color, align) => { g.font = `600 ${size}px ${FONT}`; g.textAlign = align; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(s, x, y); };
+  let last = '';
+  return {
+    texture, canvas, lit: {},
+    draw(s) {
+      const doors = s.doorL || s.doorR, night = s.daylight < 0.45, volume = s.volume == null ? '—' : String(Math.round(s.volume * 20));
+      this.lit = { roof: s.roof > 0, door: doors, light: night, exhaust: s.rpm > 5500 };
+      const strip = [['車頂', s.roof === 0 ? '關閉' : s.roof === 1 ? '敞篷' : s.roofOn ? '關上中' : '收起中', s.roof > 0], ['車門', doors ? '開啟' : '已關', doors],
+        ['大燈', night ? '開啟' : '日行', night], ['本趟', (s.trip / 1000).toFixed(1) + ' km', false]];
+      const key = JSON.stringify([this.lit, strip, volume]);
+      if (key === last) return false;
+      last = key;
+      g.drawImage(image, 0, 0);
+      for (const [k, [c, r]] of Object.entries(KEY_CELLS)) tint(c * CELL, r * CELL, CELL, CELL, this.lit[k] ? (k === 'door' ? '#ffc83c' : '#78c4f0') : '#8d9296');
+      tint(4 * CELL, CELL, CELL, 118, '#78c4f0');   // drive-mode knob
+      g.fillStyle = '#050506'; g.fillRect(6 * CELL + 10, CELL + 30, CELL - 20, 95); text(volume, 6 * CELL + 100, CELL + 82, 88, FG, 'center');
+      const y = 3 * CELL;
+      g.fillStyle = '#050506'; g.fillRect(0, y, 8 * CELL, 104); g.fillStyle = '#16191c'; g.beginPath(); g.roundRect(4, y + 2, 8 * CELL - 8, 100, 22); g.fill();
+      strip.forEach(([a, b, on], i) => { text(a, 50 + i * 390, y + 54, 46, DIM, 'left'); text(b, 160 + i * 390, y + 54, 62, on ? (i === 1 ? AMBER : ACC) : FG, 'left'); });
+      texture.needsUpdate = true;
+      return true;
+    },
+  };
+}

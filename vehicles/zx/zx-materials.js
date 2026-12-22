@@ -49,6 +49,7 @@ export function finishZxMaterials(THREE, model) {
   const lit = [];
   for (const m of mats.values()) {
     if (m.name === 'ZX_carbon') carbonWeave(m);
+    for (const t of [m.map, m.emissiveMap]) if (t) t.anisotropy = 8;   // key labels are seen at a flat angle
     if (m.name === 'ZX_rim_forged') m.color.set(0x55585d);
     if (m.name === 'ZX_knob_gunmetal') m.roughness = 0.5;   // no blown-out highlight on the lever gate
     if (REFLECT[m.name]) { m.envMap = environment(THREE); lit.push(m); m.needsUpdate = true; }
