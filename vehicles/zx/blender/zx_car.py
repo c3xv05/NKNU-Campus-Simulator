@@ -313,10 +313,51 @@ elif TL_STYLE == 'dots':
 TUB_X0, TUB_X1, TUB_W = 1.02, -0.62, W * .86
 tub = prism('tub', [(TUB_X0, -TUB_W), (TUB_X0, TUB_W), (TUB_X1, TUB_W), (TUB_X1, -TUB_W)], 'z', .25, 2.0, LEATHER)
 boolean(body, tub, transfer=True)   # cockpit walls in the interior leather, not body paint
+# exterior options (2026-12-22, for the user to choose; '0' = the shape in the game)
+#   ZX_SIDE  S1 sharp crease with a scoop running into the intake | S2 recessed carbon flank under a rising line
+#   ZX_NOSE  N1 two bonnet air outlets | N2 centre spine with one wide outlet and corner air curtains
+#   ZX_TAILF B1 black centre only, painted corners with vertical outlets | B2 T-shaped black panel
+SIDE, NOSE, TAILF = (os.environ.get(k, '0') for k in ('ZX_SIDE', 'ZX_NOSE', 'ZX_TAILF'))
+def hit_y(x, z, s):
+    ok, p, *_ = body.ray_cast(Vector((x, s * 3, z)), Vector((0, -s, 0))); return p.y if ok else s * W * .9
+def hit_z(x, y):
+    ok, p, *_ = body.ray_cast(Vector((x, y, 3)), Vector((0, 0, -1))); return p.z if ok else .5
+def strip_cut(rows, mat):
+    """Cut a recess that follows the body: rows of (outer a, outer b, floor b, floor a) points, lofted."""
+    bm = bmesh.new(); vs = [[bm.verts.new(p) for p in row] for row in rows]
+    for a, b in zip(vs, vs[1:]):
+        for i in range(4): bm.faces.new((a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i]))
+    bm.faces.new(vs[0]); bm.faces.new(vs[-1][::-1])
+    bmesh.ops.triangulate(bm, faces=bm.faces); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    boolean(body, bm_to_obj('scut', bm, [mat]), transfer=True)
+def flank(s, st, mat):          # st: x, z top, z bottom, depth at top, depth at bottom
+    strip_cut([[(x, s * 1.6, zt), (x, s * 1.6, zb), (x, hit_y(x, zb, s) - s * db, zb), (x, hit_y(x, zt, s) - s * dt, zt)] for x, zt, zb, dt, db in st], mat)
+def bonnet(st, mat):            # st: x, y0, y1, depth at y0, depth at y1
+    strip_cut([[(x, y0, 1.4), (x, y1, 1.4), (x, y1, hit_z(x, y1) - d1), (x, y0, hit_z(x, y0) - d0)] for x, y0, y1, d0, d1 in st], mat)
+def lerp_rows(st, n=5):
+    out = []
+    for a, b in zip(st, st[1:]): out += [tuple(p + (q - p) * i / n for p, q in zip(a, b)) for i in range(n)]
+    return out + [st[-1]]
+NOSE_Z = (hit_z(1.52, .33), hit_z(1.68, .2))
+if SIDE == 'S1':
+    for s in (1, -1): flank(s, lerp_rows([(.94, .560, .500, .010, -.003), (.35, .618, .430, .034, -.003), (-.25, .682, .370, .054, -.003), (-.70, .735, .330, .064, .004)]), PAINT)
+if SIDE == 'S2':
+    for s in (1, -1): flank(s, lerp_rows([(.985, .345, .235, .012, .012), (.30, .395, .235, .014, .012), (-.30, .470, .235, .016, .012), (-.70, .560, .235, .018, .012)]), CARBON)
+if NOSE == 'N1':
+    for s in (1, -1): bonnet(lerp_rows([(1.86, s * .30, s * .36, .001, .001), (1.62, s * .22, s * .43, .022, .014), (1.40, s * .19, s * .47, .052, .036)]), SATIN)
+if NOSE == 'N2':
+    def chevron(yo, x0, x1, xo0, xo1, d0, d1):   # one V-shaped slot across the bonnet, centre tip forward
+        ys = [k / 12 * yo for k in range(-12, 13)]; rows = []
+        for y in ys:
+            t = abs(y) / yo; a, b = x0 + (xo0 - x0) * t, x1 + (xo1 - x1) * t
+            rows.append([(a, y, 1.4), (b, y, 1.4), (b, y, hit_z(b, y) - d1), (a, y, hit_z(a, y) - d0)])
+        strip_cut(rows, SATIN)
+    chevron(.50, 1.86, 1.70, 1.56, 1.50, .003, .046)
+    for s in (1, -1): boolean(body, prism('curtain', [(s * .800, .40), (s * .835, .40), (s * .815, .20), (s * .780, .20)], 'x', 1.96, 2.5, SATIN), transfer=True)
 for s in (1, -1):
     for wx, R in ((WF, RF), (WR, RR)):
         c = prim('cylinder', 'arch', SATIN, loc=(wx, s * W * 1.02, R - .005), rot=(math.pi/2, 0, 0), vertices=64, radius=R + .05, depth=.64)
-        boolean(body, c)
+        boolean(body, c, transfer=True)   # dark wheel wells
     intake = prism('intake', [(-0.66, .40), (-1.00, .43), (-1.02, .72), (-0.64, .80)], 'y',
                    s * W * .80, s * W * 1.4, MESH)
     boolean(body, intake)
@@ -357,10 +398,16 @@ DIFF_RX = surface_x(0, DZ + .01)
 if RFACE != 'plain':  # lower rear face in a contrasting finish, split along a clean line
     VAL = [(-2.02, -1.3), (-2.02, 1.3), (-2.6, 1.3), (-2.6, -1.3)]
     valance = copy(body, 'ZX_rear_valance')
-    boolean(valance, prism('vcut', VAL, 'z', .25, .63), 'INTERSECT')
+    def vcut():
+        if TAILF == 'B1': return prism('vcut', [(-.60, .63), (.60, .63), (.46, .25), (-.46, .25)], 'x', -2.6, -1.95)
+        if TAILF == 'B2': return prism('vcut', [(-1.3, .635), (1.3, .635), (1.3, .545), (.50, .545), (.38, .25), (-.38, .25), (-.50, .545), (-1.3, .545)], 'x', -2.6, -2.02)
+        return prism('vcut', VAL, 'z', .25, .63)
+    if TAILF == 'B1':                                  # vertical outlets in the painted corners
+        for s in (1, -1): boolean(body, prism('cvent', [(s * .690, .59), (s * .715, .59), (s * .655, .36), (s * .630, .36)], 'x', -2.6, -2.03, SATIN), transfer=True)
+    boolean(valance, vcut(), 'INTERSECT')
     for i_ in range(len(valance.data.materials)):
         if valance.data.materials[i_] == PAINT: valance.data.materials[i_] = SATIN if RFACE == 'black' else CARBON
-    boolean(body, prism('vcut', VAL, 'z', .25, .63))
+    boolean(body, vcut())
 
 # ------------------------------------------------------------------ greenhouse
 def gh_ring(w, base, top):
@@ -492,6 +539,11 @@ else:
 
 # ------------------------------------------------------------------ exterior details
 details = []
+if NOSE == 'N1':                        # two slats inside each bonnet outlet
+    for s in (1, -1):
+        for x in (1.47, 1.56): details.append(prim('cube', 'ZX_bonnet_slat', CARBON, loc=(x, s * .33, NOSE_Z[0] - .012 - (1.56 - x) * .02), rot=(0, .30, 0), scale=(.022, .115, .003), bevel=.002))
+if SIDE == 'S1':                        # carbon blade standing in the intake mouth
+    for s in (1, -1): details.append(prim('cube', 'ZX_intake_blade', CARBON, loc=(-.80, s * W * .955, .59), rot=(s * -.05, .06, 0), scale=(.075, .006, .165), bevel=.005))
 for s in (1, -1):
     details.append(prim('plane', f'ZX_intake_mesh_{s}', MESH, loc=(-.84, s * W * .82, .58), rot=(math.pi/2, 0, 0), scale=(.2, .2, 1)))
 details.append(prim('plane', 'ZX_front_mesh', MESH, loc=(2.08, 0, .24), rot=(0, math.pi/2, 0), scale=(.08, .58, 1)))

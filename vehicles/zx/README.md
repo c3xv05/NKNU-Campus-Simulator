@@ -114,7 +114,9 @@ python3.13 -m venv venv && ./venv/bin/pip install -r vehicles/zx/blender/require
 
 ## 已知待辦
 
-- 外觀：車側腰線、車頭、車尾黑色區塊待出圖給使用者選；車外後視鏡可改即時畫面
+- **外觀選項等使用者選（2026-12-22）**：`previews/29-exterior-options.jpg`；`ZX_NOSE`=N1／N2、`ZX_SIDE`=S1／S2、`ZX_TAILF`=B1／B2，可混搭，預設 `0`＝遊戲現況。腳本同時把輪拱內側改成深色，下次匯出 glb 才會生效
+- **旗艦內裝對照後的改進提案，等使用者回覆**：儀表立體指針環與金屬框（Bugatti Tourbillon）、座艙往駕駛側包覆且副駕座椅退後並換深色（Ferrari F80）、排檔機構外露與鋁件車削（Pagani Utopia）、儀表台 Y 形骨架與副駕小螢幕（Lamborghini Temerario）、車頂內襯與遮陽板（McLaren W1）
+- 外觀：A 柱底部鋸齒、輪拱邊緣的小色塊要清；車外後視鏡可改即時畫面
 
 - 車身摺線在消光漆下仍不夠明顯；骨架需要加線才能更銳利。A 柱底部黑／藍分色交界有鋸齒
 - 梯形尾管用拋光金屬，在攝影棚暗背景下偏灰；遊戲環境貼圖下再確認
