@@ -10,7 +10,7 @@ const {mountAdaptiveQuality,pixelRatioRange,isTablet}=await import('../adaptive-
 // cost(ratio,shadows) = 幀時間（毫秒）
 function run(cost,seconds,options,keep=false){
  if(!keep)store.clear();
- let ratio=0,dips=0;const light={castShadow:true},q=mountAdaptiveQuality({setPixelRatio:r=>{if(r<ratio)dips++;ratio=r;}},{...options,shadowLight:light});
+ let ratio=0,dips=0;const light={castShadow:true},q=mountAdaptiveQuality({getPixelRatio:()=>ratio,setPixelRatio:r=>{if(r<ratio)dips++;ratio=r;}},{...options,shadowLight:light});
  for(let now=1;now<seconds*1000;){q.tick(now);now+=cost(ratio,light.castShadow);}
  return{ratio,shadows:light.castShadow,dips};
 }
@@ -32,4 +32,14 @@ r=run(q=>vsync(2+q*q*7),90,{maxRatio:2});assert.ok(r.ratio<=1.25&&r.ratio>=1,'vs
 // 舊版留下的低等級不沿用；新版穩定的等級會沿用
 store.clear();store.set('nknu-quality-level','0.75');assert.equal(run(()=>20,3,tablet,true).ratio,1.5);
 store.set('nknu-quality-level-2','1.25');assert.equal(run(()=>20,3,tablet,true).ratio,1.25);
+// 設定選單：立即套用、記住，切回自動會還原裝置預設
+{store.clear();globalThis.devicePixelRatio=3;let ratio=0,disposed=0;
+ const light={castShadow:true,shadow:{map:{dispose(){disposed++;}},mapSize:{x:1024,setScalar(v){this.x=v;}}}};
+ const q=mountAdaptiveQuality({getPixelRatio:()=>ratio,setPixelRatio:r=>{ratio=r;}},{maxRatio:1.5,shadowLight:light});
+ assert.equal(ratio,1.5);q.setMode('high');assert.deepEqual([ratio,light.castShadow,light.shadow.mapSize.x,disposed],[2,true,2048,1]);
+ for(let now=1;now<60000;now+=80)q.tick(now);assert.equal(ratio,2,'固定模式不自動降');
+ q.setMode('low');assert.deepEqual(q.state(),{mode:'low',ratio:1,shadows:false});assert.equal(store.get('nknu-quality-mode'),'low');
+ q.setMode('bogus');assert.equal(q.state().mode,'low');
+ q.setMode('auto');assert.deepEqual([ratio,light.castShadow,light.shadow.mapSize.x],[1.5,true,1024]);
+ store.set('nknu-quality-mode','medium');mountAdaptiveQuality({getPixelRatio:()=>ratio,setPixelRatio:r=>{ratio=r;}},{maxRatio:2,shadowLight:light});assert.equal(ratio,1.5);}
 console.log('adaptive quality OK');

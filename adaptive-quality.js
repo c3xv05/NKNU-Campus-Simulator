@@ -4,12 +4,16 @@
 //
 // 網址參數（會記在 localStorage，之後不用再帶）：
 //   ?quality=auto  自動（預設）
-//   ?quality=high  固定最高解析度
-//   ?quality=low   固定 1.0 倍、不降陰影
+//   ?quality=high    固定螢幕原生解析度（最多 2 倍）、高精度陰影
+//   ?quality=medium  固定 1.5 倍、一般陰影
+//   ?quality=low     固定 1.0 倍、關閉陰影
+// 遊戲內「⚙ 設定 → 畫質」是同一個設定，三個頁面共用。
 // 自動化瀏覽器（Playwright 等，navigator.webdriver）預設固定最高，避免測試截圖隨速度改變；
 // 測試要試自動模式時明確帶 ?quality=auto。
 
 const MODE_KEY = 'nknu-quality-mode';
+export const QUALITY_MODES = ['auto', 'high', 'medium', 'low'];
+const FIXED = { high: { ratio: 2, shadowMap: 2048 }, medium: { ratio: 1.5, shadowMap: 1024 }, low: { ratio: 1, shadowMap: 0 } };
 const LEVEL_KEY = 'nknu-quality-level-2';   // -2（2026-12-22）：舊版會記住「降了也沒變快」的低解析度，換鍵名讓它失效
 const STEPS = [2, 1.75, 1.5, 1.25, 1, 0.85, 0.75];
 const WINDOW = 90;          // 每 90 幀評估一次
@@ -36,46 +40,72 @@ export function pixelRatioRange(desktopMax = 2) {
 
 function readMode() {
   const asked = new URLSearchParams(location.search).get('quality');
-  if (['auto', 'high', 'low'].includes(asked)) {
+  if (QUALITY_MODES.includes(asked)) {
     try { localStorage.setItem(MODE_KEY, asked); } catch {}
     return asked;
   }
-  if (navigator.webdriver) return 'high';
-  try { return localStorage.getItem(MODE_KEY) || 'auto'; } catch { return 'auto'; }
+  let saved = null;
+  try { saved = localStorage.getItem(MODE_KEY); } catch {}
+  if (QUALITY_MODES.includes(saved)) return saved;
+  return navigator.webdriver ? 'test' : 'auto';   // test：固定在這類裝置的自動上限
 }
 
 /**
  * @param {THREE.WebGLRenderer} renderer
  * @param {{maxRatio:number, startRatio?:number, minRatio?:number, shadowLight?:THREE.Light|null}} options
- * @returns {{tick:(now:number)=>void, state:()=>object}} 每幀 render 之後呼叫 tick(now)
+ * @returns {{tick:(now:number)=>void, state:()=>object, setMode:(mode:string)=>void}} 每幀 render 之後呼叫 tick(now)
  */
 export function mountAdaptiveQuality(renderer, { maxRatio, startRatio = maxRatio, minRatio = 0.75, shadowLight = null } = {}) {
-  const mode = readMode();
+  let mode = readMode();
   const top = Math.max(minRatio, maxRatio);
   const levels = [top, ...STEPS.filter(r => r < top - 0.01 && r >= minRatio)];
   let index = 0, ceiling = 0, shadows = !!shadowLight?.castShadow;
+  const setShadows = on => { shadowLight.castShadow = on; shadows = on; };
   const set = i => {
     index = Math.max(0, Math.min(levels.length - 1, i));
     renderer.setPixelRatio(levels[index]);
   };
 
-  if (mode === 'low') set(Math.max(0, levels.findIndex(r => r <= 1)));
-  else if (mode === 'auto') {
+  const deviceShadowMap = shadowLight?.shadow?.mapSize.x;
+  function setShadowMap(size) {
+    const shadow = shadowLight?.shadow;
+    if (!shadow || !size || shadow.mapSize.x === size) return;
+    shadow.mapSize.setScalar(size); shadow.map?.dispose(); shadow.map = null;   // three 下一幀以新尺寸重建
+  }
+  function applyFixed() {
+    const f = FIXED[mode];
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, f.ratio));
+    setShadowMap(f.shadowMap);
+    if (shadowLight) setShadows(f.shadowMap > 0);
+  }
+  function applyAuto() {
     // 從上次這台機器穩定的等級開始，避免每次重新整理都先卡幾秒。
     let saved = -1;
     try { saved = levels.indexOf(Number(localStorage.getItem(LEVEL_KEY))); } catch {}
     set(saved >= 0 ? saved : Math.max(0, levels.findIndex(r => r <= startRatio + 0.01)));
-  } else set(0);
+  }
 
   const samples = [];
   let last = 0, start = 0, windowStart = 0, gapBefore = false, settleUntil = 0, fastWindows = 0, raisedAt = -Infinity;
   let trial = null, holdUntil = -Infinity, hold = HOLD_MS; // trial：這一輪降級從哪一級、多慢開始，用來判斷降級到底有沒有用
 
+  if (mode === 'auto') applyAuto(); else if (FIXED[mode]) applyFixed(); else set(0);
+
+  /** 玩家在設定選單改畫質：立刻套用並記住。 */
+  function setMode(next) {
+    if (!QUALITY_MODES.includes(next)) return;
+    mode = next;
+    try { localStorage.setItem(MODE_KEY, mode); } catch {}
+    if (mode !== 'auto') { applyFixed(); return; }
+    setShadowMap(deviceShadowMap);
+    if (shadowLight) setShadows(true);
+    samples.length = 0; fastWindows = 0; ceiling = 0; start = 0; trial = null; holdUntil = -Infinity; hold = HOLD_MS;
+    applyAuto();
+  }
+
   function remember() {
     try { localStorage.setItem(LEVEL_KEY, String(levels[index])); } catch {}
   }
-
-  const setShadows = on => { shadowLight.castShadow = on; shadows = on; };
 
   // 降級沒有讓畫面變快（瓶頸是繪製數量，或系統把畫面鎖在 30 fps，例如低耗電模式）：
   // 還原解析度，改試關陰影；連關陰影也沒用就全部還原，過一陣子再試。
@@ -125,7 +155,7 @@ export function mountAdaptiveQuality(renderer, { maxRatio, startRatio = maxRatio
   }
 
   return {
-    tick,
-    state: () => ({ mode, ratio: levels[index], shadows: shadowLight ? shadows : null })
+    tick, setMode,
+    state: () => ({ mode, ratio: renderer.getPixelRatio(), shadows: shadowLight ? shadows : null })
   };
 }

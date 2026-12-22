@@ -384,7 +384,7 @@ function arriveFromDrive(){const a=campusArrival;if(!a)return false;sessionStora
  enterCar(car);motion.speed=Math.max(0,a.speed||0);showToast('已駛入燕巢校區：'+car.label+(sum?' · '+sum:''),sum?5200:2600);return true;}
 function showToast(text,ms=2200){const toast=document.getElementById('travelToast');toast.textContent=text;toast.classList.add('visible');toastUntil=performance.now()+ms;}
 let carCockpit=null;
-const driveSettings=mountDriveSettings(document.getElementById('tools'),{onChange(){if(typeof updateInstructions==='function')updateInstructions();}});
+const driveSettings=mountDriveSettings(document.getElementById('tools'),{quality,onChange(){if(typeof updateInstructions==='function')updateInstructions();}});
 const steeringWheel=mountSteeringWheel({showPedals:true});
 const useCampusWheel=()=>driveSettings.getSettings().campus==='wheel';
 function disposeCarCockpit(){if(!carCockpit)return;scene.remove(carCockpit.group);carCockpit.dispose();carCockpit=null;}

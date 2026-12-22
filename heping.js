@@ -192,7 +192,7 @@ async function start(){
  window.addEventListener('campus-developer-dialog',()=>stop());
 
  let carCockpit=null;
- const driveSettings=mountDriveSettings($('tools'));
+ const driveSettings=mountDriveSettings($('tools'),{quality});
  const steeringWheel=mountSteeringWheel({showPedals:true});
  const useCampusWheel=()=>driveSettings.getSettings().campus==='wheel';
  function disposeCarCockpit(){if(!carCockpit)return;scene.remove(carCockpit.group);carCockpit.dispose();carCockpit=null;}

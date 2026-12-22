@@ -13,6 +13,7 @@
   - 平板（觸控且螢幕短邊 ≥ 700）解析度上限 1.5 → 2 倍、燕巢陰影圖 1024 → 2048；從 1.5 倍開始，跑得動自動升。手機維持 1.5，和平與開車頁的桌機維持 1.5。
   - 降解析度沒有讓畫面變快（瓶頸是繪製數量，或低耗電模式鎖 30 fps）就還原，不再停在 0.75 倍；舊的記憶值換鍵名後失效。`?quality=high` 可固定最高。
   - 路面紋理 anisotropy 2 → 8。
+  - 「⚙ 設定」新增畫質選單（使用者建議）：自動／高（原生最多 2 倍、陰影圖 2048）／中（1.5 倍、1024）／低（1 倍、關陰影），立即套用，三頁共用 localStorage `nknu-quality-mode`；手機選「高」也可到 2 倍。
 - 測試：新增 `tests/adaptive-quality.mjs`。`tests/drive-cockpit-browser.mjs` 在修改前就失敗（sedan cockpit `ready:false`），未處理。
   - 同樣是修改前就有、未處理：`onboarding-browser` 卡在事件卡 YC_02 蓋住新手教學的「開始探索」按鈕；`drive-route-browser` 在雲端軟體繪圖下「autopilot did not stop at red」（可能與低幀率有關，未查明）。
 - 待確認：iPad 實機的載入秒數、流暢度與畫質。

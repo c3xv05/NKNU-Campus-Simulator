@@ -1043,7 +1043,7 @@ if ($('laneButton')) $('laneButton').onclick = () => { if (started && !car.passe
 try { if (sessionStorage.getItem('nknu-drive-lanekeep') === '0') car.laneKeep = false; } catch {}
 if ($('exitButton')) $('exitButton').onclick = exitToCampus;
 const hudToolsEl = document.querySelector('#hud .hud-tools') || $('hud');
-const driveSettings = mountDriveSettings(hudToolsEl);
+const driveSettings = mountDriveSettings(hudToolsEl, { quality });
 const steeringWheel = mountSteeringWheel({ showPedals: false });
 const useHighwayWheel = () => started && !car.done && !car.passenger && !car.spec?.scooter && !car.autopilot && driveSettings.getSettings().highway === 'wheel';
 $('minimap').onclick = () => toggleMinimapMode();

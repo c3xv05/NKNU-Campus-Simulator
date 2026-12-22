@@ -103,7 +103,8 @@ function wrapAngleDelta(delta) {
   return d;
 }
 
-export function mountDriveSettings(container, { onChange } = {}) {
+// quality: the page's mountAdaptiveQuality() handle; adds the 畫質 choice (saved for all three pages).
+export function mountDriveSettings(container, { onChange, quality } = {}) {
   if (!document.getElementById('driveSettingsStyle')) {
     const style = document.createElement('style');
     style.id = 'driveSettingsStyle';
@@ -115,6 +116,15 @@ export function mountDriveSettings(container, { onChange } = {}) {
   details.innerHTML =
     `<summary>⚙ 設定</summary>` +
     `<div class="ds-body">` +
+      (quality ? `<label>畫質` +
+        `<select id="settingQuality">` +
+          `<option value="auto">自動（建議）</option>` +
+          `<option value="high">高：最清晰</option>` +
+          `<option value="medium">中</option>` +
+          `<option value="low">低：省電、最順</option>` +
+        `</select>` +
+      `</label>` +
+      `<p class="ds-note" id="qualityNow"></p>` : '') +
       `<label>校內開車操作` +
         `<select id="settingCampusDrive">` +
           `<option value="keys">按鍵／搖桿（預設）</option>` +
@@ -130,6 +140,21 @@ export function mountDriveSettings(container, { onChange } = {}) {
       `<p class="ds-note">設定於燕巢、和平與校際路程間自動同步；已啟用高速轉向柔和化與跟隨鏡頭強化。</p>` +
     `</div>`;
   container.append(details);
+
+  if (quality) {
+    const sel = details.querySelector('#settingQuality'), now = details.querySelector('#qualityNow');
+    const refresh = () => {
+      const { mode, ratio, shadows } = quality.state();
+      sel.value = mode === 'test' ? 'auto' : mode;
+      const text = `目前解析度 ${+ratio.toFixed(2)} 倍` + (shadows === null ? '' : `，陰影${shadows ? '開' : '關'}`);
+      if (now.textContent !== text) now.textContent = text;
+    };
+    sel.addEventListener('change', () => { quality.setMode(sel.value); refresh(); });
+    refresh();
+    // 自動模式會隨時調整，選單打開時每秒更新一次。
+    let timer = 0;
+    details.addEventListener('toggle', () => { clearInterval(timer); if (details.open) { refresh(); timer = setInterval(refresh, 1000); } });
+  }
 
   const selCampus = details.querySelector('#settingCampusDrive');
   const selHighway = details.querySelector('#settingHighwayDrive');
