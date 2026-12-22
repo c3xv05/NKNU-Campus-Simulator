@@ -1,7 +1,7 @@
 // Pure checks for the 燕巢 ⇄ 和平 routes (routes/<id>/route.json, drive-world.js): the highway, and
 // the surface route via 民族路 (user 2026-12-04/05; cars and scooters, no freeway).
 import {readFileSync} from 'node:fs';
-import {laneOffsets,createRoute,signalPhase} from '../drive-world.js';
+import {laneOffsets,createRoute,signalPhase,pierColumns} from '../drive-world.js';
 import {indexLandmarks} from '../drive-landmarks.js';
 import {CAMPUSES,ROUTES,routeAllows,gateSide,toCampus} from '../campus-link.js';
 const assert=(ok,msg)=>{if(!ok)throw new Error(msg);};
@@ -532,5 +532,24 @@ assert(net.roads.filter(r=>!r.full&&r.strip.kind!=='bypass').every(r=>!r.allows.
       assert(au+3.4<(p.u>0?f.ownA:f.oppA)+0.6,`ramp ${q.way} stands on a lane at ${p.s.toFixed(0)}: ${(au+3.4).toFixed(1)} vs ${(p.u>0?f.ownA:f.oppA).toFixed(1)}`);
     }
   }
+}
+// 國10 stands on columns above 國10下 (user 2026-12-22): on the planted island or beside the road, never on a lane or in a junction
+{
+  const hw=net.byId.highway,nr=net.byId['surface-n10'],at=[];
+  for(let i=0;i<hw.n-1;i++){
+    if(hw.flags.noPier[i]||hw.flags.skipSurface[i]||(hw.shadow&&hw.shadow[i])||(hw.s[i]%30)>=hw.s[i+1]-hw.s[i])continue;
+    const p=nr.project(hw.x[i],hw.z[i],null);
+    if(p.s<7050||p.s>16300||Math.abs(p.u)>40||hw.y[i]-nr.frame(p.s).y<4)continue;
+    const cols=pierColumns(hw,i,hw.cs.left[i],hw.cs.outer[i],hw.cs.opp[i]>0.5,net.onLowerRoad);
+    if(cols.length)at.push(p.s);
+    for(const u of cols){
+      const [x,z]=hw.point(i,u),q=nr.project(x,z,p.s),f=nr.frame(q.s),half=(q.u>=0?f.island:f.islandOpp)/2;
+      const onIsland=Math.abs(q.u)<half-1&&!f.box,beside=q.u>f.outer+1||q.u<f.left-1;
+      assert(onIsland||beside,`國10 column on 國10下 at ${q.s.toFixed(0)} u ${q.u.toFixed(1)}`);
+    }
+  }
+  at.sort((a,b)=>a-b);
+  assert(at.length>220,'國10 columns above 國10下: '+at.length);
+  for(let k=1;k<at.length;k++)if(at[k]<11300||at[k-1]>12650)assert(at[k]-at[k-1]<110,`國10 without columns ${at[k-1].toFixed(0)}-${at[k].toFixed(0)}`);
 }
 console.log('drive-route: ok highway',Math.round(route.length),'m; highway-north',Math.round(nr.length),'m; surface',Math.round(sr.length),'m',sr.signals.length,'signals; surface-n10',Math.round(n10.length),'m',n10.signals.length,'signals');

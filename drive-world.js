@@ -829,16 +829,34 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
   for (let i = i0; i < i1; i++) {
     if (f.noPier[i] || skipSurf(i) || dO[i] - dL[i] < 4.5 || clr(i) < DECK + 1.2 || (r.s[i] % PIER_SPACING) >= (r.s[i + 1] - r.s[i])) continue;
     const yaw = Math.atan2(r.tx[i], r.tz[i]);
-    const cols = twoWay(i) ? [(cs.ownA[i] + dO[i]) / 2, -(cs.oppA[i] + Math.abs(dL[i])) / 2] : [(dL[i] + dO[i]) / 2];
     const [cx, cz] = r.point(i, (dL[i] + dO[i]) / 2);
-    if (opt.avoidPier && opt.avoidPier(cx, cz, Y[i])) continue;
+    const cols = pierColumns(r, i, dL[i], dO[i], twoWay(i), opt.avoidPier);
+    if (!cols.length) continue;
     for (const u of cols) {
       const [px, pz] = r.point(i, u);
-      if (opt.avoidPier && opt.avoidPier(px, pz, Y[i])) continue;
-      inst.piers.push([px - ox, GY[i], pz - oz, yaw, 1.5, clr(i) - DECK, 1.5]);
+      inst.piers.push([px - ox, GY[i] - 0.4, pz - oz, yaw, 1.5, clr(i) - DECK + 0.4, 1.5]);
     }
     inst.piers.push([cx - ox, Y[i] - DECK - 0.8, cz - oz, yaw, (dO[i] - dL[i]) * 0.8, 0.8, 1.8]);
   }
+}
+
+// Lateral positions of the columns under a deck at sample i. A column that would stand on a road below
+// moves sideways under the deck (user 2026-12-22: 國10下 — onto the planted island, never on a lane);
+// where the deck's middle is above a road the cross-beam needs a column on both sides.
+export function pierColumns(r, i, left, outer, twoWay, avoid = null) {
+  const cs = r.cs, want = twoWay ? [(cs.ownA[i] + outer) / 2, -(cs.oppA[i] - left) / 2] : [(left + outer) / 2];
+  if (!avoid) return want;
+  const bad = u => { const [px, pz] = r.point(i, u); return avoid(px, pz, r.y[i]); };
+  const midBad = bad((left + outer) / 2);
+  const cols = [];
+  for (const u of want) {
+    for (let k = 0; k <= 12; k++) {      // 0, 1 m inward, 1 m outward, 2 m inward ... 6 m
+      const c = u - Math.sign(u || 1) * (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (twoWay ? 1 : 0);
+      if (c < left + 1.2 || c > outer - 1.2 || (twoWay && Math.abs(c) < 2) || bad(c)) continue;
+      cols.push(c); break;
+    }
+  }
+  return midBad && (cols.length < 2) ? [] : cols;
 }
 
 // 機車專用道 beside an urban overpass (route.json scooterPaths): its own strip at offset u(i),

@@ -139,6 +139,9 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
     const p = r.project(x, z, r.s[i]);
     return { s: p.s, u: p.u, f: r.frame(Math.max(0, Math.min(r.length, p.s))) };
   }
+  // room for a viaduct column (1.5 m) on a road's planted island, clear of its kerb, junctions and ramp openings
+  const onIsland = (r, f, u) => f.island > 0.6 && Math.abs(u) < islandHalf(f, u) - 1.2 &&
+    [-2, -1, 0, 1, 2].every(k => !r.flags.box[Math.max(0, Math.min(r.n - 1, f.i + k))]);
   const isHighwayId = id => id === 'highway' || id === 'highway-north';
 
   // --- singleRoute mode (Plan B, user 2026-12-12): render only one main route at a time ------
@@ -395,6 +398,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       for (const [ri, [i]] of near) {
         const r = roads[ri], { s, u, f } = locate(r, px, pz, i);
         if (s < -1 || s > r.length + 1 || f.y >= py - 2.5) continue;
+        if (onIsland(r, f, u)) continue;
         if (u >= f.left - f.sidewalk - 1.2 && u <= f.outer + f.sidewalk + 1.2) return true;
       }
       return false;
@@ -1382,6 +1386,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
     for (const [ri, [i]] of near) {
       const r = roads[ri], { s, u, f } = locate(r, px, pz, i);
       if (s < -1 || s > r.length + 1 || f.y >= py - 2.5) continue;
+      if (onIsland(r, f, u)) continue;
       if (u >= f.left - f.sidewalk - 1.2 && u <= f.outer + f.sidewalk + 1.2) return true;
     }
     return false;
