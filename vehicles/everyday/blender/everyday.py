@@ -50,4 +50,11 @@ M = dict(
     cab=cabin((.47, .70, .70, .60, .72), (.28, .78, .73, .60, .97), (.08, .80, .75, .57, 1.125), (-.12, .80, .78, .54, 1.16), (-.36, .75, .82, .48, 1.09), (-.60, .64, .82, .42, .97), (-.82, .54, .80, .36, .85)),
     ws=(.42, .075), rw=None, side=(.33, -.20, None, None), grille='super', lamp='blade', tail='slim', wing=True, scoop=True, louvre=True),
 )[ID]
+# Cabin colours match the first-person cabins (vehicles/cabin/everyday-cabin.js CABIN_THEMES):
+# dash top, lower dash and doors, seat centre, bolsters, trim insert, roof lining.
+M['inside'] = dict(
+  sedan=('4a4541', 'c9bca6', 'cdc1ad', 'b9ab95', '7d5a41', 'd3ccbf'), ev=('59646a', 'cfd1cc', 'd9d8d2', 'b7bdbb', '94a3a3', 'dadad5'),
+  cross=('3f4546', '94786a', '9b7f71', '4a4e4f', 'a9acaa', 'c8c3ba'), suv=('4b4e4a', '8f927f', 'b7a88d', '6f7365', 'a48f74', 'cbc6b8'),
+  gt=('35332f', '8d6a53', '94765f', '7a5d4a', '8b8c8b', '4a443e'), coupe=('2e3338', '53667a', '5c7086', '30363c', '1b1d20', '3c4248'),
+  super=('2b2a2c', '6d4245', '754a4c', '2c2b2d', '1b1d20', '38363a'))[ID]
 build(ID, M, OUT, SHOTS, SAMPLES)

@@ -12,4 +12,4 @@ python3.13 -m venv venv && ./venv/bin/pip install -r vehicles/blender/requiremen
 - 真的開窗洞：玻璃後面有座椅、儀表台、方向盤。門縫、把手、後照鏡、頭尾燈、水箱罩、輪圈各款不同。
 - 建車程式在 `vehicles/blender/carbuild.py`，與 `vehicles/limited/` 共用；改它之後兩邊都要檢查。
 - 布林運算偶爾會吃掉整片車頂或車身；`carkit.py` 的 `boolean()` 會檢查並自動微調重試（輸出 `RETRY` 屬正常）。改參數後仍要看圖。
-- 第一人稱沿用 `drive-cockpit.js`。
+- 第一人稱：儀表在 `drive-cockpit.js`，內裝在 `vehicles/cabin/everyday-cabin.js`。車室配色（`everyday.py` 的 `M['inside']`）與 `CABIN_THEMES` 相同，要一起改。
