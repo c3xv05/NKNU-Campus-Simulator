@@ -7,6 +7,9 @@
 // who may drive it, where it parks and whether it may leave the campus gate. Until those are decided it
 // is a developer-limited car that stays on campus (campusOnly).
 
+import { createZxScreen, createZxEngine, createZxConsole } from './zx-screens.js';
+import { finishZxMaterials } from './zx-materials.js';
+
 const KMH = 1 / 3.6;
 const GLB_URL = new URL('./ZX.glb', import.meta.url).href;
 
@@ -23,6 +26,7 @@ export const ZX_SPEC = {
 const MODEL_YAW = Math.PI / 2;
 // steering-wheel column axis in the glTF frame (the wheel's face normal toward the driver)
 const COLUMN_AXIS = [-Math.cos(0.38), Math.sin(0.38), 0];
+const LEVER_TILT = 0.42;   // about the car's lateral axis, glTF frame
 const WHEEL_RATIO = 5.2;   // steering-wheel turns per front-wheel angle
 // scissor doors: Blender opens them with Euler YXZ (x = -s*9 deg, y = 80 deg) about the hinge; in the glTF
 // frame that is Rx(x) * Rz(-y). Opening takes 1.2 s (user 2026-12-13).
@@ -63,7 +67,7 @@ export function buildZxMesh(THREE, spec = ZX_SPEC) {
   // headlight material placeholder until the model arrives (the driving code sets its emissive intensity)
   const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf6f4ee, emissiveIntensity: 0.4 });
   const frontPivots = [], spinMeshes = [];
-  const state = { roofOn: true, roof: 0, roofRig: null, roofParts: [], steeringWheel: null, axis: new THREE.Vector3(...COLUMN_AXIS).normalize(),
+  const state = { engine: createZxEngine(), screen: null, screenAge: 1, console: null, lever: null, trip: 0, setDaylight: null, roofOn: true, roof: 0, roofRig: null, roofParts: [], steeringWheel: null, axis: new THREE.Vector3(...COLUMN_AXIS).normalize(),
     doors: { L: { node: null, open: 0, target: 0, side: 1 }, R: { node: null, open: 0, target: 0, side: -1 } } };
   const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
   const poseRoof = () => {
@@ -86,6 +90,24 @@ export function buildZxMesh(THREE, spec = ZX_SPEC) {
     onStep(car) {
       if (state.steeringWheel) state.steeringWheel.quaternion.setFromAxisAngle(state.axis, (car.steer || 0) * WHEEL_RATIO);
     },
+    // live wide screen; the driving loop calls this every frame with what the car is doing
+    updateScreen(s, dt) {
+      state.engine.step(s.kmh, dt);
+      state.trip += Math.abs(s.kmh) * KMH * dt;
+      if (state.lever) {   // the shift lever follows the gear: R forward, P/N upright, D back
+        const goal = state.engine.label === 'R' ? -LEVER_TILT : state.engine.label === 'P' ? 0 : LEVER_TILT;
+        state.lever.rotation.z += (goal - state.lever.rotation.z) * (1 - Math.exp(-dt * 10));
+      }
+      state.setDaylight?.(s.daylight);
+      state.screenAge += dt;
+      if (!state.screen || state.screenAge < (s.firstPerson ? 0.08 : 0.5)) return;
+      state.screenAge = 0;
+      const now = { ...s, gear: state.engine.label, rpm: state.engine.rpm, roofOn: state.roofOn, roof: state.roof, trip: state.trip,
+        doorL: state.doors.L.open > 0.02, doorR: state.doors.R.open > 0.02 };
+      state.screen.draw(now);
+      state.console?.draw(now);
+    },
+    setDaylight: day => state.setDaylight?.(day),
     setDoor(tag, open) { state.doors[tag].target = open ? 1 : 0; },
     doorOpen: tag => state.doors[tag].open,
     tickDoors(dt) {
@@ -138,6 +160,23 @@ export function buildZxMesh(THREE, spec = ZX_SPEC) {
         if (m.name === 'ZX_led' && !lit.has(m)) { lit.add(m); g.userData.headMat = m; }
       }
     });
+
+    state.setDaylight = finishZxMaterials(THREE, model);
+    state.screen = createZxScreen(THREE);
+    model.traverse(o => {
+      if (!o.isMesh || o.material.name !== 'ZX_screen_wide') return;
+      o.material.map = o.material.emissiveMap = state.screen.texture;
+      o.material.color.set(0x404040); o.material.emissive.set(0xffffff); o.material.emissiveIntensity = 0.95;
+      o.material.needsUpdate = true;
+    });
+    model.traverse(o => {
+      if (!o.isMesh || o.material.name !== 'ZX_console_atlas' || !o.material.map) return;
+      state.console ??= createZxConsole(THREE, o.material.map.image);
+      o.material.map = o.material.emissiveMap = state.console.texture;
+    });
+    state.console?.draw({ roof: 0, roofOn: true, trip: 0, daylight: 1, rpm: 0 });
+    state.lever = model.getObjectByName('ZX_shift_lever');
+    state.screen.draw({ kmh: 0, gear: 'P', rpm: 0, hour: 0, x: 0, z: 0, heading: 0, roads: [], gateDistance: null, roofOn: true });
 
     const byName = name => model.getObjectByName(name);
     // wheels: steer pivots (front) around a spinner, calipers steer but do not spin

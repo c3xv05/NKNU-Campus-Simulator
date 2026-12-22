@@ -7,7 +7,7 @@
 // where it leaves its own road onto it (drive.js): this is how a driver leaves the freeway at an
 // interchange onto a surface road and back. Junction legs, lanes and heights stay MODEL APPROXIMATIONS.
 
-import { createRoute } from './drive-world.js';
+import { createRoute, islandHalf, laneOffsets } from './drive-world.js';
 
 // a junction shared by two crossing routes: green 32 s, yellow 3 s, red 35 s (green never overlaps)
 const CROSS_SPLIT = [32, 3, 35];
@@ -163,7 +163,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       return out;
     };
     const onPaved = (f, u, pad = 0) => {
-      if (f.island > 0.6) { const au = Math.abs(u); return au >= f.island / 2 - pad && au <= f.outer + pad; }
+      if (f.island > 0.6) { const au = Math.abs(u); return au >= islandHalf(f, u) - pad && au <= (u >= 0 ? f.outer : -f.left) + pad; }
       return u >= f.left - pad && u <= f.outer + pad;
     };
     for (const Q of mainRoutes) Q.gores = [];
@@ -246,7 +246,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
               const pf = fromQ.project(st.x[i], st.z[i], hF); hF = pf.s;
               const ff = fromQ.frame(Math.max(0, Math.min(fromQ.length, pf.s)));
               if (ff.island > 0.6) {
-                const maxInner = Math.max(minU, ff.ownA + 1.2);
+                const maxInner = Math.max(minU, (sg > 0 ? ff.ownA : ff.oppA) + 1.2);
                 if (Math.abs(wantU) > maxInner) wantU = sg * maxInner;
               }
             }
@@ -341,7 +341,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
             if (u - stripHalf <= f.left + 1.8 && u + stripHalf >= f.left - 1.8) {
               for (let k = Math.max(0, qi - 4); k <= Math.min(Q.n - 1, qi + 4); k++) Q.flags.noRailL[k] = 1;
             }
-            if (f.island > 0.6 && Math.abs(u) < f.island / 2 + stripHalf + 0.8 && Math.abs(u) > f.island / 2 - 4.5) {
+            if (f.island > 0.6 && Math.abs(u) < islandHalf(f, u) + stripHalf + 0.8 && Math.abs(u) > islandHalf(f, u) - 4.5) {
               for (let k = Math.max(0, qi - 3); k <= Math.min(Q.n - 1, qi + 3); k++) { if (!Q.flags.box[k]) Q.flags.rampBox[k] = 1; Q.flags.box[k] = 1; }
             }
           }
@@ -408,7 +408,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
         if (s < -0.5 || s > r.length + 0.5) continue;
         const [a, b] = extent(f);
         if (u < a + margin || u > b - margin) continue;
-        if (f.island > 0.6 && (!f.box || f.rampBox) && Math.abs(u) < f.island / 2 + margin) continue;
+        if (f.island > 0.6 && (!f.box || f.rampBox) && Math.abs(u) < islandHalf(f, u) + margin) continue;
         if (y !== null && Math.abs(r.heightAt(Math.max(0, Math.min(r.length, s)), u) - y) > dy) continue;
         out.push({ road: r, s, u, f, d: Math.abs(u) });
       }
@@ -430,7 +430,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
   // --- Unified World (user 2026-12-13): all main routes + interchanges in ONE world ----------
   const mainRoutes = roads.filter(r => r.full);
   const onPaved = (f, u, pad = 0) => {
-    if (f.island > 0.6) { const au = Math.abs(u); return au >= f.island / 2 - pad && au <= f.outer + pad; }
+    if (f.island > 0.6) { const au = Math.abs(u); return au >= islandHalf(f, u) - pad && au <= (u >= 0 ? f.outer : -f.left) + pad; }
     return u >= f.left - pad && u <= f.outer + pad;
   };
   for (const Q of mainRoutes) { Q.gores = []; Q.switchZones = []; }
@@ -444,10 +444,18 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       const p = Q.project(st.x[i], st.z[i], hint), f = Q.frame(Math.max(0, Math.min(Q.length, p.s)));
       if (Math.abs(st.y[i] - f.y) > 0.4) return p.s;
       const half = Math.max(-st.cs.left[i], st.cs.outer[i]), sg = p.u >= 0 ? 1 : -1;
-      const inner = f.island > 0.6 ? Math.max(f.ownA, f.island / 2) : f.opp > 0.5 ? Math.max(0, f.ownA) : -f.outer * sg;
-      const lo = sg > 0 ? inner : -f.outer, hi = sg > 0 ? f.outer : -inner;   // the own side (or whole road)
+      const inner = f.island > 0.6 ? Math.max(sg > 0 ? f.ownA : f.oppA, islandHalf(f, p.u)) : f.opp > 0.5 ? Math.max(0, f.ownA) : -f.outer * sg;
+      const lo = sg > 0 ? inner : f.left, hi = sg > 0 ? f.outer : -inner;   // the own side (or whole road)
       const a = Math.min(lo + half, (lo + hi) / 2), b = Math.max(hi - half, (lo + hi) / 2);
-      const want = Math.max(a, Math.min(b, p.u));
+      // where a lane serves the ramp (route.json carriageways) the ramp runs on that lane's centre,
+      // and on along the same line while the lane opens or closes beside it
+      const zone = f.cw ? Q.rampLanes.find(r => st.strip.ways.includes(r.way)) : null;
+      let want = Math.max(a, Math.min(b, p.u));
+      if (zone) {
+        const end = zone.kind === 'enter' ? zone.s1 : zone.s0, mid = (zone.s0 + zone.s1) / 2;   // the ramp's end of that lane
+        const lanes = laneOffsets(Q.frame(end + (mid - end) * 0.1), sg).length;
+        want = sg * ((sg > 0 ? f.ownB : f.oppB) - (lanes - 0.5) * f.laneW);
+      }
       if (Math.abs(want - p.u) < 0.05) return p.s;
       const u = p.u + (want - p.u) * w;
       st.x[i] = f.x - f.tz * u; st.z[i] = f.z + f.tx * u; moved = true;
@@ -565,7 +573,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
             const pf = fromQ.project(st.x[i], st.z[i], hF); hF = pf.s;
             const ff = fromQ.frame(Math.max(0, Math.min(fromQ.length, pf.s)));
             if (ff.island > 0.6) {
-              const maxInner = Math.max(minU, ff.ownA + 1.2);
+              const maxInner = Math.max(minU, (sg > 0 ? ff.ownA : ff.oppA) + 1.2);
               if (Math.abs(wantU) > maxInner) wantU = sg * maxInner;
             }
           }
@@ -676,7 +684,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
           if (u - rHalf <= f.left + 1.5 && u + rHalf >= f.left - 3.0) {
             for (let m = Math.max(0, qiF - 4); m <= Math.min(Q.n - 1, qiF + 4); m++) Q.flags.noRailL[m] = 1;
           }
-          if (f.island > 0.6 && Math.abs(u) < f.island / 2 + rHalf + 1.0) {
+          if (f.island > 0.6 && Math.abs(u) < islandHalf(f, u) + rHalf + 1.0) {
             for (let m = Math.max(0, qiF - 3); m <= Math.min(Q.n - 1, qiF + 3); m++) { Q.flags.box[m] = 1; Q.flags.rampBox[m] = 0; }
           }
           if (R.cs.island[i] > 0.6) {
@@ -742,7 +750,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
         let lo = Infinity, hi = -Infinity;
         for (let i = k0; i >= 0 && i < st.n; i += step) {
           const { s, u, f } = locate(Q, st.x[i], st.z[i], k);
-          if (s < 0 || s > Q.length || !(f.island > 0.6) || Math.abs(u) > f.island / 2 || Math.abs(st.y[i] - f.y) > 1.5) break;
+          if (s < 0 || s > Q.length || !(f.island > 0.6) || Math.abs(u) > islandHalf(f, u) || Math.abs(st.y[i] - f.y) > 1.5) break;
           lo = Math.min(lo, s); hi = Math.max(hi, s);
         }
         if (hi - lo < 4) continue;
@@ -902,7 +910,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
         if (sy >= f.y - 1.0 && u >= f.left - stripHalf - 2.5 && u <= f.outer + stripHalf + 2.5) st.flags.noPier[i] = 1;
         if (dy >= 3.0 || u < f.left - stripHalf - 4 || u > f.outer + stripHalf + 4) continue;
         if (u >= f.left - stripHalf * 0.5 && u <= f.outer + stripHalf * 0.5) st.flags.noMedian[i] = 1;
-        const onIsland = f.island > 0.6 && !f.box && Math.abs(u) < f.island / 2 - 0.5;
+        const onIsland = f.island > 0.6 && !f.box && Math.abs(u) < islandHalf(f, u) - 0.5;
         if (st.switchRamp) {
           if ((i <= st.iLeave || i >= st.iJoin) && dy < 0.15 && onPaved(f, u, -0.4)) {
             st.flags.skipSurface[i] = 1;
@@ -922,7 +930,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
             if (u - stripHalf <= f.left + 1.8 && u + stripHalf >= f.left - 1.8) {
               for (let m = Math.max(0, qiF - 4); m <= Math.min(Q.n - 1, qiF + 4); m++) Q.flags.noRailL[m] = 1;
             }
-            if (f.island > 0.6 && Math.abs(u) < f.island / 2 + stripHalf + 0.8 && Math.abs(u) > f.island / 2 - 4.5) {
+            if (f.island > 0.6 && Math.abs(u) < islandHalf(f, u) + stripHalf + 0.8 && Math.abs(u) > islandHalf(f, u) - 4.5) {
               for (let m = Math.max(0, qiF - 3); m <= Math.min(Q.n - 1, qiF + 3); m++) { if (!Q.flags.box[m]) Q.flags.rampBox[m] = 1; Q.flags.box[m] = 1; }
             }
           }
@@ -1004,7 +1012,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       const curL = keepOppHalf ? Math.max(0, R.drawLeft[i]) : R.drawLeft[i], curO = R.drawOuter[i];
       const uA = uC + curL * cosT, uB = uC + curO * cosT;
       const uMin = Math.min(uA, uB), uMax = Math.max(uA, uB);
-      const onIsland = fM.island > 0.6 && !fM.box && Math.abs(uC) < fM.island / 2 - 0.3;
+      const onIsland = fM.island > 0.6 && !fM.box && Math.abs(uC) < islandHalf(fM, uC) - 0.3;
       if (onIsland) return false;
       const same1LRamp = !R.switchRamp && !R.full && M.full && Math.round(M.lanes[fM.i]) <= 1 && Math.round(R.lanes[i]) <= 1 && Math.abs(uC) < 1.8;
       const tol = (R.switchRamp || R.full) ? 0.12 : (same1LRamp ? 1.85 : 0.65);
@@ -1389,7 +1397,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       if (s < -0.5 || s > r.length + 0.5) continue;
       const [a, b] = extent(f);
       if (u < a + margin || u > b - margin) continue;
-      if (f.island > 0.6 && (!f.box || f.rampBox) && Math.abs(u) < f.island / 2 + margin) continue;   // on the planted median island
+      if (f.island > 0.6 && (!f.box || f.rampBox) && Math.abs(u) < islandHalf(f, u) + margin) continue;   // on the planted median island
       if (y !== null && Math.abs(r.heightAt(Math.max(0, Math.min(r.length, s)), u) - y) > dy) continue;
       out.push({ road: r, s, u, f, d: Math.abs(u) });
     }
