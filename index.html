@@ -94,7 +94,7 @@ import {createLandscapeLayout,addLandscape} from './landscape.js';
 import {coverAt} from './landcover.js';
 import {setupCampusMap} from './map.js';
 import {attachMapGestures} from './map-gestures.js';
-import {roadLabels} from './road-names.js';
+import {roadLabels,roadName} from './road-names.js';
 import {buildRoomIndex,prepareIndex,searchRooms,roomSpot,findRoom} from './room-search.js';
 import {createDayNight,formatHour} from './day-night.js';
 import {mountStoryEvents} from './campus-events.js';
@@ -789,7 +789,7 @@ function spawnSuperTruck(){spawnLimitedCar('super-truck');}
 window.addEventListener('campus-developer-auth',()=>{if(isDeveloper())return;if(drivingCar&&(drivingCar.secret?!lakeGarage.canDrive(drivingCar):drivingCar.spec.limited))exitCar();garageCars.removeLimited();});
 // Plan A thumb-arc action pad (shared with Heping via action-pad.js); ride/speed live in it on touch screens.
 // ZX folding roof (T key, or the 敞篷 button on touch screens): the roof folds behind the seats in 3 s, at any speed
-function toggleCarRoof(){const u=drivingCar?.mesh.userData;if(!active||!u?.setRoof)return;const on=u.setRoof(!u.zx.roofOn);showToast(on?'ZX 車頂關上中…':'ZX 敞篷：車頂收進座椅後方…',1600);}
+let zxMapRoads=null;function toggleCarRoof(){const u=drivingCar?.mesh.userData;if(!active||!u?.setRoof)return;const on=u.setRoof(!u.zx.roofOn);showToast(on?'ZX 車頂關上中…':'ZX 敞篷：車頂收進座椅後方…',1600);}
 const actionPad=mountActionPad(document.getElementById('touchright'),{jump,run:toggleRun,act:()=>{if(active)interact();},ride:()=>{if(active&&!aerial.enabled)toggleRide();},roof:toggleCarRoof});actionPad.setMode('walk');
 mountMobileHud({tools:document.getElementById('tools'),touchRight:document.getElementById('touchright'),mobileControls:[],travelMenu:document.getElementById('travelMenu')});
 function movePlayer(dx,dz,radius){
@@ -1024,7 +1024,8 @@ function frame(now){
  // Campus name boards would show through walls from an interior eye view.
  const indoorEye=(view.indoor&&firstPerson())||lakeGarage.underground(player.position.x,player.position.z,player.position.y);for(const label of labelMeshes)label.visible=!indoorEye&&Math.hypot(label.position.x-viewCenter.x,label.position.z-viewCenter.z)<110;
  if(active&&!tour.active&&!photoMode.active)updateIndoorView();
- for(const c of garageCars.cars)c.mesh.userData.tickDoors?.(dt);
+ for(const c of garageCars.cars){c.mesh.userData.tickDoors?.(dt);c.mesh.userData.setDaylight?.(dayNight.state.daylight);}
+ if(drivingCar?.mesh.userData.updateScreen){const p=player.position,road=roadNetwork.nearest(p.x,p.z,true),id=road&&road.d<road.width?road.segment.route.osm:null,named=id&&roadName(id);drivingCar.mesh.userData.updateScreen({kmh:motion.speed*3.6,daylight:dayNight.state.daylight,hour:dayNight.hour(),x:p.x,z:p.z,heading:drivingCar.yaw,roads:zxMapRoads??=[...new Set(roadNetwork.segments.map(s=>s.route))].filter(r=>!r.style.path),roadId:id,roadName:named&&!named.startsWith('未命名')?named:'',gateDistance:Math.hypot(p.x+268.2,p.z-525.5),firstPerson:view.first},dt);}
  const eye=firstPerson()&&!photoMode.active,inCarCockpit=!!drivingCar&&eye,ownCabin=!!drivingCar?.spec.ownCockpit;avatar.group.visible=!eye&&(!drivingCar||ownCabin)&&(!photoMode.active||photoMode.state.showAvatar);
  if(ownCabin)avatar.setSeated(true);avatar.backpack.visible=!avatar.isSeated();   // ZX: the driver stays visible in the seat (open roof, glass)
  avatar.group.position.set(ownCabin?ZX_SEAT[0]:0,avatar.isSeated()?-.6:0,ownCabin?ZX_SEAT[2]:0);
