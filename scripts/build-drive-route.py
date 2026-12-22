@@ -83,20 +83,22 @@ RULES = {
 # edge, so the inner lane opens and closes on the inner side. Read from the orthophoto unrolled along
 # the route; moved outward beside the climbing ramps so that no ramp stands on the lanes (model).
 # Whether the inner lane runs on where the 國10 deck hides the road was confirmed by the user, not seen in the photo.
-# None = the general cross-section there. `ramp`: the innermost lane serves a 國10 ramp (s0 -> s1 in
+# None = the general outer edge there (OSM lines; between two None entries it is followed all the way).
+# 6.7-11.0 km and 13.1-16.4 km (user 2026-12-22, "the other stretches too"): the photo shows the same
+# inner + middle + slow lane each way and no ramps; the third lane is taken from the island. `ramp`: the innermost lane serves a 國10 ramp (s0 -> s1 in
 # travel order; enter = towards the freeway, exit = coming off it).
 CARRIAGEWAYS = {'surface-n10': {
-    'own': [(11028, None, 2), (11100, 26.6, 3), (11190, 28.6, 3), (11212, 28.8, 3), (11254, 28.9, 2), (11440, 28.8, 2),
+    'own': [(6656, None, 2), (6716, None, 3), (11028, None, 3), (11100, 26.6, 3), (11190, 28.6, 3), (11212, 28.8, 3), (11254, 28.9, 2), (11440, 28.8, 2),
             (11478, 28.7, 3), (11600, 28.2, 3), (11680, 27.2, 3), (11730, 24.9, 4), (11800, 20.7, 4), (11868, 16.6, 4),
             (11904, 15.2, 3), (11990, 14.8, 3), (12092, 15.4, 3), (12128, 16.2, 3), (12200, 17.6, 3), (12250, 19.9, 3),
             (12300, 22.5, 3), (12350, 25.3, 3), (12400, 28.0, 3), (12450, 30.6, 3), (12494, 33.5, 3), (12537, 36.4, 2),
             (12560, 37.2, 2), (12610, 36.6, 2), (12690, 35.6, 2), (12735, 33.2, 2), (12780, 31.4, 3), (12850, 29.8, 3),
-            (12984, 27.1, 3), (13020, 26.0, 3), (13084, None, 2)],
-    'opp': [(11028, None, 2), (11100, 26.2, 3), (11200, 29.0, 3), (11295, 31.6, 3), (11340, 31.4, 2), (11445, 30.7, 2),
+            (12984, 27.1, 3), (13020, 26.0, 3), (13084, None, 3), (16428, None, 3), (16488, None, 2)],
+    'opp': [(6656, None, 2), (6716, None, 3), (11028, None, 3), (11100, 26.2, 3), (11200, 29.0, 3), (11295, 31.6, 3), (11340, 31.4, 2), (11445, 30.7, 2),
             (11488, 30.4, 3), (11600, 31.2, 3), (11700, 34.0, 3), (11770, 37.0, 3), (11810, 38.6, 4), (11860, 40.0, 4),
             (11912, 43.6, 5), (12050, 43.2, 5), (12130, 42.0, 5), (12200, 39.3, 5), (12250, 36.5, 5), (12300, 33.5, 5),
             (12370, 32.0, 5), (12405, 31.8, 3.7), (12435, 31.7, 3), (12470, 31.4, 2), (12500, 30.8, 2), (12700, 30.4, 2),
-            (12745, 30.2, 3), (12900, 29.4, 3), (13000, 26.8, 3), (13084, None, 2)],
+            (12745, 30.2, 3), (12900, 29.4, 3), (13000, 26.8, 3), (13084, None, 3), (16428, None, 3), (16488, None, 2)],
     'ramp': [{'dir': 1, 'way': 155021905, 'kind': 'exit', 's0': 11480, 's1': 11680},
              {'dir': 1, 'way': 155021906, 'kind': 'enter', 's0': 12140, 's1': 12496},
              {'dir': -1, 'way': 155021904, 'kind': 'exit', 's0': 12360, 's1': 12270},
@@ -1075,9 +1077,11 @@ def carriageways(route_id, samples, attrs):
     i0, i1 = int(spec['own'][0][0] / STEP), int(spec['own'][-1][0] / STEP)
     res = {'i0': i0, 'source': 'NLSC 2024 orthophoto (PHOTO2), model reading; user 2026-12-22', 'ramp': spec['ramp']}
     for side in ('own', 'opp'):
-        pts = [(s, b if b is not None else
-                (samples['island'][int(s / STEP)] / 2 + 0.35 + samples['lanes'][int(s / STEP)] * LANE_W['urban']), n)
-               for s, b, n in spec[side]]
+        # None = the general outer edge, moved outward where the island is too narrow for a third lane
+        def general(i, n):
+            return 0.35 + max(samples['island'][i] / 2 + samples['lanes'][i] * LANE_W['urban'], n * LANE_W['urban'])
+        pts = [(s, general(int(s / STEP), n) if b is None else b, n) for s, b, n in spec[side]]
+        free = [b is None for _, b, _ in spec[side]]
         assert int(pts[0][0] / STEP) == i0 and int(pts[-1][0] / STEP) == i1, 'both sides span the same stretch'
         B, N, k = [], [], 0
         for i in range(i0, i1 + 1):
@@ -1085,7 +1089,8 @@ def carriageways(route_id, samples, attrs):
                 k += 1
             (s0, b0, n0), (s1, b1, n1) = pts[k], pts[k + 1]
             f = min(1.0, max(0.0, (i * STEP - s0) / (s1 - s0)))
-            B.append(b0 + (b1 - b0) * f); N.append(n0 + (n1 - n0) * f)
+            N.append(n0 + (n1 - n0) * f)
+            B.append(general(i, N[-1]) if free[k] and free[k + 1] else b0 + (b1 - b0) * f)
         for _ in range(2):
             W = CARRIAGEWAY_SMOOTH
             B = [sum(B[j - min(W, j, len(B) - 1 - j):j + min(W, j, len(B) - 1 - j) + 1]) / (2 * min(W, j, len(B) - 1 - j) + 1) for j in range(len(B))]
@@ -1224,7 +1229,8 @@ def overhead_viaduct(route_id, out, samples, junction_s, cw=None):
                 tx, tz = out[min(n - 1, i + 1)][0] - out[max(0, i - 1)][0], out[min(n - 1, i + 1)][1] - out[max(0, i - 1)][1]
                 tl = math.hypot(tx, tz) or 1.0
                 u = ((x - out[i][0]) * -tz + (z - out[i][1]) * tx) / tl
-                ra, rb = road(i, u)
+                near = [road(j, u) for j in (max(0, i - 1), i, min(n - 1, i + 1))]
+                ra, rb = min(e[0] for e in near), max(e[1] for e in near)
                 on_road = ra - 1.0 < abs(u) < rb + 1.0
                 near_j = any(abs(samples_s(i) - js) < 30 for js in junction_s)
                 pier = 1 if k % 8 == 0 and not on_road and not near_j else 0

@@ -62,7 +62,8 @@ assert(await page.locator('#minimapBox').isVisible(),'no minimap');
 // manual driving: campus-style throttle and steering, fixed 1×
 await page.keyboard.press('5');
 assert(await drive('driveDebug.car.mult')===5&&await page.locator('#multipliers button:has-text("5×")').isDisabled(),'multiplier usable while driving manually');
-await page.keyboard.down('KeyW');await page.waitForTimeout(1500);await page.keyboard.up('KeyW');
+// (wait for the result, not a fixed time: software rendering runs the simulation slower than the clock)
+await page.keyboard.down('KeyW');await page.waitForTimeout(1500);await page.waitForFunction(`driveDebug.car.s>${st.s+5}`,null,{timeout:20000}).catch(()=>{});await page.keyboard.up('KeyW');
 const manual=await drive('({s:driveDebug.car.s,v:driveDebug.car.v})');
 assert(manual.s>st.s+5&&manual.v>3,'manual throttle '+JSON.stringify(manual));
 // autopilot: real limits, multiplier allowed
@@ -85,6 +86,7 @@ assert(fly.name==='鼎金系統交流道'&&Math.abs(fly.y-fly.road)<0.2&&fly.roa
 const red=`(()=>{const j=driveDebug.route.signals.find(j=>j.s>2000&&j.s<5000);driveDebug.car.simTime=((42-j.s*0.37)%70+70)%70+70;return j;})()`;
 const sig=await drive(`(()=>{driveDebug.setMultiplier(1);const j=${red};driveDebug.jumpTo(j.stopS-60);for(const t of driveDebug.traffic)t.mesh.parent&&t.mesh.parent.remove(t.mesh);driveDebug.traffic.length=0;driveDebug.car.v=0;return {stopS:j.stopS};})()`);
 await page.waitForTimeout(9000);
+await page.waitForFunction('driveDebug.car.v<0.6',null,{timeout:30000}).catch(()=>{});
 const stopped=await drive('({front:driveDebug.car.s+driveDebug.car.spec.len/2,v:driveDebug.car.v})');
 assert(stopped.front<=sig.stopS+0.2&&stopped.front>sig.stopS-25&&stopped.v<0.6,'autopilot did not stop at red '+JSON.stringify(stopped)+' '+sig.stopS);
 assert((await page.locator('#signalHint').innerText()).includes('紅燈'),'no red-light hint');
@@ -135,7 +137,7 @@ if(!(await drive('window.__drive.state()')).riding)await page.keyboard.press('r'
 await page.waitForTimeout(300);
 await drive('window.__drive.moveTo(-272,515);window.__drive.heading(Math.PI)');await page.waitForTimeout(400);
 assert((await drive('window.__drive.state()')).riding,'not riding at the gate');
-await page.locator('#departSurfaceButton').click();await page.waitForTimeout(200);
+await page.locator('#departSurfaceButton').click({timeout:120000});await page.waitForTimeout(200);
 const gs=await drive('window.__drive.state()');assert(gs.gateOpen&&gs.gateRoute==='surface','surface gate '+JSON.stringify(gs));
 assert(!(await drive('window.__drive.gateBlocks(-272,524,-272,527)')),'opened gate still blocks the scooter');
 await Promise.all([page.waitForURL(/drive\.html\?route=surface/),drive('window.__drive.moveTo(-272,530)')]);

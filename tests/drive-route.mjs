@@ -511,6 +511,15 @@ assert(net.roads.filter(r=>!r.full&&r.strip.kind!=='bypass').every(r=>!r.allows.
     assert(n10.cs.ownA[i]>1&&n10.cs.oppA[i]>1,'仁武 carriageways overlap at '+n10.s[i]);
   }
   for(const [s,own,opp] of [[11160,3,3],[11400,2,2],[11600,3,3],[11850,4,4],[11980,3,5],[12250,3,5],[12460,3,2],[12620,2,2],[12850,3,3]]){const f=n10.frame(s);assert(f.lanes===own&&f.lanesOpp===opp,`仁武 ${s}: ${f.lanes}/${f.lanesOpp} lanes`);}
+  // the rest of 國10下 (user 2026-12-22): three lanes each way all along, from the end of the undivided stretch to 鼎金
+  for(let s=6724;s<16420;s+=4){
+    if(s>11020&&s<13090)continue;
+    const f=n10.frame(s);
+    assert(f.cw&&f.lanes===3&&f.lanesOpp===3,`國10下 ${s}: ${f.lanes}/${f.lanesOpp} lanes`);
+    for(const dir of [1,-1]){const u=laneOffsets(f,dir);assert(u.length===3&&u[0]-f.laneW/2>=(dir>0?f.island:f.islandOpp)/2-0.1&&u[0]>1.6,`國10下 ${s}: inner lane on the island`);}
+    assert(n10.rampLaneAt(s,1)===null&&n10.rampLaneAt(s,-1)===null,'ramp lane outside 仁武');
+  }
+  assert(!n10.frame(6600).cw&&!n10.frame(16500).cw&&!n10.frame(17600).cw,'國10下 lanes end at 和平路 / 鼎金');
   for(const q of C.ramp){
     const r=net.roads.find(r=>!r.full&&r.strip.ways.includes(q.way));
     {

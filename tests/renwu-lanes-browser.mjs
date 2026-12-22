@@ -22,7 +22,7 @@ async function open(vehicle){
 const run=(page,from,end,back)=>page.evaluate(async([from,end,back])=>{
   const d=driveDebug,c=d.car,log=[];d.jumpTo(from);d.setAutopilot(true,true);if(back)d.turnBack();d.setMultiplier(5);
   const t0=performance.now();
-  while((end-c.s)*c.dir>0&&performance.now()-t0<60000){
+  while((end-c.s)*c.dir>0&&performance.now()-t0<180000){
     await new Promise(r=>setTimeout(r,60));
     const f=d.route.frame(c.s),n=Math.round(c.dir>0?f.lanes:f.lanesOpp),b=c.dir>0?f.ownB:f.oppB;
     log.push([Math.round(c.s),n,c.lane,+((b-c.u*c.dir)/f.laneW).toFixed(2),d.route.id,f.cw]);

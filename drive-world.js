@@ -1648,8 +1648,8 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
     for (let i = i0; i < i1; i++) {
       const sepHere = cs.sep[i] > 0.6 && cs.fast[i] > 0;
       if (sh[i]) continue;
-      if ((!sepHere && (cs.island[i] < 0.6 || Math.round(route.lanes[i]) < 3)) || route.flags.box[i]) continue;
       const zone = !!(route.cw && route.cw[i]);
+      if ((!sepHere && !zone && (cs.island[i] < 0.6 || Math.round(route.lanes[i]) < 3)) || route.flags.box[i]) continue;
       if (route.s[i] % 140 >= route.step) continue;
       const us = [];
       for (let k = 0; k < (sepHere ? cs.fast[i] : 1); k++) us.push(cs.ownA[i] + (k + 0.5) * cs.laneW[i]);
