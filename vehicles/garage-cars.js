@@ -206,6 +206,10 @@ function buildPlainCarMesh(THREE, spec, colorHex) {
 // Faceted stainless-steel electric pickup wedge (no brand marks).
 // Front is -Z, ground is Y = 0, units are metres.
 function buildSuperTruckMesh(THREE, spec) {
+  return withGlbModel(THREE, buildPlainSuperTruck(THREE, spec), 'limited/super-truck.glb', null);
+}
+
+function buildPlainSuperTruck(THREE, spec) {
   const g = new THREE.Group();
   const L = spec.len, W = spec.wid, H = spec.h, hL = L / 2, halfW = W / 2;
 

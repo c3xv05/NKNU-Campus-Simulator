@@ -24,7 +24,7 @@ function sharedMaterials(THREE) {
     const im = g.createImageData(w, h);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const dx = Math.max(0, Math.abs(x + .5 - w / 2) / (w / 2) - .55) / .45, dy = Math.max(0, Math.abs(y + .5 - h / 2) / (h / 2) - .72) / .28;
-      const d = Math.max(0, 1 - Math.hypot(dx, dy)); im.data[(y * w + x) * 4 + 3] = 215 * d * d * (3 - 2 * d);
+      const d = Math.max(0, 1 - Math.hypot(dx, dy)); im.data[(y * w + x) * 4 + 3] = 120 * d * d * (3 - 2 * d);
     }
     g.putImageData(im, 0, 0);
   }));

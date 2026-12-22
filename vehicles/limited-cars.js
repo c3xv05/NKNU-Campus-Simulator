@@ -768,8 +768,7 @@ export const LIMITED_MODELS = [
 ].map(s => ({ ...s, style: 'limited', topSpeed: s.maxKmh * KMH, colors: [s.paint], limited: true }));
 
 export function buildLimitedCarMesh(THREE, spec) {
-  if (spec.id === 'big-bull') return withGlbModel(THREE, buildPlainLimitedMesh(THREE, spec), 'big-bull/BigBull.glb', null);
-  return buildPlainLimitedMesh(THREE, spec);
+  return withGlbModel(THREE, buildPlainLimitedMesh(THREE, spec), spec.id === 'big-bull' ? 'big-bull/BigBull.glb' : `limited/${spec.id}.glb`, null);
 }
 function buildPlainLimitedMesh(THREE, spec) {
   if (spec.id === 'rmp4') return buildRmp4Mesh(THREE, spec);

@@ -1014,7 +1014,6 @@ function frame(now){
  const viewCenter=tour.active?tour.focus:photoMode.active?photoMode.position:aerial.enabled?aerial.center:player.position;
  dayNight.update(viewCenter,walkHeight(viewCenter.x,viewCenter.z));
  if(!aerial.enabled&&lakeGarage.underground(player.position.x,player.position.z,player.position.y)){hemi.intensity=1.75;hemi.color.setHex(0xf3efe6);hemi.groundColor.setHex(0x7d756c);sun.intensity=0;}
- else if(campus.zhiliGarage)campus.zhiliGarage.light(hemi,sun,!aerial.enabled&&campus.zhiliGarage.contains(player.position.x,player.position.y,player.position.z),dt);
  if(active){
   updateGuide(now);
   if(audio.running){const px=player.position.x,pz=player.position.z,walking=!drivingCar&&!motion.riding&&!aerial.enabled&&lastWalkSpeed>0;
