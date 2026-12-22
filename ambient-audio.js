@@ -76,5 +76,5 @@ export function createAmbientAudio(){
  function setVolume(v){s.volume=Math.max(0,Math.min(1,v));if(ctx&&s.enabled)ramp(master.gain,s.volume,.1);}
  function suspend(){if(ctx&&ctx.state==='running')ctx.suspend();}
  function resume(){if(ctx&&s.enabled&&ctx.state==='suspended')ctx.resume();}
- return{start,update,playBeep,playShutter,playThunder,setEnabled,setVolume,suspend,resume,state:s,get running(){return!!ctx&&ctx.state==='running';}};
+ return{start,update,playBeep,playShutter,playThunder,setEnabled,setVolume,suspend,resume,state:s,get bus(){return ctx?{ctx,out:master}:null;},get running(){return!!ctx&&ctx.state==='running';}};
 }

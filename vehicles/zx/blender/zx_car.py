@@ -1291,11 +1291,21 @@ def headliner():
             pts = [q for q in (under(x0 + (x1 - x0) * i / 8, y) for i in range(9)) if q]
             if len(pts) > 1: parts.append(strap('lining', [q + Vector((0, 0, -.0006)) for q in pts], w, .0024, mat))
         join(f'ZX_roof_{half}', [ob] + parts)
-    for s in (1, -1):                                    # thin carbon sun visors on the header, clear of the folding roof
-        a_ = .26
-        prim('cube', 'ZX_sun_visor', CARBON, loc=(.138, s * .40, 1.1255), rot=(0, a_, 0), scale=(.050, .135, .0018), bevel=.0015)
-        prim('cube', 'ZX_sun_visor_edge', ACCENT, loc=(.0890, s * .40, 1.1383), rot=(0, a_, 0), scale=(.0012, .125, .0012))
-        for d in (-1, 1): prim('cylinder', 'ZX_sun_visor_hinge', GUN if 'GUN' in globals() else METAL_TRIM, loc=(.186, s * .40 + d * .10, 1.1130), rot=(math.pi / 2, 0, 0), vertices=16, radius=.0045, depth=.030)
+    roof = bpy.data.objects['ZX_roof_front']             # sun visors: thin carbon shells lying flush under the lining
+    for s in (1, -1):                                    # (user 2026-12-22: the hanging ones blocked the view)
+        g = []
+        for i in range(7):
+            row = []
+            for k in range(9):
+                x, y = .155 - i * .105 / 6, s * .40 + (k / 8 - .5) * .28
+                ok, p, *_ = roof.ray_cast(Vector((x, y, .95)), Vector((0, 0, 1))); row.append(Vector((x, y, (p.z if ok else 1.14) - .0065)))
+            g.append(row)
+        bm = bmesh.new(); vs = [[bm.verts.new(p) for p in row] for row in g]
+        for a, b in zip(vs, vs[1:]):
+            for k in range(8): bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        ob = smooth(bm_to_obj('ZX_sun_visor', bm, [CARBON])); so = ob.modifiers.new('t', 'SOLIDIFY'); so.thickness = .0022; bake(ob)
+        strap('ZX_sun_visor_edge', [p + Vector((0, 0, -.0014)) for p in g[-1]], .0022, .0016, ACCENT)
 gauges(); dash_details(); headliner()
 if SCR != 'S4':
     cluster = quad('ZX_cluster', (.628, .40, .79), (0, -.13, 0), tilt(.20) * .044, screen_tex(f'{OUT}/tex-cluster.png', 'cluster'))
