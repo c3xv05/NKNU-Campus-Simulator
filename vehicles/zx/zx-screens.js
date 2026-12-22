@@ -127,8 +127,8 @@ export function createZxConsole(THREE, image) {
       tint(4 * CELL, CELL, CELL, 118, '#78c4f0');   // drive-mode knob
       g.fillStyle = '#050506'; g.fillRect(6 * CELL + 10, CELL + 30, CELL - 20, 95); text(volume, 6 * CELL + 100, CELL + 82, 88, FG, 'center');
       const y = 3 * CELL;
-      g.fillStyle = '#050506'; g.fillRect(0, y, 8 * CELL, 104); g.fillStyle = '#16191c'; g.beginPath(); g.roundRect(4, y + 2, 8 * CELL - 8, 100, 22); g.fill();
-      strip.forEach(([a, b, on], i) => { text(a, 50 + i * 390, y + 54, 46, DIM, 'left'); text(b, 160 + i * 390, y + 54, 62, on ? (i === 1 ? AMBER : ACC) : FG, 'left'); });
+      g.fillStyle = '#050506'; g.fillRect(0, y, 1340, 104); g.fillStyle = '#16191c'; g.beginPath(); g.roundRect(4, y + 2, 1332, 100, 22); g.fill();
+      strip.forEach(([a, b, on], i) => { text(a, 40 + i * 325, y + 54, 46, DIM, 'left'); text(b, 145 + i * 325, y + 54, 62, on ? (i === 1 ? AMBER : ACC) : FG, 'left'); });
       texture.needsUpdate = true;
       return true;
     },
