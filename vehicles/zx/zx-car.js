@@ -7,7 +7,7 @@
 // who may drive it, where it parks and whether it may leave the campus gate. Until those are decided it
 // is a developer-limited car that stays on campus (campusOnly).
 
-import { createZxScreen, createZxEngine, createZxConsole } from './zx-screens.js';
+import { createZxScreen, createZxEngine, createZxConsole, createZxPassenger, MAX_RPM, SPEED_MAX } from './zx-screens.js';
 import { createZxMirror } from './zx-mirror.js';
 import { finishZxMaterials } from './zx-materials.js';
 
@@ -27,6 +27,8 @@ export const ZX_SPEC = {
 const MODEL_YAW = Math.PI / 2;
 // steering-wheel column axis in the glTF frame (the wheel's face normal toward the driver)
 const COLUMN_AXIS = [-Math.cos(0.38), Math.sin(0.38), 0];
+// dial needles turn about the strip's normal (it leans back 0.20 rad): 270 degrees from zero to full scale
+const DIAL_AXIS = [-Math.cos(0.20), Math.sin(0.20), 0], DIAL_SWEEP = 270 * Math.PI / 180;
 const LEVER_TILT = 0.42;   // about the car's lateral axis, glTF frame
 const WHEEL_RATIO = 5.2;   // steering-wheel turns per front-wheel angle
 // scissor doors: Blender opens them with Euler YXZ (x = -s*9 deg, y = 80 deg) about the hinge; in the glTF
@@ -68,9 +70,15 @@ export function buildZxMesh(THREE, spec = ZX_SPEC) {
   // headlight material placeholder until the model arrives (the driving code sets its emissive intensity)
   const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf6f4ee, emissiveIntensity: 0.4 });
   const frontPivots = [], spinMeshes = [];
-  const state = { engine: createZxEngine(), screen: null, screenAge: 1, console: null, lever: null, mirror: null, trip: 0, setDaylight: null, roofOn: true, roof: 0, roofRig: null, roofParts: [], steeringWheel: null, axis: new THREE.Vector3(...COLUMN_AXIS).normalize(),
+  const state = { engine: createZxEngine(), screen: null, screenAge: 1, console: null, lever: null, mirror: null, pass: null, needles: {}, trip: 0, setDaylight: null, roofOn: true, roof: 0, roofRig: null, roofParts: [], steeringWheel: null, axis: new THREE.Vector3(...COLUMN_AXIS).normalize(),
     doors: { L: { node: null, open: 0, target: 0, side: 1 }, R: { node: null, open: 0, target: 0, side: -1 } } };
   const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
+  const dialAxis = new THREE.Vector3(...DIAL_AXIS).normalize(), needleAt = { rpm: 0, speed: 0 };
+  const turnNeedle = (name, goal, dt) => {
+    if (!state.needles[name]) return;
+    needleAt[name] += (Math.min(1, Math.max(0, goal)) - needleAt[name]) * (1 - Math.exp(-dt * 14));
+    state.needles[name].quaternion.setFromAxisAngle(dialAxis, -needleAt[name] * DIAL_SWEEP);
+  };
   const poseRoof = () => {
     if (!state.roofRig) return;
     for (const [name, rig] of Object.entries(state.roofRig)) {
@@ -95,6 +103,7 @@ export function buildZxMesh(THREE, spec = ZX_SPEC) {
     updateScreen(s, dt) {
       state.engine.step(s.kmh, dt);
       state.trip += Math.abs(s.kmh) * KMH * dt;
+      turnNeedle('rpm', state.engine.rpm / MAX_RPM, dt); turnNeedle('speed', Math.abs(s.kmh) / SPEED_MAX, dt);
       if (state.lever) {   // the shift lever follows the gear: R forward, P/N upright, D back
         const goal = state.engine.label === 'R' ? -LEVER_TILT : state.engine.label === 'P' ? 0 : LEVER_TILT;
         state.lever.rotation.z += (goal - state.lever.rotation.z) * (1 - Math.exp(-dt * 10));
@@ -107,6 +116,7 @@ export function buildZxMesh(THREE, spec = ZX_SPEC) {
         doorL: state.doors.L.open > 0.02, doorR: state.doors.R.open > 0.02 };
       state.screen.draw(now);
       state.console?.draw(now);
+      state.pass?.draw(now);
     },
     // live rear-view mirror, called just before the main render while driving in first person
     renderMirror(renderer, scene) { return state.mirror ? state.mirror.render(renderer, scene, g) : false; },
@@ -179,6 +189,13 @@ export function buildZxMesh(THREE, spec = ZX_SPEC) {
     });
     state.console?.draw({ roof: 0, roofOn: true, trip: 0, daylight: 1, rpm: 0 });
     model.traverse(o => { if (o.isMesh && o.material.name === 'ZX_mirror') state.mirror ??= createZxMirror(THREE, o); });
+    for (const name of ['rpm', 'speed']) state.needles[name] = model.getObjectByName('ZX_needle_' + name);
+    model.traverse(o => {
+      if (!o.isMesh || o.material.name !== 'ZX_screen_pass') return;
+      state.pass = createZxPassenger(THREE);
+      o.material.map = o.material.emissiveMap = state.pass.texture;
+    });
+    state.pass?.draw({ kmh: 0, rpm: 900, gear: 'P', roadName: '' });
     state.lever = model.getObjectByName('ZX_shift_lever');
     state.screen.draw({ kmh: 0, gear: 'P', rpm: 0, hour: 0, x: 0, z: 0, heading: 0, roads: [], gateDistance: null, roofOn: true });
 

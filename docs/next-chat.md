@@ -442,7 +442,7 @@
 - **已接進遊戲（第一版，使用者要先玩看看）**：`vehicles/zx/ZX.glb` + `vehicles/zx/zx-car.js`；`index.html` 加 importmap（`three`）供 GLTFLoader 使用。開發者限定車（「🚚 限定車種」→ ZX），`campusOnly` 不能開出校門；第一人稱看 ZX 自己的車廂（不用 `drive-cockpit.js`）。測試 `tests/zx-car-browser.mjs`；`tests/limited-cars-browser.mjs`、`tests/lake-garage-browser.mjs` 仍通過。
 - 2026-12-14 剪刀門與上下車動畫已接進遊戲（`vehicles/zx/zx-boarding.js`、`avatar.setSeated`）：靠近按 E 門 1.2 秒上掀、第三人稱走到門邊跨進座位、門關上才開車；停車按 E/R 反向下車；開發者叫出的 ZX 停在玩家右側。
 - 2026-12-15 敞篷收折動畫（使用者選 A，不限車速）：按 T 或手機「敞篷」鈕（`action-pad.js` `padRoof`，只在駕駛 ZX 時出現），約 3 秒收蓋掀起、車頂兩片收進座椅後方再闔上；見 `vehicles/zx/README.md` 敞篷一節。
-- 2026-12-22 ZX 第一批修正：遊戲內碳纖維／金屬質感（`zx-materials.js`）、寬幅螢幕即時資訊（`zx-screens.js`）、後方深色內襯。中控已定案（C1 座艙式＋狀態條，按鍵與拉桿刻意精簡，見 README）。踏板／即時後照鏡／門板已補齊（2026-12-22）。待辦：車側腰線與車頭車尾。
+- 2026-12-22 ZX 第一批修正：遊戲內碳纖維／金屬質感（`zx-materials.js`）、寬幅螢幕即時資訊（`zx-screens.js`）、後方深色內襯。中控已定案（C1 座艙式＋狀態條，按鍵與拉桿刻意精簡，見 README）。踏板／即時後照鏡／門板已補齊（2026-12-22）。外觀定案 N1＋S1＋B1、旗艦內裝六項（實體指針等）已完成（2026-12-22）。待辦：引擎聲浪、車外後視鏡即時畫面。
 - 尚未做：聲浪、紋理烘焙／減面／遠距模型、即時螢幕內容。誰能開、停放地點、能否出校門尚未決定。
 
 ## 2026-12-13（三路線完全統一單一世界 + 仁武內側匝道修正 + 燕巢交流道重做）

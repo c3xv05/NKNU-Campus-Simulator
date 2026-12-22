@@ -112,9 +112,16 @@ python3.13 -m venv venv && ./venv/bin/pip install -r vehicles/zx/blender/require
 - 車門內側：拉手、喇叭網、車窗開關、置物槽、縫線（跟著剪刀門一起動）
 - 車內後照鏡 `zx-mirror.js`：即時後方畫面，320×78、每 4 幀更新一次、只在第一人稱、畫質降到最低時停用；拍後方時隱藏自己的車。車外兩側後視鏡還不是即時畫面
 
+### 外觀定案與旗艦內裝（2026-12-22，使用者選 N1＋S1＋B1，內裝六項全做、儀表要實體指針）
+
+- 選項圖 `previews/29-exterior-options.jpg`，成品 `previews/30-exterior-and-flagship-interior.jpg`；`ZX_NOSE`／`ZX_SIDE`／`ZX_TAILF` 預設即定案
+- S1 凹面用深一階的 `ZX_paint_deep`，消光漆上才看得出形狀；車頂雙色分界與輪拱已修乾淨
+- 儀表：轉速與時速是實體指針（`ZX_needle_rpm`／`ZX_needle_speed`，270 度），錶面數字畫在 `zx-screens.js` `dial()`，圓心與半徑要和腳本 `gauges()` 一致
+- 駕駛側包覆（碳纖維遮光罩、中控隔板）、副駕座椅深色且退後；副駕側 Y 形骨架與小螢幕 `ZX_screen_pass`；外露排檔機構；車頂內襯縫線、燈條與遮陽板；皮革紋理在 `zx-materials.js`
+- 匯出前把不會獨立移動的零件合併成 `ZX_static`（587 → 119 次繪製）；新增會動的零件要加進腳本的 `MOVING`
+
 ## 已知待辦
 
-- 外觀：車側腰線、車頭、車尾黑色區塊待出圖給使用者選；車外後視鏡可改即時畫面
 
 - 車身摺線在消光漆下仍不夠明顯；骨架需要加線才能更銳利。A 柱底部黑／藍分色交界有鋸齒
 - 梯形尾管用拋光金屬，在攝影棚暗背景下偏灰；遊戲環境貼圖下再確認
