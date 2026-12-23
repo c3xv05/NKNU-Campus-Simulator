@@ -92,9 +92,13 @@ for(const f of d.floors)for(const q of f.sills)if(q.top<2.0&&q.rect[0]>20&&q.rec
 {const f=d.floors.find(q=>q.label==='1F'),hit=(L,x,y)=>L.some(r=>x>=r[0]&&x<=r[2]&&y>=r[1]&&y<=r[3]),at=(x,y)=>hit(f.walls,x,y),glazed=(x,y)=>f.windows.some(w=>w.inner&&x>=Math.min(w.a[0],w.b[0])-.1&&x<=Math.max(w.a[0],w.b[0])+.1&&y>=Math.min(w.a[1],w.b[1])-.1&&y<=Math.max(w.a[1],w.b[1])+.1);
  for(const [x,y,n]of[[62.5,55.2,'109 / 乙梯'],[45.2,10.76,'113-2 / 丁梯'],[14,20.78,'演講廳 north'],[44.46,54,'behind the water dispenser'],[61.05,20.5,'arcade column']])assert(at(x,y),'1F drawn wall: '+n);
  for(const [x,y,n]of[[37.95,30.7,'108 tier line'],[37.95,40.05,'108 tier line'],[23.25,21.1,'演講廳 tier line'],[53.5,47.2,'hydrant box'],[6.2,26,'stage edge'],[61.45,23,'arcade'],[62.5,25.95,'arcade'],[64.4,30,'arcade']])assert(!at(x,y)&&!hit(f.blockOnly,x,y),'1F nothing drawn: '+n);
- for(const [x,y,n]of[[37.5,64.33,'main entrance west'],[43.5,64.33,'main entrance east'],[59.15,23,'郵局'],[27.4,40.22,'114'],[44.58,45.7,'106-2'],[35.05,35.5,'放映室']])assert(glazed(x,y)&&!at(x,y),'1F drawn glazing: '+n);
+ for(const [x,y,n]of[[37.5,64.33,'main entrance west'],[43.5,64.33,'main entrance east'],[59.15,23,'郵局'],[27.4,40.22,'114'],[44.58,45.7,'106-2'],[35.05,35.5,'放映室'],[17.5,48.09,'己梯 north']])assert(glazed(x,y)&&!at(x,y),'1F drawn glazing: '+n);
  const mids=f.doors.filter(q=>q.drawing).map(q=>[0,1].map(i=>(q.drawing[0][i]+q.drawing[1][i])/2));
  assert(mids.some(m=>Math.abs(m[0]-44.57)<.1&&Math.abs(m[1]-10.1)<.2)&&!mids.some(m=>m[0]>44.9&&m[0]<45.6&&m[1]>10&&m[1]<11),'丁梯 1F door is in its west wall');
+ assert(!mids.some(m=>m[0]>16.3&&m[0]<18.7&&Math.abs(m[1]-48.1)<.3),'no door north of 己梯: the sheet draws a window');
+ assert(f.swingDoors.length===2&&f.swingDoors.every(q=>!q.locked&&Math.abs(q.a[1]-15.74)<.1)&&at(27.5,15.75)&&at(32.2,15.75),'north entrance: two glass double doors between plain walls');
+ for(const [x,y]of[[29.84,15.74],[40.41,64.35],[59.15,27.45],[59.15,29.12]])assert(hit(f.doorPosts,x,y),'drawn door post at '+x);
+ for(const [x,y]of[[26.4,55.4],[26.4,57.6],[21.5,55.2]])assert(at(x,y),'drawn column at '+x+','+y);
  assert(!mids.some(m=>m[0]>8.7&&m[0]<16&&Math.abs(m[1]-46.4)<.3),'no door frame left inside 全家超商B區');
  for(const [x,y]of[[61.28,21],[61.28,25],[61.35,26.2],[61.35,28],[61.35,30]])assert(f.furniture.some(q=>q.room==='騎樓'&&hit([q.r],x,y)&&q.y[0]===0),'arcade edge is closed up to the sidewalk at '+x+','+y);
  // no wall may stand in an open doorway (6F 611 and 8F 811 were half blocked)

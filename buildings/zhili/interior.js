@@ -234,7 +234,10 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   for(const w of fl.sills||[])if(!w.wc)wall(w.rect,y,wRing,w.low?y:y-SLAB,y+w.top,true,fh);   // exterior sills stop at slab bottom (never poke into floor below); low partitions stand on their own floor
   for(const w of fl.heads||[])wall(w.rect,y,wRing,y+w.bottom,y+fh-SLAB,false,fh);
   for(const w of fl.windows||[]){if(w.inner){innerWindow(w,y);continue;}if(buriedWindow(w,y,fl)){const m=[(w.a[0]+w.b[0])/2,(w.a[1]+w.b[1])/2],sill=(fl.sills||[]).find(q=>m[0]>=q.rect[0]-.05&&m[0]<=q.rect[2]+.05&&m[1]>=q.rect[1]-.05&&m[1]<=q.rect[3]+.05);if(sill){wall(sill.rect,y,wRing,y+sill.top,y+w.head,false,fh);continue;}}pane(w,y,-.12);}
-  for(const l of fl.lintels)rectBox(l,y+2.25+(l[4]||0),y+fh-SLAB,'inner');   // a fifth entry lifts the header with a raised floor (stage-height doors)
+  for(const l of fl.lintels){const y0=y+2.25+(l[4]||0);rectBox(l,y0,y+fh-SLAB,'inner');
+   // the outside face over an entrance door is brick like the wall beside it (2026-12-23)
+   if(paintWalls){const x=l[2]-l[0]>l[3]-l[1],o=x?1:0,c=[(l[0]+l[2])/2,(l[1]+l[3])/2];for(const s of[-1,1]){const p=[...c];p[o]=(s<0?l[o]:l[o+2])+s*.15;if(ringDistance(p[0],p[1],wRing)<=0||wallPieces.some(q=>inRect(p,q)))continue;
+    const q=l.slice(0,4);if(s<0){q[o]=l[o]-.004;q[o+2]=l[o]+.03;}else{q[o]=l[o+2]-.03;q[o+2]=l[o+2]+.004;}rectBox(q,y0,y+fh,'outer');}}}   // a fifth entry lifts the header with a raised floor (stage-height doors)
   for(const l of fl.doorLeaves||[])rectBox(l,y,y+2.17,'wood');
   // Normally-closed steel fire doors (常關式逃生門) on emergency stair halls, with a push bar on both faces.
   for(const l of fl.fireDoors||[]){rectBox(l,y,y+2.17,'steel');const along=l[2]-l[0]>=l[3]-l[1];rectBox(along?[l[0]+.15,l[1]-.05,l[2]-.15,l[3]+.05]:[l[0]-.05,l[1]+.15,l[2]+.05,l[3]-.15],y+.98,y+1.04,'dark');rectBox(along?[l[0]-.04,l[1]-.02,l[2]+.04,l[3]+.02]:[l[0]-.02,l[1]-.04,l[2]+.02,l[3]+.04],y+2.17,y+2.26,'dark');}

@@ -416,6 +416,7 @@ _SLANT = [[55.69, 54.22], [55.84, 54.2], [56.75, 55.15], [56.75, 55.3], [56.68, 
 _YI_N = [60.9, 55.13, 64.2, 55.26]   # wall between 乙梯 and the room north of it: fitting the stair hall had wiped it (1F, 2F, 5F, 6F open; 2026-12-23)
 DRAWN_WALLS = {'1': [_YI_N, [6.87, 20.71, 23.74, 20.85], [11.13, 20.1, 11.83, 20.85], [16.13, 20.1, 16.83, 20.85], [21.13, 20.1, 21.83, 20.85], [1.42, 30.18, 1.76, 30.88],   # 演講廳
                      [16.14, 40.28, 16.27, 40.55], [44.5, 10.70, 45.8, 10.83], [44.5, 9.3, 44.63, 9.52], [44.39, 48.42, 44.53, 54.9], [55.7, 40.43, 56.0, 40.57], [60.8, 20.25, 61.3, 20.73],
+                     [26.2, 54.9, 26.66, 55.6], [26.2, 57.42, 26.68, 57.8], [21.24, 54.9, 21.71, 55.6],   # columns beside the west entrance and 己梯
                      [8.45, 45.4, 8.65, 47.0], [59.07, 25.84, 59.23, 26.0]],
                '2': [_YI_N], '3': [[55.69, 30.35, 56.2, 30.6], [55.69, 30.35, 55.84, 30.75], [23.95, 55.15, 24.4, 55.3], [28.25, 57.67, 28.5, 57.8], [26.33, 57.67, 26.48, 58.1], [36.28, 57.67, 36.43, 58.1]],
                '4': [_SLANT, [55.69, 50.17, 56.0, 50.4], [55.69, 37.03, 56.0, 37.25], [29.98, 55.15, 30.32, 55.3]],
@@ -434,9 +435,14 @@ for i_ in range(9):
     ARCADE_STEPS += [{'rect': [60.68, round(y0_, 3), 61.02, round(y1_, 3)], 'height': round(h_ / 3, 3)}, {'rect': [61.02, round(y0_, 3), 61.36, round(y1_, 3)], 'height': round(h_ * 2 / 3, 3)}]
 # 2026-12-23 (user: 1F walls are still misread): (rect, sill, head, panes). Entrance side panels, 郵局 east window wall, 114, 106-2 and the 放映室 window (its floor is raised).
 GLAZED = {'1': [([36.42, 64.27, 38.8, 64.39], .1, 2.4, 3), ([42.05, 64.27, 44.38, 64.39], .1, 2.4, 3), ([59.09, 20.72, 59.2, 25.85], .9, 2.4, 3),
-                ([26.87, 40.16, 28.05, 40.29], .9, 2.4, 1), ([44.52, 45.25, 44.65, 46.08], .9, 2.4, 1), ([34.99, 34.57, 35.12, 36.48], 1.9, 2.85, 1)]}
+                ([26.87, 40.16, 28.05, 40.29], .9, 2.4, 1), ([44.52, 45.25, 44.65, 46.08], .9, 2.4, 1), ([34.99, 34.57, 35.12, 36.48], 1.9, 2.85, 1),
+                ([16.37, 48.03, 18.63, 48.16], .9, 2.4, 3)]}   # last: three-pane window north of 己梯 (user 2026-12-23: the sheet decides; it replaces two hand-drawn doors)
+# Main entrances. The north one is a glass door (user 2026-12-23): two double doors with a middle post. The posts between the south and east entrance doors are drawn too.
+GLASS_DOORS = {'1': [{'a': [28.32, 15.74], 'b': [29.79, 15.74], 'locked': False}, {'a': [29.89, 15.74], 'b': [31.38, 15.74], 'locked': False}]}
+DOOR_POSTS = {'1': [[29.79, 15.68, 29.89, 15.80], [40.37, 64.29, 40.45, 64.41], [59.10, 27.40, 59.20, 27.50], [59.10, 29.07, 59.20, 29.17]]}
 # ... and the slabs built between an open door leaf and the wall behind it (nothing is drawn there).
-LEAF_BLOBS = {'1': [[37.8, 30.47, 38.12, 30.98], [37.8, 39.82, 38.12, 40.32], [23.15, 20.87, 23.36, 21.3], [23.15, 39.7, 23.36, 40.15],   # tier lines of 108 and 演講廳
+LEAF_BLOBS = {'1': [[16.27, 45.7, 16.5, 46.08], [16.39, 47.55, 16.5, 47.9], [16.39, 48.3, 16.5, 48.6], [23.5, 46.29, 23.8, 46.5],
+                    [37.8, 30.47, 38.12, 30.98], [37.8, 39.82, 38.12, 40.32], [23.15, 20.87, 23.36, 21.3], [23.15, 39.7, 23.36, 40.15],   # tier lines of 108 and 演講廳
                     [53.345, 47.05, 53.62, 47.36], [15.7, 40.33, 16.72, 40.62], [42.0, 48.1, 44.35, 48.4]],   # hydrant box, bits at the shop door, a doubled wall behind the lift
               '3': [[16.68, 54.85, 17.4, 55.14], [16.68, 55.32, 17.19, 55.75], [26.05, 57.83, 26.31, 58.3], [26.5, 57.83, 26.72, 58.3], [26.05, 54.3, 26.31, 54.87], [26.5, 54.3, 26.72, 54.87], [44.52, 54.2, 44.85, 54.87], [55.86, 30.62, 56.6, 30.8], [55.86, 40.6, 56.6, 40.8]],
               '4': [[31.05, 54.3, 31.31, 54.87], [44.52, 54.2, 44.85, 54.87], [55.86, 44.95, 56.7, 45.25]],
@@ -1358,6 +1364,8 @@ for k in ALL_FLOORS:
             hole_ = carve(wf, [r_]); lint |= hole_ & (1 - wf)
     door_list[:] = [d_ for d_ in door_list[:at_] if not in_core(d_)] + fresh_ + [d_ for d_ in door_list[at_:] if not in_core(d_)]
     walls_out = fine_rects(wf)
+    if k == '1':   # the pier west of the 己梯 window: only its east 0.1 m stands clear of the shop wall, so that part is its own box and gets a brick face outside
+        walls_out = [p_ for w in walls_out for p_ in ([[w[0], w[1], 16.25, w[3]], [16.25, *w[1:]]] if 47.9 < w[1] < 48.0 and 16 < w[0] < 16.2 and w[2] < 16.5 else [w])]
     if k == 'B':   # the column inside the south-east 女廁 is its own box: merged with the outer wall its end was painted brick
         walls_out = [p_ for w in walls_out for p_ in ([[w[0], w[1], 64.7, w[3]], [64.7, *w[1:]]] if 58.2 < w[1] < 58.8 and 60.5 < w[0] < 64.65 and w[2] > 65 else [w])]
     # Prevent fixture/furniture boxes from shallowly clipping into full-height walls (z-fighting / 穿模).
@@ -1395,7 +1403,7 @@ for k in ALL_FLOORS:
         for t_ in ARCADE_STEPS:
             furniture.append({'r': t_['rect'], 'y': [0, t_['height']], 'm': 'tread', 'room': '騎樓'})
             if t_['rect'][2] == 61.36: furniture.append({'r': [61.34, t_['rect'][1], 61.4, t_['rect'][3]], 'y': [0, round(t_['height'] * 1.5 - .05, 3)], 'm': 'tread', 'room': '騎樓'})
-    floors_out.append({**({'toilets': toilets} if toilets else {}), 'garagePoly': garage_poly, 'stallLines': [[round(v, 3) for v in r] for r in stall_lines], 'garageLights': garage_lights, **({'porchSteps': ARCADE_STEPS} if k == '1' else {}), 'openAreas': [OPEN_2F] if k == '2' else ([DRIVE_OPEN_B1] if k == 'B' else ([[29.4, 15.55, 31.8, 24.55]] if k == '1' else [])), 'key': k, 'label': LABEL[k], 'level': LEVEL[k], 'outline': ring_coords(Pk), 'walls': walls_out, 'diagWalls': diag_walls, 'blockOnly': block_only, 'lintels': fine_rects(lint) + [r_ + [raise_h] for r_ in fine_rects(lint_up)],
+    floors_out.append({**({'toilets': toilets} if toilets else {}), 'garagePoly': garage_poly, 'stallLines': [[round(v, 3) for v in r] for r in stall_lines], 'garageLights': garage_lights, **({'porchSteps': ARCADE_STEPS} if k == '1' else {}), **({'swingDoors': GLASS_DOORS[k], 'doorPosts': DOOR_POSTS[k]} if k in GLASS_DOORS else {}), 'openAreas': [OPEN_2F] if k == '2' else ([DRIVE_OPEN_B1] if k == 'B' else ([[29.4, 15.55, 31.8, 24.55]] if k == '1' else [])), 'key': k, 'label': LABEL[k], 'level': LEVEL[k], 'outline': ring_coords(Pk), 'walls': walls_out, 'diagWalls': diag_walls, 'blockOnly': block_only, 'lintels': fine_rects(lint) + [r_ + [raise_h] for r_ in fine_rects(lint_up)],
                        'sills': sills, 'heads': heads, 'windows': glass, 'furniture': furniture, 'furnitureBlocks': fblocks, 'doors': [d for d in door_list if not d.get('_nowall')], 'doorLeaves': door_leaves, 'exits': exits, 'stairs': stairs, 'voidMask': void,
                        'spaces': [{'name': s['name'], 'num': s.get('num'), 'type': s['type'], 'anchor': world(s['anchor']) if s['anchor'] else None} for s in spaces]})
 

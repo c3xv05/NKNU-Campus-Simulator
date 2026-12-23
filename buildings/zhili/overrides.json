@@ -795,32 +795,6 @@
    ]
   },
   {
-   "id": "pj7ypx135je2coygbqy4",
-   "floor": "1F",
-   "kind": "door",
-   "a": [
-    16.4,
-    48.1
-   ],
-   "b": [
-    17.2,
-    48.1
-   ]
-  },
-  {
-   "id": "haibtij4soildgrhgtp7",
-   "floor": "1F",
-   "kind": "door",
-   "a": [
-    17.55,
-    48.1
-   ],
-   "b": [
-    18.65,
-    48.1
-   ]
-  },
-  {
    "id": "wn0ay9ldti8p2jjri1di",
    "floor": "1F",
    "kind": "wall",
