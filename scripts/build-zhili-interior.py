@@ -26,9 +26,47 @@ T = geom['drawingFootprint']['transform']
 TOWER = Polygon(geom['drawingFootprint']['drawingRing']).buffer(0)
 # User 2026-11-24: the triangular bay east of 乙梯 is glazing from 1F to 8F (every sheet draws it), and the SE toilet
 # block reaches the drawn east wall x64.79 and south wall y64.35 (the ring stopped at x63.8 / y63.9).
+# Lifts (user 2026-12-23): two in each bank, every one stopping at B1–8F. The sheets draw both cars only on B1 / 1F and one per bank above; the user confirmed
+# that all four run on every floor. 'shaft' = the car's outer box, 'opening' = landing door through the 0.15 m front wall, 'face' = lobby side of the car.
+LIFTS = [
+    {'id': '南1', 'bank': '南側電梯', 'face': 'x0', 'shaft': [42.30, 48.70, 44.33, 50.35], 'opening': [42.14, 49.02, 42.30, 50.07]},
+    {'id': '南2', 'bank': '南側電梯', 'face': 'x0', 'shaft': [42.30, 50.50, 44.33, 52.15], 'opening': [42.14, 50.87, 42.30, 51.92]},
+    {'id': '北1', 'bank': '北側電梯', 'face': 'y1', 'shaft': [48.03, 23.82, 49.68, 25.85], 'opening': [48.28, 25.85, 49.33, 26.01]},
+    {'id': '北2', 'bank': '北側電梯', 'face': 'y1', 'shaft': [49.83, 23.82, 51.48, 25.85], 'opening': [50.23, 25.85, 51.28, 26.01]},
+]
+# Lift / stair cores (user 2026-12-23: walls round the lifts misread, and the wall between lifts and stair differed per floor). Measured on all nine sheets: the walls
+# are 0.12 m (stair halls) and 0.15 m (lift shafts) everywhere, 2F/3F/4F/7F/8F agree within 3 cm; the 5F / 6F sheets draw the whole north core 0.28 m too far north /
+# 0.57 m too far south although the shafts and stairs stack. So one set of walls serves every floor, and the flights fill the drawn clear width of their hall.
+CORE_STAIR = {'丙梯': {'B': [47.95, 20.59, 53.21, 23.65], '1': [46.84, 20.59, 53.21, 23.65]}, '甲梯': {'B': [36.46, 46.53, 39.44, 53.09], '1': [36.46, 46.53, 39.44, 53.12]}}
+def core_walls(k):
+    """(clear boxes, wall boxes, doors {name: [(a, b, wall thickness)]}, doors to drop [box]) of the two lift / stair cores on floor k, drawing metres."""
+    B, up_ = k == 'B', k not in ('B', '1')
+    clear = [[46.40, 20.60, 53.56, 23.66], [46.86, 20.0, 52.94, 20.60], [47.70, 23.40, 53.56, 25.86], [47.70, 25.80, 52.94, 26.56], [46.40, 23.40, 47.80, 23.90], [53.50, 24.6, 53.72, 25.84],   # north core
+             [36.32, 46.54, 39.73, 53.30], [39.20, 53.24, 39.80, 53.44], [39.56, 47.5, 39.82, 48.95], [42.0, 48.10, 44.56, 53.30]]                                                                                       # south core
+    walls = [[47.83 if B else 46.72, 20.47, 53.33, 20.59], [53.21, 20.47, 53.33, 26.01], [52.95, 20.14, 53.64, 20.63], [52.95, 25.85, 53.65, 26.34],   # hall north and east wall, two columns
+             [47.80, 23.65, 53.33, 26.01],                                                                                            # lift bank incl. pipe shafts; its north face is the 0.15 m stair wall
+             [36.34, 46.41, 36.46, 53.24], [39.44, 46.41, 39.56, 51.92 if B else 53.24],
+             [42.14, 48.48, 44.83 if B else 44.50, 53.24], [44.36, 50.0, 44.83, 50.68]]
+    doors = {}
+    if B:
+        clear += [[41.80, 48.36, 42.14, 49.75], [39.56, 48.24, 41.95, 49.0], [47.70, 26.0, 48.02, 27.68], [44.5, 48.36, 45.04, 53.30]]
+        walls += [[47.83, 20.47, 47.95, 22.42], [47.83, 23.55, 47.95, 23.80], [36.34, 53.09, 39.56, 53.22], [39.44, 53.0, 39.56, 53.22], [41.95, 48.46, 42.16, 48.60], [47.80, 26.0, 47.95, 27.70]]
+        doors = {'丙梯': [([47.89, 22.42], [47.89, 23.55], .12)], '甲梯': [([39.50, 51.92], [39.50, 53.0], .12)], '電梯廳': [([39.56, 48.53], [41.95, 48.53], .14)]}
+    else:
+        clear += [[36.32, 53.20, 36.72, 54.86], [44.30, 53.26, 44.56, 54.88]]
+        walls += [[46.72, 20.47, 46.84, 21.10], [46.72, 23.33, 46.84, 23.80], [46.72, 23.65, 47.85, 23.80], [36.34, 53.12, 36.80, 53.24], [39.08, 53.12, 39.56, 53.24], [36.34, 53.20, 36.46, 54.90], [44.36, 53.20, 44.50, 54.90]]
+        doors = {'丙梯': [([46.78, 21.10], [46.78, 23.33], .12)], '甲梯': [([36.80, 53.18], [39.08, 53.18], .12)]}
+        walls.append([44.36, 47.90, 44.50, 48.60])
+        clear.append([46.40, 20.20, 46.92, 20.45])
+        if k == '1':
+            clear.append([39.56, 48.30, 42.14, 48.70]); walls.append([40.50, 48.48, 42.16, 48.63]); doors['營繕組儲藏室'] = [([39.56, 48.555], [40.50, 48.555], .15)]
+        else:
+            clear.append([42.0, 47.50, 42.44, 48.50]); walls.append([42.14, 47.40, 42.26, 47.62]); doors['走廊／門廳'] = [([42.20, 47.62], [42.20, 48.48], .12)]
+    return clear, walls, doors
+CORE_DOOR_ZONE = [box(46.3, 20.3, 53.35, 24.4), box(36.2, 46.05, 42.6, 53.4)]   # drawn doors read in here are replaced by core_walls' doors (several were stair break marks)
 NO_WINDOWS = {'1': [box(21.2, 48.0, 21.7, 55.4), box(16.2, 47.9, 21.5, 48.4), box(1.1, 20.3, 11.4, 21.0), box(11.0, 15.4, 11.6, 20.8)]}   # user 2026-11-24: 己梯 side/top walls; user 2026-12-04: open-air corner beside 演講廳空調機房 has solid walls (no windows)
 NO_WINDOWS.update({k_: [box(35.2, 4.1, 35.6, 10.7), box(35.2, 4.1, 42.1, 4.6), box(64.5, 58.8, 65.0, 64.4), box(58.6, 64.1, 64.8, 64.6)] for k_ in '2345678'})   # toilets: the drawn windows are placed by zhili_toilets.py
-NO_WINDOWS['1'] += [*NO_WINDOWS['2'], box(21.4, 54.9, 26.3, 55.6)]
+NO_WINDOWS['1'] += [box(15.9, 43.9, 19.0, 45.6), *NO_WINDOWS['2'], box(21.4, 54.9, 26.3, 55.6)]
 BUILT_TOILETS = {
     '1': unary_union([box(58.6, 58.2, 64.8, 64.4), box(21.4, 46.2, 26.4, 55.3), box(35.5, 4.5, 42.1, 10.9)]),
     **{k_: unary_union([box(58.6, 58.2, 64.8, 64.4), box(35.5, 4.5, 42.1, 10.9)]) for k_ in ('2', '3', '4', '5', '6', '7', '8')},
@@ -521,6 +559,31 @@ def window_plan(k, O, spaces, skip):
                 wins.append({'a': [round(v, 3) for v in a], 'b': [round(v, 3) for v in b], 'normal': [nx, ny], 'sill': sill, 'head': head})
     return wins
 
+def sheet_windows(k, spaces, skip):
+    """Facade windows where the sheet draws them (user 2026-12-23, replacing the evenly spaced window_plan): each window symbol
+    within 0.5 m of a parallel outline edge, moved onto that edge. Sill and head are not on the plan (model values)."""
+    P = OUTLINE[k]; coords = list(P.exterior.coords); orient = 1 if P.exterior.is_ccw else -1; wins = []
+    for (ax, ay), (bx, by) in zip(coords, coords[1:]):
+        L = math.hypot(bx - ax, by - ay)
+        if L < .8 or min(abs(bx - ax), abs(by - ay)) > .05: continue
+        tx, ty = (bx - ax) / L, (by - ay) / L; nx, ny = ty * orient, -tx * orient; runs = []
+        for w in WALLS[LABEL[k]].get('frames', []):
+            q = [((x - ax) * tx + (y - ay) * ty, (x - ax) * nx + (y - ay) * ny) for x, y in (w['a'], w['b'])]
+            if abs(q[0][1] - q[1][1]) > .1 or abs(q[0][1]) > .5: continue
+            t0, t1 = max(.12, min(q[0][0], q[1][0])), min(L - .12, max(q[0][0], q[1][0]))
+            if t1 - t0 >= .45: runs.append([t0, t1])
+        joined = []
+        for t0, t1 in sorted(runs):
+            if joined and t0 < joined[-1][1] + .15: joined[-1][1] = max(t1, joined[-1][1])
+            else: joined.append([t0, t1])
+        for t0, t1 in joined:
+            n = max(1, round((t1 - t0) / 1.9))
+            for j in range(n):
+                u0, u1 = t0 + (t1 - t0) * j / n, t0 + (t1 - t0) * (j + 1) / n; a, b = [ax + tx * u0, ay + ty * u0], [ax + tx * u1, ay + ty * u1]
+                if any(Polygon(e).buffer(.6).contains(Point((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) for e in skip): continue
+                wins.append({'a': [round(v, 3) for v in a], 'b': [round(v, 3) for v in b], 'normal': [nx, ny], 'sill': .9, 'head': 2.4})
+    return wins
+
 floors_out, stairs_by_floor, facade = [], {}, {}
 for k in ALL_FLOORS:
     Pk = OUTLINE[k]; O = poly_mask(Pk); inner = cv2.erode(O, np.ones((2 * int(WALL_BAND / CELL) + 1,) * 2, np.uint8)); band = O & (1 - inner)
@@ -590,7 +653,8 @@ for k in ALL_FLOORS:
         for s in spaces:
             if s['type'] != 'stair' or s['name'] not in upper or s['name'] not in STAIR: continue
             ys, xs = np.nonzero(s['mask']); rect = cell_rect(xs.min(), ys.min(), xs.max(), ys.max())
-            if k == '1': rect = fit_hall(TYPICAL[s['name']], ink)
+            if s['name'] in CORE_STAIR: rect = list(CORE_STAIR[s['name']]['B' if k == 'B' else '1'])
+            elif k == '1': rect = fit_hall(TYPICAL[s['name']], ink)
             elif k != 'B': rect = list(next(st_['rect'] for st_ in stairs_by_floor['1'] if st_['id'] == s['name']))
             treads, hole, run, land, divider = stair_layout(rect, STAIR[s['name']]['entrance'])
             if k != 'B' and s['name'] == '乙梯': rect = [rect[0], rect[1], min(rect[2], 65.72), min(rect[3], WC.STAIR_Y1)]   # east end on the bay's side walls
@@ -858,7 +922,7 @@ for k in ALL_FLOORS:
         if st[i, 4] * CELL * CELL < .3 and not (band & (cl == i)).any() and not (solid & (cl == i)).any() and not (ov_wall & (cl == i)).any(): walls_final[cl == i] = 0
     # Window openings cut through the outer band: sill below, head above, glass in between.
     exit_polys = [[[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]] for e in exits for r in e['rect']]
-    wins = window_plan(k, O, [s for s in spaces if s['type'] != 'void'], exit_polys) if k != 'B' else []
+    wins = sheet_windows(k, spaces, exit_polys) if k != 'B' else []
     wins = [w for w in wins if not any(g.contains(Point((w['a'][0] + w['b'][0]) / 2, (w['a'][1] + w['b'][1]) / 2)) for g in NO_WINDOWS.get(k, []))]
     sills, heads, glass = list(ov_sills) + curb_sills, [], []
     for w in wins:
@@ -1163,15 +1227,11 @@ for k in ALL_FLOORS:
         wf &= 1 - _clr_el
         # South bank: 2 shafts (y48.4..52.2) facing west + sealed X machine shaft (y52.2..53.2) + low curb & west-facing water dispenser (y53.25..54.45)
         fine_poly(box(42.20, 48.40, 44.45, 53.22), wf)
-        furniture.append({'r': [42.14, 48.80, 42.24, 49.95], 'y': [0.0, 2.15], 'm': 'metal', 'room': '電梯'})
-        furniture.append({'r': [42.14, 50.65, 42.24, 51.80], 'y': [0.0, 2.15], 'm': 'metal', 'room': '電梯'})
         sills.append({'rect': [42.70, 53.25, 44.30, 54.45], 'top': 0.12, 'low': True})
         furniture.append({'r': [43.25, 53.52, 44.15, 54.18], 'y': [0.12, 1.48], 'm': 'steel', 'room': '飲水機', 'kind': 'dispenser', 'face': 'x0'})
         fblocks.append([43.20, 53.48, 44.20, 54.22])
         # North bank: 2 shafts (x47.8..51.6) facing south + sealed X machine shaft (x51.6..52.7) + low curb & south-facing water dispenser (x46.75..47.8)
         fine_poly(box(47.80, 23.75, 52.72, 26.05), wf)
-        furniture.append({'r': [48.20, 26.00, 49.35, 26.10], 'y': [0.0, 2.15], 'm': 'metal', 'room': '電梯'})
-        furniture.append({'r': [50.05, 26.00, 51.20, 26.10], 'y': [0.0, 2.15], 'm': 'metal', 'room': '電梯'})
         sills.append({'rect': [46.75, 23.85, 47.78, 25.60], 'top': 0.12, 'low': True})
         furniture.append({'r': [46.96, 24.45, 47.62, 25.35], 'y': [0.12, 1.48], 'm': 'steel', 'room': '飲水機', 'kind': 'dispenser', 'face': 'y1'})
         fblocks.append([46.96, 24.45, 47.62, 25.35])
@@ -1225,9 +1285,9 @@ for k in ALL_FLOORS:
         (ax, ay), (bx, by), (nx, ny) = g_['a'], g_['b'], g_['normal']
         if min(abs(nx), abs(ny)) > .2: continue
         i_ = 0 if abs(ny) > .5 else 1; lo_, hi_ = sorted((g_['a'][i_], g_['b'][i_])); line_ = g_['a'][1 - i_]; sg_ = -1 if (nx, ny)[1 - i_] > 0 else 1
-        drawn_ = sum(max(0, min(hi_, max(w['a'][i_], w['b'][i_])) - max(lo_, min(w['a'][i_], w['b'][i_]))) for w in WF.get('windows', []) if abs(w['a'][i_] - w['b'][i_]) > .5 and abs(w['a'][1 - i_] - line_) < .6)
+        drawn_ = sum(max(0, min(hi_, max(w['a'][i_], w['b'][i_])) - max(lo_, min(w['a'][i_], w['b'][i_]))) for w in WF.get('frames', []) if abs(w['a'][i_] - w['b'][i_]) > .4 and abs(w['a'][1 - i_] - line_) < .6)
         if drawn_ < .5 * (hi_ - lo_): continue
-        q_ = [0] * 4; q_[i_], q_[i_ + 2] = lo_, hi_; q_[1 - i_], q_[3 - i_] = sorted((line_ + sg_ * .05, line_ + sg_ * .7))
+        q_ = [0] * 4; q_[i_], q_[i_ + 2] = lo_, hi_; q_[1 - i_], q_[3 - i_] = sorted((line_, line_ + sg_ * .7))
         _clr4 = np.zeros_like(wf); fine_poly(box(*q_), _clr4); wf &= 1 - _clr4
     # Windows between rooms and corridors (1F: opening layer; 2F: read from the window symbol): user 2026-12-23, these were built as blank walls. The exact wall thickness is
     # cut on the fine grid; the outer facade, toilets and hand-drawn walls keep what they have. Sill / head heights are not on the plan (model values).
@@ -1254,6 +1314,23 @@ for k in ALL_FLOORS:
             if not q_.get('wc'): fz_ = np.zeros_like(wf); fine_poly(box(*q_['rect']), fz_); keep_f &= 1 - fz_
         for r in WC.layout(LABEL[k]).fine:
             fz_ = np.zeros_like(wf); fine_poly(box(*r), fz_); wf = np.where(fz_ > 0, keep_f, wf).astype(np.uint8)
+    # Lift / stair cores: the same measured walls on every floor (see core_walls), then the working lifts: hollow the four cars and open their landing doors.
+    core_clear, core_solid, core_doors = core_walls(k)
+    def carve(m, boxes):
+        c_ = np.zeros_like(m); [fine_poly(box(*r_), c_) for r_ in boxes]; return c_
+    _z = carve(wf, core_clear); wf &= 1 - _z; lint &= 1 - _z; lint_up &= 1 - _z
+    wf |= carve(wf, core_solid); lint &= 1 - wf
+    wf &= 1 - carve(wf, [lift_['shaft'] for lift_ in LIFTS] + [lift_['opening'] for lift_ in LIFTS])
+    lint |= carve(wf, [lift_['opening'] for lift_ in LIFTS]) & (1 - carve(wf, [lift_['shaft'] for lift_ in LIFTS])) & (1 - wf)
+    in_core = lambda d_: any(g_.contains(LineString(d_['drawing']).centroid) for g_ in CORE_DOOR_ZONE)
+    kinds_ = {d_['name']: d_ for d_ in door_list if in_core(d_)}; at_ = min((i_ for i_, d_ in enumerate(door_list) if in_core(d_)), default=len(door_list))
+    fresh_ = []
+    for name_, list_ in core_doors.items():
+        for a_, b_, t_ in list_:
+            fresh_.append({**{q_: v_ for q_, v_ in kinds_.get(name_, {'kind': 'stair'}).items() if q_ not in ('raise', '_nowall')}, 'name': name_, 'drawing': [a_, b_], 'line': [world(a_), world(b_)], 'frame': [t_, 0.0]})
+            ax_ = 0 if a_[1] == b_[1] else 1; r_ = [0] * 4; r_[ax_], r_[ax_ + 2], r_[1 - ax_], r_[3 - ax_] = a_[ax_], b_[ax_], a_[1 - ax_] - t_ / 2, a_[1 - ax_] + t_ / 2
+            hole_ = carve(wf, [r_]); lint |= hole_ & (1 - wf)
+    door_list[:] = [d_ for d_ in door_list[:at_] if not in_core(d_)] + fresh_ + [d_ for d_ in door_list[at_:] if not in_core(d_)]
     walls_out = fine_rects(wf)
     if k == 'B':   # the column inside the south-east 女廁 is its own box: merged with the outer wall its end was painted brick
         walls_out = [p_ for w in walls_out for p_ in ([[w[0], w[1], 64.7, w[3]], [64.7, *w[1:]]] if 58.2 < w[1] < 58.8 and 60.5 < w[0] < 64.65 and w[2] > 65 else [w])]
@@ -1379,6 +1456,7 @@ out = {'version': 2, 'building': 444867693, 'floorHeight': FLOOR_H, 'slab': SLAB
        # suspended ceiling with recessed lights.
        'finish': {'tile': .6, 'wall': '#efe9da', 'skirting': '#1c1c1e', 'skirtingHeight': .1, 'ceilingHeight': 3.0, 'ceilingPanel': .6, 'paint': {'floors': ['B1', '1F', '2F', '3F', '4F', '5F', '6F', '7F', '8F'], 'color': '#d9d2c3'}}, 'foundationRing': ring_coords(OUTLINE['B'].difference(box(*RAMP_SLOPE['rect']))), 'outline': ring_coords(unary_union([OUTLINE[k] for k in ORDER] + [TERRACE_2F_SLABS])),
        'towerOutline': ring_coords(TOWER), 'solidRing': ring_coords(solid_ring), 'upperFloors': upper_floors, 'hallRoofTriangles': tris(hall_roof) if solid_above else [], 'hallRoofLevel': LEVEL[ALL_FLOORS[-1]] + FLOOR_H, 'podiumRoofLevel': LEVEL['2'],
+       'elevators': LIFTS,
        'planters3F': [{**p_, 'level': LEVEL['3']} for p_ in PLANTERS_3F],
        'source': {'plan': 'buildings/zhili/plan.json', 'basis': '使用者確認的平面圖判讀；B1–8F 全棟可走室內，3F 外圈梯形花台與 3F–6F 陽台女兒牆；門窗尺寸為模型近似。',
                   'scope': '使用者2026-11-29：B1–8F 全棟開放行走，3F–8F 先做結構牆、門窗、四座樓梯、電梯廳與飲水機、廁所、空房間。'},
