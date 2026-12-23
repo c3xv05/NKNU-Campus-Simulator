@@ -56,9 +56,17 @@ def flights(s,floor):
  return dict(n=(8,8),up=hall,back=hall,turn=turn,lanes=lanes,d=d,risers=16,rest=8)
 def span(x1,ya,x2,yb):return box(x1,min(ya,yb),x2,max(ya,yb))
 FURNITURE={'bunk':(1.8,.95,1.95),'wardrobe':(.88,.48,1.8),'locker':(.72,.55,1.8),'chair':(.42,.42,.8),'shelf':(.42,.4,1.8),'officeDesk':(1,.6,.75)}
+def mirrored(item):  # the right wing repeats the left one mirrored at x=900
+ v=dict(item);flip=lambda q:[1800-q[0],q[1]]
+ if 'at' in v:v['at']=flip(v['at']);v['back']=[-v['back'][0],v['back'][1]]
+ if v['type']=='bunk':v['ladder']=-v.get('ladder',1)
+ if 'front' in v:v['front']=[-v['front'][0],v['front'][1]]
+ if 'strip' in v:a,b,c,d=v['strip'];v['strip']=[1800-c,b,1800-a,d]
+ if 'wallPath' in v:v['wallPath']=[flip(q) for q in v['wallPath']];v['panels']=[[flip(q) for q in s] for s in v['panels']]
+ return v
 def furnish(spaces,floor):
- out=[]
- for group in plan.get('furniture',[]):
+ out=[];groups=plan.get('furniture',[]);groups=groups+[{**g,'room':g['mirrorRoom'],'items':[mirrored(v) for v in g['items']]} for g in groups if 'mirrorRoom' in g]
+ for group in groups:
   if floor+1 not in group['floors']:continue
   key=group.get('space') or (str(plan['groundRoomNumbers'][str(group['room'])]) if floor==0 else str(group['room']+(floor-1)*100))
   poly=next(s['polygon'] for s in spaces if s['id']==key);free=poly.buffer(-1.8,join_style='mitre').difference(unary_union([Polygon(c) for c in columns]));taken=[]
