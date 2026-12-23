@@ -12,7 +12,7 @@ root=Path(__file__).resolve().parents[1];path=root/'buildings/foresight/plan.jso
 place=plan['placement'];cs,sn,scale=math.cos(place['angle']),math.sin(place['angle']),place['scale']
 def pixel(p):
  x=(p[0]-place['origin'][0])/scale;z=(p[1]-place['origin'][1])/scale
- return (x*cs+z*sn+place['sourceOrigin'][0],x*sn-z*cs+place['sourceOrigin'][1])
+ return ((x*cs+z*sn)*place.get('xSign',1)+place['sourceOrigin'][0],x*sn-z*cs+place['sourceOrigin'][1])
 mirror=lambda g:Polygon([(1800-x,y) for x,y in g.exterior.coords])
 arc=[(145-95*math.cos(t*math.pi/32),1050+95*math.sin(t*math.pi/32)) for t in range(17)]
 # Left half: 2F reception arc, 107's back planter, both diagonals, the 124 planter and the laundry's outer curve.
