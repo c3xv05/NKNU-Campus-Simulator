@@ -82,6 +82,7 @@ import {createCockpit} from './drive-cockpit.js';
 import {mountDriveSettings,mountSteeringWheel} from './drive-controls.js';
 import {createAvatar} from './avatar.js';
 import {addSiteDetails} from './site-details.js';
+import {createElevatorRide} from './buildings/zhili/elevators.js';
 import {addBuildings,loadBuildingProfiles} from './buildings/renderer.js';
 import {stairHeightAt} from './connections.js';
 import {parkingSupportAt} from './facilities/basketball-parking/surface.js';
@@ -338,6 +339,8 @@ const buildingDestinations=findBuildingDestinations(campus,roadNetwork,buildingP
 function refreshDeveloperTravel(){const section=document.getElementById('developerTravel'),list=document.getElementById('developerTravelList');list.replaceChildren();section.hidden=!isDeveloper();if(!isDeveloper())return;for(const place of buildingDestinations){if(destinations.some(p=>p.id===place.id))continue;const button=document.createElement('button');button.type='button';button.dataset.travel=place.id;button.textContent=place.label;list.append(button);}}
 window.addEventListener('campus-developer-auth',refreshDeveloperTravel);refreshDeveloperTravel();
 let toastUntil=0;
+// Zhili lifts (buildings/zhili/elevators.js): call with E, ride with the floor buttons or the 1–8 / B keys.
+const lifts=createElevatorRide({surface:planSurfaces(campus,terrain).find(s=>s.elevators),frame:planSurfaces(campus,terrain).find(s=>s.elevators).frame,view:campus.zhiliLiftView,toast:(text,ms)=>showToast(text,ms)});
 // 燕巢 ⇄ 和平 drive (user 2026-12-04): an air wall closes the main gate. Near it, a driver or rider
 // may agree to go to Heping on one of the routes: the wall opens and going out through the gate
 // continues on that road (campus-link.js hands over position, heading and speed). Cars must be
@@ -436,7 +439,7 @@ function teleport(id){
  near=null;interactMsgUntil=0;document.getElementById('travelMenu').open=false;showToast('已抵達 '+destination.label);
 }
 function toggleRide(){
- if(aerial.enabled)return;
+ if(aerial.enabled||lifts.near()?.inside)return;
  if(!active||document.getElementById('mapDialog').open)return;
  if(zxBoard.busy())return;
  if(drivingCar){if(drivingCar.mesh.userData.setDoor){zxBoard.exit(drivingCar);return;}exitCar();return;}
@@ -517,11 +520,12 @@ addEventListener('keydown',event=>{
  else if(event.code==='Escape'||event.code==='KeyG')tour.stop();
 },{capture:true});
 window.addEventListener('campus-developer-auth',refreshAerial);refreshAerial();
-let yaw=0, pitch=.31, keys={},visited=new Set(),near=null,nearLake=null,interactMsgUntil=0;const info=document.getElementById('info');const progress=document.getElementById('progress');function interact(){if(!active||aerial.enabled||document.getElementById('mapDialog').open)return;if(!gateVehicle()&&nearShuttleReader()){clearInput();motion.speed=0;shuttleUI.open();return;}if(lakeGarage.nearKeypad(player.position)){clearInput();motion.speed=0;lakeGarage.openKeypad();return;}if(zxBoard.busy())return;if(drivingCar){if(drivingCar.mesh.userData.setDoor){zxBoard.exit(drivingCar);return;}exitCar();return;}if(nearCar){if(!lakeGarage.canDrive(nearCar)){showToast('🔒 這台限定車僅限開發者駕駛 · 今日開放：'+lakeGarage.allowed.spec.label,2600);return;}if(nearCar.mesh.userData.setDoor){zxBoard.enter(nearCar);return;}enterCar(nearCar);return;}{const clue=lakeGarage.nearClue(player.position);if(clue&&!motion.riding){info.innerHTML=lakeGarage.readClue(clue);info.classList.remove('idle');interactMsgUntil=performance.now()+9000;return;}}if(near){visited.add(near.name);info.innerHTML='<strong>'+near.name+'</strong><div>'+near.desc+(near.floors?'（約 '+near.floors+' 層模型）':'')+'</div><small>已解鎖地標 '+visited.size+' / '+places.length+'</small>';progress.textContent='已探索 '+visited.size+' / '+places.length+' 個地標';interactMsgUntil=performance.now()+6500}}window.addEventListener('keydown',event=>{
+let yaw=0, pitch=.31, keys={},visited=new Set(),near=null,nearLake=null,interactMsgUntil=0;const info=document.getElementById('info');const progress=document.getElementById('progress');function interact(){if(!active||aerial.enabled||document.getElementById('mapDialog').open)return;if(lifts.act())return;if(!gateVehicle()&&nearShuttleReader()){clearInput();motion.speed=0;shuttleUI.open();return;}if(lakeGarage.nearKeypad(player.position)){clearInput();motion.speed=0;lakeGarage.openKeypad();return;}if(zxBoard.busy())return;if(drivingCar){if(drivingCar.mesh.userData.setDoor){zxBoard.exit(drivingCar);return;}exitCar();return;}if(nearCar){if(!lakeGarage.canDrive(nearCar)){showToast('🔒 這台限定車僅限開發者駕駛 · 今日開放：'+lakeGarage.allowed.spec.label,2600);return;}if(nearCar.mesh.userData.setDoor){zxBoard.enter(nearCar);return;}enterCar(nearCar);return;}{const clue=lakeGarage.nearClue(player.position);if(clue&&!motion.riding){info.innerHTML=lakeGarage.readClue(clue);info.classList.remove('idle');interactMsgUntil=performance.now()+9000;return;}}if(near){visited.add(near.name);info.innerHTML='<strong>'+near.name+'</strong><div>'+near.desc+(near.floors?'（約 '+near.floors+' 層模型）':'')+'</div><small>已解鎖地標 '+visited.size+' / '+places.length+'</small>';progress.textContent='已探索 '+visited.size+' / '+places.length+' 個地標';interactMsgUntil=performance.now()+6500}}window.addEventListener('keydown',event=>{
   if (roomDialog.open) return;
   if (event.code==='KeyF' && !event.repeat && active && !document.getElementById('mapDialog').open && !window.campusDeveloper?.isOpen?.()) {event.preventDefault();openRoomSearch();return;}
   if (event.code==='KeyM' && !event.repeat && active) {event.preventDefault();campusMap.toggle();return;}
   if (!active || document.getElementById('mapDialog').open) return;
+  if(!aerial.enabled&&lifts.key(event))return;
   if(event.code==='KeyR'&&!event.repeat){event.preventDefault();toggleRide();return;}
   if(event.code==='KeyV'&&!event.repeat){event.preventDefault();toggleView();return;}
   if(event.code==='KeyT'&&!event.repeat&&drivingCar?.mesh.userData.setRoof){event.preventDefault();toggleCarRoof();return;}
@@ -947,6 +951,7 @@ function frame(now){
   const ride=aerial.enabled?null:lakeGarage.update(dt,player.position,motion.speed,motion.air,drivingCar);
   if(ride){const c=Math.cos(ride.da),s=Math.sin(ride.da),rx=player.position.x-ride.cx,rz=player.position.z-ride.cz;player.position.set(ride.cx+rx*c+rz*s,ride.y,ride.cz-rx*s+rz*c);motion.heading+=ride.da;yaw+=ride.da;player.rotation.y+=ride.da;motion.speed=0;motion.air=false;motion.vy=0;
    if(drivingCar){drivingCar.x=player.position.x;drivingCar.y=player.position.y;drivingCar.z=player.position.z;drivingCar.yaw=motion.heading;drivingCar.mesh.position.set(drivingCar.x,drivingCar.y,drivingCar.z);drivingCar.mesh.rotation.set(0,motion.heading,0);}}
+  const lifted=lifts.update(dt,player.position,!aerial.enabled&&!motion.riding&&!drivingCar);if(lifted){player.position.y+=lifted;cam.position.y+=lifted;motion.air=false;motion.vy=0;}
   const f=ride?0:(pressed('KeyW')||pressed('ArrowUp')?1:0)-(pressed('KeyS')||pressed('ArrowDown')?1:0)-stick.z;
   const side=ride?0:(pressed('KeyD')||pressed('ArrowRight')?1:0)-(pressed('KeyA')||pressed('ArrowLeft')?1:0)+stick.x;
   if(stamina.rest>0)stamina.rest=Math.max(0,stamina.rest-dt);
@@ -1008,9 +1013,11 @@ function frame(now){
   nearLake=lakeGarage.inside(player.position.x,player.position.z,player.position.y)?null:campus.water.find(lake=>distanceToRing(player.position.x,player.position.z,lake.ring)<8)||null;
   actionPad.setMode(aerial.enabled?'aerial':drivingCar?'drive':motion.riding?'ride':'walk');actionPad.setRoof(!aerial.enabled&&!!drivingCar?.mesh.userData.setRoof&&!zxBoard.busy(),drivingCar?.mesh.userData.zx?!drivingCar.mesh.userData.zx.roofOn:false);actionPad.setSpeed(motion.speed*3.6);
   steeringWheel.setVisible(!aerial.enabled&&!!drivingCar&&useCampusWheel());
-  actionPad.setAction(aerial.enabled?null:(!gateVehicle()&&nearShuttleReader())?'刷卡搭車':lakeGarage.nearKeypad(player.position)?'密碼':(!motion.riding&&!drivingCar&&lakeGarage.nearClue(player.position))?'閱讀':nearCar?(lakeGarage.canDrive(nearCar)?'上車':null):near&&!drivingCar?'查看':null);
+  actionPad.setAction(aerial.enabled?null:lifts.near()?(lifts.near().inside?'開門':'電梯'):(!gateVehicle()&&nearShuttleReader())?'刷卡搭車':lakeGarage.nearKeypad(player.position)?'密碼':(!motion.riding&&!drivingCar&&lakeGarage.nearClue(player.position))?'閱讀':nearCar?(lakeGarage.canDrive(nearCar)?'上車':null):near&&!drivingCar?'查看':null);
   if(now>interactMsgUntil){const action=mobile.matches?'點右下角亮起的按鈕':'按 E';
-   if(lakeGarage.nearKeypad(player.position)){info.innerHTML=`<strong>抽水站</strong> · 鐵門深鎖，${action} 輸入門禁密碼`;info.classList.remove('idle');}
+   const lift=lifts.near();
+   if(lift){info.innerHTML=lifts.moving()?`<strong>${lift.car.bank}</strong> · 前往 ${lifts.lifts.labels[lift.car.queue[0]]}`:lift.inside?`<strong>${lift.car.bank}</strong> · 選樓層${mobile.matches?'':'（數字鍵 1–8，B 為 B1）'}`:`<strong>${lift.car.bank}</strong> · ${action} 叫電梯`;info.classList.remove('idle');}
+   else if(lakeGarage.nearKeypad(player.position)){info.innerHTML=`<strong>抽水站</strong> · 鐵門深鎖，${action} 輸入門禁密碼`;info.classList.remove('idle');}
    else if(drivingCar){info.innerHTML=`駕駛中：<strong>${drivingCar.label}</strong> · V 切換車內視角 · ${action} 或 R 下車`;info.classList.remove('idle');}
    else if(!motion.riding&&lakeGarage.nearClue(player.position)){info.innerHTML=`地上插著一張紙條，${action} 閱讀`;info.classList.remove('idle');}
    else if(nearCar){info.innerHTML=lakeGarage.canDrive(nearCar)?`靠近 <strong>${nearCar.label}</strong>，${action} 上車駕駛`:`<strong>${nearCar.label}</strong> · 🔒 僅限${nearCar.spec.ownerOnly?"站長":"開發者"}駕駛`;info.classList.remove('idle');}
