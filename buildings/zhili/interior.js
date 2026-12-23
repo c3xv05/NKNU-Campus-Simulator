@@ -43,7 +43,7 @@ export function createPlanSurface(campus,terrain,osm){
   // Stairs first: the slab below a flight must never pull a walker down.
   let best=null,error=Infinity;
   for(const fl of floors){if(y<fl.y-.5||y>fl.y+fl.h+.6)continue;for(const s of fl.stairs){if(!inRect(p,s.rect))continue;for(const t of s.treads)if(inRect(p,t.rect)){const h=fl.y+t.height+ZHILI_CLEARANCE,e=Math.abs(y-h);if(e<.44&&e<error){best=h;error=e;}}}}
-  for(const fl of floors)for(const e of fl.exits)for(const t of e.steps||[])if(inRect(p,t.rect)){const h=fl.y+t.height+ZHILI_CLEARANCE,er=Math.abs(y-h);if(er<.44&&er<error){best=h;error=er;}}
+  for(const fl of floors)for(const e of [{steps:fl.porchSteps},...fl.exits])for(const t of e.steps||[])if(inRect(p,t.rect)){const h=fl.y+t.height+ZHILI_CLEARANCE,er=Math.abs(y-h);if(er<.44&&er<error){best=h;error=er;}}
   if(best!==null)return best;
   // Driveway ramp (B1): the floor slopes from the garage mouth down to the sidewalk-tile pad at the road.
   for(const fl of floors){const r=fl.ramp;if(!r||y<fl.y-.75-Math.max(0,r.drop)||y>fl.y+.9+Math.max(0,-r.drop)||!inRect(p,r.rect))continue;const t=Math.min(1,Math.max(0,(p[1]-r.rect[1])/(r.rect[3]-r.rect[1])));return fl.y+ZHILI_CLEARANCE-r.drop*t;}
@@ -144,11 +144,11 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
  }
  function addSwingDoor(d,y){
   const A=d.a,B=d.b,L=Math.hypot(B[0]-A[0],B[1]-A[1]);if(L<.4)return;
-  const u=[(B[0]-A[0])/L,(B[1]-A[1])/L],n=[-u[1],u[0]],H0=d.height??2.2,lw=L/2-.01;
+  const u=[(B[0]-A[0])/L,(B[1]-A[1])/L],n=[-u[1],u[0]],H0=d.height??2.2,lw=(d.single?L:L/2)-.01;   // single: one leaf hinged at a
   oBox(A,B,.12,y+H0,y+2.4,'frame');                                       // transom
   const wA=f.toWorld(...A),wB=f.toWorld(...B),ang=Math.atan2(-(wB[1]-wA[1]),wB[0]-wA[0]),nw=(()=>{const p=f.toWorld(A[0]+n[0],A[1]+n[1]);return[p[0]-wA[0],p[1]-wA[1]];})();
   const leaves=[];
-  for(const[h,base]of[[wA,ang],[wB,ang+Math.PI]]){
+  for(const[h,base]of d.single?[[wA,ang]]:[[wA,ang],[wB,ang+Math.PI]]){
    const g=new THREE.Group();g.position.set(h[0],y,h[1]);g.rotation.y=base;
    const box=(w,hh,dd,px,py,key)=>{const m=new THREE.Mesh(cube,mats[key]);m.scale.set(w,hh,dd);m.position.set(px,py,0);g.add(m);return m;};
    const pane=box(lw-.1,H0-.16,.02,lw/2,H0/2,'glass');
@@ -194,6 +194,7 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
    sides=paintWalls&&caps.length===1&&!long[caps[0]]?{[caps[0]]:true}:long,n=Object.values(sides).filter(Boolean).length;
   const outerTop=top>=y+fh-SLAB-.01?y+fh:top;
   if(!fin){rectBox(r,y0,n?outerTop:top,n?'outer':'inner');return;}
+  const back=q=>paintWalls?[q[0]+(all.x0?.03:0),q[1]+(all.y0?.03:0),q[2]-(all.x1?.03:0),q[3]-(all.y1?.03:0)]:q;   // indoor paint skins stop 3 cm short of an outside face, else their edge shows as a white line
   let inner=r;
   if(n===1){const k=Object.keys(sides).find(q=>sides[q]),lim=paintWalls?.1:Infinity,   // brick is only the outer 0.1 m, so a column standing into a room shows no brick on its sides
     mx=k==='x0'?r[0]+Math.min(lim,dx/2):r[2]-Math.min(lim,dx/2),my=k==='y0'?r[1]+Math.min(lim,dz/2):r[3]-Math.min(lim,dz/2);
@@ -202,14 +203,14 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
    // inner corners: a brick end that looks into a room gets wall paint (window and entrance reveals stay brick)
    if(paintWalls)for(const side of k[0]==='x'?['y0','y1']:['x0','x1']){const ox=(o[0]+o[2])/2,oy=(o[1]+o[3])/2,p=side==='x0'?[o[0]-.06,oy]:side==='x1'?[o[2]+.06,oy]:side==='y0'?[ox,o[1]-.06]:[ox,o[3]+.06],t=.02,e=.004;
     if(ringDistance(p[0],p[1],ring)>0||wallPieces.some(q=>q!==r&&inRect(p,q))||openings.some(q=>{const h=q[2]-q[0]>=q[3]-q[1],px=h?.35:.15,py=h?.15:.35;return p[0]>=q[0]-px&&p[0]<=q[2]+px&&p[1]>=q[1]-py&&p[1]<=q[3]+py;}))continue;
-    rectBox(side==='x0'?[o[0]-e,o[1],o[0]+t,o[3]]:side==='x1'?[o[2]-t,o[1],o[2]+e,o[3]]:side==='y0'?[o[0],o[1]-e,o[2],o[1]+t]:[o[0],o[3]-t,o[2],o[3]+e],y0,top,'inner');}
+    rectBox(back(side==='x0'?[o[0]-e,o[1],o[0]+t,o[3]]:side==='x1'?[o[2]-t,o[1],o[2]+e,o[3]]:side==='y0'?[o[0],o[1]-e,o[2],o[1]+t]:[o[0],o[3]-t,o[2],o[3]+e]),y0,top,'inner');}
    // a piece running past a corner of the outline: the stretch of its brick face that looks into a room gets wall paint
    if(paintWalls){const ax=k[0]==='x'?1:0,o1=1-ax,lo=k[1]==='0',f0=lo?r[o1]:r[o1+2],at=v=>{const p=[0,0];p[ax]=v;p[o1]=f0+(lo?-.15:.15);return p;},room=v=>ringDistance(...at(v),ring)===0&&!wallPieces.some(q=>q!==r&&inRect(at(v),q));
     for(const [v0,dir]of[[r[ax],1],[r[ax+2],-1]]){let len=0;while(len<r[ax+2]-r[ax]&&room(v0+dir*(len+.025)))len+=.05;if(len<.05)continue;
      const b=[0,0,0,0];b[ax]=Math.min(v0,v0+dir*len);b[ax+2]=Math.max(v0,v0+dir*len);b[o1]=lo?f0-.004:f0-.02;b[o1+2]=lo?f0+.02:f0+.004;rectBox(b,y0,top,'inner');}}}
   else if(n>1){rectBox(r,y0,outerTop,'outer');
    // a pier or corner post exposed outside on several sides: skin its indoor faces in wall paint
-   const t=.02,e=.004;for(const k of Object.keys(all)){if(all[k])continue;rectBox(k==='x0'?[r[0]-e,r[1],r[0]+t,r[3]]:k==='x1'?[r[2]-t,r[1],r[2]+e,r[3]]:k==='y0'?[r[0],r[1]-e,r[2],r[1]+t]:[r[0],r[3]-t,r[2],r[3]+e],y0,top,'inner');}
+   const t=.02,e=.004;for(const k of Object.keys(all)){if(all[k])continue;rectBox(back(k==='x0'?[r[0]-e,r[1],r[0]+t,r[3]]:k==='x1'?[r[2]-t,r[1],r[2]+e,r[3]]:k==='y0'?[r[0],r[1]-e,r[2],r[1]+t]:[r[0],r[3]-t,r[2],r[3]+e]),y0,top,'inner');}
    return;}
   // corner piers: the remaining outside end of the wall-paint half is brick too (outer 0.1 m)
   if(paintWalls)for(const k of caps){if(sides[k])continue;const i='x0 y0 x1 y1'.split(' ').indexOf(k),o=i%2,lo=i<2,t=Math.min(.1,(inner[o+2]-inner[o])/2),b=[...inner];inner=[...inner];
@@ -248,7 +249,10 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   for(const w of fl.sills||[])if(!w.wc)wall(w.rect,y,wRing,w.low?y:y-SLAB,y+w.top,true,fh);   // exterior sills stop at slab bottom (never poke into floor below); low partitions stand on their own floor
   for(const w of fl.heads||[])wall(w.rect,y,wRing,y+w.bottom,y+fh-SLAB,false,fh);
   for(const w of fl.windows||[]){if(w.inner){innerWindow(w,y);continue;}if(buriedWindow(w,y,fl)){const m=[(w.a[0]+w.b[0])/2,(w.a[1]+w.b[1])/2],sill=(fl.sills||[]).find(q=>m[0]>=q.rect[0]-.05&&m[0]<=q.rect[2]+.05&&m[1]>=q.rect[1]-.05&&m[1]<=q.rect[3]+.05);if(sill){wall(sill.rect,y,wRing,y+sill.top,y+w.head,false,fh);continue;}}pane(w,y,-.12);}
-  for(const l of fl.lintels)rectBox(l,y+2.25+(l[4]||0),y+fh-SLAB,'inner');   // a fifth entry lifts the header with a raised floor (stage-height doors)
+  for(const l of fl.lintels){const y0=y+2.25+(l[4]||0);rectBox(l,y0,y+fh-SLAB,'inner');
+   // the outside face over an entrance door is brick like the wall beside it (2026-12-23)
+   if(paintWalls){const x=l[2]-l[0]>l[3]-l[1],o=x?1:0,c=[(l[0]+l[2])/2,(l[1]+l[3])/2];for(const s of[-1,1]){const p=[...c];p[o]=(s<0?l[o]:l[o+2])+s*.15;if(ringDistance(p[0],p[1],wRing)<=0||wallPieces.some(q=>inRect(p,q)))continue;
+    const q=l.slice(0,4);if(s<0){q[o]=l[o]-.004;q[o+2]=l[o]+.03;}else{q[o]=l[o+2]-.03;q[o+2]=l[o+2]+.004;}rectBox(q,y0,y+fh,'outer');}}}   // a fifth entry lifts the header with a raised floor (stage-height doors)
   for(const l of fl.doorLeaves||[])rectBox(l,y,y+2.17,'wood');
   // Normally-closed steel fire doors (常關式逃生門) on emergency stair halls, with a push bar on both faces.
   for(const l of fl.fireDoors||[]){rectBox(l,y,y+2.17,'steel');const along=l[2]-l[0]>=l[3]-l[1];rectBox(along?[l[0]+.15,l[1]-.05,l[2]-.15,l[3]+.05]:[l[0]-.05,l[1]+.15,l[2]+.05,l[3]-.15],y+.98,y+1.04,'dark');rectBox(along?[l[0]-.04,l[1]-.02,l[2]+.04,l[3]+.02]:[l[0]-.02,l[1]-.04,l[2]+.02,l[3]+.04],y+2.17,y+2.26,'dark');}
