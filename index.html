@@ -339,8 +339,8 @@ const buildingDestinations=findBuildingDestinations(campus,roadNetwork,buildingP
 function refreshDeveloperTravel(){const section=document.getElementById('developerTravel'),list=document.getElementById('developerTravelList');list.replaceChildren();section.hidden=!isDeveloper();if(!isDeveloper())return;for(const place of buildingDestinations){if(destinations.some(p=>p.id===place.id))continue;const button=document.createElement('button');button.type='button';button.dataset.travel=place.id;button.textContent=place.label;list.append(button);}}
 window.addEventListener('campus-developer-auth',refreshDeveloperTravel);refreshDeveloperTravel();
 let toastUntil=0;
-// Zhili lifts (buildings/zhili/elevators.js): call with E, ride with the floor buttons or the 1–8 / B keys.
-const lifts=createElevatorRide({surface:planSurfaces(campus,terrain).find(s=>s.elevators),frame:planSurfaces(campus,terrain).find(s=>s.elevators).frame,view:campus.zhiliLiftView,toast:(text,ms)=>showToast(text,ms)});
+// Lifts of 致理 and 寰宇 (buildings/zhili/elevators.js): call with E, ride with the floor buttons or the 1–8 / B keys.
+const lifts=createElevatorRide({surfaces:planSurfaces(campus,terrain).filter(s=>s.elevators),views:campus.liftViews,toast:(text,ms)=>showToast(text,ms)});
 // 燕巢 ⇄ 和平 drive (user 2026-12-04): an air wall closes the main gate. Near it, a driver or rider
 // may agree to go to Heping on one of the routes: the wall opens and going out through the gate
 // continues on that road (campus-link.js hands over position, heading and speed). Cars must be
@@ -1016,7 +1016,7 @@ function frame(now){
   actionPad.setAction(aerial.enabled?null:lifts.near()?(lifts.near().inside?'開門':'電梯'):(!gateVehicle()&&nearShuttleReader())?'刷卡搭車':lakeGarage.nearKeypad(player.position)?'密碼':(!motion.riding&&!drivingCar&&lakeGarage.nearClue(player.position))?'閱讀':nearCar?(lakeGarage.canDrive(nearCar)?'上車':null):near&&!drivingCar?'查看':null);
   if(now>interactMsgUntil){const action=mobile.matches?'點右下角亮起的按鈕':'按 E';
    const lift=lifts.near();
-   if(lift){info.innerHTML=lifts.moving()?`<strong>${lift.car.bank}</strong> · 前往 ${lifts.lifts.labels[lift.car.queue[0]]}`:lift.inside?`<strong>${lift.car.bank}</strong> · 選樓層${mobile.matches?'':'（數字鍵 1–8，B 為 B1）'}`:`<strong>${lift.car.bank}</strong> · ${action} 叫電梯`;info.classList.remove('idle');}
+   if(lift){info.innerHTML=lifts.moving()?`<strong>${lift.car.bank}</strong> · 前往 ${lifts.lifts.labels[lift.car.queue[0]]}`:lift.inside?`<strong>${lift.car.bank}</strong> · 選樓層${mobile.matches?'':`（數字鍵 1–${parseInt(lifts.lifts.labels.at(-1))}${lifts.lifts.labels[0]==='B1'?'，B 為 B1':''}）`}`:`<strong>${lift.car.bank}</strong> · ${action} 叫電梯`;info.classList.remove('idle');}
    else if(lakeGarage.nearKeypad(player.position)){info.innerHTML=`<strong>抽水站</strong> · 鐵門深鎖，${action} 輸入門禁密碼`;info.classList.remove('idle');}
    else if(drivingCar){info.innerHTML=`駕駛中：<strong>${drivingCar.label}</strong> · V 切換車內視角 · ${action} 或 R 下車`;info.classList.remove('idle');}
    else if(!motion.riding&&lakeGarage.nearClue(player.position)){info.innerHTML=`地上插著一張紙條，${action} 閱讀`;info.classList.remove('idle');}

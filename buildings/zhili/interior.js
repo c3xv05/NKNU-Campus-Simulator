@@ -36,13 +36,15 @@ export function createPlanSurface(campus,terrain,osm){
  // [[x,y,h]x3] in the drawing frame with heights above the base, and blocking boxes {r,y:[bottom,top]}.
  const siteWalk=(data.site?.walk||[]).map(t=>{const xs=t.map(q=>q[0]),ys=t.map(q=>q[1]);return{t,r:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]};}),siteBlocks=(data.site?.boxes||[]).filter(b=>b.block);
  const siteHeight=p=>{for(const{t,r}of siteWalk){if(!inRect(p,r))continue;const[a,b,c]=t,d=(b[1]-c[1])*(a[0]-c[0])+(c[0]-b[0])*(a[1]-c[1]);if(!d)continue;const u=((b[1]-c[1])*(p[0]-c[0])+(c[0]-b[0])*(p[1]-c[1]))/d,v=((c[1]-a[1])*(p[0]-c[0])+(a[0]-c[0])*(p[1]-c[1]))/d,w=1-u-v;if(u>=-1e-9&&v>=-1e-9&&w>=-1e-9)return u*a[2]+v*b[2]+w*c[2];}return null;};
+ // `pit` = part of a floor that steps down below its level (Huanyu 101, 2026-12-23): its treads have negative heights and the floor's walls block down there too.
+ const under=fl=>fl.y-.5-(fl.pit?.depth||0);
  function supportAt(x,z,y){
   const p=f.toDrawing(x,z);
   if(siteWalk.length){const h=siteHeight(p);if(h!==null){const yy=base+h+ZHILI_CLEARANCE;if(Math.abs(y-yy)<.6)return yy;}}
   if(ringDistance(p[0],p[1],data.outline)!==0&&!stepRects.some(r=>inRect(p,r)))return null;
   // Stairs first: the slab below a flight must never pull a walker down.
   let best=null,error=Infinity;
-  for(const fl of floors){if(y<fl.y-.5||y>fl.y+fl.h+.6)continue;for(const s of fl.stairs){if(!inRect(p,s.rect))continue;for(const t of s.treads)if(inRect(p,t.rect)){const h=fl.y+t.height+ZHILI_CLEARANCE,e=Math.abs(y-h);if(e<.44&&e<error){best=h;error=e;}}}}
+  for(const fl of floors){if(y<under(fl)||y>fl.y+fl.h+.6)continue;for(const s of fl.stairs){if(!inRect(p,s.rect))continue;for(const t of s.treads)if(inRect(p,t.rect)){const h=fl.y+t.height+ZHILI_CLEARANCE,e=Math.abs(y-h);if(e<.44&&e<error){best=h;error=e;}}}}
   for(const fl of floors)for(const e of fl.exits)for(const t of e.steps||[])if(inRect(p,t.rect)){const h=fl.y+t.height+ZHILI_CLEARANCE,er=Math.abs(y-h);if(er<.44&&er<error){best=h;error=er;}}
   if(best!==null)return best;
   // Driveway ramp (B1): the floor slopes from the garage mouth down to the sidewalk-tile pad at the road.
@@ -53,7 +55,7 @@ export function createPlanSurface(campus,terrain,osm){
  function blocked(x,z,r,y,riding=false){
   const p=f.toDrawing(x,z);for(const b of siteBlocks)if(y<base+b.y[1]-.3&&y+1.6>base+b.y[0]&&rectDistance(p,b.r)<r+.02)return true;
   if(ringDistance(p[0],p[1],data.outline)>=r+.05)return false;
-  for(const fl of floors){if(y<fl.y-.5||y>fl.y+fl.h-.7)continue;const d=ringDistance(p[0],p[1],fl.outline);if(d>=r+.05)continue;
+  for(const fl of floors){if(y<under(fl)||y>fl.y+fl.h-.7)continue;const d=ringDistance(p[0],p[1],fl.outline);if(d>=r+.05)continue;
    // Riding stays out of the building, except on the B1 driveway ramp down to the street (user 2026-11-25: an invisible threshold stopped scooters at the mouth).
    if(riding&&fl.level>0&&!(fl.ramp&&inRect(p,[fl.ramp.rect[0],fl.ramp.rect[1],fl.ramp.rect[2],fl.ramp.rect[3]+1.2])))return true;   // user 2026-11-25: scooters ride on the ground floor and the basement; upper floors stay on foot
    if(elevators?.blocked(p,r,floors.indexOf(fl),riding))return true;   // closed landing doors
@@ -184,6 +186,7 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   for(const[s0,s1,h]of[[lo,lo+b,t],[hi-b,hi,t],[mid-b/2,mid+b/2,.03]])rectBox(r(s0,s1,h),y+w.sill+b,y+w.head-b,'steel');}
  // Walls: interior partitions off-white; exterior walls brick outside with an off-white inner half; black skirting
  // along every indoor face when a finish is given.
+ const overPit=r=>paintFloor===data.floors[0].label&&(data.floors[0].pit?.rects||[]).some(q=>r[2]>q[0]-.45&&r[0]<q[2]+.45&&r[3]>q[1]&&r[1]<q[3]+.45);   // no floor there to skirt
  function wall(r,y,ring,y0=y,top=y+H-SLAB,skirt=true,fh=H){const cx=(r[0]+r[2])/2,cy=(r[1]+r[3])/2,
    // a face with another wall piece right behind it is not the outside face (1F: brick strips showed beside columns)
    out=p=>ringDistance(p[0],p[1],ring)>0&&!(paintWalls&&wallPieces.some(q=>q!==r&&inRect(p,q)));
@@ -217,7 +220,7 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   // corner piers: the remaining outside end of the wall-paint half is brick too (outer 0.1 m)
   if(paintWalls)for(const k of caps){if(sides[k])continue;const i='x0 y0 x1 y1'.split(' ').indexOf(k),o=i%2,lo=i<2,t=Math.min(.1,(inner[o+2]-inner[o])/2),b=[...inner];inner=[...inner];
    if(lo){b[o+2]=inner[o]+t;inner[o]+=t;}else{b[o]=inner[o+2]-t;inner[o+2]-=t;}rectBox(b,y0,outerTop,'outer');}
-  rectBox(inner,y0,top,'inner');const e=.012;if(skirt)rectBox([inner[0]-e,inner[1]-e,inner[2]+e,inner[3]+e],y,y+fin.skirtingHeight,'skirting');}
+  rectBox(inner,y0,top,'inner');const e=.012;if(skirt&&!overPit(inner))rectBox([inner[0]-e,inner[1]-e,inner[2]+e,inner[3]+e],y,y+fin.skirtingHeight,'skirting');}
  // 2026-12-04 (user): Bio A/B windows whose glass would face the hillside (ground outside above the sill) are built as solid wall.
  const buriedWindows=[BIO_A_OSM,BIO_B_OSM].includes(osm);
  function buriedWindow(w,y,fl){if(!buriedWindows)return false;const [nx,ny]=w.normal,m=[(w.a[0]+w.b[0])/2,(w.a[1]+w.b[1])/2],sg=ringDistance(m[0]+nx*.6,m[1]+ny*.6,fl.outline)>0?1:-1;
@@ -336,7 +339,8 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
     const alongY=(rN[3]-rN[1])<(rN[2]-rN[0]);
     if(alongY){for(const rx of [r0[0]+.10,r0[2]-.10])cheekWall([rx,r0[1]],[rx,rN[3]],hTop,hBot,.22,.82,'outer','trim');}
     else{for(const ry of [r0[1]+.10,r0[3]-.10])cheekWall([r0[0],ry],[rN[2],ry],hTop,hBot,.22,.82,'outer','trim');}}}
-  for(const st of fl.stairs){if(st.tiers){for(const t of st.treads)rectBox(t.rect,y,y+t.height,st.mat||'tread');
+  for(const b of fl.pit?.boxes||[])rectBox(b.r,y+b.y[0],y+b.y[1],b.m);
+  for(const st of fl.stairs){if(st.tiers){for(const t of st.treads)rectBox(t.rect,t.height<0?y-fl.pit.depth-.25:y,y+t.height,st.mat||'tread');
     // Sloped handrails for 戊梯 & 庚梯; low solid sloped cheek wall along open north edge of 108 北側小梯 (flush against south wall, user 2026-11-29).
     if(st.id==='庚梯'){railRun([11.1,15.66],[21.1,15.66],y+.15,y+3.6,8);railRun([11.1,17.84],[21.1,17.84],y+.15,y+3.6,8);}
     else if(st.id==='戊梯'){railRun([6.75,42.50],[1.50,42.50],y+.2,y+2.0,6);railRun([6.75,43.90],[1.50,43.90],y+.2,y+2.0,6);railRun([1.50,42.40],[4.95,42.40],y+2.0,y+3.6,5);railRun([1.50,41.05],[4.95,41.05],y+2.0,y+3.6,5);}
@@ -463,7 +467,7 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   const m=new THREE.Mesh(g,mats.paintWall);m.name=key+'-paintWall-'+label;group.add(m);blockers.push(m);}}
  for(const[key,items]of batches){const m=new THREE.InstancedMesh(cube,mats[key],items.length);m.name=data.key?data.key+'-'+key:'zhili-'+key;for(let i=0;i<items.length;i++){const b=items[i];dummy.position.set(b.x,b.y,b.z);if(b.quaternion)dummy.quaternion.copy(b.quaternion);else dummy.rotation.set(0,b.ang??f.angle,0);dummy.scale.set(b.w,b.h,b.d);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix);}m.computeBoundingSphere();m.receiveShadow=(key==='outer'||key==='floor');m.castShadow=key==='outer';group.add(m);if(key!=='glass'&&key!=='innerGlass')blockers.push(m);}
  // Working lifts share their state with the walking surface (closed doors block).
- const lifts=data.elevators?.length?createPlanSurface(campus,terrain,osm).elevators:null,liftView=lifts?addElevators(THREE,{group,props,frame:f,floors:createPlanSurface(campus,terrain,osm).floors,lifts}):null;if(liftView){campus.zhiliLiftView=liftView;blockers.push(...liftView.blockers);}
+ const lifts=data.elevators?.length?createPlanSurface(campus,terrain,osm).elevators:null,liftView=lifts?addElevators(THREE,{group,props,frame:f,floors:createPlanSurface(campus,terrain,osm).floors,lifts}):null;if(liftView){(campus.liftViews??={})[osm]=liftView;blockers.push(...liftView.blockers);}
  toilets?.finish(group.children.filter(o=>o.name.startsWith(key+'-paintWall-')||o.name==='zhili-inner'));
  return{group,detail:props,shell,blockers,groundCuts:data.floors[0].slabTriangles};
 }
