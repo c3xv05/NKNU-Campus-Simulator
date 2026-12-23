@@ -94,12 +94,21 @@ for i,f in enumerate(data['floors'][:-1]):
    assert wall.buffer(.002).covers(shell),'outside wall must be continuous'
    assert len(stair['treads'])==19 and stair['solidDrop']>0
 assert len(data['floors'][0]['closedDoors'])==4
-# Trial furniture (user 2026-12-23): only 2F rooms 206 and 211, four seats, two bunks, one wardrobe, one steel cabinet; 206 also has a five-tier cabinet and a separate desk (its long desk seats three).
+# Trial furniture (user 2026-12-23): only 2F rooms 206 and 211, four seats, two bunks, two wardrobes (one is a steel cabinet in 211); 206 also has a five-tier cabinet and a separate desk (its long desk seats three).
+# User 2026-12-23: windows run above the whole long desk, so every slanted-corner room has a window on its slanted wall and on the side wall next to it, on all floors.
+for f in data['floors']:
+ W=unary_union([LineString([pixel(v) for v in w]).buffer(1) for w in f['windows']]);slanted=0
+ for r in plan['rooms']:
+  if r['number'] not in(201,202,203,204,205,206,208,209,210,211):continue
+  q=r['polygon'];a,b=next((a,b) for a,b in zip(q,q[1:]+q[:1]) if a[0]!=b[0] and a[1]!=b[1]);c=min(a,b) if r['number']<=206 else max(a,b);s=1 if r['number']<=206 else -1
+  for x in(lambda v:v,lambda v:[1800-v[0],v[1]]):
+   assert W.contains(Point(x([(a[0]+b[0])/2,(a[1]+b[1])/2]))) and W.contains(Point(x([c[0],c[1]+s*10]))),('no window above the desk',f['floor'],r['number']);slanted+=1
+ assert slanted==20
 for f in data['floors']:
  rooms={}
  for v in f['furniture']:rooms.setdefault(v['space'],[]).append(v['type']);assert Polygon(v['ring']).difference(Polygon(next(s for s in f['spaces'] if s['id']==v['space'])['ring'])).area<1e-6
  assert set(rooms)=={1:{'semicircle'},2:{'206','211'}}.get(f['floor'],set())
- for n in set(rooms)-{'semicircle'}:assert {t:rooms[n].count(t) for t in rooms[n]}=={'desk':1,'chair':4,'bunk':2,'wardrobe':1,'locker':1,**({'shelf':1,'officeDesk':1} if n=='206' else {'shelf':2})}
+ for n in set(rooms)-{'semicircle'}:assert {t:rooms[n].count(t) for t in rooms[n]}=={'desk':1,'chair':4,'bunk':2,**({'wardrobe':2,'shelf':1,'officeDesk':1} if n=='206' else {'wardrobe':1,'locker':1,'shelf':2})}
 assert len(data['floors'][0]['entrances'])==1,'only the main lobby is an exterior entrance'
 path=root/'buildings/foresight/interior.json';before=path.read_bytes();subprocess.run(['python',str(root/'scripts/build-jiyuan-interior.py')],check=True);assert before==path.read_bytes()
 print('PASS: 8 private + 8 shared baths per floor; every bathroom entered from its room only; no corridor intrusion; all spaces reachable; uniform XYZ 1.1; unchanged site; repeat build identical. Main clear widths:',clearances)
