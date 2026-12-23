@@ -4,6 +4,7 @@ import {ROAD_SURFACE_LIFT} from '../../sidewalk-layout.js';
 import {createLibrarySurface} from '../library/interior.js';
 import {addGarageDetails,inLightWell} from './garage.js';
 import {createToilets,panelBlock} from './toilets.js';
+import {createElevators,addElevators} from './elevators.js';
 // Zhili B1–2F interior and plan-driven facade compiled from the reviewed floor plans (scripts/build-zhili-interior.py).
 // Geometry is authored in the drawing frame (axis-aligned rectangles) and placed with one rigid transform.
 export const ZHILI_OSM=444867693;
@@ -29,6 +30,7 @@ export function createPlanSurface(campus,terrain,osm){
  const f=frame(data.transform),base=terrain.platformHeight(building),H=data.floorHeight;
  // Walls, window glass/sills and glazed entrances all block; open entrances and doors do not.
  const floors=[...data.floors,...(data.upperFloors||[])].map(fl=>{const blocking=[...fl.walls,...(fl.furnitureBlocks||[]),...(fl.sills||[]).map(s=>s.wc?panelBlock(s):s.rect),...(fl.toilets?.doors||[]).filter(d=>d.locked).map(swingRect),...(fl.blockOnly||[]),...(fl.doorLeaves||[]),...(fl.fireDoors||[]),...(fl.doorPosts||[]),...(fl.swingDoors||[]).filter(d=>d.locked).map(swingRect),...(fl.stairs||[]).filter(st=>st.divider).map(st=>st.divider),...fl.exits.filter(e=>!e.open).flatMap(e=>e.rect)];return{...fl,y:base+fl.level,h:fl.height??H,near:grid(blocking),blocking};});
+ const elevators=data.elevators?.length?createElevators(data.elevators,data.floors.map(fl=>fl.label)):null;
  const stepRects=floors.flatMap(fl=>fl.exits.flatMap(e=>(e.steps||[]).map(t=>t.rect)));
  // Outdoor site pieces outside the outline (Swallow sunken loading yard and ramp, 2026-12): sloped walk triangles
  // [[x,y,h]x3] in the drawing frame with heights above the base, and blocking boxes {r,y:[bottom,top]}.
@@ -54,6 +56,7 @@ export function createPlanSurface(campus,terrain,osm){
   for(const fl of floors){if(y<fl.y-.5||y>fl.y+fl.h-.7)continue;const d=ringDistance(p[0],p[1],fl.outline);if(d>=r+.05)continue;
    // Riding stays out of the building, except on the B1 driveway ramp down to the street (user 2026-11-25: an invisible threshold stopped scooters at the mouth).
    if(riding&&fl.level>0&&!(fl.ramp&&inRect(p,[fl.ramp.rect[0],fl.ramp.rect[1],fl.ramp.rect[2],fl.ramp.rect[3]+1.2])))return true;   // user 2026-11-25: scooters ride on the ground floor and the basement; upper floors stay on foot
+   if(elevators?.blocked(p,r,floors.indexOf(fl),riding))return true;   // closed landing doors
    for(const w of fl.near(p,r+.1))if(rectDistance(p,w)<r+.02)return true;
    if(d===0&&!(fl.openAreas||[]).some(a=>inRect(p,a))&&supportAt(x,z,y)===null)return true;
   }
@@ -62,7 +65,7 @@ export function createPlanSurface(campus,terrain,osm){
  // B1 garage concrete (driveway and lanes) counts as road for scooter speed; any other supported indoor floor is tile.
  function triContains(t,x,z){const d=(t[1][1]-t[2][1])*(t[0][0]-t[2][0])+(t[2][0]-t[1][0])*(t[0][1]-t[2][1]);if(!d)return false;const a=((t[1][1]-t[2][1])*(x-t[2][0])+(t[2][0]-t[1][0])*(z-t[2][1]))/d,b=((t[2][1]-t[0][1])*(x-t[2][0])+(t[0][0]-t[2][0])*(z-t[2][1]))/d;return a>=0&&b>=0&&a+b<=1;}
  function groundKind(x,z,y){const h=supportAt(x,z,y);if(h===null)return null;const p=f.toDrawing(x,z);if(siteHeight(p)!==null&&ringDistance(p[0],p[1],data.outline)!==0)return'road';for(const fl of floors){if(Math.abs(h-fl.y)>1.3)continue;if(fl.ramp&&inRect(p,fl.ramp.rect))return'road';for(const t of fl.garageTriangles||[])if(triContains(t,x,z))return'road';}return'tile';}
- const result={base,floors,supportAt,blocked,groundKind,contains:(x,z)=>{const p=f.toDrawing(x,z);return ringDistance(p[0],p[1],data.outline)===0;}};result.osm=osm;cache.set(osm,result);return result;
+ const result={base,floors,frame:f,elevators,supportAt,blocked,groundKind,contains:(x,z)=>{const p=f.toDrawing(x,z);return ringDistance(p[0],p[1],data.outline)===0;}};result.osm=osm;cache.set(osm,result);return result;
 }
 export function zhiliSupportAt(x,z,y,campus,terrain){for(const s of planSurfaces(campus,terrain)){const h=s.supportAt(x,z,y);if(h!==null)return h;}return null;}
 // Meshes: slabs, walls with real window openings, lintels, stair halls and treads, entrances, plan facade for 3F+.
@@ -435,6 +438,8 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);g.computeVertexNormals();g.computeBoundingBox();
   const m=new THREE.Mesh(g,mats.paintWall);m.name=key+'-paintWall-'+label;group.add(m);blockers.push(m);}}
  for(const[key,items]of batches){const m=new THREE.InstancedMesh(cube,mats[key],items.length);m.name=data.key?data.key+'-'+key:'zhili-'+key;for(let i=0;i<items.length;i++){const b=items[i];dummy.position.set(b.x,b.y,b.z);if(b.quaternion)dummy.quaternion.copy(b.quaternion);else dummy.rotation.set(0,b.ang??f.angle,0);dummy.scale.set(b.w,b.h,b.d);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix);}m.computeBoundingSphere();m.receiveShadow=(key==='outer'||key==='floor');m.castShadow=key==='outer';group.add(m);if(key!=='glass'&&key!=='innerGlass')blockers.push(m);}
+ // Working lifts share their state with the walking surface (closed doors block).
+ const lifts=data.elevators?.length?createPlanSurface(campus,terrain,osm).elevators:null,liftView=lifts?addElevators(THREE,{group,props,frame:f,floors:createPlanSurface(campus,terrain,osm).floors,lifts}):null;if(liftView){campus.zhiliLiftView=liftView;blockers.push(...liftView.blockers);}
  toilets?.finish(group.children.filter(o=>o.name.startsWith(key+'-paintWall-')||o.name==='zhili-inner'));
  return{group,detail:props,shell,blockers,groundCuts:data.floors[0].slabTriangles};
 }
