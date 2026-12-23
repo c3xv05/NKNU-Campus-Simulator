@@ -533,6 +533,21 @@ assert(net.roads.filter(r=>!r.full&&r.strip.kind!=='bypass').every(r=>!r.allows.
     }
   }
 }
+// 國10 acceleration lanes at 仁武 end where the orthophoto's dashes end (user 2026-12-22), inside the parapet
+for(const [id,s1] of [['ix:155021906-759519562',13070],['ix:155021908-275625586',11010]]){
+  const st=net.byId[id],q=net.byId['surface-n10'].project(st.x[st.iMerge],st.z[st.iMerge],null);
+  assert(Math.abs(q.s-s1)<12,`${id} acceleration lane ends at ${q.s.toFixed(0)}`);
+  assert(st.frame(st.s[st.iMerge]).limit>=80&&st.frame(60).limit===50,id+' speed limit');
+  for(let i=st.iJoin+7;i<=st.iMerge;i++){
+    const p=st.targetRoute.project(st.x[i],st.z[i],null),f=st.targetRoute.frame(p.s),c=Math.abs(p.u)-f.ownB,e=(p.u>0?st.cs.outer[i]:-st.cs.left[i]);
+    assert(c>1.3&&c<3&&e>1.2&&!st.shadow[i],`${id} lane at ${i}: ${c.toFixed(2)} ${e.toFixed(2)}`);
+  }
+}
+// the 14.1 km junction is one divided street with four slip lanes, not streets on top of each other (user 2026-12-22)
+{
+  const js=net.byId['surface-n10'].junctions.filter(j=>j.s>13990&&j.s<14150);
+  assert(js.length===1&&js[0].legsGeo.length===2&&js[0].slipsGeo.length===4&&js[0].signal,'14.1 km junction '+js.map(j=>j.s));
+}
 // 國10 stands on columns above 國10下 (user 2026-12-22): on the planted island or beside the road, never on a lane or in a junction
 {
   const hw=net.byId.highway,nr=net.byId['surface-n10'],at=[];

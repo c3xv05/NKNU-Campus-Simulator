@@ -1181,6 +1181,32 @@ def scooter_paths(route_id, out, s, lanes, out_attr, elev, lon0, lat0):
     return res
 
 
+# Junctions laid out from the NLSC 2024 orthophoto where the OSRM nodes gave several streets on top of
+# each other (user 2026-12-22, 14.1 km: one divided street came out as two streets 16 m apart plus two
+# diagonal ones for its right-turn slip lanes). (x, z) = drive frame; `rel` = bearing from our heading;
+# slips = right-turn lanes as [start, control, end] of a quadratic curve, half = half width.
+REVIEWED_JUNCTIONS = {
+    'surface-n10': [{'at': (-5252.4, 10674.8), 'drop': 60.0, 'box': 15.5, 'half': 14.0, 'len': 90, 'rels': [-91.3, 88.7],
+                     'slips': [[[-5216.75, 10637.55], [-5239.67, 10644.79], [-5265.53, 10622.68]],
+                               [[-5285.26, 10635.59], [-5277.51, 10665.37], [-5301.58, 10683.71]],
+                               [[-5181.26, 10655.68], [-5217.22, 10683.79], [-5210.49, 10727.09]],
+                               [[-5234.33, 10735.35], [-5256.36, 10710.71], [-5302.03, 10723.49]]]}],
+}
+
+
+def reviewed_junctions(route_id, junctions, out, s, bearing_at):
+    for J in REVIEWED_JUNCTIONS.get(route_id, []):
+        i = min(range(len(out)), key=lambda k: math.hypot(out[k][0] - J['at'][0], out[k][1] - J['at'][1]))
+        junctions = [j for j in junctions if abs(j['s'] - s[i]) > J['drop']]
+        spec = []
+        for rel in J['rels']:
+            b = math.radians(bearing_at(i) + rel)
+            spec.append({'x': J['at'][0], 'z': J['at'][1], 'dx': round(math.sin(b), 5), 'dz': round(-math.cos(b), 5), 'half': J['half'], 'len': J['len']})
+        junctions.append({'s': round(s[i], 1), 'kind': 'urban', 'legs': J['rels'], 'legSpec': spec, 'size': len(spec) + 2,
+                          'signal': True, 'box': J['box'], 'divided': True, 'slips': [{'pts': q, 'half': 2.75} for q in J['slips']]})
+    return sorted(junctions, key=lambda j: j['s'])
+
+
 def overhead_viaduct(route_id, out, samples, junction_s, cw=None):
     """Overhead viaducts above the route corridor: [{name, ref, width, height, pts: [[x, z, i, pier, ...], ...]}]."""
     path = ROOT / f'routes/source/{route_id}-viaduct.json'
@@ -1859,6 +1885,7 @@ def build(route_id):
         # junction or two far away: committed junctions stay (re-measured along the new line)
         old = ROOT / f'routes/{route_id}/route.json'
         junctions = gate_link.restore_junctions(json.loads(old.read_text()) if old.exists() else None, out, s, junctions)
+    junctions = reviewed_junctions(route_id, junctions, out, s, bearing_at)
     ghosts = []
     for i in transitions:
         a, b = out_attr[i - 1], out_attr[i]
