@@ -122,6 +122,7 @@ export function createLandscapeLayout(campus,network,height){
  }
  return{trees,flowers,weeds,wall,bed,blocked};
 }
+const TREE_BLOCK=220;
 export function addLandscape(THREE,scene,layout,height){
  const group=new THREE.Group();group.name='campus-landscape';scene.add(group);const dummy=new THREE.Object3D();
  const material=(color)=>new THREE.MeshStandardMaterial({color,roughness:1});
@@ -146,24 +147,26 @@ export function addLandscape(THREE,scene,layout,height){
  species.forEach((sp,k)=>{
   // Trees outside the campus (2026-12-06) cast no shadows: thousands of background trees would double the shadow pass.
   for(const outside of [false,true]){
-  const items=bySpecies[k].filter(t=>!!t.outside===outside);if(!items.length)continue;const place=(d,t)=>{d.position.set(t.x,t.y-.05,t.z);d.rotation.y=t.tint*Math.PI*2;d.scale.setScalar(t.size);};
+  // One mesh per 220 m block (2026-12-24): whole blocks behind the camera or outside the sun's shadow box are skipped by the GPU.
+  const blocks=new Map();for(const t of bySpecies[k]){if(!!t.outside!==outside)continue;const key=Math.floor(t.x/TREE_BLOCK)+','+Math.floor(t.z/TREE_BLOCK);if(!blocks.has(key))blocks.set(key,[]);blocks.get(key).push(t);}
+  for(const items of blocks.values()){const place=(d,t)=>{d.position.set(t.x,t.y-.05,t.z);d.rotation.y=t.tint*Math.PI*2;d.scale.setScalar(t.size);};
   const suffix=outside?'-outside':'',trunks=instances('tree-trunks-'+sp.name+suffix,sp.trunk,trunkMaterial,items,place);trunks.castShadow=!outside;
   const [h,s,l]=treeCrownPalette[k%treeCrownPalette.length];
-  const mesh=instances('forest-canopies-'+sp.name+suffix,outside?sp.crown.clone():sp.crown,crownMaterial,items,(d,t)=>{place(d,t);d.scale.set(t.size*1.22,t.size*1.12,t.size*1.22);},t=>new THREE.Color().setHSL(h+(t.tint-.5)*.05,s,l+t.tint*.07));
+  const mesh=instances('forest-canopies-'+sp.name+suffix,sp.crown.clone(),crownMaterial,items,(d,t)=>{place(d,t);d.scale.set(t.size*1.22,t.size*1.12,t.size*1.22);},t=>new THREE.Color().setHSL(h+(t.tint-.5)*.05,s,l+t.tint*.07));
   const fades=new THREE.InstancedBufferAttribute(new Float32Array(items.length).fill(1),1);mesh.geometry.setAttribute('instanceFade',fades);mesh.castShadow=!outside;
   canopies.push({items,fades,sp});
-  }
+  }}
  });
  group.userData.updateView=(camera,focus)=>{
   const dx=camera.x-focus.x,dy=camera.y-focus.y,dz=camera.z-focus.z,length=dx*dx+dy*dy+dz*dz;
-  for(const {items,fades,sp} of canopies){let changed=false;
-   items.forEach((t,i)=>{
-    const y=t.y+sp.fadeHeight*t.size,vx=t.x-focus.x,vy=y-focus.y,vz=t.z-focus.z;
-    const u=Math.max(0,Math.min(1,(vx*dx+vy*dy+vz*dz)/(length||1)));
-    const distance=Math.hypot(vx-dx*u,vy-dy*u,vz-dz*u);
-    const next=distance<sp.fadeRadius*t.size+1?0:1;
-    if(fades.getX(i)!==next){fades.setX(i,next);changed=true;}
-   });if(changed)fades.needsUpdate=true;}
+  const reach=Math.sqrt(length);
+  for(const {items,fades,sp} of canopies){let changed=false;const fade=fades.array;
+   for(let i=0;i<items.length;i++){const t=items[i],vx=t.x-focus.x,vz=t.z-focus.z,radius=sp.fadeRadius*t.size+1,far=reach+radius;let next=1;
+    if(vx*vx+vz*vz<far*far){   // only trees near the line of sight need the exact test
+     const vy=t.y+sp.fadeHeight*t.size-focus.y,u=Math.max(0,Math.min(1,(vx*dx+vy*dy+vz*dz)/(length||1)));
+     if(Math.hypot(vx-dx*u,vy-dy*u,vz-dz*u)<radius)next=0;}
+    if(fade[i]!==next){fade[i]=next;changed=true;}
+   }if(changed)fades.needsUpdate=true;}
  };
  instances('flower-stems',new THREE.CylinderGeometry(.025,.03,1,3),material(0x5d7941),layout.flowers,(d,f)=>{d.position.set(f.x,f.y+.35*f.size,f.z);d.scale.set(1,.7*f.size,1);});
  instances('flower-heads',new THREE.IcosahedronGeometry(1,0),material(0xffffff),layout.flowers,(d,f)=>{d.position.set(f.x,f.y+.7*f.size,f.z);d.rotation.y=f.angle||0;d.scale.set(.48*f.size,.16*f.size,.38*f.size);},f=>flowerPalette[f.tint%flowerPalette.length]);
