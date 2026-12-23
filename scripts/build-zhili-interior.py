@@ -66,7 +66,7 @@ def core_walls(k):
 CORE_DOOR_ZONE = [box(46.3, 20.3, 53.35, 24.4), box(36.2, 46.05, 42.6, 53.4)]   # drawn doors read in here are replaced by core_walls' doors (several were stair break marks)
 NO_WINDOWS = {'1': [box(21.2, 48.0, 21.7, 55.4), box(16.2, 47.9, 21.5, 48.4), box(1.1, 20.3, 11.4, 21.0), box(11.0, 15.4, 11.6, 20.8)]}   # user 2026-11-24: 己梯 side/top walls; user 2026-12-04: open-air corner beside 演講廳空調機房 has solid walls (no windows)
 NO_WINDOWS.update({k_: [box(35.2, 4.1, 35.6, 10.7), box(35.2, 4.1, 42.1, 4.6), box(64.5, 58.8, 65.0, 64.4), box(58.6, 64.1, 64.8, 64.6)] for k_ in '2345678'})   # toilets: the drawn windows are placed by zhili_toilets.py
-NO_WINDOWS['1'] += [*NO_WINDOWS['2'], box(21.4, 54.9, 26.3, 55.6)]
+NO_WINDOWS['1'] += [box(15.9, 43.9, 19.0, 45.6), *NO_WINDOWS['2'], box(21.4, 54.9, 26.3, 55.6)]
 BUILT_TOILETS = {
     '1': unary_union([box(58.6, 58.2, 64.8, 64.4), box(21.4, 46.2, 26.4, 55.3), box(35.5, 4.5, 42.1, 10.9)]),
     **{k_: unary_union([box(58.6, 58.2, 64.8, 64.4), box(35.5, 4.5, 42.1, 10.9)]) for k_ in ('2', '3', '4', '5', '6', '7', '8')},
@@ -559,6 +559,31 @@ def window_plan(k, O, spaces, skip):
                 wins.append({'a': [round(v, 3) for v in a], 'b': [round(v, 3) for v in b], 'normal': [nx, ny], 'sill': sill, 'head': head})
     return wins
 
+def sheet_windows(k, spaces, skip):
+    """Facade windows where the sheet draws them (user 2026-12-23, replacing the evenly spaced window_plan): each window symbol
+    within 0.5 m of a parallel outline edge, moved onto that edge. Sill and head are not on the plan (model values)."""
+    P = OUTLINE[k]; coords = list(P.exterior.coords); orient = 1 if P.exterior.is_ccw else -1; wins = []
+    for (ax, ay), (bx, by) in zip(coords, coords[1:]):
+        L = math.hypot(bx - ax, by - ay)
+        if L < .8 or min(abs(bx - ax), abs(by - ay)) > .05: continue
+        tx, ty = (bx - ax) / L, (by - ay) / L; nx, ny = ty * orient, -tx * orient; runs = []
+        for w in WALLS[LABEL[k]].get('frames', []):
+            q = [((x - ax) * tx + (y - ay) * ty, (x - ax) * nx + (y - ay) * ny) for x, y in (w['a'], w['b'])]
+            if abs(q[0][1] - q[1][1]) > .1 or abs(q[0][1]) > .5: continue
+            t0, t1 = max(.12, min(q[0][0], q[1][0])), min(L - .12, max(q[0][0], q[1][0]))
+            if t1 - t0 >= .45: runs.append([t0, t1])
+        joined = []
+        for t0, t1 in sorted(runs):
+            if joined and t0 < joined[-1][1] + .15: joined[-1][1] = max(t1, joined[-1][1])
+            else: joined.append([t0, t1])
+        for t0, t1 in joined:
+            n = max(1, round((t1 - t0) / 1.9))
+            for j in range(n):
+                u0, u1 = t0 + (t1 - t0) * j / n, t0 + (t1 - t0) * (j + 1) / n; a, b = [ax + tx * u0, ay + ty * u0], [ax + tx * u1, ay + ty * u1]
+                if any(Polygon(e).buffer(.6).contains(Point((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) for e in skip): continue
+                wins.append({'a': [round(v, 3) for v in a], 'b': [round(v, 3) for v in b], 'normal': [nx, ny], 'sill': .9, 'head': 2.4})
+    return wins
+
 floors_out, stairs_by_floor, facade = [], {}, {}
 for k in ALL_FLOORS:
     Pk = OUTLINE[k]; O = poly_mask(Pk); inner = cv2.erode(O, np.ones((2 * int(WALL_BAND / CELL) + 1,) * 2, np.uint8)); band = O & (1 - inner)
@@ -897,7 +922,7 @@ for k in ALL_FLOORS:
         if st[i, 4] * CELL * CELL < .3 and not (band & (cl == i)).any() and not (solid & (cl == i)).any() and not (ov_wall & (cl == i)).any(): walls_final[cl == i] = 0
     # Window openings cut through the outer band: sill below, head above, glass in between.
     exit_polys = [[[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]] for e in exits for r in e['rect']]
-    wins = window_plan(k, O, [s for s in spaces if s['type'] != 'void'], exit_polys) if k != 'B' else []
+    wins = sheet_windows(k, spaces, exit_polys) if k != 'B' else []
     wins = [w for w in wins if not any(g.contains(Point((w['a'][0] + w['b'][0]) / 2, (w['a'][1] + w['b'][1]) / 2)) for g in NO_WINDOWS.get(k, []))]
     sills, heads, glass = list(ov_sills) + curb_sills, [], []
     for w in wins:
@@ -1260,9 +1285,9 @@ for k in ALL_FLOORS:
         (ax, ay), (bx, by), (nx, ny) = g_['a'], g_['b'], g_['normal']
         if min(abs(nx), abs(ny)) > .2: continue
         i_ = 0 if abs(ny) > .5 else 1; lo_, hi_ = sorted((g_['a'][i_], g_['b'][i_])); line_ = g_['a'][1 - i_]; sg_ = -1 if (nx, ny)[1 - i_] > 0 else 1
-        drawn_ = sum(max(0, min(hi_, max(w['a'][i_], w['b'][i_])) - max(lo_, min(w['a'][i_], w['b'][i_]))) for w in WF.get('windows', []) if abs(w['a'][i_] - w['b'][i_]) > .5 and abs(w['a'][1 - i_] - line_) < .6)
+        drawn_ = sum(max(0, min(hi_, max(w['a'][i_], w['b'][i_])) - max(lo_, min(w['a'][i_], w['b'][i_]))) for w in WF.get('frames', []) if abs(w['a'][i_] - w['b'][i_]) > .4 and abs(w['a'][1 - i_] - line_) < .6)
         if drawn_ < .5 * (hi_ - lo_): continue
-        q_ = [0] * 4; q_[i_], q_[i_ + 2] = lo_, hi_; q_[1 - i_], q_[3 - i_] = sorted((line_ + sg_ * .05, line_ + sg_ * .7))
+        q_ = [0] * 4; q_[i_], q_[i_ + 2] = lo_, hi_; q_[1 - i_], q_[3 - i_] = sorted((line_, line_ + sg_ * .7))
         _clr4 = np.zeros_like(wf); fine_poly(box(*q_), _clr4); wf &= 1 - _clr4
     # Windows between rooms and corridors (1F: opening layer; 2F: read from the window symbol): user 2026-12-23, these were built as blank walls. The exact wall thickness is
     # cut on the fine grid; the outer facade, toilets and hand-drawn walls keep what they have. Sill / head heights are not on the plan (model values).
