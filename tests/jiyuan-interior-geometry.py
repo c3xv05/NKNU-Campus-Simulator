@@ -50,7 +50,7 @@ for f in data['floors']:
   else:assert kinds.count('sink')==1 and kinds.count('squat')+kinds.count('seat')==1 and kinds.count('shower')+kinds.count('showerhead')==1,(bath['id'],kinds)
  # No partition may cross the clear main corridor, even if all doors still happen to connect.
  assert all(not LineString(w).intersects(hall.buffer(-.19))for w in f['walls']),('partition squeezed corridor',f['floor'])
- floor=unary_union([Polygon(r[0],r[1:])for r in f['surfaceRegions']]);walls=unary_union([LineString(w).buffer(.3+.075*1.1)for w in f['walls']+f['windows']]);fixtures=unary_union([Point(v['center']).buffer(.3+(.27 if v['kind']=='sink' else .18)*1.1)for s in baths for v in s['fixtures']if v['kind']in['sink','urinal']]);free=floor.buffer(-.3).difference(walls.union(fixtures));parts=list(free.geoms)if free.geom_type=='MultiPolygon'else[free];main=max(parts,key=lambda p:p.area)
+ floor=unary_union([Polygon(r[0],r[1:])for r in f['surfaceRegions']]+[Polygon(p['ring'])for p in f['platforms']]).buffer(.001);solids=unary_union([Polygon(r).buffer(.3)for r in f['columns']+f['shafts']]);walls=unary_union([LineString(w).buffer(.3+.075*1.1)for w in f['walls']+f['windows']]);fixtures=unary_union([Point(v['center']).buffer(.3+(.27 if v['kind']=='sink' else .18)*1.1)for s in baths for v in s['fixtures']if v['kind']in['sink','urinal']]);free=floor.buffer(-.3).difference(unary_union([walls,fixtures,solids]));parts=list(free.geoms)if free.geom_type=='MultiPolygon'else[free];main=max(parts,key=lambda p:p.area)
  for s in f['spaces']:assert cells[s['id']].buffer(-.3).intersection(main).area>.1,('unreachable space',f['floor'],s['id'])
  for stair in f['stairs']:assert len(stair['treads'])==17 and max(t['height']for t in stair['treads'])==3.3
  footprint=unary_union([Polygon(r[0],r[1:])for r in f['regions']])
@@ -71,9 +71,9 @@ def pixel(p):
 for i,f in enumerate(data['floors'][:-1]):
  for stair in f['stairs'][2:]:
   definition=next(s for s in plan['stairs'] if s['id']==stair['id']);x1,y1,x2,y2=definition['box']
-  arrival=pixel(stair['route'][-1]);assert abs(arrival[1]-(y1+14))<.001
-  assert abs(pixel(stair['route'][0])[1]-(y1+14))<.001
-  landing=Polygon([(x1,y1),(x2,y1),(x2,y1+24),(x1,y1+24)])
+  arrival=pixel(stair['route'][-1]);assert abs(arrival[1]-(y1+definition['startInset']-7))<.001
+  assert abs(pixel(stair['route'][0])[1]-(y1+definition['startInset']-7))<.001
+  landing=Polygon([(x1,y1),(x2,y1),(x2,y1+definition['startInset']-.5),(x1,y1+definition['startInset']-.5)])
   next_floor=unary_union([Polygon([pixel(p) for p in r[0]],[[pixel(p) for p in h] for h in r[1:]]) for r in data['floors'][i+1]['surfaceRegions']])
   assert next_floor.buffer(.001).covers(landing),'upper landing must reach corridor at full storey height'
   turns=[t for t in stair['treads'] if t['flight']==-1]
@@ -82,7 +82,8 @@ for i,f in enumerate(data['floors'][:-1]):
   if i==0:
    assert definition['exteriorExit'] is False and 'groundExit' not in definition
    wall=unary_union([LineString([pixel(p) for p in w]) for w in f['walls']])
-   assert wall.buffer(.001).covers(LineString([(x1+1,y2),(x2-1,y2)])),'outside wall must be continuous'
+   assert wall.buffer(.001).covers(LineString([p for p in definition['outline'] if p[1]>y1+58]).buffer(.0005)),'outside wall must be continuous'
+assert len(data['floors'][0]['closedDoors'])==4
 assert len(data['floors'][0]['entrances'])==1,'only the main lobby is an exterior entrance'
 path=root/'buildings/foresight/interior.json';before=path.read_bytes();subprocess.run(['python',str(root/'scripts/build-jiyuan-interior.py')],check=True);assert before==path.read_bytes()
 print('PASS: 8 private + 8 shared baths per floor; every bathroom entered from its room only; no corridor intrusion; all spaces reachable; uniform XYZ 1.1; unchanged site; repeat build identical. Main clear widths:',clearances)

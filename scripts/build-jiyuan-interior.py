@@ -36,37 +36,54 @@ def edge_door(poly,at,width=30):
   if edge.distance(pt)<.01:
    dx=q[0]-p[0];dy=q[1]-p[1];n=math.hypot(dx,dy);return LineString([(pt.x-dx/n*width/2,pt.y-dy/n*width/2),(pt.x+dx/n*width/2,pt.y+dy/n*width/2)])
  raise ValueError(at)
+mirror=lambda p:[1800-p[0],p[1]]
+def both(points):return [points,[mirror(p) for p in points]]
+def circle(x,y,r):return [[x+r*math.cos(k*math.pi/6),y+r*math.sin(k*math.pi/6)] for k in range(12)]
+columns=[]
+for c in plan['columns']:
+ if 'box' in c:x1,y1,x2,y2=c['box'];ring=[[x1,y1],[x2,y1],[x2,y2],[x1,y2]]
+ else:ring=circle(*c['circle'])
+ columns+=both(ring)
+shafts=[r for s in plan['shafts'] for r in both(s['polygon'])]
+terrace=Polygon(plan['standardTerrace']['polygon'])
+stair_shape=lambda s:Polygon(s['outline']) if 'outline' in s else box(*s['box'])
 # Laundry quarter-circle walls are grid (curtain) windows, user request 2026-11-18.
 arcs=[d['arcWindow'] for d in plan['publicSpaces'] if 'arcWindow' in d]
 floors=[]
 for floor in range(5):
  spaces=[];doors=[];core=unary_union([Polygon(p) for p in plan['corridors']])
+ if floor==0:core=core.difference(unary_union([Polygon(d['groundPolygon']) for d in plan['publicSpaces'] if 'groundPolygon' in d]))
  for definition in plan['rooms']:
   n=definition['number']; number=str(plan['groundRoomNumbers'].get(str(n))) if floor==0 else str(n+(floor-1)*100)
   kind='manager' if floor==0 and number=='None' else 'room';name='管理員室' if kind=='manager' else number
-  p=Polygon(definition['polygon']);assert p.intersection(core).area<1e-7,('room invades reserved corridor',n);door=edge_door(p,definition['door']);doors.append({'line':door,'kind':'room','name':name,'from':name,'to':'corridor'})
+  p=Polygon(definition['polygon']);assert p.intersection(core).area<1e-7,('room invades reserved corridor',n);door=edge_door(p,definition['door'],plan['roomDoorWidth']);doors.append({'line':door,'kind':'room','name':name,'from':name,'to':'corridor'})
   assert core.boundary.buffer(.1).covers(door),('room door must open to corridor',n)
   spaces.append({'id':name,'kind':kind,'name':name,'polygon':p,'door':door})
  for definition in plan['bathrooms']:
   p=Polygon(definition['polygon']);served=[s for n in definition['rooms'] for s in spaces if s['name']==('管理員室' if floor==0 and plan['groundRoomNumbers'][str(n)] is None else str(plan['groundRoomNumbers'][str(n)] if floor==0 else n+(floor-1)*100))]
   assert p.intersection(core).area<1e-7,('bathroom invades reserved corridor',definition['id'])
   assert len(served)==len(definition['rooms'])
-  for entry in definition['doors']:
+  for entry in (definition.get('groundDoors') if floor==0 else None) or definition['doors']:
    n=entry['room'];name='管理員室' if floor==0 and plan['groundRoomNumbers'][str(n)] is None else str(plan['groundRoomNumbers'][str(n)] if floor==0 else n+(floor-1)*100)
    room=next(r for r in served if r['name']==name);door=edge_door(p,entry['at'],entry.get('width',24))
    assert room['polygon'].boundary.buffer(.1).covers(door),('bathroom door must open from room',definition['id'],n)
    doors.append({'line':door,'kind':'bathroom','name':definition['id'],'from':name,'to':definition['id']})
-  spaces.append({'id':definition['id'],'kind':'bathroom','name':'浴室','polygon':p,'sets':len(served),'serves':[s['name'] for s in served],'layout':definition.get('layout')})
+  spaces.append({'id':definition['id'],'kind':'bathroom','name':'浴室','polygon':p,'sets':len(served),'serves':[s['name'] for s in served],'layout':(definition.get('groundLayout') if floor==0 else None) or definition.get('layout')})
  for definition in plan['publicSpaces']:
   # Ground floor: the reception semicircle is recessed (user correction); the freed rim is a planter.
-  p=Polygon(definition['groundPolygon'] if floor==0 and 'groundPolygon' in definition else definition['polygon']).buffer(0);door=edge_door(p,definition['door'],48 if definition['id'] in ['lounge','semicircle'] else 26);doors.append({'line':door,'kind':'public','name':definition['name']})
-  center=door.interpolate(.5,normalized=True)
-  assert center.distance(core)<1,('public door outside corridor',definition['id'])
-  spaces.append({'id':definition['id'],'kind':'laundry' if 'laundry' in definition['id'] else 'public','name':definition.get('groundName',definition['name']) if floor==0 else definition['name'],'polygon':p,'door':door})
+  p=Polygon(definition['groundPolygon'] if floor==0 and 'groundPolygon' in definition else definition['polygon']).buffer(0)
+  if floor==0 and 'groundOpening' in definition:portals=[LineString(definition['groundOpening'])];kind='opening'  # 1F lobby is open to the hall
+  elif floor==0 and 'groundDoors' in definition:portals=[edge_door(p,d,definition['groundDoorWidth']) for d in definition['groundDoors']];kind='public'
+  else:portals=[edge_door(p,definition['door'],48 if definition['id'] in ['lounge','semicircle'] else 26)];kind='public'
+  door=portals[0]
+  for portal in portals:
+   doors.append({'line':portal,'kind':kind,'name':definition['name']})
+   assert portal.interpolate(.5,normalized=True).distance(core)<1,('public door outside corridor',definition['id'])
+  spaces.append({'id':definition['id'],'kind':'laundry' if 'laundry' in definition['id'] else 'public','name':definition.get('groundName',definition['name']) if floor==0 else definition['name'],'polygon':p,**({} if kind=='opening' else {'door':door})})
  if floor:
-  p=Polygon(plan['standardTerrace']['polygon']);door=edge_door(p,plan['standardTerrace']['door'],48);doors.append({'line':door,'kind':'public','name':'露台'})
+  p=terrace;door=edge_door(p,plan['standardTerrace']['door'],48);doors.append({'line':door,'kind':'public','name':'露台'})
   spaces.append({'id':'terrace','kind':'terrace','name':'露台','polygon':p,'door':door})
- stairs=[box(*s['box']) for s in plan['stairs']]
+ stairs=[stair_shape(s) for s in plan['stairs']]
  footprint=unary_union([s['polygon'] for s in spaces]+stairs+[core]).buffer(2,join_style='mitre').buffer(-2,join_style='mitre')
  # Only short source drafting gaps are closed; no bridging across the courtyard.
  footprint=unary_union([Polygon(p.exterior) for p in polygons(footprint)])
@@ -74,12 +91,18 @@ for floor in range(5):
  holes=[]
  for stair in plan['stairs']:
   x1,y1,x2,y2=stair['box']
-  if stair.get('corridorSide')=='north':
-   # Every end stair, including 1F to 2F, turns south and lands at the inner north hall.
-   holes.append(box(x1+2,y1+25,x2-2,y2-2))
-  else:holes.append(box(x1+2,y1+2,x2-2,y2-25))
+  # The slab opens over the flights and the half landing (its drawn outline included), from the first tread line.
+  start=stair['startInset'];clip=box(x1-99,y1+start,x2+99,y2+99) if stair.get('corridorSide')=='north' else box(x1-99,y1-99,x2+99,y2-start)
+  holes.append(stair_shape(stair).buffer(-1.5,join_style='mitre').union(box(x1+1.5,y1+start,x2-1.5,y2-20) if stair.get('corridorSide')=='north' else box(x1+1.5,y1+1.5,x2-1.5,y2-start)).intersection(clip))
  holes=unary_union(holes) if floor else Polygon()
- floor_surface=footprint.difference(holes)
+ sunken=[]
+ if floor==0:
+  for definition in plan['publicSpaces']:
+   if 'groundSunken' in definition:
+    v=definition['groundSunken'];tread=Polygon(v['tread']);whole=Polygon(definition['polygon']).buffer(0)
+    x1,y1,x2,y2=tread.bounds;sunken+=[(whole.intersection(tread),-v['drop']/2*model_scale,[[x1,y1],[x2,y1]]),(whole.difference(tread),-v['drop']*model_scale,[[x1,y2],[x2,y2]])]
+ floor_surface=footprint.difference(holes).difference(unary_union([g for g,_,_ in sunken])) if sunken else footprint.difference(holes)
+ shell=footprint.difference(terrace) if floor else footprint
  walls=unary_union([s['polygon'].boundary for s in spaces]+[footprint.boundary])
  openings=unary_union([d['line'].buffer(2,cap_style='flat') for d in doors])
  # Only the central lobby opens outdoors. End stair exterior walls remain sealed.
@@ -88,13 +111,13 @@ for floor in range(5):
   openings=unary_union([openings]+[e.buffer(4,cap_style='square') for e in exits])
  else:exits=[]
  windows=[]
- for room in [s for s in spaces if s['kind'] in ['room','manager']]:
-  exterior=room['polygon'].boundary.intersection(footprint.boundary.buffer(.1))
-  candidates=[exterior] if exterior.geom_type=='LineString' else [v for v in getattr(exterior,'geoms',[]) if v.geom_type=='LineString']
-  candidates=[v for v in candidates if v.length>40]
-  if candidates:
-   line=max(candidates,key=lambda v:v.length);pt=line.interpolate(.5,normalized=True);window=edge_door(room['polygon'],[pt.x,pt.y],min(48,line.length*.6));windows.append(window)
- window_cut=unary_union([w.buffer(1,cap_style='square') for w in windows])
+ for definition in plan['windows']:
+  if floor+1 not in definition['floors']:continue
+  for line in both(definition['line']):
+   w=LineString(line);assert walls.buffer(.75).covers(w),('window off wall',floor+1,line)
+   assert shell.boundary.buffer(.75).covers(w),('window not on an exterior wall',floor+1,line)
+   windows.append((w,definition))
+ window_cut=unary_union([w.buffer(1,cap_style='flat') for w,_ in windows])
  cut=walls.difference(openings.union(window_cut))
  wall_lines=[cut] if cut.geom_type=='LineString' else [x for x in cut.geoms if x.geom_type=='LineString']
  segments=[]
@@ -102,7 +125,7 @@ for floor in range(5):
   for a,b in zip(line.coords,list(line.coords)[1:]):
    if math.dist(a,b)>1:segments.append([world(a),world(b)])
  # Room to shared bathroom openings must cut the room-side wall too, not just the bath side.
- rec={'floor':floor+1,'height':floor*floor_height,'corridorRoutes':[[world(p) for p in route] for route in plan['corridorRoutes']],'corridorRegions':[rings(p) for p in polygons(core.difference(unary_union([s['polygon'] for s in spaces])))],'regions':[rings(p) for p in polygons(footprint)],'roofTriangles':triangles(footprint.difference(Polygon(plan['standardTerrace']['polygon'])) if floor else footprint),'windows':[[world(p) for p in w.coords] for w in windows],'surfaceRegions':[rings(p) for p in polygons(floor_surface)],'floorTriangles':triangles(floor_surface),'lowWallIndices':[i for i,segment in enumerate(segments) if floor and boundary_segment(segment,Polygon(plan['standardTerrace']['polygon'])) and not boundary_segment(segment,Polygon(plan['publicSpaces'][1]['polygon']))],'walls':segments,'exteriorWallIndices':[i for i,segment in enumerate(segments) if boundary_segment(segment,footprint)],'gridWindowIndices':[i for i,segment in enumerate(segments) if boundary_segment(segment,footprint) and any(all(abs(math.dist(pixel(v),a['center'])-a['radius'])<1 for v in segment) for a in arcs)],'spaces':[],'doors':[],'entrances':[[world(p) for p in e.coords] for e in exits],'stairs':[],'partitions':[],'shaftWalls':[],'cabinets':[],'vents':[],'planters':[[world(v) for v in ring] for ring in plan.get('groundPlanters',[])] if floor==0 else []}
+ rec={'floor':floor+1,'height':floor*floor_height,'corridorRoutes':[[world(p) for p in route] for route in plan['corridorRoutes']],'corridorRegions':[rings(p) for p in polygons(core.difference(unary_union([s['polygon'] for s in spaces])))],'regions':[rings(p) for p in polygons(footprint)],'roofTriangles':triangles(shell),'windows':[[world(p) for p in w.coords] for w,_ in windows],'windowSpecs':[{k:d[k] for k in ('panes','sill','head') if k in d} for _,d in windows],'surfaceRegions':[rings(p) for p in polygons(floor_surface)],'floorTriangles':triangles(footprint if floor==0 else floor_surface),'slabTriangles':triangles(floor_surface),'lowWallIndices':[i for i,segment in enumerate(segments) if floor and boundary_segment(segment,terrace) and not boundary_segment(segment,Polygon(plan['publicSpaces'][1]['polygon']))],'walls':segments,'exteriorWallIndices':[i for i,segment in enumerate(segments) if boundary_segment(segment,footprint) or boundary_segment(segment,shell)],'gridWindowIndices':[i for i,segment in enumerate(segments) if boundary_segment(segment,footprint) and any(all(abs(math.dist(pixel(v),a['center'])-a['radius'])<1 for v in segment) for a in arcs)],'spaces':[],'doors':[],'entrances':[[world(p) for p in e.coords] for e in exits],'stairs':[],'slabEdges':[[world(a),world(b)] for h in (polygons(holes) if floor else []) for a,b in zip(h.exterior.coords,list(h.exterior.coords)[1:])],'platforms':[{'ring':rings(g)[0],'height':h,'riser':[world(v) for v in line],'triangles':triangles(g)} for g,h,line in sunken],'columns':[[world(v) for v in list(g.exterior.coords)[:-1]] for ring in columns for g in polygons(Polygon(ring).intersection(shell.buffer(-1.7,join_style='mitre')))],'shafts':[[world(v) for v in ring] for ring in shafts],'closedDoors':[{'name':d['name'],'line':[world(v) for v in d['line']]} for d in plan['closedDoors'] if d['floor']==floor+1],'partitions':[],'shaftWalls':[],'cabinets':[],'vents':[],'planters':[[world(v) for v in ring] for ring in plan.get('groundPlanters',[])] if floor==0 else []}
  for s in spaces:
   center=s['polygon'].representative_point();r={k:v for k,v in s.items() if k not in ['polygon','door','layout']};r.update(ring=rings(s['polygon'])[0],center=world([center.x,center.y]),triangles=triangles(s['polygon']))
   if 'door' in s:r['door']=[world(v) for v in s['door'].coords]
@@ -157,25 +180,31 @@ for floor in range(5):
     q=max(eligible,key=lambda q:(min([q.distance(v) for v in chosen] or [min(q.distance(v) for v in walks)]))-s['polygon'].boundary.distance(q)*.2);chosen.append(q);chosen_boxes.append(equipment_box(q,kinds[k%4]))
    r['fixtures']=[{'kind':kinds[i%4],'center':world([q.x,q.y]),'angle':-angle} for i,q in enumerate(chosen)]
   rec['spaces'].append(r)
+ for definition in plan['publicSpaces']:
+  if floor==0:rec['shaftWalls']+=[[world(v) for v in line] for line in definition.get('groundPartitions',[])]
+ for d in rec['closedDoors']:assert not any(LineString([pixel(v) for v in d['line']]).distance(e)<1 for e in exits),'closed doors stay in solid wall'
  for d in doors:rec['doors'].append({**{k:v for k,v in d.items() if k!='line'},'line':[world(p) for p in d['line'].coords]})
  # The same treads feed geometry and support; two parallel flights with a level turn.
  if floor<4:
   for s in plan['stairs']:
-   x1,y1,x2,y2=s['box'];gap=6;mid=(x1+x2)/2;landing=25;start=y2-landing;end=y1+landing;w=(x2-x1-gap)/2
+   x1,y1,x2,y2=s['box'];gap=6;mid=(x1+x2)/2;north=s.get('corridorSide')=='north';start=y2-s['startInset'];end=y1+s['landingDepth'];w=(x2-x1-gap)/2
    tread=[]
    for flight in range(2):
     for j in range(8):
      if flight==0:top=floor_height/2*(j+1)/8;xa=x1;xb=mid-gap/2;ya=start+(end-start)*(j+1)/8;yb=start+(end-start)*j/8
      else:top=floor_height/2+floor_height/2*(j+1)/8;xa=mid+gap/2;xb=x2;ya=end+(start-end)*j/8;yb=end+(start-end)*(j+1)/8
      tread.append({'ring':[world(p) for p in [(xa,ya),(xb,ya),(xb,yb),(xa,yb)]],'height':top,'flight':flight})
-   tread.append({'ring':[world(p) for p in [(x1,y1),(x2,y1),(x2,end),(x1,end)]],'height':floor_height/2,'flight':-1})
-   route=[((x1+mid-gap/2)/2,y2-14),((x1+mid-gap/2)/2,end-12),((mid+gap/2+x2)/2,end-12),((mid+gap/2+x2)/2,y2-14)]
+   rest=stair_shape(s).intersection(box(x1-99,y2-s['landingDepth'],x2+99,y2+99)) if north else box(x1,y1,x2,end)
+   # Written in the same (unmirrored) frame as the flights; end stairs are flipped back below.
+   flip=lambda p:(p[0],y1+y2-p[1]) if north else tuple(p)
+   tread.append({'ring':[world(flip(p)) for p in list(rest.exterior.coords)[:-1]],'height':floor_height/2,'flight':-1,'triangles':[[world(p) for p in list(t.exterior.coords)[:3]] for t in constrained_delaunay_triangles(rest).geoms],'edge':[world(flip((x1,end))),world(flip((x2,end)))]})
+   route=[((x1+mid-gap/2)/2,y2-s['startInset']+7),((x1+mid-gap/2)/2,end-14),((mid+gap/2+x2)/2,end-14),((mid+gap/2+x2)/2,y2-s['startInset']+7)]
    if s.get('corridorSide')=='north':
     # Mirror both the shared treads and route, keeping the full-floor landing at the hall.
     for t in tread:t['ring']=[world((pixel(p)[0],y1+y2-pixel(p)[1])) for p in t['ring']]
     route=[(x,y1+y2-y) for x,y in route]
-   rec['stairs'].append({'id':s['id'],'treads':tread,'route':[world(p) for p in route],'bounds':[world(p) for p in [(x1,y1),(x2,y1),(x2,y2),(x1,y2)]]})
+   rec['stairs'].append({'id':s['id'],'treads':tread,'route':[world(p) for p in route],'bounds':[world(p) for p in [(x1,y1),(x2,y1),(x2,y2),(x1,y2)]],'outline':[world(p) for p in list(stair_shape(s).exterior.coords)[:-1]]})
  floors.append(rec)
-result={'version':1,'building':381731688,'modelScale':model_scale,'scalePivot':place['origin'],'floorHeight':floor_height,'floorCount':5,'source':plan['source'],'floors':floors}
+result={'version':1,'building':381731688,'modelScale':model_scale,'scalePivot':place['origin'],'floorHeight':floor_height,'floorCount':5,'baseLift':round(plan['baseLift']*model_scale,6),'source':plan['source'],'floors':floors}
 (root/'buildings/foresight/interior.json').write_text(json.dumps(result,ensure_ascii=False,separators=(',',':'))+'\n')
 print('Jiyuan:',len(floors),'floors;',sum(s['kind']=='room' for f in floors for s in f['spaces']),'rooms;',sum(s['kind']=='bathroom' for f in floors for s in f['spaces']),'bathrooms')
