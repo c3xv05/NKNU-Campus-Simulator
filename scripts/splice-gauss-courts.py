@@ -2,7 +2,7 @@
 
 Only the pieces round Gauss change: the lower plaza (= Gauss 2F level: the 接未來廣場 deck over 101, the 陽台 round the garden, the notch at the
 north-east exit and the joint with Zhili), the 1F west court and the garden, their triangles, the terrain cuts below them and the solid base.
-Running it again gives the same result. scripts/build-teaching-courtyard.py is not needed (and is not idempotent)."""
+Run it after scripts/build-plaza-south.py. Running it again gives the same result. scripts/build-teaching-courtyard.py is not needed (and is not idempotent)."""
 import json
 from pathlib import Path
 from shapely.geometry import Polygon, Point, box
@@ -57,8 +57,8 @@ court['footprints'] += triangles(more) + triangles(clean(beds_))
 ext = court['zhiliExtension']                                                              # solid base below the plaza: never inside the 1F rooms, the court or the garden
 ext['baseRegions'] = regions(clean(get(ext['baseRegions']).difference(unary_union([rooms['1'], court_, garden, box(-16.2, 33.6, -13.9, 39.4)]).buffer(.03, join_style=2)).buffer(-.03, join_style=2).buffer(.03, join_style=2)))
 ext['edges'] = [e for e in ext['edges'] if not rooms['2'].buffer(.3).contains(Point([(to_d(e['line'][0])[i] + to_d(e['line'][1])[i]) / 2 for i in (0, 1)]))]
-# The S32 soil blend ends at the wall beside the 2F north stair.
-lane = box(-73, 28.6, -52.2, 30.3)
+# The S32 soil blend ends at the west bank (facilities/gauss-west) and the wall beside the 2F north stair.
+lane = unary_union([Polygon([to_d(p) for p in t]).buffer(1e-6) for t in gauss['westBank']['footprints']] + [box(-67.2, 28.6, -52.2, 30.3)])
 blend = next(t for t in campus['campusTransitions'] if t['id'] == 'courtyard-s32')['groundBlendPlan']
 def trim(ts):
     out = []
@@ -67,6 +67,7 @@ def trim(ts):
         if P.intersection(lane).area < 1e-5: out.append(t); continue
         out += triangles(P.difference(lane))
     return out
+if get(blend['regions']).intersection(lane).area > 1e-3: blend['regions'] = regions(clean(get(blend['regions']).difference(lane)))
 blend['triangles'], blend['footprints'] = trim(blend['triangles']), trim(blend['footprints'])
 (root / 'data/campus.json').write_text(json.dumps(campus, ensure_ascii=False, separators=(',', ':')) + '\n')
 print('lower', round(lower.area, 1), 'was', round(old['lower'].area, 1), 'court', round(court_.area, 1), 'was', round(old['gaussCourt'].area, 1), 'garden', round(garden.area, 1), 'was', round(old['gaussGarden'].area, 1), 'new cuts', round(more.area, 1))

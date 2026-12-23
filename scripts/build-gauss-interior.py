@@ -131,9 +131,7 @@ NORTH_STEPS = [{'rect': [round(-55.05 - (i + 1) * .28, 3), 28.72, round(-55.05 -
 # West bank (facilities/gauss-west): the game ground stands 1.5 m above 1F at the west entrance and 4.4 m at the north stair. A wall beside the
 # stair keeps the S32 side; the grass inside the drawn 花圃 line lies at 1F and rises evenly to the untouched ground beside the road.
 FRAME += [{'r': [-67.2, 28.5, -52.2, 28.7], 'y': [-.6, 5.3], 'm': 'outer', 'block': True}]
-# Walls that close the lower plaza (= 2F) and the hillside against the garden and the court one storey below (drawn 花圃 line y 30.2).
-FRAME += [{'r': [-46.9, 30.0, -30.2, 30.2], 'y': [-.5, 4.6], 'm': 'outer', 'block': True}, {'r': [-52.2, 29.6, -46.9, 29.8], 'y': [-.5, 5.0], 'm': 'outer', 'block': True},
-          {'r': [-46.9, 29.6, -46.7, 30.2], 'y': [-.5, 4.6], 'm': 'outer', 'block': True}, {'r': [-26.8, 33.4, -16.0, 33.7], 'y': [-.5, 3.34], 'm': 'outer'}]
+# The walls that close the plaza edge against the garden and the court belong to facilities/plaza-south (retaining, fascia).
 BANK_FREE = [[[-67.2, 28.6], [-72.6, 28.6], 4.5], [[-72.6, 28.6], [-72.6, 64.2], 5.4], [[-72.6, 64.2], [-55.4, 64.2], 3.0]]    # edge line, width of the slope
 def west_bank():
     parts = lambda P: [g for g in getattr(P, 'geoms', [P]) if g.geom_type == 'Polygon']

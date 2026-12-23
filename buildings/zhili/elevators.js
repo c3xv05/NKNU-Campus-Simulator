@@ -91,12 +91,12 @@ export function addElevators(THREE,{group,props,frame:f,floors,lifts}){
    [a.L(hi-T-.012,hi-T,.12,.34),.95,1.6,'dark'],...floors.map((_,i)=>[a.L(hi-T-.02,hi-T-.01,.15+.06*(i%3),.19+.06*(i%3)),1.02+.1*Math.floor(i/3),1.06+.1*Math.floor(i/3),'button'])],'zhili-lift-car-'+c.id);
   const canvas=document.createElement('canvas');canvas.width=160;canvas.height=64;const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;const mat=new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide});
   const mid=a.L((a.o0+a.o1)/2,(a.o0+a.o1)/2,.05,.05);cab.add(signs([{p:[mid[0],mid[1]],n:[-a.n[0],-a.n[1]],y:2.33,w:.36,h:.144}],mat,'zhili-lift-car-display'));
-  props.add(signs(displays.filter(d=>d.car===c),mat,'zhili-lift-displays-'+c.id));group.add(cab);blockers.push(cab);
+  props.add(signs(displays.filter(d=>d.car===c),mat,'zhili-lift-displays-'+c.id));group.add(cab);cab.userData.moving=true;blockers.push(cab);
   cabs.push({c,cab,canvas,tex,shown:'',open:0,at:-1});}
  // Call plate between the two doors of each bank, beside the door of a single car.
  for(const bank of new Set(lifts.cars.map(c=>c.bank))){const[p,q]=lifts.cars.filter(c=>c.bank===bank),a=local(p),m=q?(a.o1+local(q).o0)/2:a.o1+.25;
   for(const fl of floors){fixed.push([a.L(m-.06,m+.06,-WALL-.025,-WALL+.02),fl.y+.98,fl.y+1.3,'frame'],[a.L(m-.022,m+.022,-WALL-.032,-WALL),fl.y+1.16,fl.y+1.204,'call'],[a.L(m-.022,m+.022,-WALL-.032,-WALL),fl.y+1.07,fl.y+1.114,'call']);}}
- props.add(merged(fixed,'zhili-lift-frames'));group.add(leaves);leaves.computeBoundingSphere();blockers.push(leaves);
+ props.add(merged(fixed,'zhili-lift-frames'));group.add(leaves);leaves.computeBoundingSphere();leaves.userData.moving=true;blockers.push(leaves);
  function sync(){for(const v of cabs){const{c}=v;
   if(v.at!==c.floor){if(v.at>=0)setLeaves(c,v.at,0);v.at=c.floor;v.cab.position.y=floors[c.floor].y;setLeaves(c,c.floor,c.open);v.open=c.open;}
   if(v.open!==c.open){v.open=c.open;setLeaves(c,c.floor,c.open*c.open*(3-2*c.open));}

@@ -2,10 +2,10 @@
 // Rendering and walking use the same function; the terrain itself is only cut out below the bank, never changed.
 import {ringDistance} from '../../planar.js';
 const lineDistance=(x,z,[a,b])=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t);};
-export function createGaussWest(campus,terrain,bank){
+export function createGaussWest(campus,terrain,bank,ground=terrain.height){   // ground = what lies outside: terrain, or the S32 soil beside the forecourt
  if(!bank)return{footprints:[],triangles:[],heightAt:()=>null,profile:()=>null};
  const level=terrain.platformHeight(campus.places.find(a=>a.osm===campus.levelLink.to));
  const all=bank.footprints.flat(),w=Math.min(...all.map(p=>p[0])),e=Math.max(...all.map(p=>p[0])),n=Math.min(...all.map(p=>p[1])),s=Math.max(...all.map(p=>p[1]));
- const profile=(x,z)=>{const u=Math.min(1,...bank.free.map(f=>lineDistance(x,z,f.line)/f.width));return level+(terrain.height(x,z)-level)*(1-u);};
+ const profile=(x,z)=>{const u=Math.min(1,...bank.free.map(f=>lineDistance(x,z,f.line)/f.width));return level+(ground(x,z)-level)*(1-u);};
  return{level,profile,triangles:bank.triangles,footprints:bank.footprints,heightAt:(x,z)=>x<w||x>e||z<n||z>s||!bank.footprints.some(t=>ringDistance(x,z,t)===0)?null:profile(x,z)};
 }
