@@ -41,7 +41,7 @@ CORE_STAIR = {'丙梯': {'B': [47.95, 20.59, 53.21, 23.65], '1': [46.84, 20.59, 
 def core_walls(k):
     """(clear boxes, wall boxes, doors {name: [(a, b, wall thickness)]}, doors to drop [box]) of the two lift / stair cores on floor k, drawing metres."""
     B, up_ = k == 'B', k not in ('B', '1')
-    clear = [[46.40, 20.60, 53.56, 23.66], [46.86, 20.0, 52.94, 20.60], [47.70, 23.40, 53.56, 25.86], [47.70, 25.80, 52.94, 26.56], [46.40, 23.40, 47.80, 23.90], [53.50, 24.6, 53.72, 25.5 if k == '5' else 25.84],   # north core
+    clear = [[46.40, 20.60, 53.56, 23.66], [46.86, 20.0, 52.94, 20.60], [47.70, 23.40, 53.56, 25.86], [47.70, 25.80, 52.94, 26.56], [46.40, 23.40, 47.80, 23.90], [53.50, 24.6, 53.72, 25.84],   # north core
              [36.32, 46.54, 39.73, 53.30], [39.20, 53.24, 39.80, 53.44], [39.56, 47.5, 39.82, 48.95], [42.0, 48.10, 44.56, 53.30]]                                                                                       # south core
     walls = [[47.83 if B else 46.72, 20.47, 53.33, 20.59], [53.21, 20.47, 53.33, 26.01], [52.95, 20.14, 53.64, 20.63], [52.95, 25.85, 53.65, 26.34],   # hall north and east wall, two columns
              [47.80, 23.65, 53.33, 26.01],                                                                                            # lift bank incl. pipe shafts; its north face is the 0.15 m stair wall
@@ -57,9 +57,7 @@ def core_walls(k):
         walls += [[46.72, 20.47, 46.84, 21.10], [46.72, 23.33, 46.84, 23.80], [46.72, 23.65, 47.85, 23.80], [36.34, 53.12, 36.80, 53.24], [39.08, 53.12, 39.56, 53.24], [36.34, 53.20, 36.46, 54.90], [44.36, 53.20, 44.50, 54.90]]
         doors = {'丙梯': [([46.78, 21.10], [46.78, 23.33], .12)], '甲梯': [([36.80, 53.18], [39.08, 53.18], .12)]}
         walls.append([44.36, 47.90, 44.50, 48.60])
-        if k not in ('5', '6'): clear.append([46.40, 20.20, 46.92, 20.45])
-        if k == '5': walls.append([46.72, 20.19, 46.84, 20.60])   # these two sheets' corridor wall meets the hall further north / south
-        if k == '6': walls += [[46.72, 20.47, 46.84, 21.22], [52.95, 26.30, 53.50, 26.80]]
+        clear.append([46.40, 20.20, 46.92, 20.45])
         if k == '1':
             clear.append([39.56, 48.30, 42.14, 48.70]); walls.append([40.50, 48.48, 42.16, 48.63]); doors['營繕組儲藏室'] = [([39.56, 48.555], [40.50, 48.555], .15)]
         else:
@@ -410,6 +408,23 @@ def fit_hall(rect, ink):
         if len(hits) >= 4: out[i] = round(float(np.median(hits)), 3)
     return out
 GAP_REPORT = []
+# User 2026-12-23 (3F–8F walls compared with their sheets): drawn wall ends between two doors and the slanted corner at 乙梯
+# that the line reading leaves open (drawing metres, box or polygon).
+_SLANT = [[55.69, 54.22], [55.84, 54.2], [56.75, 55.15], [56.75, 55.3], [56.68, 55.3], [55.69, 54.34]]
+DRAWN_WALLS = {'3': [[55.69, 30.35, 56.2, 30.6], [55.69, 30.35, 55.84, 30.75], [23.95, 55.15, 24.4, 55.3], [28.25, 57.67, 28.5, 57.8], [26.33, 57.67, 26.48, 58.1], [36.28, 57.67, 36.43, 58.1]],
+               '4': [_SLANT, [55.69, 50.17, 56.0, 50.4], [55.69, 37.03, 56.0, 37.25], [29.98, 55.15, 30.32, 55.3]],
+               '5': [_SLANT, [36.28, 57.67, 36.43, 58.1], [41.0, 30.26, 42.05, 30.46]],
+               '6': [[55.69, 50.05, 55.84, 50.6], [55.69, 50.23, 56.05, 50.38], [26.33, 57.67, 26.48, 58.1], [36.28, 57.67, 36.43, 58.1]],
+               '7': [[24.2, 55.15, 24.35, 55.3], [26.33, 57.67, 26.48, 58.1], [36.28, 57.67, 36.43, 58.1], [44.33, 57.67, 44.48, 58.1], [46.28, 57.67, 46.55, 57.8]],
+               '8': [_SLANT, [55.69, 45.05, 55.84, 45.5], [55.69, 45.33, 56.75, 45.48], [55.69, 31.55, 55.84, 31.85], [55.69, 54.08, 55.84, 54.3], [55.69, 30.35, 56.7, 30.55], [55.69, 30.2, 55.84, 30.75], [55.69, 27.17, 55.84, 27.4], [55.69, 40.05, 55.84, 40.75], [46.58, 57.67, 46.85, 57.8]]}
+# ... and the slabs built between an open door leaf and the wall behind it (nothing is drawn there).
+LEAF_BLOBS = {'3': [[16.68, 54.85, 17.4, 55.14], [16.68, 55.32, 17.19, 55.75], [26.05, 57.83, 26.31, 58.3], [26.5, 57.83, 26.72, 58.3], [26.05, 54.3, 26.31, 54.87], [26.5, 54.3, 26.72, 54.87], [44.52, 54.2, 44.85, 54.87], [55.86, 30.62, 56.6, 30.8], [55.86, 40.6, 56.6, 40.8]],
+              '4': [[31.05, 54.3, 31.31, 54.87], [44.52, 54.2, 44.85, 54.87], [55.86, 44.95, 56.7, 45.25]],
+              '5': [[x0, 54.3, x1, 54.87] for x0, x1 in ((21.05, 21.31), (26.05, 26.31), (31.05, 31.31), (35.95, 36.26))] + [[x - .3, 57.83, x, 58.7] for x in (26.31, 31.31)] + [[55.86, 45.05, 56.7, 45.25], [55.86, 50.42, 56.7, 50.65], [52.3, 50.0, 52.88, 50.21]],
+              '6': [[55.86, 26.02, 56.7, 26.35], [55.86, 50.0, 56.7, 50.22]],
+              '7': [[21.05, 54.3, 21.31, 54.87], [31.05, 54.3, 31.31, 54.87], [26.05, 54.3, 26.31, 54.87], [35.95, 54.3, 36.26, 54.87], [55.86, 26.02, 56.7, 26.35], [55.86, 30.6, 56.6, 30.8]],
+              '8': [[35.95, 54.3, 36.26, 54.87], [55.86, 30.58, 56.7, 30.8], [55.2, 26.02, 55.67, 26.35], [55.86, 26.02, 56.75, 26.35], [55.86, 40.1, 56.7, 40.37], [55.86, 40.57, 56.7, 40.8]]}
+UPPER_WALLS = [[44.36, 53.15, 44.5, 54.7], [58.64, 57.67, 58.79, 58.35]]   # behind the water dispenser of the south lift bank, and the corner of the southeast 女廁
 WALLS = json.loads((root / 'buildings/zhili/walls.json').read_text())['floors']
 INNER_WINDOW = (1.1, 2.25)   # corridor windows: sill and head above the floor, head level with the door heads (not on the drawings; confirmed by the user 2026-12-23)
 def fill_door_gaps(rects, door_lines, others, report=None, label=''):
@@ -693,6 +708,7 @@ for k in ALL_FLOORS:
     # outside, otherwise glazed (runtime).
     manual_mid = [((a0[0] + a1[0]) / 2, (a0[1] + a1[1]) / 2) for a0, a1 in MANUAL_EXITS.get(k, [])]
     for d in WF['doors']:
+        if k in '345678': break   # no door leads outside above 2F (518's door, 0.4 m from the facade, was cut through it)
         h, c = np.array(d['hinge']), np.array(d['closed']); mid = (h + c) / 2
         if d['r'] < .7 or Pk.exterior.distance(Point(*mid)) > .45 or any(np.hypot(mid[0] - q[0], mid[1] - q[1]) < 1.6 for q in manual_mid): continue
         if any(e_['kind'] == 'noexit' and e_['rect'][0] <= mid[0] <= e_['rect'][2] and e_['rect'][1] <= mid[1] <= e_['rect'][3] for e_ in OVERRIDES.get(LABEL[k], [])): continue   # user: a drawn door that is not an exterior exit
@@ -1234,6 +1250,8 @@ for k in ALL_FLOORS:
     if k == '2':   # bits left of the dashed equipment boxes beside 202 and 丙梯, a stub at the plaza column and a stroke of the 走廊 label: no wall is drawn there
         for r_ in ([32.2, 55.35, 32.5, 55.62], [46.25, 23.25, 46.84, 23.86], [46.35, 20.68, 46.84, 21.02], [16.3, 46.3, 16.7, 46.9], [44.2, 15.6, 44.49, 16.3]):
             _clr3 = np.zeros_like(wf); fine_poly(box(*r_), _clr3); wf &= 1 - _clr3
+    for r_ in LEAF_BLOBS.get(k, []): _clr3 = np.zeros_like(wf); fine_poly(box(*r_), _clr3); wf &= 1 - _clr3
+    for r_ in DRAWN_WALLS.get(k, []) + (UPPER_WALLS if k in '345678' else []): fine_poly(Polygon(r_) if len(r_) > 4 or not np.isscalar(r_[0]) else box(*r_), wf)
     if k == '1':   # outline-corner blob between the two leaves of the 全家超商B區 door, and one beside the 男廁 door: nothing is drawn there
         for r_ in ([8.62, 46.12, 9.2, 46.84], [23.96, 46.32, 24.46, 46.5]):
             _clr3 = np.zeros_like(wf); fine_poly(box(*r_), _clr3); wf &= 1 - _clr3
