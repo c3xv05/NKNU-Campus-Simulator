@@ -14,7 +14,7 @@ export function buildingFloors(THREE,scene,campus,terrain,osm){
  if(j&&osm===j.building){
   const g=scene.getObjectByName('jiyuan-interior');if(!g)return null;g.updateMatrixWorld(true);
   const b=[...campus.places,...campus.buildings].find(a=>a.osm===osm),ground=terrain.platformHeight(b),v=new THREE.Vector3();
-  return{key:'jiyuan',name:b?.name||'',floors:j.floors.map(f=>({label:f.floor+'F',cut:g.localToWorld(v.set(0,ground+f.height+j.floorHeight-.25,0)).y})),groups:['jiyuan-interior'],plaza:false};
+  return{key:'jiyuan',name:b?.name||'',floors:j.floors.map(f=>({label:f.floor+'F',cut:g.localToWorld(v.set(0,ground+(j.baseLift||0)/(j.modelScale||1)+f.height+j.floorHeight-.25,0)).y})),groups:['jiyuan-interior'],plaza:false};
  }
  return null;
 }
