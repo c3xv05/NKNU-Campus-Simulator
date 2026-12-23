@@ -8,9 +8,10 @@ window.__corr={
    result.routes.push({id,riding,n:count,blocked,maxError});
   }
   for(const a of s.approaches){
-   if(a.kind!=='road-apron')for(const offset of[-a.width*.36,0,a.width*.36])for(const riding of[false,true])for(const reverse of[false,true]){
+   if(a.kind!=='road-apron')for(const share of[-.36,0,.36])for(const riding of[false,true])for(const reverse of[false,true]){
+    const s32=a.id.startsWith('courtyard-s32'),offset=a.width*share*(s32&&riding?.7:1);   // a scooter keeps clear of Huanyu's wall beside the walk
     const path=a.line.map((p,i)=>{const u=a.line[Math.max(0,i-1)],v=a.line[Math.min(a.line.length-1,i+1)],dx=v[0]-u[0],dz=v[1]-u[1],l=Math.hypot(dx,dz);return[p[0]-dz/l*offset,p[1]+dx/l*offset];});if(reverse)path.reverse();
-    testPath(a.id+'-'+offset+'-'+reverse,path,(x,z)=>{const h=a.heightAt(x,z)??(a.id.startsWith('courtyard-s32')?null:s.bioFloors[1].heightAt(x,z));if(h!==null)return h+.08;const support=corridorSupportAt(x,z,a.level+.08,campus,terrain,roadNetwork);return support??walkHeight(x,z);},riding);
+    testPath(a.id+'-'+offset+'-'+reverse,path,(x,z)=>{const h=a.heightAt(x,z)??(s32?s.approaches.filter(q=>q.id.startsWith('courtyard-s32')).map(q=>q.heightAt(x,z)).find(q=>q!==null)??null:s.bioFloors[1].heightAt(x,z));if(h!==null)return h+.08;const support=corridorSupportAt(x,z,a.level+.08,campus,terrain,roadNetwork);return support??walkHeight(x,z);},riding);
    }
    const mesh=scene.getObjectByName(a.id+'-ramp');for(let i=0;i<a.vertices.length;i+=27){const p=a.vertices.slice(i,i+9);if(p.length<9)continue;const x=(p[0]+p[3]+p[6])/3,z=(p[2]+p[5]+p[8])/3,h=a.heightAt(x,z),ray=new THREE.Raycaster(new THREE.Vector3(x,70,z),new THREE.Vector3(0,-1,0)),hit=ray.intersectObject(mesh)[0];if(!hit||Math.abs(hit.point.y-h)>.001)result.failures.push({kind:'ramp-ray',id:a.id,x,z,h,actual:hit?.point.y});result.rays++;}
   }

@@ -92,3 +92,7 @@ drive.html / drive.js / drive-world.js stream roadside scenery along routes/<id>
 ## S02/S03 west sidewalk (2026-12-08)
 
 User: the real west sidewalk of 師大路 stops at 映月湖 and never reaches the main gate. data/sidewalk-gaps.js marks road/side/distance stretches with neither sidewalk nor roadside planter (S03 west d>=209, S02 west entire); every sidewalk/planter/terrain/landscape consumer honours it. Never restore that sidewalk. Rebuild only inside `node scripts/sidewalk-gap-window.mjs` (REBUILD_WINDOW accepts JSON rings) with build-sidewalk-plan.py and build-motor-pavement-plan.py.
+
+## Central plaza south opening (2026-12-23)
+
+User: the plaza's south opening was a mess; follow the aerial photo. S32 now enters the lower plaza through an asphalt forecourt (`courtyard-s32-yard`) and one straight tiled walk along Huanyu (`courtyard-s32`); this supersedes "S32 follows the existing footpath corridor" and its curved ribbon. Read facilities/plaza-south/README.md; edit layout.json there and run scripts/build-plaza-south.py (a splice, idempotent; build-campus-corridors.py calls it last). S32's own line, width and heights are unchanged. Gauss's stepped planters and the garden's west retaining wall stand on the Gauss 1F court; never let them float again. tests/plaza-south.mjs guards it.

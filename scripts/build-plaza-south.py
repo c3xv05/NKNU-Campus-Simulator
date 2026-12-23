@@ -75,7 +75,7 @@ def tessellate(p, step, diagonal=False):
 
 js = """import fs from 'node:fs';import{createRoadNetwork}from'./roads.js';import{pavementIndex}from'./pavement.js';const c=JSON.parse(fs.readFileSync('data/campus.json')),n=createRoadNetwork(c.roads,()=>0,JSON.parse(fs.readFileSync('data/road-tags.json')),{apron:c.entranceApron,pavedAreas:c.pavedAreas,junctionFillets:c.junctionFillets});process.stdout.write(JSON.stringify(pavementIndex(n).all.filter(a=>!a.actual).map(a=>a.points)));"""
 near = box(-160, -200, -95, -135)
-motor = unary_union([set_precision(q, .001) for p in json.loads(subprocess.check_output(['node', '--input-type=module', '-e', js], cwd=root))
+motor = unary_union([set_precision(q, .0001) for p in json.loads(subprocess.check_output(['node', '--input-type=module', '-e', js], cwd=root))
                      for q in [Polygon(p).buffer(0)] if q.area > 1e-7 and q.intersects(near)])
 
 court = c['courtyard']
