@@ -65,7 +65,7 @@ def mirrored(item):  # the right wing repeats the left one mirrored at x=900
  if 'wallPath' in v:v['wallPath']=[flip(q) for q in v['wallPath']];v['panels']=[[flip(q) for q in s] for s in v['panels']]
  return v
 def furnish(spaces,floor):
- out=[];groups=plan.get('furniture',[]);groups=groups+[{**g,'room':g['mirrorRoom'],'items':[mirrored(v) for v in g['items']]} for g in groups if 'mirrorRoom' in g]
+ out=[];groups=plan.get('furniture',[]);groups=groups+[{**g,'room':g['mirrorRoom'],'floors':g.get('mirrorFloors',g['floors']),'items':[mirrored(v) for v in g['items']]} for g in groups if 'mirrorRoom' in g]
  for group in groups:
   if floor+1 not in group['floors']:continue
   key=group.get('space') or (str(plan['groundRoomNumbers'][str(group['room'])]) if floor==0 else str(group['room']+(floor-1)*100))

@@ -25,17 +25,17 @@ export function addJiyuanInterior(THREE,parent,campus,terrain,data){
  function rail(a,b,y1,y2,level){const dx=b[0]-a[0],dz=b[1]-a[1],dy=y2-y1,length=Math.hypot(dx,dz,dy),key='steel:'+level;if(!batches.has(key))batches.set(key,[]);const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1,0,0),new THREE.Vector3(dx,dy,dz).normalize());batches.get(key).push({w:length,h:.06,d:.06,x:(a[0]+b[0])/2,y:(y1+y2)/2,z:(a[1]+b[1])/2,quaternion:q});}
  function label(text,x,y,z,angle=0,width=1.05){const canvas=document.createElement('canvas');canvas.width=256;canvas.height=96;const c=canvas.getContext('2d');c.fillStyle='#23434b';c.fillRect(0,0,256,96);c.fillStyle='#fff1cc';c.font='bold 46px sans-serif';c.textAlign='center';c.fillText(text,128,64);const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;const m=new THREE.Mesh(new THREE.PlaneGeometry(width,width*.375),new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide}));m.position.set(x,y,z);m.rotation.y=angle;props.add(m);return m;}
  // Columns and closed pipe shafts: one merged mesh per floor.
- function prisms(rings,y1,y2,key,name){if(!rings.length)return;const positions=[];for(const ring of rings){const area=ring.reduce((a,p,i)=>{const q=ring[(i+1)%ring.length];return a+p[0]*q[1]-q[0]*p[1];},0),r=area>0?[...ring].reverse():ring;for(let i=0;i<r.length;i++){const[a,b]=[r[i],r[(i+1)%r.length]];positions.push(a[0],y1,a[1],b[0],y1,b[1],b[0],y2,b[1],a[0],y1,a[1],b[0],y2,b[1],a[0],y2,a[1]);}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.computeVertexNormals();const m=new THREE.Mesh(g,materials[key]);m.name=name;m.receiveShadow=true;group.add(m);blockers.push(m);}
+ function prisms(rings,y1,y2,key,name,owner=group){if(!rings.length)return;const positions=[];for(const ring of rings){const area=ring.reduce((a,p,i)=>{const q=ring[(i+1)%ring.length];return a+p[0]*q[1]-q[0]*p[1];},0),r=area>0?[...ring].reverse():ring;for(let i=0;i<r.length;i++){const[a,b]=[r[i],r[(i+1)%r.length]];positions.push(a[0],y1,a[1],b[0],y1,b[1],b[0],y2,b[1],a[0],y1,a[1],b[0],y2,b[1],a[0],y2,a[1]);}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.computeVertexNormals();const m=new THREE.Mesh(g,materials[key]);m.name=name;m.receiveShadow=true;owner.add(m);blockers.push(m);}
  // Room and reception furniture; local +z is the back (wall side), like the bathroom fixtures.
- function furnish(f){
-  for(const[i,v]of f.furniture.entries()){const name='jiyuan-furniture-'+f.floor+'-'+i,[x,z]=v.center||[0,0],a=v.angle||0,put=(w,h,d,dx,y,dz,key)=>{const u=dx*Math.cos(a)+dz*Math.sin(a),q=-dx*Math.sin(a)+dz*Math.cos(a);box(w,h,d,x+u,f.level+y,z+q,key,a,f.floor);};
-   if(v.type==='desk'){meshTriangles(v.triangles,f.level+.75,f.level+.71,'desk',name,props);prisms([v.ring],f.level+.71,f.level+.75,'desk',name+'-edge');
-    if(v.panels){for(const[p,q]of v.panels)box(.03,.71,Math.hypot(q[0]-p[0],q[1]-p[1])*.84,(p[0]+q[0])/2,f.level+.355,(p[1]+q[1])/2,'desk',Math.atan2(q[0]-p[0],q[1]-p[1]),f.floor);continue;}
+ function furnish(f){const desks=[],level=f.floor+':far'; // batched apart so the whole furniture hides with the interior details when far away
+  for(const[i,v]of f.furniture.entries()){const name='jiyuan-furniture-'+f.floor+'-'+i,[x,z]=v.center||[0,0],a=v.angle||0,put=(w,h,d,dx,y,dz,key)=>{const u=dx*Math.cos(a)+dz*Math.sin(a),q=-dx*Math.sin(a)+dz*Math.cos(a);box(w,h,d,x+u,f.level+y,z+q,key,a,level);};
+   if(v.type==='desk'){desks.push(v);
+    if(v.panels){for(const[p,q]of v.panels)box(.03,.71,Math.hypot(q[0]-p[0],q[1]-p[1])*.84,(p[0]+q[0])/2,f.level+.355,(p[1]+q[1])/2,'desk',Math.atan2(q[0]-p[0],q[1]-p[1]),level);continue;}
     // End panels and dividers between the four seats stand along the desk depth.
     const c=Math.cos(a),n=Math.sin(a),along=v.ring.map(([px,pz])=>px*c-pz*n),deep=v.ring.map(([px,pz])=>px*n+pz*c),lo=Math.min(...along)+.35,hi=Math.max(...along)-.35,front=Math.min(...deep),back=Math.max(...deep);
-    for(let k=0;k<=4;k++){const u=lo+(hi-lo)*k/4,w=(front+back)/2;box(.03,.71,(back-front)*.8,u*c+w*n,f.level+.355,-u*n+w*c,'desk',a,f.floor);}}
+    for(let k=0;k<=4;k++){const u=lo+(hi-lo)*k/4,w=(front+back)/2;box(.03,.71,(back-front)*.8,u*c+w*n,f.level+.355,-u*n+w*c,'desk',a,level);}}
    if(v.type==='sofa'){meshTriangles(v.triangles,f.level+.42,null,'sofa',name,props);prisms([v.ring],f.level,f.level+.42,'sofa',name+'-edge');}
-   if(v.type==='roundTable'){for(let k=0;k<6;k++)box(v.radius*2*Math.cos(Math.PI/12),.04,v.radius*2*Math.sin(Math.PI/12),x,f.level+.7,z,'desk',k*Math.PI/6,f.floor);put(.09,.7,.09,0,.35,0,'steel');put(.5,.03,.5,0,.015,0,'steel');}
+   if(v.type==='roundTable'){for(let k=0;k<6;k++)box(v.radius*2*Math.cos(Math.PI/12),.04,v.radius*2*Math.sin(Math.PI/12),x,f.level+.7,z,'desk',k*Math.PI/6,level);put(.09,.7,.09,0,.35,0,'steel');put(.5,.03,.5,0,.015,0,'steel');}
    if(v.type==='table'){const[w,d]=v.size;put(w,.05,d,0,.425,0,'desk');for(const sx of[-1,1])for(const sz of[-1,1])put(.06,.4,.06,sx*(w/2-.06),.2,sz*(d/2-.06),'desk');}
    // Five-tier wooden cabinet, open towards the room.
    if(v.type==='shelf'){const[w,d]=v.size;for(const s of[-1,1])put(.025,1.8,d,s*(w/2-.0125),.9,0,'desk');put(w-.05,1.8,.02,0,.9,d/2-.01,'desk');for(let k=0;k<=5;k++)put(w-.05,.025,d-.02,0,.0125+k*.355,-.01,'desk');}
@@ -51,6 +51,7 @@ export function addJiyuanInterior(THREE,parent,campus,terrain,data){
     for(const y of[1.68,1.88]){put(w,.035,.035,0,y,d/2-.025,'bedframe');put(w*.68,.035,.035,-(v.ladder||1)*w*.16,y,-d/2+.025,'bedframe');for(const s of[-1,1])put(.035,.035,d,s*(w/2-.025),y,0,'bedframe');}
     const e=v.ladder||1;for(let k=0;k<5;k++)put(.34,.03,.03,e*(w/2-.22),.3+k*.27,-d/2+.012,'bedframe');put(.03,1.5,.03,e*(w/2-.4),.75,-d/2+.012,'bedframe');}
   }
+  if(desks.length){const name='jiyuan-desks-'+f.floor;meshTriangles(desks.flatMap(v=>v.triangles),f.level+.75,f.level+.71,'desk',name,props);prisms(desks.map(v=>v.ring),f.level+.71,f.level+.75,'desk',name+'-edge',props);}
  }
  // The foundation follows the actual shell; no concrete plinth is added outside it.
  let foundation=null;
@@ -141,7 +142,7 @@ export function addJiyuanInterior(THREE,parent,campus,terrain,data){
  // Roof closes the uppermost rooms; lower ceilings are the underside of real slabs.
  meshTriangles(surface.floors[4].roofTriangles,base+15,base+14.82,'frame','jiyuan-roof');
  ceiling(surface.floors[4].roofTriangles,base+14.82,'jiyuan-ceiling-roof');
- for(const[key,items]of batches){const [mat,level]=key.split(':'),m=new THREE.InstancedMesh(cube,materials[mat],items.length);m.name='jiyuan-'+mat+'-'+level;for(let i=0;i<items.length;i++){const b=items[i];dummy.position.set(b.x,b.y,b.z);if(b.quaternion)dummy.quaternion.copy(b.quaternion);else dummy.rotation.set(0,b.angle||0,0);dummy.scale.set(b.w,b.h,b.d);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix);}m.computeBoundingSphere();m.receiveShadow=true;group.add(m);if(['inner','frame','landing'].includes(mat))blockers.push(m);}
+ for(const[key,items]of batches){const [mat,level,far]=key.split(':'),m=new THREE.InstancedMesh(cube,materials[mat],items.length);m.name='jiyuan-'+mat+'-'+level+(far?'-furniture':'');for(let i=0;i<items.length;i++){const b=items[i];dummy.position.set(b.x,b.y,b.z);if(b.quaternion)dummy.quaternion.copy(b.quaternion);else dummy.rotation.set(0,b.angle||0,0);dummy.scale.set(b.w,b.h,b.d);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix);}m.computeBoundingSphere();m.receiveShadow=true;(far?props:group).add(m);if(['inner','frame','landing'].includes(mat))blockers.push(m);}
  const[a,b]=surface.floors[0].entrances[0];label('霽遠樓',(a[0]+b[0])/2,base+2.6-lift,(a[1]+b[1])/2,Math.atan2(a[1]-b[1],b[0]-a[0]),2.5);
  return{group,detail:props,shell:foundation,blockers,surface:worldSurface};
 }

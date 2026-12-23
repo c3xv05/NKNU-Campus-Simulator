@@ -8481,6 +8481,7 @@
         4,
         5
       ],
+      "mirrorRoom": 214,
       "items": [
         {
           "type": "desk",
@@ -8680,8 +8681,7 @@
             0
           ]
         }
-      ],
-      "mirrorRoom": 214
+      ]
     },
     {
       "room": 211,
@@ -8692,6 +8692,7 @@
         4,
         5
       ],
+      "mirrorRoom": 220,
       "items": [
         {
           "type": "desk",
@@ -8882,13 +8883,18 @@
             0
           ]
         }
-      ],
-      "mirrorRoom": 220
+      ]
     },
     {
       "room": 201,
-      "floors": [],
-      "draft": true,
+      "floors": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "mirrorRoom": 224,
       "items": [
         {
           "type": "desk",
@@ -9073,8 +9079,14 @@
     },
     {
       "room": 202,
-      "floors": [],
-      "draft": true,
+      "floors": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "mirrorRoom": 218,
       "items": [
         {
           "type": "desk",
@@ -9259,8 +9271,14 @@
     },
     {
       "room": 203,
-      "floors": [],
-      "draft": true,
+      "floors": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "mirrorRoom": 217,
       "items": [
         {
           "type": "desk",
@@ -9443,8 +9461,14 @@
     },
     {
       "room": 204,
-      "floors": [],
-      "draft": true,
+      "floors": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "mirrorRoom": 216,
       "items": [
         {
           "type": "desk",
@@ -9627,8 +9651,14 @@
     },
     {
       "room": 205,
-      "floors": [],
-      "draft": true,
+      "floors": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "mirrorRoom": 215,
       "items": [
         {
           "type": "desk",
@@ -9812,15 +9842,20 @@
     {
       "room": 207,
       "floors": [
-        2
+        1,
+        2,
+        3,
+        4,
+        5
       ],
+      "mirrorRoom": 213,
       "items": [
         {
           "type": "desk",
           "strip": [
-            632.3,
+            600,
             450,
-            720,
+            688.9,
             475.5
           ],
           "front": [
@@ -9831,7 +9866,7 @@
         {
           "type": "chair",
           "at": [
-            638.5,
+            618,
             480.9
           ],
           "back": [
@@ -9842,7 +9877,7 @@
         {
           "type": "chair",
           "at": [
-            652.5,
+            637,
             480.9
           ],
           "back": [
@@ -9853,7 +9888,7 @@
         {
           "type": "chair",
           "at": [
-            666.5,
+            656,
             480.9
           ],
           "back": [
@@ -9864,7 +9899,7 @@
         {
           "type": "chair",
           "at": [
-            680.5,
+            675,
             480.9
           ],
           "back": [
@@ -9876,7 +9911,7 @@
           "type": "bunk",
           "at": [
             620.3,
-            481.5
+            522.6
           ],
           "back": [
             -1,
@@ -9887,7 +9922,7 @@
           "type": "bunk",
           "at": [
             700.8,
-            498.4
+            481.4
           ],
           "back": [
             1,
@@ -9932,8 +9967,14 @@
     },
     {
       "room": 208,
-      "floors": [],
-      "draft": true,
+      "floors": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "mirrorRoom": 223,
       "items": [
         {
           "type": "desk",
@@ -10118,8 +10159,13 @@
     {
       "room": 209,
       "floors": [
-        2
+        1,
+        2,
+        3,
+        4,
+        5
       ],
+      "mirrorRoom": 222,
       "items": [
         {
           "type": "desk",
@@ -10304,8 +10350,14 @@
     },
     {
       "room": 210,
-      "floors": [],
-      "draft": true,
+      "floors": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "mirrorRoom": 221,
       "items": [
         {
           "type": "desk",
@@ -10489,8 +10541,20 @@
     },
     {
       "room": 212,
-      "floors": [],
-      "draft": true,
+      "floors": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "mirrorRoom": 219,
+      "mirrorFloors": [
+        2,
+        3,
+        4,
+        5
+      ],
       "items": [
         {
           "type": "desk",
