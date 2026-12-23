@@ -4,7 +4,7 @@ The floor plan draws no furniture in these rooms (only the seats of 108 and the 
 approximation from the room's name, fitted to the measured clear space, doors and windows. Drawing metres, y grows to the south.
 Pieces are drawn by buildings/zhili/furniture.js. f = the side a piece faces; a seat faces where the sitter looks, a desk its sitter.
 """
-STUDENT_SEAT = 'seatB'   # one-piece student desk-chair: seatA / seatB / seatC, provisional until the user chooses
+STUDENT_SEAT = 'seatB'   # linked desk-chair modelled on the user's product photo (2026-12-24); seatA / seatC are unused alternatives
 SIZE = {'seatA': (.6, .74), 'seatB': (.6, .95), 'seatC': (.58, .74), 'theatre': (.5, .48), 'podium': (1.1, .6, 1.0), 'projector': (.38, .34), 'clock': (.3, .04), 'desk': (1.3, .7), 'execdesk': (1.8, .85),
         'task': (.56, .56), 'exec': (.64, .6), 'chair': (.46, .5), 'cabinet': (.9, .45, 1.8), 'bookcase': (.9, .34, 1.9), 'archive': (.9, .5, 2.0), 'rack': (1.2, .5, 1.9), 'printer': (.62, .62, 1.1), 'plant': (.4, .4),
         'bins': (.96, .3), 'bed': (.9, 1.95), 'medicine': (.9, .4, 1.8), 'scale': (.36, .42), 'basin': (.7, .5), 'piano': (1.5, .6), 'stool': (.75, .34), 'stand': (.48, .4), 'server': (.6, .85, 2.0),

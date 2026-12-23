@@ -16,15 +16,26 @@ const PIECES={
   b(-.23,.42,-.22,.23,.455,.22,C.blue);b(-.23,.455,-.235,.23,.5,-.2,C.blue);b(-.22,.54,-.29,.22,.86,-.255,C.blue,-.12);b(-.2,.43,-.27,-.176,.6,-.24,C.steel);b(.176,.43,-.27,.2,.6,-.24,C.steel);
   b(-.2,.2,-.18,.2,.215,.18,C.steel);b(.225,.43,-.2,.25,.68,-.176,C.steel);b(.225,.43,.12,.25,.68,.144,C.steel);b(.215,.66,-.2,.26,.685,.2,C.steel);
   b(-.13,.69,.1,.3,.712,.42,C.oak);b(.16,.69,-.22,.3,.712,.1,C.oak);},
- // linked desk-chair after the user's reference (gagu.com.tw 10737; read as series 107, W60 x D95 x H83 cm): oval-tube frame joining the
- // seat to a front desk, moulded desk top with a pen groove, rod book basket. The page's photo could not be opened: shape and colours are approximate.
- seatB(b){
-  for(const s of[-1,1]){const x=s*.215;b(x-.016,.015,-.42,x+.016,.045,.42,C.steel);for(const z of[-.4,.4])b(x-.022,0,z-.03,x+.022,.02,z+.03,C.black);
-   b(x-.014,.03,.2,x+.014,.7,.24,C.steel,-.06);b(x-.014,.03,-.24,x+.014,.42,-.2,C.steel);b(x-.012,.395,-.4,x+.012,.42,.22,C.steel);b(x-.011,.4,-.44,x+.011,.8,-.415,C.steel,-.1);b(x-.012,.675,.06,x+.012,.7,.44,C.steel);}
-  b(-.215,.03,.2,.215,.055,.225,C.steel);b(-.215,.4,-.2,.215,.42,-.18,C.steel);
-  b(-.205,.42,-.37,.205,.445,.02,C.teal);b(-.19,.4,.0,.19,.432,.035,C.teal);b(-.2,.55,-.45,.2,.83,-.425,C.teal,-.1);b(-.06,.76,-.44,.06,.785,-.418,C.dark,-.1);
-  b(-.3,.7,.045,.3,.724,.475,C.oak);b(-.3,.69,.035,.3,.716,.05,C.sand);b(-.24,.7235,.43,.24,.7255,.45,C.dark);
-  for(let i=0;i<9;i++)b(-.2+i*.05-.003,.56,.1,-.2+i*.05+.003,.566,.43,C.steel);for(const z of[.1,.265,.427])b(-.21,.553,z-.004,.21,.56,z+.004,C.steel);for(const s of[-1,1])b(s*.205-.004,.556,.1,s*.205+.004,.62,.43,C.steel);b(-.205,.615,.424,.205,.623,.432,C.steel);},
+ // linked desk-chair after the user's product photo (2026-12-24, gagu.com.tw 10737): light grey moulded top with a pen groove, black round-tube
+ // sled frame, blue one-piece shell, rod book basket under the seat. Size W60 x D95 x H83 cm read from the same product series.
+ seatB(b){const K=0x24262a,T=0xd3d3ce,T2=0xbfbfba,S=0x2f5fc0,S2=0x2a56b0,tube=(x,z0,y0,z1,y1,r=.0125)=>{const L=Math.hypot(z1-z0,y1-y0),y=(y0+y1)/2,z=(z0+z1)/2;b(x-r,y-L/2-r*.4,z-r,x+r,y+L/2+r*.4,z+r,K,Math.atan2(z1-z0,y1-y0));};
+  for(const s of[-1,1]){const x=s*.225;   // each side is one bent tube: front leg, floor runner, rear leg up to the desk
+   for(const q of[[.42,.7,.42,.1],[.42,.1,.4,.045],[.4,.045,.35,.022],[.35,.022,.1,.022],[.1,.022,.045,.05],[.045,.05,.03,.11],[.03,.11,.06,.7],[.045,.41,-.32,.4],[-.3,.4,-.36,0],[.035,.21,-.33,.2]])tube(x,...q);
+   b(x-.017,0,.385,x+.017,.02,.425,C.black);b(x-.015,0,-.375,x+.015,.015,-.345,C.black);}
+  for(const[y,z]of[[.1,.42],[.585,.42],[.4,-.3],[.2,-.33],[.21,.03]])b(-.225,y-.011,z-.011,.225,y+.011,z+.011,K);
+  for(let i=0;i<8;i++){const x=-.175+i*.05;b(x-.003,.165,-.29,x+.003,.171,.0,K);b(x-.003,.165,-.33,x+.003,.2,-.324,K);b(x-.003,.165,.02,x+.003,.21,.026,K);}for(const z of[-.29,-.15,0])b(-.2,.16,z-.003,.2,.166,z+.003,K);
+  b(-.25,.63,.085,.25,.71,.435,K);b(-.225,.65,.07,.225,.705,.09,C.black);   // shallow tray under the top, open to the sitter
+  // rounded top: outline ring, its side wall and a slightly smaller top face
+  const ring=(hw,z0,z1,r)=>{const o=[];for(const[cx,cz,a0]of[[hw-r,z1-r,0],[-hw+r,z1-r,1],[-hw+r,z0+r,2],[hw-r,z0+r,3]])for(let i=0;i<=3;i++){const a=(a0+i/3)*Math.PI/2;o.push([cx+Math.cos(a)*r,cz+Math.sin(a)*r]);}return o;};
+  const lo=ring(.29,.05,.465,.04),mid=ring(.3,.045,.47,.045),hi=ring(.292,.052,.463,.04),n=lo.length;
+  for(let i=0;i<n;i++){const q=(i+1)%n,at=(R,k,y)=>[R[k][0],y,R[k][1]];b.quad([at(lo,i,.705),at(mid,i,.735),at(mid,q,.735),at(lo,q,.705)],T2,.86);b.quad([at(mid,i,.735),at(hi,i,.752),at(hi,q,.752),at(mid,q,.735)],T,.93);
+   b.quad([[0,.752,.26],at(hi,q,.752),at(hi,i,.752),[0,.752,.26]],T,1);}
+  b(.05,.7515,.405,.25,.7535,.437,0x8d8e8b);b(.06,.753,.412,.24,.7545,.43,0xa9aaa6);
+  // one-piece shell: [z, y, half width, how far the edges curl up / forward]
+  const P=[[.05,.405,.17,0],[.035,.428,.195,.004],[0,.44,.21,.012],[-.09,.436,.217,.02],[-.18,.434,.216,.024],[-.245,.442,.212,.026],[-.285,.468,.207,.028],[-.308,.515,.204,.03],[-.33,.6,.208,.03],[-.35,.69,.212,.026],[-.366,.755,.206,.02],[-.374,.795,.182,.014],[-.379,.82,.135,.008],[-.381,.83,.075,.004]],M=6;
+  const pt=(r,k,off)=>{const[z,y,w,d]=P[r],A=P[Math.max(0,r-1)],B=P[Math.min(P.length-1,r+1)],tz=B[0]-A[0],ty=B[1]-A[1],l=Math.hypot(tz,ty),nz=ty/l,ny=-tz/l,u=k/M*2-1,q=d*u*u*Math.abs(u)+off;return[u*w,y+ny*q,z+nz*q];};
+  for(let r=0;r<P.length-1;r++)for(let k=0;k<M;k++){const lit=Math.min(1.12,.86+.24*Math.max(0,(P[r][0]-P[r+1][0])/Math.hypot(P[r][0]-P[r+1][0],P[r][1]-P[r+1][1]))+(k<M/2?.05:0)-.03*Math.abs(k-(M-1)/2)/M);
+   b.quad([pt(r,k,0),pt(r,k+1,0),pt(r+1,k+1,0),pt(r+1,k,0)],S,lit);b.quad([pt(r,k,-.008),pt(r+1,k,-.008),pt(r+1,k+1,-.008),pt(r,k+1,-.008)],S2,.8);}},
  seatC(b){   // cantilever pedestal: seat and flip desk on one central beam
   b(-.05,0,-.05,.05,.4,.05,C.dark);b(-.2,0,-.16,.2,.02,.16,C.dark);b(-.23,.41,-.24,.23,.46,.2,C.sand);b(-.22,.5,-.3,.22,.92,-.26,C.sand,-.12);b(-.04,.4,-.28,.04,.7,-.25,C.dark);
   b(.24,.4,-.05,.275,.7,0,C.dark);b(.24,.67,-.05,.275,.7,.36,C.dark);b(-.27,.7,.14,.29,.725,.42,C.laminate);},
@@ -97,6 +108,8 @@ export function buildFurniture(THREE,items,frame,y,name){
    for(const[ax,sg,shade]of FACES){if(ax===1&&sg<0&&y0<.02)continue;const u=(ax+1)%3,w=(ax+2)%3,n=pos.length/3;
     for(const[p,q]of[[-1,-1],[1,-1],[1,1],[-1,1]]){const a=[0,0,0];a[ax]=sg*h[ax];a[u]=p*h[u];a[w]=q*h[w];v.set(...a);if(tilt)v.applyEuler(e);const lx=v.x+m[0],lz=v.z+m[2];pos.push(wx+lx*c+lz*s,fy+v.y+m[1],wz-lx*s+lz*c);col.push(k[0]*shade,k[1]*shade,k[2]*shade);}
     idx.push(...(sg>0?[n,n+1,n+2,n,n+2,n+3]:[n,n+2,n+1,n,n+3,n+2]));}};
+  // one-sided quad (counter-clockwise from its visible side) for curved shells and rounded tops
+  b.quad=(q,colour,shade)=>{const k=lin(colour),n=pos.length/3;for(const[lx,ly,lz]of q){pos.push(wx+lx*c+lz*s,fy+ly,wz-lx*s+lz*c);col.push(k[0]*shade,k[1]*shade,k[2]*shade);}idx.push(n,n+1,n+2,n,n+2,n+3);};
   make(b,it.w,it.d,it.h);}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Uint8BufferAttribute(col.map(q=>Math.round(Math.min(1,q)*255)),3,true));g.setIndex(idx);g.computeBoundingSphere();
  const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true}));m.name=name;return m;
