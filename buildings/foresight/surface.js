@@ -33,11 +33,17 @@ export function createJiyuanSurface(campus,terrain){
   const g=floors[0];if(y<g.level+1.0*scale&&y>g.level-1.5-lift)for(const ring of g.planters||[])if(ringDistance(x,z,ring)<r)return true;
   for(const f of floors){if(!near(f,x,z)||y<f.level-below(f)||y>f.level+2.9*scale)continue;
    if(riding&&inside([x,z],f.regions))return true;
-   for(const[a,b]of [...f.walls,...f.windows])if(segmentDistance(x,z,a,b)<r+.075*scale)return true;
+   for(const[a,b]of [...f.walls,...f.windows,...f.innerWindows||[]])if(segmentDistance(x,z,a,b)<r+.075*scale)return true;
    // Stall partitions are thin (4cm) but solid.
    for(const[a,b]of f.partitions||[])if(segmentDistance(x,z,a,b)<r+.02*scale)return true;
    for(const[a,b]of f.shaftWalls||[])if(segmentDistance(x,z,a,b)<r+.075*scale)return true;
    for(const ring of [...f.columns||[],...f.shafts||[]])if(ringDistance(x,z,ring)<r)return true;
+   // Recessed safety door: low walls below the half landing, the facade above it.
+   for(const[a,b]of f.alcoveWalls||[])if(y<f.level+1.8*scale&&segmentDistance(x,z,a,b)<r+.075*scale)return true;
+   for(const[a,b]of f.lintels||[])if(y>f.level+1.8*scale&&segmentDistance(x,z,a,b)<r+.075*scale)return true;
+   // The long 1F flights are closed underneath.
+   for(const s of f.stairs)if(s.solidDrop!==undefined&&ringDistance(x,z,s.outline)<r)for(const t of s.treads)if(t.flight===0&&y<f.level+t.height-.45&&ringDistance(x,z,t.ring)<r)return true;
+   for(const item of f.furniture||[])if(y<f.level+item.height*scale&&ringDistance(x,z,item.ring)<r)return true;
    for(const item of furniture)if(item.floor===f.floor&&Math.hypot(x-item.center[0],z-item.center[1])<r+item.radius)return true;
    if(inside([x,z],f.regions)&&supportAt(x,z,y)===null)return true;
   }
