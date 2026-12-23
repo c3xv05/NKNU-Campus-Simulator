@@ -85,8 +85,28 @@ async function innerLane(from,to,back,lane,want,away=false){
   assert(seq===want,`lane ${lane} from ${from}: ${seq}`);
   assert(!errors.length,errors.join('\n'));await page.close();
 }
+// 國10 acceleration lane (user 2026-12-22, orthophoto length): the car stays on it to the end of the dashes
+async function accelLane(from,back,ramp){
+  const {page,errors}=await open('sedan');
+  const got=await page.evaluate(async([from,back,ramp])=>{
+    const d=driveDebug,c=d.car,t0=performance.now();let last=null;
+    d.jumpTo(from);if(back){d.setAutopilot(true,true);d.turnBack();}d.setAutopilot(false,true);
+    const f=d.route.frame(c.s),b=c.dir>0?f.ownB:f.oppB;c.u=c.dir*(b-2.5*f.laneW);c.x=f.x-f.tz*c.u;c.z=f.z+f.tx*c.u;c.heading=Math.atan2(-f.tx*c.dir,-f.tz*c.dir);
+    while(performance.now()-t0<120000){
+      const R=d.route;
+      if(R.id===ramp){if(!c.autopilot&&c.s>60){d.setAutopilot(true,true);d.setMultiplier(3);}last={s:c.s,merge:R.s[R.iMerge],join:R.s[R.iJoin],u:Math.abs(c.u)};}
+      else if(last)return {...last,to:R.id};
+      if(!c.autopilot)c.v=14;
+      await new Promise(r=>setTimeout(r,30));
+    }
+    return {...last,to:d.route.id,timeout:true};
+  },[from,back,ramp]);
+  assert(got.to.startsWith('highway')&&got.s>got.merge-15&&got.merge-got.join>220,'acceleration lane '+JSON.stringify(got));
+  assert(!errors.length,errors.join('\n'));await page.close();
+}
 await Promise.all([carWay(10960,13140,false,4),carWay(13160,10960,true,5),scooter(),rampTraffic()]);
 await Promise.all([innerLane(12400,12800,false,2,'surface-n10 → ix:155021906-759519562 1'),innerLane(11600,11200,true,2,'surface-n10 → ix:155021908-275625586 1'),
   innerLane(12400,12800,false,1,'surface-n10 1'),innerLane(12400,12800,false,2,'surface-n10 1',true)]);
+await Promise.all([accelLane(12400,false,'ix:155021906-759519562'),accelLane(11600,true,'ix:155021908-275625586')]);
 console.log('renwu-lanes-browser: ok');
 await browser.close();
