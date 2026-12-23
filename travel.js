@@ -22,7 +22,8 @@ export function findDestinations(campus,network){
  return result;
 }
 // Developer arrivals use clear motor-road positions so walking and riding share safe landings.
-export function findBuildingDestinations(campus,network,profiles={},publicDestinations=findDestinations(campus,network)){
+// blocked(x,z): site facilities (benches, planters, kiosks…) a scooter would touch; such spots are never an arrival.
+export function findBuildingDestinations(campus,network,profiles={},publicDestinations=findDestinations(campus,network),blocked=()=>false){
  const buildings=[...campus.places,...campus.buildings].filter(b=>b.height),result=[],candidates=[];
  for(const segment of network.segments)if(!segment.route.style.path)candidates.push({x:(segment.a.x+segment.b.x)/2,z:(segment.a.z+segment.b.z)/2,road:segment.route.osm});
  for(const area of campus.pavedAreas||[]){const xs=area.ring.map(p=>p[0]),zs=area.ring.map(p=>p[1]);for(let z=Math.min(...zs);z<=Math.max(...zs);z+=2)for(let x=Math.min(...xs);x<=Math.max(...xs);x+=2)if(ringDistance(x,z,area.ring)===0&&network.onMotorRoad(x,z))candidates.push({x,z,road:network.nearest(x,z,true)?.segment.route.osm});}
@@ -33,7 +34,7 @@ export function findBuildingDestinations(campus,network,profiles={},publicDestin
   const existing=publicDestinations.find(d=>d.label===target.name);if(existing){result.push({...existing,osm:target.osm});continue;}
   const cx=target.ring.reduce((s,p)=>s+p[0]/target.ring.length,0),cz=target.ring.reduce((s,p)=>s+p[1]/target.ring.length,0);let best=null;
   const roads=campus.entranceRoadIds?.[target.osm],profile=profiles[target.osm],edge=profile?.frontEdge??0,a=target.ring[edge],b=target.ring[(edge+1)%target.ring.length],fx=roads?(a[0]+b[0])/2:cx,fz=roads?(a[1]+b[1])/2:cz;
-  for(const {x,z,road}of clear){if(roads&&!roads.includes(road))continue;const distance=ringDistance(x,z,target.ring),score=roads?Math.hypot(x-fx,z-fz):distance+Math.hypot(x-cx,z-cz)*.02;if(!best||score<best.score)best={x,z,score};}
+  for(const {x,z,road}of clear){if(roads&&!roads.includes(road))continue;const distance=ringDistance(x,z,target.ring),score=roads?Math.hypot(x-fx,z-fz):distance+Math.hypot(x-cx,z-cz)*.02;if((!best||score<best.score)&&!blocked(x,z))best={x,z,score};}
   if(!best)throw new Error('無法找到建築傳送點：'+target.osm);
   result.push({id:'building-'+target.osm,osm:target.osm,label:target.name,x:best.x,z:best.z,yaw:Math.atan2(best.x-fx,best.z-fz),developerOnly:true});
  }
