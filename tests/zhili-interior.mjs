@@ -32,7 +32,8 @@ assert(treads>500&&doors>80,JSON.stringify({treads,doors}));
 {const rooms=new Set(d.floors.flatMap(f=>(f.furniture||[]).map(i=>i.room)));for(const r of ['112 ','113-1 ','116 ','108 ','101 ','102-1 ','111 ','215 ','216 ','202 ','201 ','211 ','208 ','理學院階梯教室'])assert([...rooms].some(n=>n.startsWith(r)),'furnished '+r);  // 1F names from the current sheet (2026-11-19)
  for(const f of d.floors){for(const it of f.furniture||[]){const c=[(it.r[0]+it.r[2])/2,(it.r[1]+it.r[3])/2];assert(ringDistance(c[0],c[1],f.outline)===0,'furniture inside '+f.label);}
   const T=d.transform,dr=(x,z)=>[T.a*(x-T.tx)+T.b*(z-T.tz),-T.b*(x-T.tx)+T.a*(z-T.tz)];
-  for(const door of f.doors){const [a,b]=door.line.map(p=>dr(...p)),m=[(a[0]+b[0])/2,(a[1]+b[1])/2];for(const r of f.furnitureBlocks||[])assert(Math.hypot(Math.max(r[0]-m[0],0,m[0]-r[2]),Math.max(r[1]-m[1],0,m[1]-r[3]))>1.0,'doorway kept clear '+f.label+' '+door.name);}}}
+  for(const door of f.doors){const [a,b]=door.line.map(p=>dr(...p)),m=[(a[0]+b[0])/2,(a[1]+b[1])/2];for(const r of f.furnitureBlocks||[])assert(Math.hypot(Math.max(r[0]-m[0],0,m[0]-r[2]),Math.max(r[1]-m[1],0,m[1]-r[3]))>((f.furniture||[]).some(q=>q.wc&&q.r.every((v,i)=>Math.abs(v-r[i])<.21))?.6:1.0),   // toilet fixtures stand behind the toilet's own walls
+   'doorway kept clear '+f.label+' '+door.name);}}}
 // 2026-11-19: hairlines across one space (the 1F north–south corridor at y≈40.5, world X≈-145.7) must not become walls.
 {const f1=d.floors.find(f=>f.label==='1F');for(let y=34;y<=46;y+=.1)assert(!f1.walls.some(r=>54.2>=r[0]&&54.2<=r[2]&&y>=r[1]&&y<=r[3])&&!f1.walls.some(r=>54.8>=r[0]&&54.8<=r[2]&&y>=r[1]&&y<=r[3]),'1F corridor open at y '+y.toFixed(1));}
 // 2026-11-24 (user): every door gets a frame (jambs + head) as thick as its wall.
@@ -70,7 +71,6 @@ assert.equal((d.upperFloors||[]).length,0);assert(d.roofTriangles.length>0);
 // 2026-11-25: floor containment — low partitions never reach below their own floor; door frames meet walls.
 {const f1=d.floors.find(f=>f.label==='1F');const st=f1.sills.filter(q=>q.rect[0]>=21.4&&q.rect[2]<=26.4&&q.rect[1]>=46.2&&q.rect[3]<=55.0&&q.top<2.0);assert(st.length>3&&st.every(q=>q.low===true),'己梯旁廁所隔間 stand on the 1F floor, not in B1');}
 for(const f of d.floors)for(const q of f.sills)if(q.top<2.0&&q.rect[0]>20&&q.rect[0]<45&&q.rect[1]>46&&q.rect[1]<50&&f.label==='1F')assert(q.low===true,'interior partition '+q.rect);
-console.log('PASS: Zhili B1–2F empty-room interior (3F+ solid), stacked four-core stairwells reaching every floor, stair openings, doors for numbered rooms',{treads,doors});
 
 // 2026-12-23 (user: 1F walls too white, walls misread): text, dimension lines and door leaves are not walls; corridor windows are windows; 1F has the matt paint.
 {const f1=d.floors.find(f=>f.label==='1F'),at=(x,y)=>f1.walls.some(r=>x>=r[0]&&x<=r[2]&&y>=r[1]&&y<=r[3]);
@@ -89,3 +89,24 @@ console.log('PASS: Zhili B1–2F empty-room interior (3F+ solid), stacked four-c
  for(const [x,y]of[[32.35,55.45],[46.6,23.6],[46.6,20.85],[16.5,46.6],[44.42,16]])assert(!at(x,y),`2F stray wall at ${x},${y}`);
  for(const [x,y]of[[31.45,55.5],[53.3,55.5],[31.45,55],[42.1,16],[53.3,40.5]])assert(at(x,y),`2F column missing at ${x},${y}`);
  assert(f.sills.some(q=>44.58>=q.rect[0]&&44.58<=q.rect[2]&&16>=q.rect[1]&&16<=q.rect[3]),'216 corridor wall has no hole at y16');}
+// 2026-12-23 (user): the two toilet blocks are the same on 2F–8F; 1F and B1 use the same fittings and the drawn entrances. Every room
+// and a stall of every row can be walked into from the lobby west of 乙梯 / the 1F corridor, and each 男廁 has its 無障礙小便斗 between two handrails.
+{const {createPlanSurface,ZHILI_OSM}=await import('../buildings/zhili/interior.js'),flat={platformHeight:()=>0,height:()=>0};
+ const surf=createPlanSurface({places:[{osm:ZHILI_OSM}],buildings:[],zhiliInterior:d},flat,ZHILI_OSM),T=d.transform,W=(x,y)=>[T.a*x-T.b*y+T.tx,T.b*x+T.a*y+T.tz];
+ const typical=[[39,6.3],[39,8.8],[60.4,62],[62.7,60.6],[62.9,63.3],[37.5,5.35],[36.2,5.4],[36.2,9.8],[38.7,9.85],[59.6,62],[63.7,60.75]],
+  spots={B1:[[4,16.7],[4,19.5],[62.5,59.8],[61.5,63],[2.1,17.4],[2.4,18.8],[61.7,60.8],[63.75,62.4]],'1F':[...typical,[23.2,52],[24.5,50],[22.4,50.8],[25.4,52.05]]},
+  want={B1:[{squat:10,vanity:4,mop:2,'urinal-a':2,urinal:5,loop:4},11,4],'1F':[{squat:16,seat:3,grab:6,vanity:6,'urinal-a':3,urinal:9,loop:6,mop:2},20,6]},
+  count=f=>f.furniture.filter(q=>q.wc).reduce((o,q)=>(o[q.wc]=(o[q.wc]||0)+1,o),{}),mid=q=>[(q.r[0]+q.r[2])/2,(q.r[1]+q.r[3])/2];
+ for(const fl of d.floors){const [fix,stalls,entrances]=want[fl.label]||[{squat:9,seat:3,grab:6,vanity:4,'urinal-a':2,urinal:6,loop:4,mop:2},13,4],goal=spots[fl.label]||typical;
+  assert.deepEqual(count(fl),fix,'toilet fixtures '+fl.label);assert.equal(fl.toilets.doors.length,stalls);assert.equal(fl.doors.filter(q=>q.kind==='toilet').length,entrances,'toilet entrances '+fl.label);
+  const rails=fl.furniture.filter(q=>q.wc==='loop').map(mid),seats=fl.furniture.filter(q=>q.wc==='seat').map(mid),bars=fl.furniture.filter(q=>q.wc==='grab').map(mid),near=(p,l,r)=>l.filter(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<r).length;
+  for(const q of fl.furniture)if(q.wc==='urinal-a')assert.equal(near(mid(q),rails,.45),2,'handrails on both sides of the accessible urinal '+fl.label);
+  for(const s of seats)assert.equal(near(s,bars,.75),2,'handrails on both sides of the seat toilet '+fl.label);
+  const st=.1,q=fl.label==='B1'?[[575,565],[72,175]]:[[560,570]],seen=new Set(q.map(String)),y=fl.level+.08,left=new Set(goal.map((_,i)=>i));
+  for(let i=0;i<q.length&&left.size;i++){const[a,b]=q[i];for(const k of left)if(Math.hypot(a*st-goal[k][0],b*st-goal[k][1])<.35)left.delete(k);
+   for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const c=a+dx,e=b+dy,k=c+','+e;if(seen.has(k))continue;seen.add(k);const[x,z]=W(c*st,e*st),h=surf.supportAt(x,z,y);if(h===null||Math.abs(h-y)>.02||surf.blocked(x,z,.3,h))continue;q.push([c,e]);}}
+  assert.equal(left.size,0,fl.label+' toilets reachable, missing '+[...left].map(k=>goal[k]));
+  if(fl.label!=='B1')assert(fl.stairs.filter(s=>s.id==='乙梯').every(s=>s.rect[3]<=58.3),'乙梯 stays out of the 女廁 '+fl.label);}
+ // The neighbouring classrooms keep their own doors beside the north 男廁.
+ for(const [f,n] of [['1F','112'],['2F','215'],['3F','318'],['4F','430'],['5F','522'],['6F','618'],['7F','720'],['8F','816']])assert(d.floors.find(q=>q.label===f).doors.some(q=>q.label.startsWith(n)&&Math.abs(q.drawing[0][0]-42.1)<.2),'classroom door '+n);}
+console.log('PASS: Zhili B1–8F interior, B1–8F toilets reachable, stacked four-core stairwells reaching every floor, stair openings, doors for numbered rooms',{treads,doors});
