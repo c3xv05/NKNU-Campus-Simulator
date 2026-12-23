@@ -1,3 +1,4 @@
+import {buildFurniture} from './furniture.js';
 import {ringDistance} from '../../planar.js';
 import {sidewalkPlan} from '../../data/sidewalk-plan.js';
 import {ROAD_SURFACE_LIFT} from '../../sidewalk-layout.js';
@@ -201,9 +202,11 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
    const o=k==='x0'?[r[0],r[1],mx,r[3]]:k==='x1'?[mx,r[1],r[2],r[3]]:k==='y0'?[r[0],r[1],r[2],my]:[r[0],my,r[2],r[3]];
    inner=k==='x0'?[mx,r[1],r[2],r[3]]:k==='x1'?[r[0],r[1],mx,r[3]]:k==='y0'?[r[0],my,r[2],r[3]]:[r[0],r[1],r[2],my];rectBox(o,y0,outerTop,'outer');
    // inner corners: a brick end that looks into a room gets wall paint (window and entrance reveals stay brick)
-   if(paintWalls)for(const side of k[0]==='x'?['y0','y1']:['x0','x1']){const ox=(o[0]+o[2])/2,oy=(o[1]+o[3])/2,p=side==='x0'?[o[0]-.06,oy]:side==='x1'?[o[2]+.06,oy]:side==='y0'?[ox,o[1]-.06]:[ox,o[3]+.06],t=.02,e=.004;
-    if(ringDistance(p[0],p[1],ring)>0||wallPieces.some(q=>q!==r&&inRect(p,q))||openings.some(q=>{const h=q[2]-q[0]>=q[3]-q[1],px=h?.35:.15,py=h?.15:.35;return p[0]>=q[0]-px&&p[0]<=q[2]+px&&p[1]>=q[1]-py&&p[1]<=q[3]+py;}))continue;
-    rectBox(back(side==='x0'?[o[0]-e,o[1],o[0]+t,o[3]]:side==='x1'?[o[2]-t,o[1],o[2]+e,o[3]]:side==='y0'?[o[0],o[1]-e,o[2],o[1]+t]:[o[0],o[3]-t,o[2],o[3]+e]),y0,top,'inner');}
+   // 2026-12-24: tested every 2.5 cm, so a sliver left bare beside a thinner neighbour (window and entrance reveals stay brick) no longer shows as a brick-red line indoors
+   if(paintWalls)for(const side of k[0]==='x'?['y0','y1']:['x0','x1']){const ax=side[0]==='x'?1:0,ac=1-ax,lo=side[1]==='0',face=lo?o[ac]:o[ac+2],L=o[ax+2]-o[ax],m=Math.max(1,Math.round(L/.025)),t=.02,e=.004;let from=null;
+    for(let i=0;i<=m;i++){const p=[0,0];p[ax]=o[ax]+(i+.5)*L/m;p[ac]=face+(lo?-.03:.03);
+     const show=i<m&&ringDistance(p[0],p[1],ring)===0&&!wallPieces.some(q=>q!==r&&inRect(p,q))&&!openings.some(q=>{const h=q[2]-q[0]>=q[3]-q[1],px=h?.35:.15,py=h?.15:.35;return p[0]>=q[0]-px&&p[0]<=q[2]+px&&p[1]>=q[1]-py&&p[1]<=q[3]+py;});
+     if(show&&from===null)from=i;if(!show&&from!==null){const b=[0,0,0,0];b[ax]=o[ax]+from*L/m;b[ax+2]=o[ax]+i*L/m;b[ac]=lo?face-e:face-t;b[ac+2]=lo?face+t:face+e;rectBox(b,y0,top,'inner');from=null;}}}
    // a piece running past a corner of the outline: the stretch of its brick face that looks into a room gets wall paint
    if(paintWalls){const ax=k[0]==='x'?1:0,o1=1-ax,lo=k[1]==='0',f0=lo?r[o1]:r[o1+2],at=v=>{const p=[0,0];p[ax]=v;p[o1]=f0+(lo?-.15:.15);return p;},room=v=>ringDistance(...at(v),ring)===0&&!wallPieces.some(q=>q!==r&&inRect(at(v),q));
     for(const [v0,dir]of[[r[ax],1],[r[ax+2],-1]]){let len=0;while(len<r[ax+2]-r[ax]&&room(v0+dir*(len+.025)))len+=.05;if(len<.05)continue;
@@ -316,6 +319,7 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
    }
   };
   if(fl.toilets)toilets.addFloor(fl,y);
+  if(fl.pieces?.length)props.add(buildFurniture(THREE,fl.pieces,f,y,key+'-rooms-'+fl.label));   // detailed room furniture, hidden with the details when far away
   for(const it of fl.furniture||[]){if(it.wc)continue;if(it.kind==='dispenser')drawDispenser(it.r,y+it.y[0],y+it.y[1],it.face);else if(it.room&&it.room.includes('廁')&&it.m==='white')drawToiletFixture(it.r,y+it.y[0],y+it.y[1]);else rectBox(it.r,y+it.y[0],y+it.y[1],it.m);}
   const railBar=(pa,pb,y1,y2,rad=.05)=>{const wa=f.toWorld(pa[0],pa[1]),wb=f.toWorld(pb[0],pb[1]),dx=wb[0]-wa[0],dz=wb[1]-wa[1],dy=y2-y1,L=Math.hypot(dx,dz,dy);if(L<.02)return;if(!batches.has('steel'))batches.set('steel',[]);const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1,0,0),new THREE.Vector3(dx,dy,dz).normalize());batches.get('steel').push({w:L,h:rad,d:rad,x:(wa[0]+wb[0])/2,y:(y1+y2)/2,z:(wa[1]+wb[1])/2,quaternion:q});};
   const railRun=(pa,pb,y1,y2,nPosts=6)=>{for(let i=0;i<=nPosts;i++){const u=i/nPosts,px=pa[0]+(pb[0]-pa[0])*u,py=pa[1]+(pb[1]-pa[1])*u,hy=y1+(y2-y1)*u;rectBox([px-.022,py-.022,px+.022,py+.022],hy,hy+.92,'steel');}railBar(pa,pb,y1+.94,y2+.94,.055);railBar(pa,pb,y1+.48,y2+.48,.032);};

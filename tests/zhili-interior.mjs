@@ -29,11 +29,17 @@ for(const [i,f] of d.floors.entries()){
 assert.equal(d.floors[1].exits.filter(e=>e.manual).length,5,'1F north lobby, south corridor end, east main entrance, west lobby door and 全家超商B區 south automatic door');
 assert(treads>500&&doors>80,JSON.stringify({treads,doors}));
 // Furniture from room names (scripts/furnish.py): key rooms furnished, every piece inside its floor outline, nothing in doorways.
-{const rooms=new Set(d.floors.flatMap(f=>(f.furniture||[]).map(i=>i.room)));for(const r of ['112 ','113-1 ','116 ','108 ','101 ','102-1 ','111 ','215 ','216 ','202 ','201 ','211 ','208 ','理學院階梯教室'])assert([...rooms].some(n=>n.startsWith(r)),'furnished '+r);  // 1F names from the current sheet (2026-11-19)
+{const rooms=new Set(d.floors.flatMap(f=>[...(f.furniture||[]),...(f.pieces||[])].map(i=>i.room)));for(const r of ['112 ','113-1 ','116 ','108 ','101 ','102-1 ','111 ','215 ','216 ','202 ','201 ','211 ','208 ','理學院階梯教室'])assert([...rooms].some(n=>n.startsWith(r)),'furnished '+r);  // 1F names from the current sheet (2026-11-19)
  for(const f of d.floors){for(const it of f.furniture||[]){const c=[(it.r[0]+it.r[2])/2,(it.r[1]+it.r[3])/2];assert(ringDistance(c[0],c[1],f.outline)===0,'furniture inside '+f.label);}
   const T=d.transform,dr=(x,z)=>[T.a*(x-T.tx)+T.b*(z-T.tz),-T.b*(x-T.tx)+T.a*(z-T.tz)];
   for(const door of f.doors){const [a,b]=door.line.map(p=>dr(...p)),m=[(a[0]+b[0])/2,(a[1]+b[1])/2];for(const r of f.furnitureBlocks||[])assert(Math.hypot(Math.max(r[0]-m[0],0,m[0]-r[2]),Math.max(r[1]-m[1],0,m[1]-r[3]))>((f.furniture||[]).some(q=>q.wc&&q.r.every((v,i)=>Math.abs(v-r[i])<.21))?.6:1.0),   // toilet fixtures stand behind the toilet's own walls
    'doorway kept clear '+f.label+' '+door.name);}}}
+// 1F rooms (user 2026-12-24, scripts/zhili_rooms.py): 112 is a north-south classroom with its blackboard on the south wall; no piece stands in a wall.
+{const f=d.floors[1],P=f.pieces,{FURNITURE_PIECES}=await import('../buildings/zhili/furniture.js'),mounted=['board','whiteboard','bulletin','screen','roller','projector','clock','patch','curtain'];
+ assert(P.every(q=>FURNITURE_PIECES.includes(q.p)),'every piece has a model');const r112=P.filter(q=>q.room.startsWith('112')),board=r112.find(q=>q.p==='board'),seats=r112.filter(q=>q.p.startsWith('seat'));
+ assert(board.at[1]>20.2&&board.f==='y0'&&seats.length>=40&&seats.every(q=>q.f==='y1'&&q.at[1]<18.5),'112 faces the blackboard on its south wall');
+ for(const q of P){if(mounted.includes(q.p))continue;const[w,h]=q.f[0]==='y'?[q.w,q.d]:[q.d,q.w],r=[q.at[0]-w/2,q.at[1]-h/2,q.at[0]+w/2,q.at[1]+h/2];
+  assert(!f.walls.some(o=>Math.min(r[2],o[2])-Math.max(r[0],o[0])>.03&&Math.min(r[3],o[3])-Math.max(r[1],o[1])>.03),q.room+' '+q.p+' stands in a wall at '+q.at);assert(f.furnitureBlocks.some(o=>o.every((v,i)=>Math.abs(v-r[i])<.01)),'solid piece '+q.p);}}
 // 2026-11-19: hairlines across one space (the 1F north–south corridor at y≈40.5, world X≈-145.7) must not become walls.
 {const f1=d.floors.find(f=>f.label==='1F');for(let y=34;y<=46;y+=.1)assert(!f1.walls.some(r=>54.2>=r[0]&&54.2<=r[2]&&y>=r[1]&&y<=r[3])&&!f1.walls.some(r=>54.8>=r[0]&&54.8<=r[2]&&y>=r[1]&&y<=r[3]),'1F corridor open at y '+y.toFixed(1));}
 // 2026-11-24 (user): every door gets a frame (jambs + head) as thick as its wall.
