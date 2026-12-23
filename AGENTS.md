@@ -95,7 +95,11 @@ User: the real west sidewalk of 師大路 stops at 映月湖 and never reaches t
 
 ## Central plaza south opening (2026-12-23)
 
-User: the plaza's south opening was a mess; follow the aerial photo. S32 now enters the lower plaza through an asphalt forecourt (`courtyard-s32-yard`) and one straight tiled walk along Huanyu (`courtyard-s32`); this supersedes "S32 follows the existing footpath corridor" and its curved ribbon. Read facilities/plaza-south/README.md; edit layout.json there and run scripts/build-plaza-south.py (a splice, idempotent; build-campus-corridors.py calls it last). S32's own line, width and heights are unchanged. Gauss's stepped planters and the garden's west retaining wall stand on the Gauss 1F court; never let them float again. tests/plaza-south.mjs guards it.
+User: the plaza's south opening was a mess; follow the aerial photo. S32 now enters the lower plaza through an asphalt forecourt (`courtyard-s32-yard`) and one straight tiled walk along Huanyu (`courtyard-s32`); this supersedes "S32 follows the existing footpath corridor" and its curved ribbon. Read facilities/plaza-south/README.md; edit layout.json there and run scripts/build-plaza-south.py (a splice, idempotent; build-campus-corridors.py calls it last). Gauss's stepped planters and the garden's west retaining wall stand on the Gauss 1F court; never let them float again. tests/plaza-south.mjs guards it.
+
+## S26 / S27 / S28 / S32 on the orthophoto line (2026-12-23)
+
+User approved option C+: these small roads behind Gauss and Huanyu follow the NLSC 2023 orthophoto (S26 / S28 / S32 up to 15 m north, S27 about 4 m east, all 6.4 m wide, no painted edge lines, `plainEdges`), and the S05 west sidewalk, fillets, grades and planting moved with them. This supersedes the old Gauss detour (`buildingBypass`) and every earlier S32 line. The S27 / S05 node stays (the zebra is directly south of it). Edit facilities/plaza-south/layout.json `roads`, then rebuild in the README order with REBUILD_WINDOW=-172,-184,-38,-100. approach-road-grade.js gives one even grade (about 14 % and 12 %); knotOffsets in data/s05-frontage-grade.js keep the S05 heights in front of Zhili / Gauss. beforeApproachRealign lines must stay: landscape.js uses them for the seeded plant sequence. tests/s32-approach.mjs guards it.
 
 ## Huanyu drawing reread (2026-12-23)
 

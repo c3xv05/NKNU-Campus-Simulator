@@ -8,7 +8,9 @@ import {roadsidePlanters,roadsideSetback} from './facilities/roadside-planters/l
 import {inSidewalkGap} from './data/sidewalk-gaps.js';
 import {offsetRing} from './building-layout.js';
 import {ringDistance} from './terrain.js';
+import {createRoadNetwork} from './roads.js';
 import {coverAt} from './landcover.js';
+import {s32Forest} from './data/s32-forest.js';
 import {landscapeSeedAreas} from './data/landscape-seed-areas.js';
 import {biyinShoreForest,inBiyinShoreForest} from './biyin-shore-forest.js';
 import {yanchaoOutsideForest,inYanchaoOutsideForest} from './yanchao-outside-forest.js';
@@ -24,9 +26,17 @@ export function entranceBed(){
 // before the 2026-11 relocations of Jiyuan / 歸燕食巢 / 飛燕 / 詠絮樓) so that moving buildings or paths cannot shift the
 // random draws of every later tree. Plants that conflict with the CURRENT areas are removed afterwards. Do not overwrite the snapshot.
 export function landscapeAreas(campus){return [...(campus.campusTransitions||[]).flatMap(a=>a.regions.map(([ring])=>({ring}))),...(campus.bioConnection.corridor?.regions||[]).map(([ring])=>({ring})),...(campus.gaussStop?[campus.gaussStop]:[]),...(campus.grassParking?[campus.grassParking]:[]),{ring:wencuiLot},{ring:wencuiCanopy},{ring:wencuiStair.ring},...(campus.courtParking?.entrance?[campus.courtParking.entrance]:[]),...(campus.yongxuLandscape?[campus.yongxuLandscape.lawn]:[]),...(campus.huanyuAccess?[campus.huanyuAccess,campus.huanyuAccess.ramp]:[]),campus.bioConnection.stairs,...(campus.bioConnection.sewageRoom?[{ring:campus.bioConnection.sewageRoom.undercroft}]:[]),...(campus.bioConnection.sideStairs||[]).flatMap(s=>[{ring:s.well},...s.pieces.map(p=>({ring:p.ring}))]),...(campus.bioConnection.corridor?.deckRing?[{ring:campus.bioConnection.corridor.deckRing}]:[]),...(campus.bioConnection.eastLanding?.sidePlanters||[]).map(ring=>({ring})),...(campus.levelLink.stairs||[]),...(campus.courtyard.stairs||[]),...campus.places,...campus.buildings,...campus.water,...campus.courts,...(campus.sportsAccess?.surfaces||[]).flatMap(a=>a.regions.map(([ring])=>({ring}))),...(campus.sportsGardens||[]),...(campus.pavedAreas||[]),...(campus.junctionFillets||[]),...(campus.sidewalkFrontages||[]),...(campus.pedestrianAreas||[]),...(campus.pedestrianLinks||[]),...perimeterWallRings(campus.perimeterWalls).map(ring=>({ring})),...(campus.sideGate?sidegateWalls(campus.sideGate).map(ring=>({ring})):[]),...(campus.courtyard?[campus.courtyard]:[]),...(campus.levelLink?.ring?[campus.levelLink]:[]),...(campus.welcomeBoard?[campus.welcomeBoard]:[])].map(a=>{const xs=a.ring.map(p=>p[0]),zs=a.ring.map(p=>p[1]);return{...a,west:Math.min(...xs),east:Math.max(...xs),north:Math.min(...zs),south:Math.max(...zs)};});}
+function realignedSeedRoads(campus){
+ const moved=campus.roads.filter(r=>r.beforeApproachRealign);if(!moved.length)return null;
+ const own=moved.filter(r=>!r.levelCrossfall),points=own.flatMap(r=>[...r.line,...r.beforeApproachRealign.line]),pad=30,xs=points.map(p=>p[0]),zs=points.map(p=>p[1]),west=Math.min(...xs)-pad,east=Math.max(...xs)+pad,north=Math.min(...zs)-pad,south=Math.max(...zs)+pad;
+ const near=campus.roads.filter(r=>r.line.some((p,i)=>{const q=r.line[i+1]||p;return Math.max(p[0],q[0])>west-pad&&Math.min(p[0],q[0])<east+pad&&Math.max(p[1],q[1])>north-pad&&Math.min(p[1],q[1])<south+pad;})).map(r=>r.beforeApproachRealign?{...r,...r.beforeApproachRealign}:r);
+ return{covers:(x,z)=>x>west&&x<east&&z>north&&z<south,network:createRoadNetwork(near,()=>0,{},{observedGrade:false})};
+}
 export function createLandscapeLayout(campus,network,height){
  let seed=170491;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
  const bed=entranceBed(),areas=landscapeSeedAreas,currentAreas=landscapeAreas(campus),removedPaths=(campus.removeFootpaths||[]).map(r=>r.line);
+ // Realigned roads (S26 / S27 / S28 / S32, 2026-12-23) keep their former lines in the SEEDED sequence only, like removed footpaths.
+ const seedRoads=realignedSeedRoads(campus);
  const planterRoadMap=new Map(roadsidePlanters.map(p=>[p.road,p]));
  const planterSegs=new Map(),pCell=24;
  for(const s of network.segments){
@@ -53,7 +63,7 @@ export function createLandscapeLayout(campus,network,height){
   if(ringDistance(x,z,campus.boundary)!==0)return false;
   // Footpaths removed later (campus.removeFootpaths) still take part in the SEEDED sequence as the nearest 'road' (width 2, no sidewalk),
   // so removing a path never shifts every later random plant; the final filter below uses the current network only.
-  let road=network.nearest(x,z);
+  let road=(list===areas&&seedRoads?.covers(x,z)?seedRoads.network:network).nearest(x,z);
   if(list===areas&&removedPaths.length&&!(road&&!road.segment.route.style.path&&road.d<=road.width/2+1e-6)){   // same ranking as roads.js nearest(): distance to the pavement edge, 24 m buckets (+13 m margin)
    const cell=24,cx=Math.floor(x/cell),cz=Math.floor(z/cell),own=road?Math.max(0,road.d-road.width/2)+road.d*.001:Infinity;let best=null;
    for(const l of removedPaths)for(let i=0;i<l.length-1;i++){const a=l[i],b=l[i+1];
@@ -94,6 +104,9 @@ export function createLandscapeLayout(campus,network,height){
  for(let i=weeds.length-1;i>=0;i--)if(coverAt(weeds[i].x,weeds[i].z)!=='weeds'||!eligible(weeds[i].x,weeds[i].z,.5,currentAreas))weeds.splice(i,1);
  for(let i=flowers.length-1;i>=0;i--)if(ringDistance(flowers[i].x,flowers[i].z,bed)>0&&!eligible(flowers[i].x,flowers[i].z,.65,currentAreas))flowers.splice(i,1);
  // Outside the campus boundary (user 2026-12-06): its own random sequence, added after every filter so nothing inside moves.
+ {const F=s32Forest;let s=F.seed;const rnd=()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;},xs=F.ring.map(p=>p[0]),zs=F.ring.map(p=>p[1]);
+  for(let z=Math.min(...zs);z<Math.max(...zs);z+=F.spacing)for(let x=Math.min(...xs);x<Math.max(...xs);x+=F.spacing){const px=x+(rnd()-.5)*3,pz=z+(rnd()-.5)*3,size=.85+rnd()*.5,tint=rnd();
+   if(ringDistance(px,pz,F.ring)===0&&eligible(px,pz,3,currentAreas)&&!trees.some(t=>Math.hypot(t.x-px,t.z-pz)<F.minimumSpacing))trees.push({x:px,z:pz,y:height(px,pz),size,tint});}}
  {const O=yanchaoOutsideForest;let s=O.seed;const rnd=()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};const e=O.extent;
   for(let z=e.north;z<=e.south;z+=O.spacing)for(let x=e.west;x<=e.east;x+=O.spacing){const px=x+(rnd()-.5)*5,pz=z+(rnd()-.5)*5,size=.95+rnd()*.65,tint=rnd();
    if(!inYanchaoOutsideForest(px,pz)||ringDistance(px,pz,campus.boundary)<O.boundaryClearance)continue;

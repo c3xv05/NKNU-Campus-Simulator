@@ -45,6 +45,11 @@ export const roadMarkings = {
     // 2026-12-04 user: in front of the main door, in the canteen-side lane (was distance 311.5, centred, 5.2 m wide).
     { id: 'yongji-swallow', osm: 293423729, distance: 316.6, offset: -2.55, length: 7.0, width: 4.5 },
   ],
+  // S27 高斯南側機車格 (NLSC 2023 PHOTO2): one row of cross stalls down the middle, a lane on each side (southbound on the
+  // west, northbound on the east) and a double dashed give-way line at the north mouth. South end partly under trees.
+  scooterRows: [
+    { id: 's27-gauss-scooters', osm: 418049574, from: 8.0, to: 44.0, width: 2.1, pitch: 1.12, giveWay: 5.6, arrows: [11.5, 40.5] },
+  ],
   // Curved white dashed guide lines inside 圖資大樓 Y-junction (NLSC 2023 PHOTO2)
   guideCurves: [
     // Re-traced 2026-12-04 with the enlarged junction (facilities/library-junction): S04 → S13 (NE), S04 → S05 (NW)
