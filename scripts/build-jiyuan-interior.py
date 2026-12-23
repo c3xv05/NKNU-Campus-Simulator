@@ -55,7 +55,7 @@ def flights(s,floor):
  if floor==0:n1,n2=s['ground']['treads'];t=s['ground']['treadDepth'];return dict(n=(n1,n2),up=turn-d*n1*t,back=turn-d*n2*t,turn=turn,lanes=lanes,d=d,risers=n1+n2+2,rest=n1+1)
  return dict(n=(8,8),up=hall,back=hall,turn=turn,lanes=lanes,d=d,risers=16,rest=8)
 def span(x1,ya,x2,yb):return box(x1,min(ya,yb),x2,max(ya,yb))
-FURNITURE={'bunk':(1.9,.95,1.95),'wardrobe':(.88,.55,1.8),'chair':(.42,.42,.8)}
+FURNITURE={'bunk':(1.8,.95,1.95),'wardrobe':(.88,.55,1.8),'chair':(.42,.42,.8),'shelf':(.42,.4,1.8),'officeDesk':(1,.6,.75)}
 def furnish(spaces,floor):
  out=[]
  for group in plan.get('furniture',[]):
@@ -64,11 +64,13 @@ def furnish(spaces,floor):
   poly=next(s['polygon'] for s in spaces if s['id']==key);free=poly.buffer(-1.8,join_style='mitre').difference(unary_union([Polygon(c) for c in columns]));taken=[]
   for item in group['items']:
    t=item['type'];rec={'type':t,'space':key}
-   if t=='desk':g=max(polygons(free.intersection(box(*item['strip']))),key=lambda q:q.area);h=.75;rec['angle']=heading([-v for v in item['front']])
+   if t=='desk' and 'wallPath' in item:  # follows a bent wall (slanted corners)
+    g=max(polygons(free.intersection(LineString(item['wallPath']).buffer(item['depth'],cap_style='flat',join_style='mitre'))),key=lambda q:q.area);h=.75;rec.update(angle=heading([-v for v in item['front']]),panels=[[world(a),world(b)] for a,b in item['panels']])
+   elif t=='desk':g=max(polygons(free.intersection(box(*item['strip']))),key=lambda q:q.area);h=.75;rec['angle']=heading([-v for v in item['front']])
    elif t=='sofa':g=max(polygons(free.intersection(box(800,300,1000,522)).difference(Polygon(item['inner']))),key=lambda q:q.area);h=.42
    elif t=='roundTable':g=Point(item['at']).buffer(item['radius']/UNIT,quad_segs=5);h=.72;rec['center']=world(item['at']);rec['radius']=item['radius']
    else:
-    w,d,h=(*item['size'],.45) if t=='table' else FURNITURE[t];bx,by=item['back'];x,y=item['at'];hw=(d if bx else w)/2/UNIT;hh=(w if bx else d)/2/UNIT;g=box(x-hw,y-hh,x+hw,y+hh);rec.update(center=world(item['at']),angle=heading(item['back']),size=[w,d],**({'ladder':item['ladder']} if 'ladder' in item else {}))
+    w,d,h=(*item['size'],.45) if t=='table' else FURNITURE[t];w,d=item.get('width',w),item.get('depth',d);n=math.hypot(*item['back']);bx,by=(v/n for v in item['back']);x,y=item['at'];hw=w/2/UNIT;hd=d/2/UNIT;g=Polygon([(x+a*hw*-by+b*hd*bx,y+a*hw*bx+b*hd*by) for a,b in ((-1,-1),(1,-1),(1,1),(-1,1))]);rec.update(center=world(item['at']),angle=heading(item['back']),size=[w,d],**({'ladder':item['ladder']} if 'ladder' in item else {}))
    assert g.difference(free).area<.5,('furniture outside its room',key,t,g.difference(free).area)
    assert all(g.intersection(o).area<.5 for o in taken),('furniture overlaps',key,t)
    taken.append(g);rec.update(height=h,ring=[world(v) for v in list(g.exterior.coords)[:-1]])
