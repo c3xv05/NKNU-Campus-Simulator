@@ -92,9 +92,9 @@ export function createToilets(THREE,{group,props,frame:f,emissive=.3}){
   doors.push({A,u,o,L:L-.012,y,mid:[(A[0]+B[0])/2,(A[1]+B[1])/2],locked:d.locked,rest:d.locked?0:.14,angle:d.locked?0:.14});}
  function addFloor(fl,y){const seats=fl.furniture.filter(q=>q.wc==='seat');for(const it of fl.furniture)if(it.wc)fixture(it,y,seats);for(const s of fl.sills)if(s.wc)panel(s,y);const t=fl.toilets;tiles(t,y);for(const s of t.signs)sign(s,y);for(const d of t.doors)door(d,y);
   for(const[k,p,n]of t.fittings)place(k,p,n,y);}   // paper boxes and bins of the squat stalls (approximations)
- function finish(host){
+ function finish(hosts=[]){   // hosts: the wall meshes (one per floor), whichever is on screen runs the check
   // Nothing in here shows from outside or from the rest of the tower: draw it only near one of the blocks (or in the developer floor cut).
-  if(host){wc.visible=false;host.onBeforeRender=(r,sc,cam)=>{const p=f.toDrawing(cam.position.x,cam.position.z);wc.visible=Boolean(host.userData.floorCutOriginal)||[[38.8,7.6],[61.7,61.2],[24,51],[4,18]].some(b=>Math.hypot(p[0]-b[0],p[1]-b[1])<22);};}
+  if(hosts.length){wc.visible=false;for(const host of hosts)host.onBeforeRender=(r,sc,cam)=>{const p=f.toDrawing(cam.position.x,cam.position.z);wc.visible=hosts.some(h=>h.userData.floorCutOriginal)||[[38.8,7.6],[61.7,61.2],[24,51],[4,18]].some(b=>Math.hypot(p[0]-b[0],p[1]-b[1])<22);};}
   for(const[key,p]of parts){const m=new THREE.InstancedMesh(p.geo,p.mat,p.list.length);m.name='zhili-wc-'+key;p.list.forEach((q,i)=>m.setMatrixAt(i,q));m.computeBoundingSphere();wc.add(m);}
   const sheet=(pos,uv,mt,name)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();const m=new THREE.Mesh(g,mt);m.name=name;wc.add(m);};
   sheet(wp,wu,wallMat,'zhili-wc-wall-tiles');sheet(fp,fu,floorMat,'zhili-wc-floor-tiles');

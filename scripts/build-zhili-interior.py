@@ -371,6 +371,7 @@ def fit_hall(rect, ink):
     return out
 GAP_REPORT = []
 WALLS = json.loads((root / 'buildings/zhili/walls.json').read_text())['floors']
+INNER_WINDOW = (1.1, 2.25)   # corridor windows: sill and head above the floor, head level with the door heads (not on the drawings; confirmed by the user 2026-12-23)
 def fill_door_gaps(rects, door_lines, others, report=None, label=''):
     """User 2026-11-25: a door frame must meet the wall beside it. Where a wall lies within 0.8 m of a door end along the same wall line but a gap is left
     (raster cut, clearance, thin lintel strips), fill it with a wall as thick as that neighbouring wall, so its faces stay flush with the wall (no recess).
@@ -1193,6 +1194,40 @@ for k in ALL_FLOORS:
         dr['label'] = full
     for q_ in sills:   # floor containment (AGENTS.md): only walls of the outer shell may reach into the slab; interior sills stand on their own floor
         if not q_.get('low') and Pk.exterior.distance(box(*q_['rect'])) > .5: q_['low'] = True
+    if k == '2':   # bits left of the dashed equipment boxes beside 202 and 丙梯, a stub at the plaza column and a stroke of the 走廊 label: no wall is drawn there
+        for r_ in ([32.2, 55.35, 32.5, 55.62], [46.25, 23.25, 46.84, 23.86], [46.35, 20.68, 46.84, 21.02], [16.3, 46.3, 16.7, 46.9], [44.2, 15.6, 44.49, 16.3]):
+            _clr3 = np.zeros_like(wf); fine_poly(box(*r_), _clr3); wf &= 1 - _clr3
+    if k == '1':   # outline-corner blob between the two leaves of the 全家超商B區 door, and one beside the 男廁 door: nothing is drawn there
+        for r_ in ([8.62, 46.12, 9.2, 46.84], [23.96, 46.32, 24.46, 46.5]):
+            _clr3 = np.zeros_like(wf); fine_poly(box(*r_), _clr3); wf &= 1 - _clr3
+    # Outer windows: the sheet's own frame lines were read as a thin wall standing right behind the glass. Where the sheet draws a window there, the room side is opened.
+    for g_ in glass:
+        (ax, ay), (bx, by), (nx, ny) = g_['a'], g_['b'], g_['normal']
+        if min(abs(nx), abs(ny)) > .2: continue
+        i_ = 0 if abs(ny) > .5 else 1; lo_, hi_ = sorted((g_['a'][i_], g_['b'][i_])); line_ = g_['a'][1 - i_]; sg_ = -1 if (nx, ny)[1 - i_] > 0 else 1
+        drawn_ = sum(max(0, min(hi_, max(w['a'][i_], w['b'][i_])) - max(lo_, min(w['a'][i_], w['b'][i_]))) for w in WF.get('windows', []) if abs(w['a'][i_] - w['b'][i_]) > .5 and abs(w['a'][1 - i_] - line_) < .6)
+        if drawn_ < .5 * (hi_ - lo_): continue
+        q_ = [0] * 4; q_[i_], q_[i_ + 2] = lo_, hi_; q_[1 - i_], q_[3 - i_] = sorted((line_ + sg_ * .05, line_ + sg_ * .7))
+        _clr4 = np.zeros_like(wf); fine_poly(box(*q_), _clr4); wf &= 1 - _clr4
+    # Windows between rooms and corridors (1F: opening layer; 2F: read from the window symbol): user 2026-12-23, these were built as blank walls. The exact wall thickness is
+    # cut on the fine grid; the outer facade, toilets and hand-drawn walls keep what they have. Sill / head heights are not on the plan (model values).
+    for w_ in WF.get('windows', []):
+        a_, b_ = np.array(w_['a']), np.array(w_['b']); mid_ = (a_ + b_) / 2; ax_ = 0 if abs(b_[0] - a_[0]) > abs(b_[1] - a_[1]) else 1
+        if Pk.exterior.distance(Point(*mid_)) < .5 or any(g_.buffer(.2).intersects(LineString([a_, b_])) for g_ in toilet_polys): continue
+        lo_, hi_ = a_[ax_] + .04, b_[ax_] - .04; c_ = mid_[1 - ax_]
+        probe = np.zeros_like(wf); q_ = [0] * 4; q_[ax_], q_[ax_ + 2], q_[1 - ax_], q_[3 - ax_] = lo_, hi_, c_ - .3, c_ + .3; fine_poly(box(*q_), probe)
+        ys_, xs_ = np.nonzero(probe); block = wf[ys_.min():ys_.max() + 1, xs_.min():xs_.max() + 1]; own = ov_fine[ys_.min():ys_.max() + 1, xs_.min():xs_.max() + 1]
+        if ax_ == 0: block, own = block.T, own.T   # rows along the wall, columns across it
+        c0 = block.shape[1] // 2
+        if block[:, c0 - 1:c0 + 2].max(1).mean() < .95 or own[:, c0].mean() > .5: continue
+        across = np.nonzero(block.mean(0) > .5)[0]; origin = (fox, foy)[1 - ax_] + (xs_ if ax_ else ys_).min() * FINE - FINE / 2
+        t0_, t1_ = origin + across.min() * FINE, origin + (across.max() + 1) * FINE
+        if t1_ - t0_ > .5: continue
+        q_[ax_], q_[ax_ + 2], q_[1 - ax_], q_[3 - ax_] = lo_, hi_, t0_ + FINE / 2, t1_ - FINE / 2
+        cut_ = np.zeros_like(wf); fine_poly(box(*q_), cut_); hole = [q for q in fine_rects(cut_)][0]; wf &= 1 - cut_
+        sills.append({'rect': hole, 'top': INNER_WINDOW[0], 'low': True}); heads.append({'rect': hole, 'bottom': INNER_WINDOW[1]})
+        m0, m1 = [(hole[0] + hole[2]) / 2, (hole[1] + hole[3]) / 2], [(hole[0] + hole[2]) / 2, (hole[1] + hole[3]) / 2]; m0[ax_], m1[ax_] = hole[ax_], hole[ax_ + 2]
+        glass.append({'a': [round(v, 3) for v in m0], 'b': [round(v, 3) for v in m1], 'normal': [0, 1] if ax_ == 0 else [1, 0], 'sill': INNER_WINDOW[0], 'head': INNER_WINDOW[1], 'inner': round(hole[3 - ax_] - hole[1 - ax_], 3)})
     if LABEL[k] in WC.FLOORS:   # inside the toilets keep exactly the measured walls (no 10 cm raster bumps); window cuts stay open
         keep_f = ov_fine | up(band & walls_final)
         for q_ in sills:
@@ -1259,6 +1294,9 @@ for i, fl in enumerate(floors_out):
     slab = slab.buffer(0); parts = [slab] if slab.geom_type == 'Polygon' else list(slab.geoms)
     fl['slab'] = [[ring_coords(p), *[[[round(x, 3), round(y, 3)] for x, y in h.coords][:-1] for h in p.interiors]] for p in parts if p.area > .5]
     fl['slabTriangles'] = [[world(q) for q in list(t.exterior.coords)[:-1]] for p in parts for t in constrained_delaunay_triangles(p).geoms if t.area > 1e-6]
+    if fl['key'] == '2':   # the open terraces keep daylight tiles; the indoor tiles are unlit and would glow outside at night
+        for name, area in (('tileTriangles', slab.difference(TERRACE_2F_SLABS)), ('outdoorTriangles', slab.intersection(TERRACE_2F_SLABS))):
+            fl[name] = [[world(q) for q in list(t.exterior.coords)[:-1]] for p in getattr(area, 'geoms', [area]) if p.geom_type == 'Polygon' and p.area > .01 for t in constrained_delaunay_triangles(p).geoms if t.area > 1e-6]
     # Suspended T-bar ceiling (user 2026-11-19): over the floor, open over stair halls (this floor's flights and the
     # ones arriving from below that continue upward), the 己梯 opening and the double-height lecture hall.
     for st in stairs_by_floor[fl['key']] + (stairs_by_floor[ORDER[i - 1]] if i > 0 else []):
@@ -1319,7 +1357,7 @@ solid_ring = TOWER.difference(HALL_O); assert solid_ring.geom_type == 'Polygon' 
 out = {'version': 2, 'building': 444867693, 'floorHeight': FLOOR_H, 'slab': SLAB, 'transform': T,
        # Interior finish (user 2026-11-19): square floor tiles, off-white walls, black skirting, light-steel (T-bar)
        # suspended ceiling with recessed lights.
-       'finish': {'tile': .6, 'wall': '#efe9da', 'skirting': '#1c1c1e', 'skirtingHeight': .1, 'ceilingHeight': 3.0, 'ceilingPanel': .6}, 'foundationRing': ring_coords(OUTLINE['B'].difference(box(*RAMP_SLOPE['rect']))), 'outline': ring_coords(unary_union([OUTLINE[k] for k in ORDER] + [TERRACE_2F_SLABS])),
+       'finish': {'tile': .6, 'wall': '#efe9da', 'skirting': '#1c1c1e', 'skirtingHeight': .1, 'ceilingHeight': 3.0, 'ceilingPanel': .6, 'paint': {'floors': ['B1', '1F', '2F', '3F', '4F', '5F', '6F', '7F', '8F'], 'color': '#d9d2c3'}}, 'foundationRing': ring_coords(OUTLINE['B'].difference(box(*RAMP_SLOPE['rect']))), 'outline': ring_coords(unary_union([OUTLINE[k] for k in ORDER] + [TERRACE_2F_SLABS])),
        'towerOutline': ring_coords(TOWER), 'solidRing': ring_coords(solid_ring), 'upperFloors': upper_floors, 'hallRoofTriangles': tris(hall_roof) if solid_above else [], 'hallRoofLevel': LEVEL[ALL_FLOORS[-1]] + FLOOR_H, 'podiumRoofLevel': LEVEL['2'],
        'planters3F': [{**p_, 'level': LEVEL['3']} for p_ in PLANTERS_3F],
        'source': {'plan': 'buildings/zhili/plan.json', 'basis': '使用者確認的平面圖判讀；B1–8F 全棟可走室內，3F 外圈梯形花台與 3F–6F 陽台女兒牆；門窗尺寸為模型近似。',
