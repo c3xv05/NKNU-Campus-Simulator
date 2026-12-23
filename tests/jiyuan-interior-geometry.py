@@ -111,10 +111,10 @@ for f in data['floors']:
  name=lambda n:str(plan['groundRoomNumbers'][str(n)] if f['floor']==1 else n+(f['floor']-2)*100)
  for n in set(rooms)-{'semicircle'}:assert {t:rooms[n].count(t) for t in rooms[n]}=={'desk':1,'chair':4,'bunk':2,**({'wardrobe':2,'shelf':1,'officeDesk':1} if n in(name(206),name(214)) else {'wardrobe':1,'locker':1,'shelf':2} if n in(name(211),name(220)) else {'wardrobe':2,'shelf':1})},n
 # School notice: every Jiyuan bunk has a 90 x 190 cm lying surface (the frame adds 3 cm on each side); never shrink a bed to fit a room.
-# Pending the user's decision: the upper-left bed of 211 (mirror 220) is still 1.82 m, a full-length one leaves too little room at the bathroom door.
+# User 2026-12-23: the upper-left bed of 211 (mirror 220) stays the short steel one (1.82 m) beside the bathroom door; the others are wooden with an iron ladder.
 for f in data['floors']:
  short=[v['space'] for v in f['furniture'] if v['type']=='bunk' and v['size']!=[1.96,.96]]
- assert sorted(short)==(['111','118'] if f['floor']==1 else [str(f['floor']*100+n) for n in(11,20)]) and all(v['size'] in([1.96,.96],[1.82,.96]) for v in f['furniture'] if v['type']=='bunk')
+ assert sorted(short)==(['111','118'] if f['floor']==1 else [str(f['floor']*100+n) for n in(11,20)]) and all((v['size'],v.get('frame')) in(([1.96,.96],None),([1.82,.96],'steel')) for v in f['furniture'] if v['type']=='bunk')
 assert len(data['floors'][0]['entrances'])==1,'only the main lobby is an exterior entrance'
 path=root/'buildings/foresight/interior.json';before=path.read_bytes();subprocess.run(['python',str(root/'scripts/build-jiyuan-interior.py')],check=True);assert before==path.read_bytes()
 print('PASS: 8 private + 8 shared baths per floor; every bathroom entered from its room only; no corridor intrusion; all spaces reachable; uniform XYZ 1.1; unchanged site; repeat build identical. Main clear widths:',clearances)

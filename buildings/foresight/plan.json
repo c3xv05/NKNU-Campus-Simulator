@@ -8826,7 +8826,8 @@
             -1,
             0
           ],
-          "width": 1.82
+          "width": 1.82,
+          "frame": "steel"
         },
         {
           "type": "bunk",
