@@ -226,6 +226,14 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   if(fin){surface(fl.tileTriangles||fl.slabTriangles,y+.004,paintWalls?surf.floorIndoor:surf.floor,surf.floorRepeat,key+'-tiles-'+fl.label);if(fl.outdoorTriangles)surface(fl.outdoorTriangles,y+.004,surf.floor,surf.floorRepeat,key+'-terrace-tiles-'+fl.label);if(fl.ceilingTriangles)surface(fl.ceilingTriangles,y+(fl.ceilingHeight??fin.ceilingHeight),surf.ceiling,surf.ceilingRepeat,key+'-ceiling-'+fl.label);}
   const wRing=fl.wallOutline||fl.outline;
   for(const w of fl.walls)wall(w,y,wRing,y,y+fh-SLAB,true,fh);
+  // Stairwell lining (user 2026-12-23): a wall stops under the slab, but beside a stair opening there is no slab, so the gap, the brick behind it
+  // and the skirting of the floor above showed as a dark line and a red band. Close it with a painted strip on the wall side of the opening.
+  if(paintWalls)for(const st of fl.stairs){if(st.tiers||!st.divider)continue;const h=st.hole;
+   for(const side of ['x0','x1','y0','y1']){if(side===st.entrance)continue;const ax=side[0]==='y'?0:1,o=1-ax,lo=side[1]==='0';
+    const over=data.floors[data.floors.indexOf(fl)+1]?.walls??[];   // the storey above may stand a few cm off: its skirting is covered on its own face
+    for(const [w,y0] of [...fl.walls.map(w=>[w,y+fh-SLAB-.01]),...over.map(w=>[w,y+fh-.01])]){const face=lo?w[o+2]:w[o],edge=lo?h[o]:h[o+2],in_=lo?face-edge:edge-face;if(in_<-.06||in_>.15||(lo?w[o]:-w[o+2])>(lo?edge:-edge)+.02)continue;
+     const r=[0,0,0,0];r[ax]=Math.max(w[ax]-.02,h[ax]);r[ax+2]=Math.min(w[ax+2]+.02,h[ax+2]);if(r[ax+2]-r[ax]<.06)continue;r[o]=lo?face-.03:face-.02;r[o+2]=lo?face+.02:face+.03;
+     rectBox(r,y0,y+fh+fin.skirtingHeight+.01,'inner');}}}
   for(const d of fl.diagWalls||[])oBox(d.a,d.b,2*d.w,y+(d.bottom??0),y+(d.top??fh-SLAB),d.m||'inner');   // slanted walls, curbs and bay sills/headers: true rotated boxes
   for(const w of fl.sills||[])if(!w.wc)wall(w.rect,y,wRing,w.low?y:y-SLAB,y+w.top,true,fh);   // exterior sills stop at slab bottom (never poke into floor below); low partitions stand on their own floor
   for(const w of fl.heads||[])wall(w.rect,y,wRing,y+w.bottom,y+fh-SLAB,false,fh);
