@@ -499,7 +499,7 @@ def window_bars(fl):
     return sorted(out, key=lambda w: (w['a'], w['b']))
 
 
-def sash_windows(fl):
+def sash_windows(fl, sash=.6, least=1.2, split=True):
     """Windows on a sheet without layers. Every window is drawn the same way (also on the layered 1F sheet, which this reproduces):
     two or more overlapping sash lines (0.6–2.2 m) running strictly between the two continuous faces of the wall."""
     s = segments(fl); out = []
@@ -512,14 +512,14 @@ def sash_windows(fl):
                 if q > e: t += q - max(p, e); e = q
             return t / (b - a)
         runs = []
-        for a, b, m in sorted((lo[i], hi[i], c[i]) for i in np.nonzero((hi - lo >= .6) & (hi - lo <= 2.2))[0]
+        for a, b, m in sorted((lo[i], hi[i], c[i]) for i in np.nonzero((hi - lo >= sash) & (hi - lo <= 2.2))[0]
                               if all(any(covered(c[i] + sg * w, lo[i], hi[i]) > .97 for w in (.03, .06, .09)) for sg in (-1, 1))):
             for g in runs:
                 if abs(g[2][0] - m) < .1 and a < g[1] + .05: g[1] = max(g[1], b); g[2].append(m); break
             else: runs.append([a, b, [m]])
         for a, b, ms in runs:
-            if len(ms) < 2 or b - a < 1.2: continue
-            mid = (min(ms) + max(ms)) / 2; n = max(1, round((b - a) / 1.8))
+            if len(ms) < 2 or b - a < least: continue
+            mid = (min(ms) + max(ms)) / 2; n = max(1, round((b - a) / 1.8)) if split else 1
             for q in range(n):
                 p0, p1 = [mid, mid], [mid, mid]; p0[ax], p1[ax] = a + (b - a) * q / n, a + (b - a) * (q + 1) / n
                 out.append({'a': [round(float(v), 3) for v in p0], 'b': [round(float(v), 3) for v in p1]})
@@ -561,7 +561,8 @@ if __name__ == '__main__':
         s, polys, doors, (org, shape, wall) = extract(fl)
         out['floors'][fl] = {'walls': [[[round(x, 3), round(y, 3)] for x, y in list(g.exterior.coords)[:-1]] + ([] if not g.interiors else []) for g in polys],
                              'wallHoles': [[[[round(x, 3), round(y, 3)] for x, y in list(h.coords)[:-1]] for h in g.interiors] for g in polys],
-                             'doors': doors, 'labels': labels(fl), **({'windows': w} if (w := sash_windows(fl) if fl in SASH_FLOORS else window_bars(fl)) else {})}
+                             'doors': doors, 'labels': labels(fl), **({'windows': w} if (w := sash_windows(fl) if fl in SASH_FLOORS else window_bars(fl)) else {}),
+                             **({'frames': sash_windows(fl, .28, .5, False)} if fl != 'B1' else {})}   # every window symbol, also the 0.7 m ones beside columns: the facade windows
         cv2.imwrite(str(B / f'review/walls-{fl}.png'), render(fl, s, polys, doors, org, shape))
         (B / f'review/walls-{fl}.json').write_text(json.dumps({'org': [float(org[0]), float(org[1])], 'pxPerMetre': 2 / C}))
         print(fl, 'segments', len(s), 'wall polygons', len(polys), 'area', round(sum(g.area for g in polys), 1), 'doors', len(doors))
