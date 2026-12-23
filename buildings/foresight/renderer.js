@@ -6,16 +6,16 @@ export function unscaledRenderSurface(world,scale,pivot,ground){
  const point=([x,z])=>[pivot[0]+(x-pivot[0])/scale,pivot[1]+(z-pivot[1])/scale];
  const ring=r=>r.map(point),regions=r=>r.map(region=>region.map(ring));
  return{base:ground+(world.base-ground)/scale,floors:world.floors.map(f=>({...f,height:f.height/scale,level:ground+(f.level-ground)/scale,
-  regions:regions(f.regions),floorTriangles:f.floorTriangles.map(ring),roofTriangles:f.roofTriangles.map(ring),walls:f.walls.map(ring),windows:f.windows.map(ring),entrances:f.entrances.map(ring),
+  regions:regions(f.regions),slabEdges:(f.slabEdges||[]).map(ring),slabTriangles:(f.slabTriangles||f.floorTriangles).map(ring),platforms:(f.platforms||[]).map(p=>({...p,height:p.height/scale,ring:ring(p.ring),riser:ring(p.riser),triangles:p.triangles.map(ring)})),columns:(f.columns||[]).map(ring),shafts:(f.shafts||[]).map(ring),closedDoors:(f.closedDoors||[]).map(d=>({...d,line:ring(d.line)})),floorTriangles:f.floorTriangles.map(ring),roofTriangles:f.roofTriangles.map(ring),walls:f.walls.map(ring),windows:f.windows.map(ring),entrances:f.entrances.map(ring),
   doors:f.doors.map(d=>({...d,line:ring(d.line)})),partitions:(f.partitions||[]).map(ring),shaftWalls:(f.shaftWalls||[]).map(ring),planters:(f.planters||[]).map(ring),cabinets:(f.cabinets||[]).map(c=>({...c,center:point(c.center)})),vents:(f.vents||[]).map(ring),spaces:f.spaces.map(s=>({...s,center:point(s.center),ring:ring(s.ring),triangles:s.triangles.map(ring),...(s.door?{door:ring(s.door)}:{}),...(s.fixtures?{fixtures:s.fixtures.map(v=>({...v,center:point(v.center)}))}:{})})),
-  stairs:f.stairs.map(s=>({...s,route:ring(s.route),bounds:ring(s.bounds),treads:s.treads.map(t=>({...t,height:t.height/scale,ring:ring(t.ring)}))}))}))};
+  stairs:f.stairs.map(s=>({...s,route:ring(s.route),bounds:ring(s.bounds),treads:s.treads.map(t=>({...t,height:t.height/scale,ring:ring(t.ring),...(t.triangles?{triangles:t.triangles.map(ring),edge:ring(t.edge)}:{})}))}))}))};
 }
 // The compiled plan drives both meshes and walking. No terrain/road source is changed here.
 export function addJiyuanInterior(THREE,parent,campus,terrain,data){
- campus.jiyuanInterior=data;const worldSurface=createJiyuanSurface(campus,terrain),scale=data.modelScale||1,pivot=data.scalePivot||[0,0],ground=terrain.platformHeight(campus.places.find(b=>b.osm===JIYUAN_OSM)),surface=unscaledRenderSurface(worldSurface,scale,pivot,ground),base=surface.base;
+ campus.jiyuanInterior=data;const worldSurface=createJiyuanSurface(campus,terrain),scale=data.modelScale||1,pivot=data.scalePivot||[0,0],ground=terrain.platformHeight(campus.places.find(b=>b.osm===JIYUAN_OSM)),surface=unscaledRenderSurface(worldSurface,scale,pivot,ground),base=surface.base,lift=(data.baseLift||0)/scale;
  const group=new THREE.Group();group.name='jiyuan-interior';group.scale.setScalar(scale);group.position.set((1-scale)*pivot[0],(1-scale)*ground,(1-scale)*pivot[1]);parent.add(group);const blockers=[],props=new THREE.Group();props.name='jiyuan-interior-details';group.add(props);
  const cube=new THREE.BoxGeometry(1,1,1),dummy=new THREE.Object3D(),batches=new Map(),materials={};
- for(const[k,color]of Object.entries({wall:0xb87d62,inner:0xebe5d5,frame:0xb7b8ae,floor:0xd6d1c5,bath:0xc4d9d4,wood:0x8b6446,white:0xf5f2e8,steel:0x858f91,dark:0x29484e,water:0x78b0b1,glass:0x719eaa,landing:0xd5d2c6,partition:0xa9c3c4,cabinet:0xd9d4c4,planter:0xb9b2a4,soil:0x5b4634,shrub:0x4f7d3c}))materials[k]=new THREE.MeshStandardMaterial({color,roughness:.85,side:THREE.DoubleSide});
+ for(const[k,color]of Object.entries({wall:0xb87d62,inner:0xebe5d5,frame:0xb7b8ae,floor:0xd6d1c5,bath:0xc4d9d4,wood:0x8b6446,white:0xf5f2e8,steel:0x858f91,dark:0x29484e,water:0x78b0b1,glass:0x719eaa,landing:0xd5d2c6,partition:0xa9c3c4,cabinet:0xd9d4c4,planter:0xb9b2a4,soil:0x5b4634,shrub:0x4f7d3c,door:0x6f7f7c,exit:0x3f7d62}))materials[k]=new THREE.MeshStandardMaterial({color,roughness:.85,side:THREE.DoubleSide});
  // Slab undersides face the hemisphere ground colour; an unlit ceiling keeps eye-level views neutral.
  materials.ceiling=new THREE.MeshBasicMaterial({color:0xd9d4c8,side:THREE.DoubleSide});
  function ceiling(triangles,y,name){const positions=[];for(const tri of triangles)for(const[x,z]of [...tri].reverse())positions.push(x,y-.004,z);const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.computeVertexNormals();const m=new THREE.Mesh(g,materials.ceiling);m.name=name;props.add(m);}
@@ -24,16 +24,24 @@ export function addJiyuanInterior(THREE,parent,campus,terrain,data){
  function meshTriangles(triangles,y,bottom,key,name,owner=group){const positions=[];for(const tri of triangles){for(const[x,z]of tri)positions.push(x,y,z);if(bottom!==null)for(const[x,z]of [...tri].reverse())positions.push(x,bottom,z);}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.computeVertexNormals();const m=new THREE.Mesh(g,materials[key]);m.name=name;m.receiveShadow=true;owner.add(m);blockers.push(m);return m;}
  function rail(a,b,y1,y2,level){const dx=b[0]-a[0],dz=b[1]-a[1],dy=y2-y1,length=Math.hypot(dx,dz,dy),key='steel:'+level;if(!batches.has(key))batches.set(key,[]);const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1,0,0),new THREE.Vector3(dx,dy,dz).normalize());batches.get(key).push({w:length,h:.06,d:.06,x:(a[0]+b[0])/2,y:(y1+y2)/2,z:(a[1]+b[1])/2,quaternion:q});}
  function label(text,x,y,z,angle=0,width=1.05){const canvas=document.createElement('canvas');canvas.width=256;canvas.height=96;const c=canvas.getContext('2d');c.fillStyle='#23434b';c.fillRect(0,0,256,96);c.fillStyle='#fff1cc';c.font='bold 46px sans-serif';c.textAlign='center';c.fillText(text,128,64);const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;const m=new THREE.Mesh(new THREE.PlaneGeometry(width,width*.375),new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide}));m.position.set(x,y,z);m.rotation.y=angle;props.add(m);return m;}
+ // Columns and closed pipe shafts: one merged mesh per floor.
+ function prisms(rings,y1,y2,key,name){if(!rings.length)return;const positions=[];for(const ring of rings){const area=ring.reduce((a,p,i)=>{const q=ring[(i+1)%ring.length];return a+p[0]*q[1]-q[0]*p[1];},0),r=area>0?[...ring].reverse():ring;for(let i=0;i<r.length;i++){const[a,b]=[r[i],r[(i+1)%r.length]];positions.push(a[0],y1,a[1],b[0],y1,b[1],b[0],y2,b[1],a[0],y1,a[1],b[0],y2,b[1],a[0],y2,a[1]);}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.computeVertexNormals();const m=new THREE.Mesh(g,materials[key]);m.name=name;m.receiveShadow=true;group.add(m);blockers.push(m);}
  // The foundation follows the actual shell; no concrete plinth is added outside it.
  let foundation=null;
- for(const region of surface.floors[0].regions){const s=new THREE.Shape();region[0].forEach(([x,z],i)=>i?s.lineTo(x,-z):s.moveTo(x,-z));s.closePath();const g=new THREE.ExtrudeGeometry(s,{depth:1,bevelEnabled:false});g.rotateX(-Math.PI/2);const m=new THREE.Mesh(g,materials.wall);m.name='jiyuan-plan-foundation';m.position.y=base-1.16;group.add(m);blockers.push(m);foundation??=m;}
+ for(const region of surface.floors[0].regions){const s=new THREE.Shape();region[0].forEach(([x,z],i)=>i?s.lineTo(x,-z):s.moveTo(x,-z));s.closePath();const g=new THREE.ExtrudeGeometry(s,{depth:1,bevelEnabled:false});g.rotateX(-Math.PI/2);const m=new THREE.Mesh(g,materials.wall);m.name='jiyuan-plan-foundation';m.position.y=base-lift-1.16;group.add(m);blockers.push(m);foundation??=m;}
  // Ground-floor planters (user: about 1m high) fill the drawing's outer outline beyond the upper-floor rooms.
  for(const ring of surface.floors[0].planters){const s=new THREE.Shape();ring.forEach(([x,z],i)=>i?s.lineTo(x,-z):s.moveTo(x,-z));s.closePath();
-  for(const[key,bottom,top]of[['planter',base-1.16,base+1],['soil',base+1,base+1.005]]){const g=new THREE.ExtrudeGeometry(s,{depth:top-bottom,bevelEnabled:false});g.rotateX(-Math.PI/2);const m=new THREE.Mesh(g,materials[key]);m.name='jiyuan-planter';m.position.y=bottom;m.receiveShadow=true;group.add(m);blockers.push(m);}
+  for(const[key,bottom,top]of[['planter',base-lift-1.16,base+1],['soil',base+1,base+1.005]]){const g=new THREE.ExtrudeGeometry(s,{depth:top-bottom,bevelEnabled:false});g.rotateX(-Math.PI/2);const m=new THREE.Mesh(g,materials[key]);m.name='jiyuan-planter';m.position.y=bottom;m.receiveShadow=true;group.add(m);blockers.push(m);}
   const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]);for(let x=Math.min(...xs)+.45;x<Math.max(...xs);x+=.8)for(let z=Math.min(...zs)+.45;z<Math.max(...zs);z+=.8)if(ringDistance(x,z,ring)===0&&ring.every((a,i)=>{const b=ring[(i+1)%ring.length],dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t)>.32;}))box(.62,.42,.62,x,base+1.2,z,'shrub',((x*7+z*3)%1.6),0);}
  for(const f of surface.floors){
-  meshTriangles(f.floorTriangles,f.level,f.level-.16,'floor','jiyuan-floor-'+f.floor);
-  if(f.floor>1)ceiling(f.floorTriangles,f.level-.16,'jiyuan-ceiling-'+f.floor);
+  meshTriangles(f.slabTriangles,f.level,f.level-.16,'floor','jiyuan-floor-'+f.floor);
+  // Lobby 30 cm below the 1F hall, reached by one intermediate step; the riser faces are closed.
+  const wallBottom=f.floor===1?.16+lift:.16,innerDrop=f.floor===1?lift:0;
+  for(const[i,p]of f.platforms.entries()){meshTriangles(p.triangles,f.level+p.height,f.level+p.height-.16,'floor','jiyuan-platform-'+i);
+   const above=i?f.platforms[i-1].height:0;segment(...p.riser,f.level+p.height-.02,above-p.height+.015,'landing',.03,f.floor);}
+  prisms(f.columns,f.level-innerDrop,f.level+2.84,'inner','jiyuan-columns-'+f.floor);prisms(f.shafts,f.level,f.level+2.84,'inner','jiyuan-shafts-'+f.floor);
+  for(const[a,b]of f.slabEdges)segment(a,b,f.level-.165,.16,'landing',.02,f.floor);
+  if(f.floor>1)ceiling(f.slabTriangles,f.level-.16,'jiyuan-ceiling-'+f.floor);
   // Exterior walls run from the slab underside through the storey (covering slab and roof edges, overhangs included) and overlap at joints, so no
   // horizontal band shows between floors and curved/angled facades have no slits.
   const grow=(a,b,e)=>{const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz)||1;return[[a[0]-dx/l*e,a[1]-dz/l*e],[b[0]+dx/l*e,b[1]+dz/l*e]];};
@@ -41,18 +49,27 @@ export function addJiyuanInterior(THREE,parent,campus,terrain,data){
   // Near-duplicate arc segments (footprint vs room boundary) are drawn once.
   const grid=f.gridWindowIndices||[],drawn=[],near=(p,[a,b])=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(p[0]-a[0]-dx*t,p[1]-a[1]-dz*t);};
   for(const i of [...grid].sort((x,y)=>Math.hypot(f.walls[y][1][0]-f.walls[y][0][0],f.walls[y][1][1]-f.walls[y][0][1])-Math.hypot(f.walls[x][1][0]-f.walls[x][0][0],f.walls[x][1][1]-f.walls[x][0][1]))){const[a,b]=f.walls[i],m=[(a[0]+b[0])/2,(a[1]+b[1])/2];if(drawn.some(w=>near(m,w)<.08))continue;drawn.push([a,b]);const[p,q]=grow(a,b,.075),top=f.floor===5?3.16:3;
-   segment(p,q,f.level-.16,1.06,'wall',.15,f.floor);segment(p,q,f.level+2.55,top-2.55,'wall',.15,f.floor);segment(a,b,f.level+.9,1.65,'glass',.04,f.floor);
+   segment(p,q,f.level-wallBottom,.9+wallBottom,'wall',.15,f.floor);segment(p,q,f.level+2.55,top-2.55,'wall',.15,f.floor);segment(a,b,f.level+.9,1.65,'glass',.04,f.floor);
    for(const y of[.9,1.72,2.55])segment(p,q,f.level+y-.025,.05,'frame',.17,f.floor);for(const e of[a,b])box(.045,1.65,.17,e[0],f.level+1.725,e[1],'frame',Math.atan2(a[1]-b[1],b[0]-a[0]),f.floor);}
-  for(const [i,[a,b]]of f.walls.entries()){if(grid.includes(i))continue;const outside=f.exteriorWallIndices.includes(i),low=f.lowWallIndices.includes(i);if(outside&&!low){const[p,q]=grow(a,b,.075);segment(p,q,f.level-.16,f.floor===5?3.32:3,'wall',.15,f.floor);}else if(low){const[p,q]=grow(a,b,.075);segment(p,q,f.level-.16,1.21,'wall',.15,f.floor);}else segment(a,b,f.level,2.84,outside?'wall':'inner',.15,f.floor);}
+  for(const [i,[a,b]]of f.walls.entries()){if(grid.includes(i))continue;const outside=f.exteriorWallIndices.includes(i),low=f.lowWallIndices.includes(i);if(outside&&!low){const[p,q]=grow(a,b,.075);segment(p,q,f.level-wallBottom,(f.floor===5?3.16:2.84)+wallBottom,'wall',.15,f.floor);}else if(low){const[p,q]=grow(a,b,.075);segment(p,q,f.level-.16,1.21,'wall',.15,f.floor);}else segment(a,b,f.level-innerDrop,2.84+innerDrop,outside?'wall':'inner',.15,f.floor);}
   // Ceiling/wall cap band ties each partition to the next slab without closing door openings.
-  for(const d of f.doors){const[a,b]=d.line,dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz),ang=Math.atan2(-dz,dx),nx=-dz/l,nz=dx/l;
+  for(const d of f.doors){if(d.kind==='opening')continue;const[a,b]=d.line,dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz),ang=Math.atan2(-dz,dx),nx=-dz/l,nz=dx/l;
    segment(a,b,f.level+2.24,.60,'frame',.18,f.floor);
    for(const p of[a,b])box(.055,2.24,.21,p[0],f.level+1.12,p[1],'wood',ang,f.floor);
    const m=[(a[0]+b[0])/2,(a[1]+b[1])/2];
    if(d.kind==='room')label(d.name,m[0]+nx*.13,f.level+2.48,m[1]+nz*.13,ang,Math.min(1,l*.92));
   }
-  for(const [a,b]of f.entrances){segment(a,b,f.level+2.24,.6,'frame',.22,f.floor);for(const p of[a,b])box(.10,2.24,.24,p[0],f.level+1.12,p[1],'wood',0,f.floor);}
-  for(const [a,b]of f.windows){segment(a,b,f.level,1,'wall',.18,f.floor);segment(a,b,f.level+2.15,.85,'wall',.18,f.floor);segment(a,b,f.level+1,1.15,'glass',.05,f.floor);for(const p of[a,b])box(.06,1.15,.22,p[0],f.level+1.575,p[1],'frame',0,f.floor);segment(a,b,f.level+1,.055,'frame',.24,f.floor);segment(a,b,f.level+2.12,.055,'frame',.24,f.floor);}
+  for(const [a,b]of f.entrances){segment(a,b,f.level+2.24-lift,.6+lift,'frame',.22,f.floor);for(const p of[a,b])box(.10,2.24,.24,p[0],f.level+1.12-lift,p[1],'wood',Math.atan2(a[1]-b[1],b[0]-a[0]),f.floor);}
+  // Drawn window bands: sill wall, glazing split into the drawn panes, head wall (up to the roof edge on 5F).
+  for(const[i,[a,b]]of f.windows.entries()){const spec=f.windowSpecs[i],sill=spec.sill??1,head=spec.head??2.15,panes=spec.panes||1,ang=Math.atan2(a[1]-b[1],b[0]-a[0]),top=f.floor===5?3.16:2.84;
+   segment(a,b,f.level-wallBottom,sill+wallBottom,'wall',.15,f.floor);segment(a,b,f.level+head,top-head,'wall',.15,f.floor);segment(a,b,f.level+sill,head-sill,'glass',.05,f.floor);
+   for(let k=0;k<=panes;k++)box(.055,head-sill,.17,a[0]+(b[0]-a[0])*k/panes,f.level+(sill+head)/2,a[1]+(b[1]-a[1])*k/panes,'frame',ang,f.floor);
+   for(const y of[sill,head-.03])segment(a,b,f.level+y,.055,'frame',.21,f.floor);}
+  // Permanently closed steel doors (user 2026-12-23): the wall behind them stays solid and keeps blocking.
+  for(const d of f.closedDoors){const[a,b]=d.line,dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz),ang=Math.atan2(-dz,dx),bottom=f.level-lift,at=t=>[a[0]+dx*t,a[1]+dz*t];
+   segment(a,b,bottom,2.1,'door',.19,f.floor);for(const p of[a,b])box(.07,2.17,.24,p[0],bottom+1.085,p[1],'frame',ang,f.floor);segment(a,b,bottom+2.1,.07,'frame',.24,f.floor);
+   segment(at(.12),at(.88),bottom+1,.06,'steel',.27,f.floor);
+   for(const side of[-1,1])label(d.name,(a[0]+b[0])/2-dz/l*.125*side,bottom+2.38,(a[1]+b[1])/2+dx/l*.125*side,side>0?ang:ang+Math.PI,.8);}
   // Shared-bath stalls: 1.9m panels lifted 0.12m with open doorways (no leaves yet), closed exhaust vent, 2x2 open cabinets (no doors) above urinals; pipe shafts are closed full-height boxes.
   for(const[a,b]of f.partitions)segment(a,b,f.level+.12,1.9,'partition',.04,f.floor);
   for(const[a,b]of f.shaftWalls)segment(a,b,f.level,2.84,'inner',.15,f.floor);
@@ -76,7 +93,7 @@ export function addJiyuanInterior(THREE,parent,campus,terrain,data){
    }
   }
   for(const stairs of f.stairs){
-   for(const t of stairs.treads){const a=t.ring[0],b=t.ring[1],c=t.ring[3],w=Math.hypot(b[0]-a[0],b[1]-a[1]),d=Math.hypot(c[0]-a[0],c[1]-a[1]),x=(a[0]+t.ring[2][0])/2,z=(a[1]+t.ring[2][1])/2;box(w,t.flight<0?.16:.1875,d,x,f.level+t.height-(t.flight<0?.08:.09375),z,'landing',Math.atan2(a[1]-b[1],b[0]-a[0]),f.floor);}
+   for(const t of stairs.treads){if(t.triangles){const top=f.level+t.height;meshTriangles(t.triangles,top,top-.16,'landing','jiyuan-stair-rest-'+f.floor+'-'+stairs.id);segment(...t.edge,top-.17,.165,'landing',.03,f.floor);continue;}const a=t.ring[0],b=t.ring[1],c=t.ring[3],w=Math.hypot(b[0]-a[0],b[1]-a[1]),d=Math.hypot(c[0]-a[0],c[1]-a[1]),x=(a[0]+t.ring[2][0])/2,z=(a[1]+t.ring[2][1])/2;box(w,t.flight<0?.16:.1875,d,x,f.level+t.height-(t.flight<0?.08:.09375),z,'landing',Math.atan2(a[1]-b[1],b[0]-a[0]),f.floor);}
    // Derive rail direction and height from the actual flight, including ground returns.
    for(const flight of [0,1]){const steps=stairs.treads.filter(t=>t.flight===flight);if(!steps.length)continue;const first=steps[0],last=steps.at(-1),rise=first.height-(flight===0?0:stairs.treads.filter(t=>t.flight===0).at(-1).height);
     for(const side of [0,1]){const forward=(last.ring[0][0]+last.ring[3][0]-first.ring[0][0]-first.ring[3][0])*(first.ring[0][0]-first.ring[3][0])+(last.ring[0][1]+last.ring[3][1]-first.ring[0][1]-first.ring[3][1])*(first.ring[0][1]-first.ring[3][1])>0,a=first.ring[forward?3-side:side],b=last.ring[forward?side:3-side],h1=first.height-rise,h2=last.height;for(let i=0;i<=8;i++){const u=i/8;box(.045,.92,.045,a[0]+(b[0]-a[0])*u,f.level+h1+(h2-h1)*u+.46,a[1]+(b[1]-a[1])*u,'steel',0,f.floor);}rail(a,b,f.level+h1+1,f.level+h2+1,f.floor);}
@@ -88,6 +105,6 @@ export function addJiyuanInterior(THREE,parent,campus,terrain,data){
  meshTriangles(surface.floors[4].roofTriangles,base+15,base+14.82,'frame','jiyuan-roof');
  ceiling(surface.floors[4].roofTriangles,base+14.82,'jiyuan-ceiling-roof');
  for(const[key,items]of batches){const [mat,level]=key.split(':'),m=new THREE.InstancedMesh(cube,materials[mat],items.length);m.name='jiyuan-'+mat+'-'+level;for(let i=0;i<items.length;i++){const b=items[i];dummy.position.set(b.x,b.y,b.z);if(b.quaternion)dummy.quaternion.copy(b.quaternion);else dummy.rotation.set(0,b.angle||0,0);dummy.scale.set(b.w,b.h,b.d);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix);}m.computeBoundingSphere();m.receiveShadow=true;group.add(m);if(['inner','frame','landing'].includes(mat))blockers.push(m);}
- const[a,b]=surface.floors[0].entrances[0];label('霽遠樓',(a[0]+b[0])/2,base+2.6,(a[1]+b[1])/2,Math.atan2(a[1]-b[1],b[0]-a[0]),2.5);
+ const[a,b]=surface.floors[0].entrances[0];label('霽遠樓',(a[0]+b[0])/2,base+2.6-lift,(a[1]+b[1])/2,Math.atan2(a[1]-b[1],b[0]-a[0]),2.5);
  return{group,detail:props,shell:foundation,blockers,surface:worldSurface};
 }
