@@ -83,3 +83,9 @@ console.log('PASS: Zhili B1–2F empty-room interior (3F+ solid), stacked four-c
  assert.deepEqual(d.finish.paint.floors,['B1','1F','2F','3F','4F','5F','6F','7F','8F']);const lum=parseInt(d.finish.paint.color.slice(1,3),16);assert(lum>200&&lum<228,'off-white, not white');}
 // 2026-12-23: 2F terrace tiles are separate (daylight material), and together with the indoor tiles cover the whole slab.
 {const f=d.floors.find(q=>q.label==='2F'),A=ts=>ts.reduce((n,[a,b,c])=>n+Math.abs((b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1]))/2,0);assert(A(f.outdoorTriangles)>80);assert(Math.abs(A(f.tileTriangles)+A(f.outdoorTriangles)-A(f.slabTriangles))<.1,'2F tiles cover the slab');}
+// 2026-12-23 (2F, sheet without layers): corridor windows read from the window symbol; label strokes and dashed equipment boxes are not walls; two columns are whole.
+{const f=d.floors.find(q=>q.label==='2F'),at=(x,y)=>f.walls.some(r=>x>=r[0]&&x<=r[2]&&y>=r[1]&&y<=r[3]),inner=f.windows.filter(w=>w.inner);assert(inner.length>=42,'2F corridor windows '+inner.length);
+ for(const w of inner){const m=[(w.a[0]+w.b[0])/2,(w.a[1]+w.b[1])/2],on=q=>m[0]>=q.rect[0]&&m[0]<=q.rect[2]&&m[1]>=q.rect[1]&&m[1]<=q.rect[3];assert(f.sills.some(q=>q.low&&on(q))&&f.heads.some(on)&&!at(...m),'2F window at '+m);}
+ for(const [x,y]of[[32.35,55.45],[46.6,23.6],[46.6,20.85],[16.5,46.6],[44.42,16]])assert(!at(x,y),`2F stray wall at ${x},${y}`);
+ for(const [x,y]of[[31.45,55.5],[53.3,55.5],[31.45,55],[42.1,16],[53.3,40.5]])assert(at(x,y),`2F column missing at ${x},${y}`);
+ assert(f.sills.some(q=>44.58>=q.rect[0]&&44.58<=q.rect[2]&&16>=q.rect[1]&&16<=q.rect[3]),'216 corridor wall has no hole at y16');}

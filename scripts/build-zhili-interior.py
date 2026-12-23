@@ -1189,6 +1189,9 @@ for k in ALL_FLOORS:
         dr['label'] = full
     for q_ in sills:   # floor containment (AGENTS.md): only walls of the outer shell may reach into the slab; interior sills stand on their own floor
         if not q_.get('low') and Pk.exterior.distance(box(*q_['rect'])) > .5: q_['low'] = True
+    if k == '2':   # bits left of the dashed equipment boxes beside 202 and 丙梯, a stub at the plaza column and a stroke of the 走廊 label: no wall is drawn there
+        for r_ in ([32.2, 55.35, 32.5, 55.62], [46.25, 23.25, 46.84, 23.86], [46.35, 20.68, 46.84, 21.02], [16.3, 46.3, 16.7, 46.9], [44.2, 15.6, 44.49, 16.3]):
+            _clr3 = np.zeros_like(wf); fine_poly(box(*r_), _clr3); wf &= 1 - _clr3
     if k == '1':   # outline-corner blob between the two leaves of the 全家超商B區 door, and one beside the 男廁 door: nothing is drawn there
         for r_ in ([8.62, 46.12, 9.2, 46.84], [23.96, 46.32, 24.46, 46.5]):
             _clr3 = np.zeros_like(wf); fine_poly(box(*r_), _clr3); wf &= 1 - _clr3
@@ -1201,7 +1204,7 @@ for k in ALL_FLOORS:
         if drawn_ < .5 * (hi_ - lo_): continue
         q_ = [0] * 4; q_[i_], q_[i_ + 2] = lo_, hi_; q_[1 - i_], q_[3 - i_] = sorted((line_ + sg_ * .05, line_ + sg_ * .7))
         _clr4 = np.zeros_like(wf); fine_poly(box(*q_), _clr4); wf &= 1 - _clr4
-    # Windows between rooms and corridors (1F sheet, opening layer): user 2026-12-23, these were built as blank walls. The exact wall thickness is
+    # Windows between rooms and corridors (1F: opening layer; 2F: read from the window symbol): user 2026-12-23, these were built as blank walls. The exact wall thickness is
     # cut on the fine grid; the outer facade, toilets and hand-drawn walls keep what they have. Sill / head heights are not on the plan (model values).
     for w_ in WF.get('windows', []):
         a_, b_ = np.array(w_['a']), np.array(w_['b']); mid_ = (a_ + b_) / 2; ax_ = 0 if abs(b_[0] - a_[0]) > abs(b_[1] - a_[1]) else 1

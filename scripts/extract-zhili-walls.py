@@ -423,6 +423,36 @@ def window_bars(fl):
     return sorted(out, key=lambda w: (w['a'], w['b']))
 
 
+SASH_FLOORS = {'2F'}   # sheets without CAD layers whose windows are read from the symbol itself (reviewed floor by floor)
+
+
+def sash_windows(fl):
+    """Windows on a sheet without layers. Every window is drawn the same way (also on the layered 1F sheet, which this reproduces):
+    two or more overlapping sash lines (0.6–2.2 m) running strictly between the two continuous faces of the wall."""
+    s = segments(fl); out = []
+    for ax in (0, 1):   # 0: runs along x, 1: along y
+        h = s[np.abs(s[:, 3 - ax] - s[:, 1 - ax]) < .012]
+        lo, hi, c = np.minimum(h[:, ax], h[:, ax + 2]), np.maximum(h[:, ax], h[:, ax + 2]), (h[:, 1 - ax] + h[:, 3 - ax]) / 2
+        def covered(line, a, b):   # share of a..b drawn on this line
+            t, e = 0, a
+            for p, q in sorted((max(a, lo[i]), min(b, hi[i])) for i in np.nonzero((np.abs(c - line) <= .017) & (hi > a) & (lo < b))[0]):
+                if q > e: t += q - max(p, e); e = q
+            return t / (b - a)
+        runs = []
+        for a, b, m in sorted((lo[i], hi[i], c[i]) for i in np.nonzero((hi - lo >= .6) & (hi - lo <= 2.2))[0]
+                              if all(any(covered(c[i] + sg * w, lo[i], hi[i]) > .97 for w in (.03, .06, .09)) for sg in (-1, 1))):
+            for g in runs:
+                if abs(g[2][0] - m) < .1 and a < g[1] + .05: g[1] = max(g[1], b); g[2].append(m); break
+            else: runs.append([a, b, [m]])
+        for a, b, ms in runs:
+            if len(ms) < 2 or b - a < 1.2: continue
+            mid = (min(ms) + max(ms)) / 2; n = max(1, round((b - a) / 1.8))
+            for q in range(n):
+                p0, p1 = [mid, mid], [mid, mid]; p0[ax], p1[ax] = a + (b - a) * q / n, a + (b - a) * (q + 1) / n
+                out.append({'a': [round(float(v), 3) for v in p0], 'b': [round(float(v), 3) for v in p1]})
+    return sorted(out, key=lambda w: (w['a'], w['b']))
+
+
 def render(fl, s, polys, doors, org, shape):
     sc = 2  # px per raster cell
     img = np.full((shape[0] * sc, shape[1] * sc, 3), 255, np.uint8)
@@ -458,7 +488,7 @@ if __name__ == '__main__':
         s, polys, doors, (org, shape, wall) = extract(fl)
         out['floors'][fl] = {'walls': [[[round(x, 3), round(y, 3)] for x, y in list(g.exterior.coords)[:-1]] + ([] if not g.interiors else []) for g in polys],
                              'wallHoles': [[[[round(x, 3), round(y, 3)] for x, y in list(h.coords)[:-1]] for h in g.interiors] for g in polys],
-                             'doors': doors, 'labels': labels(fl), **({'windows': w} if (w := window_bars(fl)) else {})}
+                             'doors': doors, 'labels': labels(fl), **({'windows': w} if (w := sash_windows(fl) if fl in SASH_FLOORS else window_bars(fl)) else {})}
         cv2.imwrite(str(B / f'review/walls-{fl}.png'), render(fl, s, polys, doors, org, shape))
         (B / f'review/walls-{fl}.json').write_text(json.dumps({'org': [float(org[0]), float(org[1])], 'pxPerMetre': 2 / C}))
         print(fl, 'segments', len(s), 'wall polygons', len(polys), 'area', round(sum(g.area for g in polys), 1), 'doors', len(doors))
