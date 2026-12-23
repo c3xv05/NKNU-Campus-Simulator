@@ -435,8 +435,9 @@ function topSpeed() { return car.spec.scooter ? SCOOTER_TOP : car.spec.bus ? BUS
 // Cars take the inner lane; under 國10 at 仁武 (f.cw, user 2026-12-22) the middle, mixed one, because
 // the lanes inside it serve the ramps and turns.
 const preferredLane = (lanes, f = null) => car.spec && car.spec.scooter ? lanes.length - 1 : f && f.cw ? Math.max(0, lanes.length - 2) : 0;
-// Lane index after the number of lanes changes: at 仁武 lanes open and close on the inner side.
-const shiftLane = (lane, from, to, f) => Math.max(0, Math.min(to - 1, f.cw ? lane + to - from : lane));
+// Lane index after the number of lanes changes: at 仁武 lanes open and close on the inner side, and where
+// a ramp joins (f.grow, drive-network.js LANE_MERGES) the freeway's lanes are on the inner side of ours.
+const shiftLane = (lane, from, to, f) => Math.max(0, Math.min(to - 1, f.cw || (f.grow && to > from) ? lane + to - from : lane));
 
 // ---------------------------------------------------------------------------------------------
 // Traffic signals (urban junctions; the phase is shared by both directions of our road)
@@ -1324,6 +1325,7 @@ function step(realDt) {
       const want = sp ? sp.u : lanes[car.lane] + (car.spec.scooter && car.lane === lanes.length - 1 ? car.dir * 0.8 : 0);
       car.u += (want - car.u) * Math.min(1, subReal * 2.4);
       const g = route.frame(clampS(car.s));
+      if (f.sec && g.sec && Math.round(f.lanes) === Math.round(g.lanes) && Math.abs(g.ownA - f.ownA) < 1) car.u += g.ownA - f.ownA;   // beside a merging ramp likewise
       if (f.cw && g.cw) car.u += car.dir * (car.dir > 0 ? g.ownB - f.ownB : g.oppB - f.oppB);   // the lanes shift sideways there: move with them
       const uc = route.clampU(g.i, car.u);
       car.x = g.x - g.tz * uc; car.z = g.z + g.tx * uc; car.heading = headingFor(g, car.dir);
