@@ -151,3 +151,4 @@
 - `extract-zhili-walls.py` 對 1F 使用 PDF 的 CAD 圖層；輸出 `walls.json` 的 `windows`（圖面窗框）。指定樓層執行時只更新該樓層。2F～8F 的 PDF 沒有圖層，仍用線段配對。
 - 走廊窗寫入 `sills`（`low:true`）、`heads` 與 `windows[].inner`；高度 `INNER_WINDOW=(1.1, 2.25)` 圖面未標，使用者 2026-12-23 確認。
 - 2F（2026-12-23）：圖檔沒有圖層，改由 `sash_windows()` 辨識窗的畫法；對外窗位置仍為程式排列，未依圖面調整。
+- 3F～8F（2026-12-23）：同一方法；5F、6F 圖面先以柱位校正（`REGISTER`），門弧用 `steady_arcs`。圖上有但辨識不到的牆端與門列在 `DRAWN_WALLS`、`MISSED`、`TURNED`，不是牆的筆劃列在 `LABELS`、`EQUIPMENT`、`LEAF_BLOBS`。
