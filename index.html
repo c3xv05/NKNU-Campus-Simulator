@@ -267,6 +267,8 @@ const labelMeshes = [];
 
 await loadingStage('準備校園設施…',60);
 campus.libraryInterior=buildingProfiles[LIBRARY_OSM]?.interiorData;
+campus.gaussWestBank=buildingProfiles[campus.levelLink.to]?.interiorData?.westBank;
+campus.zhiliInterior=buildingProfiles[ZHILI_OSM]?.interiorData;   // the stepped planters beside the main steps need its drawing frame
 siteDetails=addSiteDetails(THREE,scene,campus,terrain,roadNetwork);cameraObstacles.push(...siteDetails.blockers);
 await loadingStage('準備路面…',68);
 // Footpaths are not drawn inside buildings with walkable interiors or on the central plaza floors (user 2026-11-19).
