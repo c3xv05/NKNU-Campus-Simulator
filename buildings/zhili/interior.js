@@ -206,11 +206,14 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
    if(paintWalls)for(const side of k[0]==='x'?['y0','y1']:['x0','x1']){const ax=side[0]==='x'?1:0,ac=1-ax,lo=side[1]==='0',face=lo?o[ac]:o[ac+2],L=o[ax+2]-o[ax],m=Math.max(1,Math.round(L/.025)),t=.02,e=.004;let from=null;
     for(let i=0;i<=m;i++){const p=[0,0];p[ax]=o[ax]+(i+.5)*L/m;p[ac]=face+(lo?-.03:.03);
      const show=i<m&&ringDistance(p[0],p[1],ring)===0&&!wallPieces.some(q=>q!==r&&inRect(p,q))&&!openings.some(q=>{const h=q[2]-q[0]>=q[3]-q[1],px=h?.35:.15,py=h?.15:.35;return p[0]>=q[0]-px&&p[0]<=q[2]+px&&p[1]>=q[1]-py&&p[1]<=q[3]+py;});
-     if(show&&from===null)from=i;if(!show&&from!==null){const b=[0,0,0,0];b[ax]=o[ax]+from*L/m;b[ax+2]=o[ax]+i*L/m;b[ac]=lo?face-e:face-t;b[ac+2]=lo?face+t:face+e;rectBox(b,y0,top,'inner');from=null;}}}
+     if(show&&from===null)from=i;if(!show&&from!==null){const b=[0,0,0,0];b[ax]=o[ax]+from*L/m;b[ax+2]=o[ax]+i*L/m;const lap=Math.min(.04,Math.max(e,(k[0]==='x'?dx:dz)-L-.01));if(k[1]==='0'){if(i===m)b[ax+2]+=lap;}else if(from===0)b[ax]-=lap;const covered=v=>{const c=[0,0];c[ax]=v;c[ac]=p[ac];return wallPieces.some(q=>q!==r&&inRect(c,q));};if(from>0&&covered(b[ax]-.0125))b[ax]-=.025;if(i<m&&covered(b[ax+2]+.0125))b[ax+2]+=.025;b[ac]=lo?face-e:face-t;b[ac+2]=lo?face+t:face+e;const end=k[0]==='x'?(k[1]==='0'?0:2):(k[1]==='0'?1:3),c=[0,0];c[ax]=o[end]+(end<2?-.03:.03);c[ac]=p[ac];
+      if((end<2?from===0:i===m)&&ringDistance(c[0],c[1],ring)>0)b[end]+=end<2?.03:-.03;   // stop 3 cm short of a corner that faces outdoors, else a white line shows there
+      rectBox(b,y0,top,'inner');from=null;}}}
    // a piece running past a corner of the outline: the stretch of its brick face that looks into a room gets wall paint
    if(paintWalls){const ax=k[0]==='x'?1:0,o1=1-ax,lo=k[1]==='0',f0=lo?r[o1]:r[o1+2],at=v=>{const p=[0,0];p[ax]=v;p[o1]=f0+(lo?-.15:.15);return p;},room=v=>ringDistance(...at(v),ring)===0&&!wallPieces.some(q=>q!==r&&inRect(at(v),q));
     for(const [v0,dir]of[[r[ax],1],[r[ax+2],-1]]){let len=0;while(len<r[ax+2]-r[ax]&&room(v0+dir*(len+.025)))len+=.05;if(len<.05)continue;
-     const b=[0,0,0,0];b[ax]=Math.min(v0,v0+dir*len);b[ax+2]=Math.max(v0,v0+dir*len);b[o1]=lo?f0-.004:f0-.02;b[o1+2]=lo?f0+.02:f0+.004;rectBox(b,y0,top,'inner');}}}
+     const b=[0,0,0,0];b[ax]=Math.min(v0-dir*.006,v0+dir*len);b[ax+2]=Math.max(v0-dir*.006,v0+dir*len);   // 6 mm round the corner: closes the notch between the two skins
+     b[o1]=lo?f0-.004:f0-.02;b[o1+2]=lo?f0+.02:f0+.004;rectBox(b,y0,top,'inner');}}}
   else if(n>1){rectBox(r,y0,outerTop,'outer');
    // a pier or corner post exposed outside on several sides: skin its indoor faces in wall paint
    const t=.02,e=.004;for(const k of Object.keys(all)){if(all[k])continue;rectBox(back(k==='x0'?[r[0]-e,r[1],r[0]+t,r[3]]:k==='x1'?[r[2]-t,r[1],r[2]+e,r[3]]:k==='y0'?[r[0],r[1]-e,r[2],r[1]+t]:[r[0],r[3]-t,r[2],r[3]+e]),y0,top,'inner');}

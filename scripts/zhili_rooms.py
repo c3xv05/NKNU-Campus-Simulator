@@ -4,8 +4,8 @@ The floor plan draws no furniture in these rooms (only the seats of 108 and the 
 approximation from the room's name, fitted to the measured clear space, doors and windows. Drawing metres, y grows to the south.
 Pieces are drawn by buildings/zhili/furniture.js. f = the side a piece faces; a seat faces where the sitter looks, a desk its sitter.
 """
-STUDENT_SEAT = 'seatA'   # one-piece student desk-chair: seatA / seatB / seatC, provisional until the user chooses
-SIZE = {'seatA': (.6, .74), 'seatB': (.62, .8), 'seatC': (.58, .74), 'theatre': (.5, .52), 'podium': (1.1, .6, 1.0), 'projector': (.38, .34), 'clock': (.3, .04), 'desk': (1.3, .7), 'execdesk': (1.8, .85),
+STUDENT_SEAT = 'seatB'   # one-piece student desk-chair: seatA / seatB / seatC, provisional until the user chooses
+SIZE = {'seatA': (.6, .74), 'seatB': (.6, .95), 'seatC': (.58, .74), 'theatre': (.5, .48), 'podium': (1.1, .6, 1.0), 'projector': (.38, .34), 'clock': (.3, .04), 'desk': (1.3, .7), 'execdesk': (1.8, .85),
         'task': (.56, .56), 'exec': (.64, .6), 'chair': (.46, .5), 'cabinet': (.9, .45, 1.8), 'bookcase': (.9, .34, 1.9), 'archive': (.9, .5, 2.0), 'rack': (1.2, .5, 1.9), 'printer': (.62, .62, 1.1), 'plant': (.4, .4),
         'bins': (.96, .3), 'bed': (.9, 1.95), 'medicine': (.9, .4, 1.8), 'scale': (.36, .42), 'basin': (.7, .5), 'piano': (1.5, .6), 'stool': (.75, .34), 'stand': (.48, .4), 'server': (.6, .85, 2.0),
         'fridge': (.8, .75, 2.05), 'boxes': (1.0, .8), 'coffee': (1.1, .55), 'bench': (1.65, .5)}
@@ -32,14 +32,14 @@ def rooms_1f():
 
     room = '112 普通教室'                                           # clear 33.24-42.02 x 10.9-20.4; doors in the corridor wall at both ends
     put('board', 37.6, 20.35, 'y0', w=4.4, d=.08, h=1.25, z=.9); put('roller', 37.6, 20.27, 'y0', w=2.6, d=.1, z=2.75); put('podium', 34.5, 19.1, 'y0'); put('projector', 37.6, 17.4, 'y1', z=2.52)
-    for x in (34.08, 34.73, 36.05, 36.7, 38.02, 38.67, 39.99, 40.64):
-        for y in row(12.45, 6, .98): put(STUDENT_SEAT, x, y, 'y1')
+    for x in row(34.3, 6, 1.3):   # single files: a linked desk-chair is entered from the side
+        for y in row(12.4, 6, 1.1): put(STUDENT_SEAT, x, y, 'y1')
     put('bulletin', 38.4, 10.94, 'y1', w=3.6, d=.05, h=1.2, z=.95); put('clock', 37.6, 10.93, 'y1', z=2.5); put('bins', 36.0, 11.1, 'y1')
 
     room = '110 軟工系研討室'                                       # 33.14-42.02 x 20.58-26.04
     put('whiteboard', 37.4, 26.0, 'y0', w=3.0, d=.05, h=1.2, z=.9); put('roller', 37.4, 25.9, 'y0', w=2.2, d=.1, z=2.75); put('projector', 37.4, 23.4, 'y1', z=2.52)
-    line('folding', [(36.5, 21.95), (38.3, 21.95)], 'y0', w=1.8, d=.5); put('folding', 35.3, 23.12, 'x0', w=1.8, d=.5); put('folding', 39.5, 23.12, 'x1', w=1.8, d=.5)
-    line('chair', [(x, 21.42) for x in (36.05, 36.95, 37.85, 38.75)], 'y1'); line('chair', [(34.77, 22.7), (34.77, 23.55)], 'x1'); line('chair', [(40.03, 22.7), (40.03, 23.55)], 'x0')
+    line('folding', [(36.5, 22.01), (38.3, 22.01)], 'y0', w=1.8, d=.5); put('folding', 35.3, 23.12, 'x0', w=1.8, d=.5); put('folding', 39.5, 23.12, 'x1', w=1.8, d=.5)
+    line('chair', [(x, 21.5) for x in (36.05, 36.95, 37.85, 38.75)], 'y1'); line('chair', [(34.77, 22.7), (34.77, 23.55)], 'x1'); line('chair', [(40.03, 22.7), (40.03, 23.55)], 'x0')
     put('podium', 40.4, 25.2, 'y0', w=.7, d=.5); line('cabinet', [(33.42, 21.2), (33.42, 25.4)], 'x1', h=.85); put('plant', 41.7, 25.7)
 
     room = '113-2 事務組開標室'                                     # 44.66-53.06 x 10.96-15.4

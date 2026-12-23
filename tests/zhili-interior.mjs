@@ -37,7 +37,7 @@ assert(treads>500&&doors>80,JSON.stringify({treads,doors}));
 // 1F rooms (user 2026-12-24, scripts/zhili_rooms.py): 112 is a north-south classroom with its blackboard on the south wall; no piece stands in a wall.
 {const f=d.floors[1],P=f.pieces,{FURNITURE_PIECES}=await import('../buildings/zhili/furniture.js'),mounted=['board','whiteboard','bulletin','screen','roller','projector','clock','patch','curtain'];
  assert(P.every(q=>FURNITURE_PIECES.includes(q.p)),'every piece has a model');const r112=P.filter(q=>q.room.startsWith('112')),board=r112.find(q=>q.p==='board'),seats=r112.filter(q=>q.p.startsWith('seat'));
- assert(board.at[1]>20.2&&board.f==='y0'&&seats.length>=40&&seats.every(q=>q.f==='y1'&&q.at[1]<18.5),'112 faces the blackboard on its south wall');
+ assert(board.at[1]>20.2&&board.f==='y0'&&seats.length>=36&&seats.every(q=>q.f==='y1'&&q.at[1]<18.5),'112 faces the blackboard on its south wall');
  for(const q of P){if(mounted.includes(q.p))continue;const[w,h]=q.f[0]==='y'?[q.w,q.d]:[q.d,q.w],r=[q.at[0]-w/2,q.at[1]-h/2,q.at[0]+w/2,q.at[1]+h/2];
   assert(!f.walls.some(o=>Math.min(r[2],o[2])-Math.max(r[0],o[0])>.03&&Math.min(r[3],o[3])-Math.max(r[1],o[1])>.03),q.room+' '+q.p+' stands in a wall at '+q.at);assert(f.furnitureBlocks.some(o=>o.every((v,i)=>Math.abs(v-r[i])<.01)),'solid piece '+q.p);}}
 // 2026-11-19: hairlines across one space (the 1F north–south corridor at y≈40.5, world X≈-145.7) must not become walls.
