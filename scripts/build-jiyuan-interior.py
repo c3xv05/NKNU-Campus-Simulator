@@ -55,7 +55,7 @@ def flights(s,floor):
  if floor==0:n1,n2=s['ground']['treads'];t=s['ground']['treadDepth'];return dict(n=(n1,n2),up=turn-d*n1*t,back=turn-d*n2*t,turn=turn,lanes=lanes,d=d,risers=n1+n2+2,rest=n1+1)
  return dict(n=(8,8),up=hall,back=hall,turn=turn,lanes=lanes,d=d,risers=16,rest=8)
 def span(x1,ya,x2,yb):return box(x1,min(ya,yb),x2,max(ya,yb))
-FURNITURE={'bunk':(1.8,.95,1.95),'wardrobe':(.88,.55,1.8),'chair':(.42,.42,.8),'shelf':(.42,.4,1.8),'officeDesk':(1,.6,.75)}
+FURNITURE={'bunk':(1.8,.95,1.95),'wardrobe':(.88,.48,1.8),'locker':(.72,.55,1.8),'chair':(.42,.42,.8),'shelf':(.42,.4,1.8),'officeDesk':(1,.6,.75)}
 def furnish(spaces,floor):
  out=[]
  for group in plan.get('furniture',[]):
