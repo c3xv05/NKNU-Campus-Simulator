@@ -344,7 +344,7 @@ let toastUntil=0;
 // driven out, never summoned; the highway allows cars only, the surface routes (國10下 = default
 // and first, 德民新橋) cars and scooters. Turning back simply stays on campus.
 let gateOpen=false,gateRoute=null,gateLeaving=false,gateWarnAt=0;
-const gateVehicle=()=>drivingCar?(drivingCar.spec.campusOnly?null:drivingCar.spec.id):motion.riding?'scooter':null;   // campusOnly (ZX): not decided yet whether it may leave the gate
+const gateVehicle=()=>drivingCar?drivingCar.spec.id:motion.riding?'scooter':null;
 const shuttleUI=mountShuttleUI({campus:'yanchao',onBoard(slot){
  if(slot.hour!=null)saveTimePref('fixed',slot.hour);else saveTimePref(dayNight.state.mode,dayNight.state.hour);
  saveAudioPref(audio.state.enabled,audio.state.volume);
@@ -381,7 +381,7 @@ function arriveFromDrive(){const a=campusArrival;if(!a)return false;sessionStora
  if(a.passenger){const gs=siteDetails.gaussStop,drop=gs?gs.at(gs.length*.5,0):null;const x=drop?drop.x:a.pos[0],z=drop?drop.z:a.pos[1],y=drop?drop.y:walkHeight(x,z),h=drop?Math.atan2(-drop.nx,-drop.nz):a.heading;player.position.set(x,y,z);player.rotation.y=h;yaw=h;showToast('🚌 校車已抵達燕巢校區（高斯大樓前候車亭下車）'+(sum?' · '+sum:''),sum?5500:3000);return true;}
  if(a.vehicle==='scooter'){const [x,z]=a.pos;player.position.set(x,walkHeight(x,z),z);player.rotation.y=a.heading;yaw=a.heading;if(!motion.riding)toggleRide();motion.heading=a.heading;player.rotation.y=a.heading;motion.speed=Math.max(0,a.speed||0);showToast('已騎入燕巢校區'+(sum?' · '+sum:''),sum?5200:2600);return true;}
  const [x,z]=a.pos,y=walkHeight(x,z),car=garageCars.spawnVisitor(a.vehicle,a.color,x,y,z,a.heading);if(!car)return false;
- enterCar(car);motion.speed=Math.max(0,a.speed||0);showToast('已駛入燕巢校區：'+car.label+(sum?' · '+sum:''),sum?5200:2600);return true;}
+ enterCar(car);motion.speed=Math.min(car.spec.topSpeed,Math.max(0,a.speed||0));showToast('已駛入燕巢校區：'+car.label+(sum?' · '+sum:''),sum?5200:2600);return true;}
 function showToast(text,ms=2200){const toast=document.getElementById('travelToast');toast.textContent=text;toast.classList.add('visible');toastUntil=performance.now()+ms;}
 let carCockpit=null;
 const driveSettings=mountDriveSettings(document.getElementById('tools'),{quality,onChange(){if(typeof updateInstructions==='function')updateInstructions();}});
@@ -970,7 +970,7 @@ function frame(now){
    const indoor=lakeGarage.inside(player.position.x,player.position.z,player.position.y)||planSurfaces(campus,terrain).some(s=>s.contains(player.position.x,player.position.z));
    const onRoad=roadNetwork.onMotorRoad(player.position.x,player.position.z);
    const prevHeading=motion.heading;
-   const move=garageCars.stepCar(motion,dt,carThrottle,carSteer,drivingCar,onRoad,indoor);
+   motion.throttle=carThrottle;const move=garageCars.stepCar(motion,dt,carThrottle,carSteer,drivingCar,onRoad,indoor);
    if(firstPerson())yaw+=motion.heading-prevHeading;
    if(Math.hypot(move.dx,move.dz)>0)movePlayer(move.dx,move.dz,.95);
    player.rotation.y=motion.heading;
@@ -1034,7 +1034,7 @@ function frame(now){
  if(active&&!tour.active&&!photoMode.active)updateIndoorView();
  for(const c of garageCars.cars){c.mesh.userData.tickDoors?.(dt);c.mesh.userData.setDaylight?.(dayNight.state.daylight);}
  {const own=drivingCar?.mesh.userData.updateSound?drivingCar.mesh.userData:null;if(ownEngine&&ownEngine!==own)ownEngine.muteSound();ownEngine=own;if(own&&audio.running)own.updateSound(audio.bus,dt,view.first);}
- if(drivingCar?.mesh.userData.updateScreen){const p=player.position,road=roadUnder(p);drivingCar.mesh.userData.updateScreen({kmh:motion.speed*3.6,daylight:dayNight.state.daylight,hour:dayNight.hour(),x:p.x,z:p.z,heading:drivingCar.yaw,roads:carMapRoads(),roadId:road.id,roadName:road.name,gateDistance:Math.hypot(p.x+268.2,p.z-525.5),firstPerson:view.first,volume:audio.state.enabled?audio.state.volume:0},dt);}
+ if(drivingCar?.mesh.userData.updateScreen){const p=player.position,road=roadUnder(p);drivingCar.mesh.userData.updateScreen({kmh:motion.speed*3.6,throttle:motion.throttle||undefined,daylight:dayNight.state.daylight,hour:dayNight.hour(),x:p.x,z:p.z,heading:drivingCar.yaw,roads:carMapRoads(),roadId:road.id,roadName:road.name,gateDistance:Math.hypot(p.x+268.2,p.z-525.5),firstPerson:view.first,volume:audio.state.enabled?audio.state.volume:0},dt);}
  const eye=firstPerson()&&!photoMode.active,inCarCockpit=!!drivingCar&&eye,ownCabin=!!drivingCar?.spec.ownCockpit;avatar.group.visible=!eye&&(!drivingCar||ownCabin)&&(!photoMode.active||photoMode.state.showAvatar);
  if(ownCabin)avatar.setSeated(true);avatar.backpack.visible=!avatar.isSeated();   // ZX: the driver stays visible in the seat (open roof, glass)
  avatar.group.position.set(ownCabin?ZX_SEAT[0]:0,avatar.isSeated()?-.6:0,ownCabin?ZX_SEAT[2]:0);

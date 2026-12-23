@@ -732,12 +732,13 @@ export function buildSchoolBusMesh(THREE, spec = SCHOOL_BUS) {
 
 // Drive-route scene (drive.html): every garage model, the NKNU school bus, plus developer-only
 // limited models, so any vehicle driven out of a campus gate keeps its model and colour on the road.
-export const DRIVE_MODELS = [...POPULAR_MODELS, ...SPORTS_MODELS, SCHOOL_BUS, SUPER_TRUCK, ...LIMITED_MODELS];
+export const DRIVE_MODELS = [...POPULAR_MODELS, ...SPORTS_MODELS, SCHOOL_BUS, SUPER_TRUCK, ZX_SPEC, ...LIMITED_MODELS];
 export function buildVehicleMesh(THREE, id, color) {
   const spec = DRIVE_MODELS.find(m => m.id === id);
   if (!spec) return null;
   const mesh = spec === SCHOOL_BUS ? buildSchoolBusMesh(THREE, spec)
     : spec === SUPER_TRUCK ? buildSuperTruckMesh(THREE, spec)
+    : spec === ZX_SPEC ? buildZxMesh(THREE, spec)
     : spec.limited ? buildLimitedCarMesh(THREE, spec)
     : buildCarMesh(THREE, spec, color ?? spec.colors[0]);
   return { spec, mesh };
