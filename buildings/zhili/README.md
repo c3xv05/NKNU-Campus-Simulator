@@ -129,3 +129,9 @@
 - `data/campus.json`：該區併入中央廣場下層（`+51.25 m²`，與周圍下層廣場齊平無高差直接銜接，同步納入 `footprints` 挖除地形，與 1F 外框重疊 `0.0002 m²`），上層廣場扣除 `x = 0–8.2, y = 14.7–20.6`（清掉花台 C 以南殘留的 2F 樓板條帶與舊欄杆）。演講廳空調機房單開門與庚梯側雙開門維持關閉門扇阻擋通行。
 - `scripts/zhili_curbcuts.py`／`build-zhili-curbcuts.py`：依 2F 圖面補建花台 C（C 字形磁磚花圃、內外座椅、中央樹穴花台）並重算 2F 上層廣場邊緣欄杆。
 
+
+## 2026-12-23：1F 牆面顏色與依圖層判斷牆
+
+- `finish.paint`：列出的樓層（目前只有 1F）內牆用不受戶外光影響的漆面 `paintWall`，地磚用 `floorIndoor`；外牆磚只留外側 0.1 m，朝室內的面一律上漆。
+- `extract-zhili-walls.py` 對 1F 使用 PDF 的 CAD 圖層；輸出 `walls.json` 的 `windows`（圖面窗框）。指定樓層執行時只更新該樓層。2F～8F 的 PDF 沒有圖層，仍用線段配對。
+- 走廊窗寫入 `sills`（`low:true`）、`heads` 與 `windows[].inner`；高度 `INNER_WINDOW=(1.1, 2.25)` 是模型近似，圖面未標。

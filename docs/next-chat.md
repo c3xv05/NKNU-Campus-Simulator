@@ -1,5 +1,16 @@
 # 新對話接續摘要
 
+## 2026-12-23（致理 1F 牆面顏色與牆面判斷）
+
+- 使用者：「目前致理內部的牆面看起來太白不真實，先從一樓開始處理，順便處理牆面判斷問題」。只做 1F，B1 與 2F 以上資料不變。
+- **太白的原因**：米白漆自發光加上半球光與穿牆的陽光，過曝成純白。1F 內牆改用不受戶外光影響的 `paintWall`（`finish.paint`，`#d9d2c3`，細漆面紋理，兩個牆向明暗略不同），1F 地磚同樣不受陽光（`floorIndoor`）。
+- **牆面判斷**：1F 圖檔保留 CAD 圖層，`extract-zhili-walls.py` 改依圖層分辨牆、柱、門窗、文字與尺寸線（`SOURCE['1F']` 的 `noteLayers`、`longOnlyLayers`、`columnLayers`、`openingLayers`）。尺寸數字、地磚線不再變成牆，柱子補齊，走廊側的窗（45 扇）從實牆改成鋁框窗。
+- 走廊窗的窗台 1.1 m、窗楣 2.25 m（`INNER_WINDOW`）圖面未標，是**模型近似**，待使用者確認。
+- 移除 `overrides.json` 五筆使用者先前畫的開口（m51gp9wx7eyrbqqnrhtz、ed-r4cghc19twp1bs、ed-2xun7qdgkup2sz、ed-mkv2ttd06gkk3j、ed-v464vvey82klaq）：原本用來擦掉誤判的數字，誤判消失後會在真牆上開洞。
+- 104 電信室的門是關閉的，先前能進去是外牆破洞（x53.3，y53.1–53.8），已補。
+- 未做：**2F～8F 的 PDF 沒有圖層**，不能直接套用同一方法；樓梯踏階仍受陽光影響偏亮；對外窗白天偏黃（`mats.glass`，各棟共用）；約 5 扇外窗背後圖面是實牆，室內看不到；乙梯樓梯井邊 B1 牆頂有一小條紅磚。
+- 測試：`tests/zhili-interior.mjs` 新增檢查。`tests/teaching-quarter-browser.py`、`campus-plazas-browser.py` 在修改前就因相同錯誤失敗，未處理。
+
 ## 2026-12-22（修好四支瀏覽器測試與查出的三個問題）
 
 - 使用者要求修 `limited-cars`、`developer-travel`、`developer-coordinates`、`connected-campus` 四支原本就失敗的瀏覽器測試。

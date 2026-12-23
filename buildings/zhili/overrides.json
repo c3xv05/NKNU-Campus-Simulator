@@ -730,19 +730,6 @@
    ]
   },
   {
-   "id": "m51gp9wx7eyrbqqnrhtz",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    36.65,
-    54.5
-   ],
-   "b": [
-    36.65,
-    53.5
-   ]
-  },
-  {
    "id": "2y8wbk159rhrnsdfwfgh",
    "floor": "1F",
    "kind": "open",
@@ -5950,32 +5937,6 @@
    ]
   },
   {
-   "id": "ed-mkv2ttd06gkk3j",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    23.95,
-    41.8
-   ],
-   "b": [
-    23.95,
-    42.05
-   ]
-  },
-  {
-   "id": "ed-v464vvey82klaq",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    23.95,
-    41.8
-   ],
-   "b": [
-    24.25,
-    41.8
-   ]
-  },
-  {
    "id": "ed-c57kl6gb3vksdo",
    "floor": "1F",
    "kind": "wall",
@@ -6012,32 +5973,6 @@
    "b": [
     55.6,
     40.75
-   ]
-  },
-  {
-   "id": "ed-r4cghc19twp1bs",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    53.45,
-    53.15
-   ],
-   "b": [
-    53.45,
-    53.65
-   ]
-  },
-  {
-   "id": "ed-2xun7qdgkup2sz",
-   "floor": "1F",
-   "kind": "open",
-   "a": [
-    53.6,
-    53.1
-   ],
-   "b": [
-    53.6,
-    53.5
    ]
   },
   {
