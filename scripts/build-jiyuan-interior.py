@@ -11,22 +11,23 @@ plan=json.loads((root/'buildings/foresight/plan.json').read_text())
 model_scale=plan.get('modelScale',1);floor_height=plan['floorHeight']
 assert math.isclose(floor_height,3*model_scale), 'uniform XYZ scale must include floor heights'
 place=plan['placement']; angle=place['angle']; scale=place['scale']; cs=math.cos(angle); sn=math.sin(angle)
+sx=place.get('xSign',1)  # -1: drawing left stays left when facing the main entrance (no mirroring)
 def world(p):
- u=(p[0]-place['sourceOrigin'][0])*scale;v=(p[1]-place['sourceOrigin'][1])*scale
+ u=(p[0]-place['sourceOrigin'][0])*scale*sx;v=(p[1]-place['sourceOrigin'][1])*scale
  return [round(place['origin'][0]+cs*u+sn*v,7),round(place['origin'][1]+sn*u-cs*v,7)]
 def local(p):return world(p)
 def heading(back):
  # Renderer local +z is the fixture back (wall side); convert a source-pixel direction to that yaw.
- wx=cs*back[0]+sn*back[1];wz=sn*back[0]-cs*back[1];return round(math.atan2(wx,wz),7)
+ wx=cs*back[0]*sx+sn*back[1];wz=sn*back[0]*sx-cs*back[1];return round(math.atan2(wx,wz),7)
 def pixel(p):
  x=(p[0]-place['origin'][0])/scale;z=(p[1]-place['origin'][1])/scale
- return [x*cs+z*sn+place['sourceOrigin'][0],x*sn-z*cs+place['sourceOrigin'][1]]
+ return [(x*cs+z*sn)*sx+place['sourceOrigin'][0],x*sn-z*cs+place['sourceOrigin'][1]]
 def boundary_segment(segment,polygon):
  a,b=segment;return polygon.boundary.distance(Point(pixel([(a[0]+b[0])/2,(a[1]+b[1])/2])))<.2
 
 def rings(poly):return [[local(p) for p in list(poly.exterior.coords)[:-1]]]+[[local(p) for p in list(r.coords)[:-1]] for r in poly.interiors]
 def polygons(g):return [g] if g.geom_type=='Polygon' else [p for p in g.geoms if p.geom_type=='Polygon']
-def triangles(g):return [[world(p) for p in list(t.exterior.coords)[:3]] for t in constrained_delaunay_triangles(g).geoms]
+def triangles(g):return [[world(p) for p in list(t.exterior.coords)[:3]][::sx] for t in constrained_delaunay_triangles(g).geoms]
 def edge_door(poly,at,width=30):
  # Project onto the nearest real boundary so passage cut and label never drift.
  line=poly.boundary;pt=line.interpolate(line.project(Point(at)));dist=line.project(pt);a=line.interpolate(dist-width/2);b=line.interpolate(dist+width/2)

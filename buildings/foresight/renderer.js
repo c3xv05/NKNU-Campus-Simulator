@@ -76,7 +76,7 @@ export function addJiyuanInterior(THREE,parent,campus,terrain,data){
    segment(a,b,f.level+2.24,.60,'frame',.18,f.floor);
    for(const p of[a,b])box(.055,2.24,.21,p[0],f.level+1.12,p[1],'wood',ang,f.floor);
    const m=[(a[0]+b[0])/2,(a[1]+b[1])/2];
-   if(d.kind==='room')label(d.name,m[0]+nx*.13,f.level+2.48,m[1]+nz*.13,ang,Math.min(1,l*.92));
+   if(d.kind==='room'){const o=f.spaces.find(s=>s.id===d.from).center,e=(m[0]-o[0])*nx+(m[1]-o[1])*nz>0?1:-1;label(d.name,m[0]+nx*.13*e,f.level+2.48,m[1]+nz*.13*e,e>0?ang:ang+Math.PI,Math.min(1,l*.92));}
   }
   for(const [a,b]of f.entrances){segment(a,b,f.level+2.24-lift,.6+lift,'frame',.22,f.floor);for(const p of[a,b])box(.10,2.24,.24,p[0],f.level+1.12-lift,p[1],'wood',Math.atan2(a[1]-b[1],b[0]-a[0]),f.floor);}
   // Drawn window bands: sill wall, glazing split into the drawn panes, head wall (up to the roof edge on 5F).

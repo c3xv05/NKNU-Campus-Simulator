@@ -67,7 +67,13 @@ assert clearances['central']>2 and clearances['upper-wing']>2 and clearances['di
 place=plan['placement'];cs=math.cos(place['angle']);sn=math.sin(place['angle'])
 def pixel(p):
  x=(p[0]-place['origin'][0])/place['scale'];z=(p[1]-place['origin'][1])/place['scale']
- return [x*cs+z*sn+place['sourceOrigin'][0],x*sn-z*cs+place['sourceOrigin'][1]]
+ return [(x*cs+z*sn)*place.get('xSign',1)+place['sourceOrigin'][0],x*sn-z*cs+place['sourceOrigin'][1]]
+# Drawing orientation (user 2026-12-23): facing the main entrance, x01-x12 are on the left wing, x13-x24 on the right.
+for f in data['floors']:
+ at={s['id']:s['center'] for s in f['spaces']};a,b=at['lounge'],at['semicircle'];right=lambda p:(p[0]-a[0])*(a[1]-b[1])+(p[1]-a[1])*(b[0]-a[0])
+ for n in plan['groundRoomNumbers']:
+  name=str(int(n)+(f['floor']-2)*100) if f['floor']>1 else str(plan['groundRoomNumbers'][n] or '管理員室')
+  assert (right(at[name])>0)==(int(n)>212),('room on the wrong wing',f['floor'],name)
 for i,f in enumerate(data['floors'][:-1]):
  for stair in f['stairs'][2:]:
   definition=next(s for s in plan['stairs'] if s['id']==stair['id']);x1,y1,x2,y2=definition['box']
