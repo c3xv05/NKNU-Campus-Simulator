@@ -152,3 +152,4 @@
 - 走廊窗寫入 `sills`（`low:true`）、`heads` 與 `windows[].inner`；高度 `INNER_WINDOW=(1.1, 2.25)` 圖面未標，使用者 2026-12-23 確認。
 - 2F（2026-12-23）：圖檔沒有圖層，改由 `sash_windows()` 辨識窗的畫法；對外窗（1F～8F）也依圖上的窗符號擺放（`walls.json` 的 `frames`、`sheet_windows()`）；窗台 0.9 m、窗頂 2.4 m 為模型近似。
 - 3F～8F（2026-12-23）：同一方法；5F、6F 圖面先以柱位校正（`REGISTER`），門弧用 `steady_arcs`。圖上有但辨識不到的牆端與門列在 `DRAWN_WALLS`、`MISSED`、`TURNED`，不是牆的筆劃列在 `LABELS`、`EQUIPMENT`、`LEAF_BLOBS`。
+- 1F 第二次檢視（2026-12-23）：圖上是玻璃、卻被畫成實牆的地方列在 `GLAZED`；郵局外騎樓的擋邊與踏階在 `ARCADE_KERB`、`ARCADE_STEPS`，高度依現有人行道，人行道改高時要一起改。開著的門不可被補牆擋到（`tests/zhili-interior.mjs` 逐門檢查淨寬）。

@@ -41,7 +41,7 @@ export function createPlanSurface(campus,terrain,osm){
   // Stairs first: the slab below a flight must never pull a walker down.
   let best=null,error=Infinity;
   for(const fl of floors){if(y<fl.y-.5||y>fl.y+fl.h+.6)continue;for(const s of fl.stairs){if(!inRect(p,s.rect))continue;for(const t of s.treads)if(inRect(p,t.rect)){const h=fl.y+t.height+ZHILI_CLEARANCE,e=Math.abs(y-h);if(e<.44&&e<error){best=h;error=e;}}}}
-  for(const fl of floors)for(const e of fl.exits)for(const t of e.steps||[])if(inRect(p,t.rect)){const h=fl.y+t.height+ZHILI_CLEARANCE,er=Math.abs(y-h);if(er<.44&&er<error){best=h;error=er;}}
+  for(const fl of floors)for(const e of [{steps:fl.porchSteps},...fl.exits])for(const t of e.steps||[])if(inRect(p,t.rect)){const h=fl.y+t.height+ZHILI_CLEARANCE,er=Math.abs(y-h);if(er<.44&&er<error){best=h;error=er;}}
   if(best!==null)return best;
   // Driveway ramp (B1): the floor slopes from the garage mouth down to the sidewalk-tile pad at the road.
   for(const fl of floors){const r=fl.ramp;if(!r||y<fl.y-.75-Math.max(0,r.drop)||y>fl.y+.9+Math.max(0,-r.drop)||!inRect(p,r.rect))continue;const t=Math.min(1,Math.max(0,(p[1]-r.rect[1])/(r.rect[3]-r.rect[1])));return fl.y+ZHILI_CLEARANCE-r.drop*t;}
@@ -188,6 +188,10 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
    sides=dx>=dz*1.5?{y0:all.y0,y1:all.y1}:dz>=dx*1.5?{x0:all.x0,x1:all.x1}:all,n=Object.values(sides).filter(Boolean).length;
   const outerTop=top>=y+fh-SLAB-.01?y+fh:top;
   if(!fin){rectBox(r,y0,n?outerTop:top,n?'outer':'inner');return;}
+  const back=q=>paintWalls?[q[0]+(all.x0?.03:0),q[1]+(all.y0?.03:0),q[2]-(all.x1?.03:0),q[3]-(all.y1?.03:0)]:q;   // indoor paint skins stop 3 cm short of an outside face, else their edge shows as a white line
+  // 2026-12-23 (user): a pier standing across the facade shows its end cap outside; that cap gets a thin brick face (it used to stay wall-paint white).
+  if(paintWalls)for(const k of Object.keys(all)){if(!all[k]||k in sides)continue;const t=.03,e=.016;   // e: past the 12 mm skirting
+   rectBox(k==='x0'?[r[0]-e,r[1]-e,r[0]+t,r[3]+e]:k==='x1'?[r[2]-t,r[1]-e,r[2]+e,r[3]+e]:k==='y0'?[r[0]-e,r[1]-e,r[2]+e,r[1]+t]:[r[0]-e,r[3]-t,r[2]+e,r[3]+e],y0,outerTop,'outer');}
   let inner=r;
   if(n===1){const k=Object.keys(sides).find(q=>sides[q]),lim=paintWalls?.1:Infinity,   // brick is only the outer 0.1 m, so a column standing into a room shows no brick on its sides
     mx=k==='x0'?r[0]+Math.min(lim,dx/2):r[2]-Math.min(lim,dx/2),my=k==='y0'?r[1]+Math.min(lim,dz/2):r[3]-Math.min(lim,dz/2);
@@ -196,10 +200,10 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
    // inner corners: a brick end that looks into a room gets wall paint (window and entrance reveals stay brick)
    if(paintWalls)for(const side of k[0]==='x'?['y0','y1']:['x0','x1']){const ox=(o[0]+o[2])/2,oy=(o[1]+o[3])/2,p=side==='x0'?[o[0]-.06,oy]:side==='x1'?[o[2]+.06,oy]:side==='y0'?[ox,o[1]-.06]:[ox,o[3]+.06],t=.02,e=.004;
     if(ringDistance(p[0],p[1],ring)>0||wallPieces.some(q=>q!==r&&inRect(p,q))||openings.some(q=>inRect(p,q,.35)))continue;
-    rectBox(side==='x0'?[o[0]-e,o[1],o[0]+t,o[3]]:side==='x1'?[o[2]-t,o[1],o[2]+e,o[3]]:side==='y0'?[o[0],o[1]-e,o[2],o[1]+t]:[o[0],o[3]-t,o[2],o[3]+e],y0,top,'inner');}}
+    rectBox(back(side==='x0'?[o[0]-e,o[1],o[0]+t,o[3]]:side==='x1'?[o[2]-t,o[1],o[2]+e,o[3]]:side==='y0'?[o[0],o[1]-e,o[2],o[1]+t]:[o[0],o[3]-t,o[2],o[3]+e]),y0,top,'inner');}}
   else if(n>1){rectBox(r,y0,outerTop,'outer');
    // a pier or corner post exposed outside on several sides: skin its indoor faces in wall paint
-   const t=.02,e=.004;for(const k of Object.keys(all)){if(all[k])continue;rectBox(k==='x0'?[r[0]-e,r[1],r[0]+t,r[3]]:k==='x1'?[r[2]-t,r[1],r[2]+e,r[3]]:k==='y0'?[r[0],r[1]-e,r[2],r[1]+t]:[r[0],r[3]-t,r[2],r[3]+e],y0,top,'inner');}
+   const t=.02,e=.004;for(const k of Object.keys(all)){if(all[k])continue;rectBox(back(k==='x0'?[r[0]-e,r[1],r[0]+t,r[3]]:k==='x1'?[r[2]-t,r[1],r[2]+e,r[3]]:k==='y0'?[r[0],r[1]-e,r[2],r[1]+t]:[r[0],r[3]-t,r[2],r[3]+e]),y0,top,'inner');}
    return;}
   rectBox(inner,y0,top,'inner');const e=.012;if(skirt)rectBox([inner[0]-e,inner[1]-e,inner[2]+e,inner[3]+e],y,y+fin.skirtingHeight,'skirting');}
  // 2026-12-04 (user): Bio A/B windows whose glass would face the hillside (ground outside above the sill) are built as solid wall.
