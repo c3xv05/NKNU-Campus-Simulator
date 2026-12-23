@@ -22,7 +22,7 @@ KINDS = [  # (keyword, kind) — first match wins
     ('閱覽資料室', 'library'), ('資料室', 'storage'), ('衛保組', 'clinic'), ('資訊室', 'equipment'), ('教務長室', 'principal'),
     # Huanyu / Chemistry building rooms (user 2026-11-30)
     ('系主任辦公室', 'principal'), ('視聽階梯教室', 'lecture'), ('小型教室', 'classroom'),
-    ('實驗室', 'lab'), ('化學實驗', 'lab'), ('光譜儀', 'lab'), ('樣品儀室', 'lab'), ('元素分析', 'lab'), ('教具製作室', 'lab'),
+    ('實驗室', 'lab'), ('化學實驗', 'lab'), ('光譜儀', 'lab'), ('極譜儀室', 'lab'), ('元素分析', 'lab'), ('教具製作室', 'lab'),
     ('系學會室', 'club'), ('副室', 'office'), ('藥品室', 'storage'), ('加工器材室', 'storage'),
     ('水處理室', 'equipment'), ('瓦斯存放室', 'equipment'),
     # Swallow Restaurant / Canteen rooms (2026-11-30)

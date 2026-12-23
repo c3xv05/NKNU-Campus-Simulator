@@ -90,3 +90,7 @@ drive.html / drive.js / drive-world.js stream roadside scenery along routes/<id>
 ## S02/S03 west sidewalk (2026-12-08)
 
 User: the real west sidewalk of 師大路 stops at 映月湖 and never reaches the main gate. data/sidewalk-gaps.js marks road/side/distance stretches with neither sidewalk nor roadside planter (S03 west d>=209, S02 west entire); every sidewalk/planter/terrain/landscape consumer honours it. Never restore that sidewalk. Rebuild only inside `node scripts/sidewalk-gap-window.mjs` (REBUILD_WINDOW accepts JSON rings) with build-sidewalk-plan.py and build-motor-pavement-plan.py.
+
+## Huanyu drawing reread (2026-12-23)
+
+Huanyu (444867694) 1F–3F walls, windows, doors, stairs and toilets are read from its own PDF sheets (scripts/extract-huanyu-walls.py → walls.json → scripts/build-huanyu-interior.py); the drawing decides, as for Zhili. 4F–6F stay a solid volume in the 3F shape with the windows of their own sheets. Stairs are 9 + landing + 9 treads (20 risers of 18 cm). No wall is drawn between 302 and 303: one room. The hall uses its own indoor tiles, never the plaza paving. Lifts, B1 and the 101 seating tiers are not built. Read buildings/huanyu/README.md; tests/huanyu-interior.mjs.
