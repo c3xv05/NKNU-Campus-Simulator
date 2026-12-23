@@ -12,7 +12,6 @@ from functools import lru_cache
 UPPER = ('2F', '3F', '4F', '5F', '6F', '7F', '8F')
 FLOORS = ('B1', '1F', *UPPER)
 STALL_TOP, SCREEN_TOP, TILE_TOP, SILL, HEAD = 2.0, 1.25, 1.5, 1.6, 2.4
-STAIR_Y1 = 58.28   # 乙梯's south wall face on every sheet; the hall used to run on to y58.86, through the 女廁
 DY_1F = .06        # the 1F sheet draws the north block 6 cm further south (its outer north wall stays)
 
 

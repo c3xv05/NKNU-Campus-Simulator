@@ -498,7 +498,7 @@ const tour=createCampusTour({THREE,campus,heightAt:(x,z)=>walkHeight(x,z),overla
 const tutorialAlways=new URLSearchParams(location.search).get('tutorial')==='always';
 const onboarding=createOnboarding({root:document.getElementById('onboarding'),touch:()=>mobile.matches});
 const onboardTrack={x:0,z:0,yaw:0,pitch:0,set:false};
-document.getElementById('helpOpen').onclick=()=>{document.body.classList.remove('hud-open');onboarding.start({force:true});};
+document.getElementById('helpOpen').onclick=()=>{document.body.classList.remove('hud-open');window.campusStoryEvents?.close();onboarding.start({force:true});};
 function startTour(options={}){
  if(!active||tour.active||photoMode.active)return false;
  if(drivingCar||motion.riding||zxBoard.busy()){showToast('請先下車，再開始自動導覽');return false;}
@@ -1129,7 +1129,7 @@ const campusLife=(()=>{
   flyers:flyerSpots.map(p=>({at:p,hours:[11.5,13.5],free:stand,face:Math.atan2(-(p[0]-canteen[0]),-(p[1]-canteen[1]))})),
   milkFrog:{default:'library',spots:{library:[lib[0],lib[1],Math.atan2(-(lib[0]-45),-(lib[1]+57))+Math.PI]}}}});
 })();
-const storyEvents=mountStoryEvents({campus:'yanchao',getState:()=>({x:player.position.x,z:player.position.z,y:player.position.y,hour:dayNight.hour(),mode:drivingCar?'car':motion.riding?'scooter':'walk',blocked:!active||aerial.enabled||tour.active||photoMode.active||document.getElementById('mapDialog').open||!!window.campusDeveloper?.isOpen?.()}),getAnchor:campusLife.anchor,
+const storyEvents=mountStoryEvents({campus:'yanchao',getState:()=>({x:player.position.x,z:player.position.z,y:player.position.y,hour:dayNight.hour(),mode:drivingCar?'car':motion.riding?'scooter':'walk',blocked:!active||onboarding.active||aerial.enabled||tour.active||photoMode.active||document.getElementById('mapDialog').open||!!window.campusDeveloper?.isOpen?.()}),getAnchor:campusLife.anchor,
  onChoice:(id,i)=>{if(id==='YC_29'&&i===1)campusLife.moveMilkFrog(null,.35);}});
 requestAnimationFrame(frame);
 performance.measure('campus-load-ready');

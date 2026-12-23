@@ -187,8 +187,11 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
    out=p=>ringDistance(p[0],p[1],ring)>0&&!(paintWalls&&wallPieces.some(q=>q!==r&&inRect(p,q)));
   // 2026-11-24 (user: red paint inside Zhili): only the two faces across a long thin wall decide where brick goes; its end caps touching the
   // outline used to paint half the partition brick-red. Faces that look indoors always get the off-white wall paint.
+  // 2026-12-23: a short pier block whose end cap is the only outside face (columns beside windows, partitions reaching the facade) gets brick there,
+  // otherwise it stood in the brick facade as a full-height white strip.
   const all={x0:out([r[0]-.15,cy]),x1:out([r[2]+.15,cy]),y0:out([cx,r[1]-.15]),y1:out([cx,r[3]+.15])},dx=r[2]-r[0],dz=r[3]-r[1],
-   sides=dx>=dz*1.5?{y0:all.y0,y1:all.y1}:dz>=dx*1.5?{x0:all.x0,x1:all.x1}:all,n=Object.values(sides).filter(Boolean).length;
+   long=dx>=dz*1.5?{y0:all.y0,y1:all.y1}:dz>=dx*1.5?{x0:all.x0,x1:all.x1}:all,caps=Object.keys(all).filter(k=>all[k]),
+   sides=paintWalls&&caps.length===1&&!long[caps[0]]?{[caps[0]]:true}:long,n=Object.values(sides).filter(Boolean).length;
   const outerTop=top>=y+fh-SLAB-.01?y+fh:top;
   if(!fin){rectBox(r,y0,n?outerTop:top,n?'outer':'inner');return;}
   let inner=r;
@@ -198,12 +201,19 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
    inner=k==='x0'?[mx,r[1],r[2],r[3]]:k==='x1'?[r[0],r[1],mx,r[3]]:k==='y0'?[r[0],my,r[2],r[3]]:[r[0],r[1],r[2],my];rectBox(o,y0,outerTop,'outer');
    // inner corners: a brick end that looks into a room gets wall paint (window and entrance reveals stay brick)
    if(paintWalls)for(const side of k[0]==='x'?['y0','y1']:['x0','x1']){const ox=(o[0]+o[2])/2,oy=(o[1]+o[3])/2,p=side==='x0'?[o[0]-.06,oy]:side==='x1'?[o[2]+.06,oy]:side==='y0'?[ox,o[1]-.06]:[ox,o[3]+.06],t=.02,e=.004;
-    if(ringDistance(p[0],p[1],ring)>0||wallPieces.some(q=>q!==r&&inRect(p,q))||openings.some(q=>inRect(p,q,.35)))continue;
-    rectBox(side==='x0'?[o[0]-e,o[1],o[0]+t,o[3]]:side==='x1'?[o[2]-t,o[1],o[2]+e,o[3]]:side==='y0'?[o[0],o[1]-e,o[2],o[1]+t]:[o[0],o[3]-t,o[2],o[3]+e],y0,top,'inner');}}
+    if(ringDistance(p[0],p[1],ring)>0||wallPieces.some(q=>q!==r&&inRect(p,q))||openings.some(q=>{const h=q[2]-q[0]>=q[3]-q[1],px=h?.35:.15,py=h?.15:.35;return p[0]>=q[0]-px&&p[0]<=q[2]+px&&p[1]>=q[1]-py&&p[1]<=q[3]+py;}))continue;
+    rectBox(side==='x0'?[o[0]-e,o[1],o[0]+t,o[3]]:side==='x1'?[o[2]-t,o[1],o[2]+e,o[3]]:side==='y0'?[o[0],o[1]-e,o[2],o[1]+t]:[o[0],o[3]-t,o[2],o[3]+e],y0,top,'inner');}
+   // a piece running past a corner of the outline: the stretch of its brick face that looks into a room gets wall paint
+   if(paintWalls){const ax=k[0]==='x'?1:0,o1=1-ax,lo=k[1]==='0',f0=lo?r[o1]:r[o1+2],at=v=>{const p=[0,0];p[ax]=v;p[o1]=f0+(lo?-.15:.15);return p;},room=v=>ringDistance(...at(v),ring)===0&&!wallPieces.some(q=>q!==r&&inRect(at(v),q));
+    for(const [v0,dir]of[[r[ax],1],[r[ax+2],-1]]){let len=0;while(len<r[ax+2]-r[ax]&&room(v0+dir*(len+.025)))len+=.05;if(len<.05)continue;
+     const b=[0,0,0,0];b[ax]=Math.min(v0,v0+dir*len);b[ax+2]=Math.max(v0,v0+dir*len);b[o1]=lo?f0-.004:f0-.02;b[o1+2]=lo?f0+.02:f0+.004;rectBox(b,y0,top,'inner');}}}
   else if(n>1){rectBox(r,y0,outerTop,'outer');
    // a pier or corner post exposed outside on several sides: skin its indoor faces in wall paint
    const t=.02,e=.004;for(const k of Object.keys(all)){if(all[k])continue;rectBox(k==='x0'?[r[0]-e,r[1],r[0]+t,r[3]]:k==='x1'?[r[2]-t,r[1],r[2]+e,r[3]]:k==='y0'?[r[0],r[1]-e,r[2],r[1]+t]:[r[0],r[3]-t,r[2],r[3]+e],y0,top,'inner');}
    return;}
+  // corner piers: the remaining outside end of the wall-paint half is brick too (outer 0.1 m)
+  if(paintWalls)for(const k of caps){if(sides[k])continue;const i='x0 y0 x1 y1'.split(' ').indexOf(k),o=i%2,lo=i<2,t=Math.min(.1,(inner[o+2]-inner[o])/2),b=[...inner];inner=[...inner];
+   if(lo){b[o+2]=inner[o]+t;inner[o]+=t;}else{b[o]=inner[o+2]-t;inner[o+2]-=t;}rectBox(b,y0,outerTop,'outer');}
   rectBox(inner,y0,top,'inner');const e=.012;if(skirt)rectBox([inner[0]-e,inner[1]-e,inner[2]+e,inner[3]+e],y,y+fin.skirtingHeight,'skirting');}
  // 2026-12-04 (user): Bio A/B windows whose glass would face the hillside (ground outside above the sill) are built as solid wall.
  const buriedWindows=[BIO_A_OSM,BIO_B_OSM].includes(osm);
@@ -226,6 +236,14 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   if(fin){surface(fl.tileTriangles||fl.slabTriangles,y+.004,paintWalls?surf.floorIndoor:surf.floor,surf.floorRepeat,key+'-tiles-'+fl.label);if(fl.outdoorTriangles)surface(fl.outdoorTriangles,y+.004,surf.floor,surf.floorRepeat,key+'-terrace-tiles-'+fl.label);if(fl.ceilingTriangles)surface(fl.ceilingTriangles,y+(fl.ceilingHeight??fin.ceilingHeight),surf.ceiling,surf.ceilingRepeat,key+'-ceiling-'+fl.label);}
   const wRing=fl.wallOutline||fl.outline;
   for(const w of fl.walls)wall(w,y,wRing,y,y+fh-SLAB,true,fh);
+  // Stairwell lining (user 2026-12-23): a wall stops under the slab, but beside a stair opening there is no slab, so the gap, the brick behind it
+  // and the skirting of the floor above showed as a dark line and a red band. Close it with a painted strip on the wall side of the opening.
+  if(paintWalls)for(const st of fl.stairs){if(st.tiers||!st.divider)continue;const h=st.hole;
+   for(const side of ['x0','x1','y0','y1']){if(side===st.entrance)continue;const ax=side[0]==='y'?0:1,o=1-ax,lo=side[1]==='0';
+    const over=data.floors[data.floors.indexOf(fl)+1]?.walls??[];   // the storey above may stand a few cm off: its skirting is covered on its own face
+    for(const [w,y0] of [...fl.walls.map(w=>[w,y+fh-SLAB-.01]),...over.map(w=>[w,y+fh-.01])]){const face=lo?w[o+2]:w[o],edge=lo?h[o]:h[o+2],in_=lo?face-edge:edge-face;if(in_<-.06||in_>.15||(lo?w[o]:-w[o+2])>(lo?edge:-edge)+.02)continue;
+     const r=[0,0,0,0];r[ax]=Math.max(w[ax]-.02,h[ax]);r[ax+2]=Math.min(w[ax+2]+.02,h[ax+2]);if(r[ax+2]-r[ax]<.06)continue;r[o]=lo?face-.03:face-.02;r[o+2]=lo?face+.02:face+.03;
+     rectBox(r,y0,y+fh+fin.skirtingHeight+.01,'inner');}}}
   for(const d of fl.diagWalls||[])oBox(d.a,d.b,2*d.w,y+(d.bottom??0),y+(d.top??fh-SLAB),d.m||'inner');   // slanted walls, curbs and bay sills/headers: true rotated boxes
   for(const w of fl.sills||[])if(!w.wc)wall(w.rect,y,wRing,w.low?y:y-SLAB,y+w.top,true,fh);   // exterior sills stop at slab bottom (never poke into floor below); low partitions stand on their own floor
   for(const w of fl.heads||[])wall(w.rect,y,wRing,y+w.bottom,y+fh-SLAB,false,fh);

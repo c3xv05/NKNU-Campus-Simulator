@@ -15,6 +15,17 @@ for(const f of d.floors){
   assert(!at(f,(o[0]+o[2])/2,(o[1]+o[3])/2),'landing door '+e.id+' '+f.label);assert(f.lintels.some(l=>(o[0]+o[2])/2>l[0]&&(o[0]+o[2])/2<l[2]&&(o[1]+o[3])/2>l[1]&&(o[1]+o[3])/2<l[3]),'header over '+e.id+' '+f.label);}
  assert(!f.doors.some(q=>q.name==='丙梯'&&q.drawing[0][0]>49),'stair break marks are not doors '+f.label);
 }
+// 乙梯 (user 2026-12-23): its north wall, the short walls beside the bay glass and the corridor corner stand on every floor, none thicker than drawn.
+for(const f of d.floors){const b=f.label==='B1',fail=m=>`乙梯 ${m} ${f.label}`;
+ for(let x=59.4;x<64;x+=.2)assert(Math.abs(thick(f,x,55.22,1)-.145)<.03,fail(`north wall x${x.toFixed(1)}: ${thick(f,x,55.22,1).toFixed(3)}`));
+ for(let y=55.4;y<58.25;y+=.1)for(let x=61;x<65.5;x+=.25)assert(!at(f,x,y),fail(`hall is clear at ${x.toFixed(2)},${y.toFixed(1)}`));
+ // flights start and turn where the drawings put them (first riser / half-landing edge), 26 cm goings
+ const yi=f.stairs.find(s=>s.id==='乙梯');if(yi){const up=yi.treads.filter(t=>t.flight===0),first={B1:61.56,'1F':61.79}[f.label]??61.52;
+  assert(Math.abs(up[0].rect[0]-first)<.02,fail('first riser '+up[0].rect[0]));assert(up.every(t=>Math.abs(t.rect[2]-t.rect[0]-.26)<.005),fail('going'));}
+ if(b){for(let y=55.4;y<58.2;y+=.2)assert(at(f,65.75,y),fail('east wall'));continue;}
+ for(const y of [55.4,55.55,55.7,57.92,58.05,58.2])assert(at(f,65.68,y),fail('wall beside the bay glass y'+y));
+ for(const y of [57.7,57.9,58.1,58.25])assert(at(f,58.72,y),fail('corridor corner y'+y));
+}
 // Walk in, ride to every floor and walk out into a lobby joined to the stairs, for all four cars.
 const surf=createPlanSurface({places:[{osm:ZHILI_OSM}],buildings:[],zhiliInterior:d},{platformHeight:()=>0,height:()=>0},ZHILI_OSM),L=surf.elevators,T=d.transform,W=(x,y)=>[T.a*x-T.b*y+T.tx,T.b*x+T.a*y+T.tz];
 const free=(p,fi,r=.3)=>{const y=surf.floors[fi].y+.08,w=W(...p),h=surf.supportAt(...w,y);return h!==null&&Math.abs(h-y)<.02&&!surf.blocked(...w,r,y);};
