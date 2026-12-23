@@ -1,6 +1,6 @@
 import {jiyuanSupportAt} from './buildings/foresight/surface.js';
 import {zhiliSupportAt,planSurfaces} from './buildings/zhili/interior.js';
-import {corridorSupportAt} from './facilities/campus-corridors/surface.js';
+import {corridorSupportAt,createCampusCorridors} from './facilities/campus-corridors/surface.js';
 import {parkingSupportAt} from './facilities/basketball-parking/surface.js';
 import {passageSupportAt} from './building-passages.js';
 import {courtyardSupportAt} from './facilities/teaching-courtyard/surface.js';
@@ -72,5 +72,6 @@ export function platformHeightAt(x,z,currentY,campus,terrain,network){
 export function groundKindAt(x,z,currentY,campus,terrain,network){
  for(const s of planSurfaces(campus,terrain)){const k=s.groundKind?.(x,z,currentY);if(k)return k;}
  if(campus.zhiliPlatformSupport?.(x,z,currentY)!=null||campus.zhiliCurbCutSupport?.(x,z,currentY)!=null)return'tile';
+ if(createCampusCorridors(campus,terrain,network).asphaltAt(x,z,currentY))return'road';   // plaza south forecourt
  return corridorSupportAt(x,z,currentY,campus,terrain,network)!==null?'tile':null;
 }

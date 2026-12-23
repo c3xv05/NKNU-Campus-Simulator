@@ -99,3 +99,5 @@ if cfg['lowerRetainingWalls']:
      center=centerline.interpolate(centerline.project(mid));vx=center.x-mid.x;vz=center.y-mid.y;l=math.hypot(vx,vz);offset=[vx/l*.03,vz/l*.03]if l else[0,0]
      bio['corridor']['retainingEdges'].append([[round(v[i]+offset[i],7)for i in range(2)]for v in [part.coords[0],part.coords[-1]]])
 c['campusTransitions']=transitions;(root/'data/campus.json').write_text(json.dumps(c,ensure_ascii=False,separators=(',',':'))+'\n');print('Built lower S32 access; drawing-based Bio hall/deck, 12m centred stem, flower plaza and terraced ramp/stairs',round(bio['width'],3),round(bio['stairs']['width'],3))
+# The plaza's south opening (straight walk, forecourt, lawns; user 2026-12-23) replaces the curved S32 ribbon above.
+import sys;subprocess.run([sys.executable,str(root/'scripts/build-plaza-south.py')],check=True)
