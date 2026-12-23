@@ -120,9 +120,9 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
  const isExterior=(r,ring)=>[[r[0]-.15,(r[1]+r[3])/2],[r[2]+.15,(r[1]+r[3])/2],[(r[0]+r[2])/2,r[1]-.15],[(r[0]+r[2])/2,r[3]+.15]].some(([x,y])=>ringDistance(x,y,ring)>0);
  let dimWalls=false;   // the B1 car park level: walls lit by tubes only
  let paintFloor='',paintWalls=false,wallPieces=[],openings=[];   // floors listed in finish.paint use the matt wall paint
- // Brick that ends exactly at the plaza floor (Gauss 1F under the lower plaza) stops 2 cm lower, else its top shows as red hairlines in the paving.
+ // Brick that ends exactly at the plaza floor (Gauss 1F under the lower plaza) stops 12 cm lower, inside the 25 cm slab, else its top shows as red hairlines in the paving, from far away too.
  const plazaFloor=campus.levelLink&&osm===campus.levelLink.to?terrain.platformHeight(campus.places.find(b=>b.osm===campus.levelLink.from)):null;
- function rectBox(r,y0,y1,key){if(key==='outer'&&plazaFloor!==null&&Math.abs(y1-plazaFloor)<.012)y1=plazaFloor-.02;if(y1-y0<=.001)return;if(paintWalls&&key==='inner')key='paintWall';if(dimWalls&&key==='inner')key='innerB1';const [x,z]=f.toWorld((r[0]+r[2])/2,(r[1]+r[3])/2);if(!batches.has(key))batches.set(key,[]);batches.get(key).push({floor:paintFloor,w:r[2]-r[0],h:y1-y0,d:r[3]-r[1],x,y:(y0+y1)/2,z});}
+ function rectBox(r,y0,y1,key){if(key==='outer'&&plazaFloor!==null&&Math.abs(y1-plazaFloor)<.012)y1=plazaFloor-.12;if(y1-y0<=.001)return;if(paintWalls&&key==='inner')key='paintWall';if(dimWalls&&key==='inner')key='innerB1';const [x,z]=f.toWorld((r[0]+r[2])/2,(r[1]+r[3])/2);if(!batches.has(key))batches.set(key,[]);batches.get(key).push({floor:paintFloor,w:r[2]-r[0],h:y1-y0,d:r[3]-r[1],x,y:(y0+y1)/2,z});}
  // Box along a slanted drawing segment a→b (e.g. the glazed bay beside 乙梯): length along, 'across' thick, shifted 'out' along n.
  function oBox(a,b,across,y0,y1,key,n=[0,0],out=0,extend=0){if(y1-y0<=.001)return;if(paintWalls&&key==='inner')key='paintWall';const wa=f.toWorld(a[0]+n[0]*out,a[1]+n[1]*out),wb=f.toWorld(b[0]+n[0]*out,b[1]+n[1]*out),len=Math.hypot(wb[0]-wa[0],wb[1]-wa[1]);if(!batches.has(key))batches.set(key,[]);batches.get(key).push({floor:paintFloor,w:len+extend,h:y1-y0,d:across,x:(wa[0]+wb[0])/2,y:(y0+y1)/2,z:(wa[1]+wb[1])/2,ang:Math.atan2(-(wb[1]-wa[1]),wb[0]-wa[0])});}
  function addAutoDoor(d,y){
