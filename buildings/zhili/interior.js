@@ -43,7 +43,7 @@ export function createPlanSurface(campus,terrain,osm){
   // Stairs first: the slab below a flight must never pull a walker down.
   let best=null,error=Infinity;
   for(const fl of floors){if(y<fl.y-.5||y>fl.y+fl.h+.6)continue;for(const s of fl.stairs){if(!inRect(p,s.rect))continue;for(const t of s.treads)if(inRect(p,t.rect)){const h=fl.y+t.height+ZHILI_CLEARANCE,e=Math.abs(y-h);if(e<.44&&e<error){best=h;error=e;}}}}
-  for(const fl of floors)for(const e of [{steps:fl.porchSteps},...fl.exits])for(const t of e.steps||[])if(inRect(p,t.rect)){const h=fl.y+t.height+ZHILI_CLEARANCE,er=Math.abs(y-h);if(er<.44&&er<error){best=h;error=er;}}
+  for(const fl of floors)for(const e of fl.exits)for(const t of e.steps||[])if(inRect(p,t.rect)){const h=fl.y+t.height+ZHILI_CLEARANCE,er=Math.abs(y-h);if(er<.44&&er<error){best=h;error=er;}}
   if(best!==null)return best;
   // Driveway ramp (B1): the floor slopes from the garage mouth down to the sidewalk-tile pad at the road.
   for(const fl of floors){const r=fl.ramp;if(!r||y<fl.y-.75-Math.max(0,r.drop)||y>fl.y+.9+Math.max(0,-r.drop)||!inRect(p,r.rect))continue;const t=Math.min(1,Math.max(0,(p[1]-r.rect[1])/(r.rect[3]-r.rect[1])));return fl.y+ZHILI_CLEARANCE-r.drop*t;}
@@ -194,7 +194,7 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   const all={x0:out([r[0]-.15,cy]),x1:out([r[2]+.15,cy]),y0:out([cx,r[1]-.15]),y1:out([cx,r[3]+.15])},dx=r[2]-r[0],dz=r[3]-r[1],
    long=dx>=dz*1.5?{y0:all.y0,y1:all.y1}:dz>=dx*1.5?{x0:all.x0,x1:all.x1}:all,caps=Object.keys(all).filter(k=>all[k]),
    sides=paintWalls&&caps.length===1&&!long[caps[0]]?{[caps[0]]:true}:long,n=Object.values(sides).filter(Boolean).length;
-  const outerTop=top>=y+fh-SLAB-.01?y+fh:top;
+  const outerTop=top>=y+fh-SLAB-.01?y+fh-(paintWalls&&y<base-1?.02:0):top;   // basement walls end just under the 1F tiles (the open forecourt runs over them)
   if(!fin){rectBox(r,y0,n?outerTop:top,n?'outer':'inner');return;}
   const back=q=>paintWalls?[q[0]+(all.x0?.03:0),q[1]+(all.y0?.03:0),q[2]-(all.x1?.03:0),q[3]-(all.y1?.03:0)]:q;   // indoor paint skins stop 3 cm short of an outside face, else their edge shows as a white line
   let inner=r;
@@ -444,10 +444,14 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
  const signText=data.signText??(osm===ZHILI_OSM?'致理大樓':null);
  if(data.sign&&signText){const [a,b]=[data.sign.a,data.sign.b],mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2,dx=data.sign.outside[0]-mx,dz=data.sign.outside[1]-mz,l=Math.hypot(dx,dz)||1,ang=Math.atan2(dx/l,dz/l);group.add(plate(signText,mx+dx/l*.32,base+data.sign.level,mz+dz/l*.32,ang,data.sign.width||3.2,'#8e8d80','#f3e3b5'));}
  else if(main&&signText){const [a,b]=main.line,mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2,dx=main.outside[0]-mx,dz=main.outside[1]-mz,l=Math.hypot(dx,dz),ang=Math.atan2(-(b[1]-a[1]),b[0]-a[0]);group.add(plate(signText,mx+dx/l*.32,base+3.05,mz+dz/l*.32,ang,3.2,'#8e8d80','#f3e3b5'));}
+ // Zhili's east forecourt: its floor tiles run on outside the tower and a slanted stair climbs to the sidewalk (drawn as groups; site.walk carries the walker).
+ for(const s of data.site?.paving||[]){const pos=[],uv=[],mat=s.m==='tile'?surf.floorIndoor||surf.floor:new THREE.MeshStandardMaterial({color:s.m==='riser'?0x8f9189:0xcfcdc2,roughness:.9,side:THREE.DoubleSide});
+  for(const t of s.t){const v=t.map(([x,yy,h])=>{const[wx,wz]=f.toWorld(x,yy);return[wx,base+h+.004,wz,x,yy];}),[a,b,c]=v,ny=(b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]);for(const q of ny>=0?[a,b,c]:[a,c,b]){pos.push(q[0],q[1],q[2]);uv.push(q[3]/surf.floorRepeat,q[4]/surf.floorRepeat);}}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();const m=new THREE.Mesh(g,mat);m.name=key+'-forecourt-'+s.m;m.receiveShadow=true;group.add(m);blockers.push(m);}
  // Outdoor site pieces (Swallow loading yard / ramp / 2F back balcony): concrete walk surface and boxes.
- if(data.site?.walk?.length){const pos=[],uv=[];for(const t of data.site.walk){const v=t.map(([x,yy,h])=>{const[wx,wz]=f.toWorld(x,yy);return[wx,base+h+.004,wz];}),[a,b,c]=v,ny=(b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]);for(const q of ny>=0?[a,b,c]:[a,c,b]){pos.push(...q);const d=f.toDrawing(q[0],q[2]);uv.push(d[0]/4,d[1]/4);}}
+ if(data.site?.walk?.length&&!data.site.paving){const pos=[],uv=[];for(const t of data.site.walk){const v=t.map(([x,yy,h])=>{const[wx,wz]=f.toWorld(x,yy);return[wx,base+h+.004,wz];}),[a,b,c]=v,ny=(b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]);for(const q of ny>=0?[a,b,c]:[a,c,b]){pos.push(...q);const d=f.toDrawing(q[0],q[2]);uv.push(d[0]/4,d[1]/4);}}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();const m=new THREE.Mesh(g,surf.garage||mats.outer);m.name=key+'-site-ground';m.receiveShadow=true;group.add(m);blockers.push(m);}
- for(const b of data.site?.boxes||[])rectBox(b.r,base+b.y[0],base+b.y[1],b.m);
+ for(const b of data.site?.boxes||[])if(b.m)rectBox(b.r,base+b.y[0],base+b.y[1],b.m);
  // Painted walls: one merged mesh per floor (camera rays skip the other floors by bounding box) with the paint texture in metres and a slight, fixed shade per wall direction so corners read.
  {const all=batches.get('paintWall')||[];batches.delete('paintWall');for(const label of new Set(all.map(b=>b.floor))){const items=all.filter(b=>b.floor===label),pos=[],uv=[],col=[],idx=[],o=new THREE.Vector3(),e=new THREE.Euler();
   for(const b of items){e.set(0,b.ang??f.angle,0);const h=[b.w/2+.0015,b.h/2,b.d/2+.0015];   // 1.5 mm overlap: no hairline cracks between neighbouring wall pieces
