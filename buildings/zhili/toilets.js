@@ -1,11 +1,11 @@
-// Zhili 2F–8F toilets (user 2026-12-23): rounded fixtures, stall partitions and swinging stall doors, tiled walls and
+// Zhili B1–8F toilets (user 2026-12-23): rounded fixtures, stall partitions and swinging stall doors, tiled walls and
 // floor, mirrors, grab bars and entrance signs. Layout data comes from scripts/zhili_toilets.py (measured on the floor
 // plans); shapes, colours and small fittings are model approximations. Every repeated part is one InstancedMesh for the
-// whole tower, so the seven floors add only a couple of dozen draw calls.
+// whole tower, so all floors add only a couple of dozen draw calls.
 const NORMAL={x0:[1,0],x1:[-1,0],y0:[0,1],y1:[0,-1]};   // a fixture's back side -> the direction it faces (drawing frame)
 export function createToilets(THREE,{group,props,frame:f,emissive=.3}){
  const mat=(color,extra={})=>new THREE.MeshStandardMaterial({color,roughness:.6,emissive:color,emissiveIntensity:emissive,side:THREE.DoubleSide,...extra});
- const mats={ceramic:mat(0xf1f0ea,{roughness:.25}),shade:mat(0xc4c9c7,{roughness:.3}),steel:mat(0x9aa3a5,{roughness:.35,metalness:.25}),stall:mat(0xaab8b1),door:mat(0x8fa39b),counter:mat(0xa89e92,{roughness:.35}),mirror:mat(0xc3d3d6,{roughness:.08}),dark:mat(0x4c5152),paper:mat(0xf7f5ef),bin:mat(0xb7a99a)};
+ const mats={ceramic:mat(0xf1f0ea,{roughness:.25}),shade:mat(0xc4c9c7,{roughness:.3}),rail:mat(0xe3e2dc,{roughness:.3}),steel:mat(0x9aa3a5,{roughness:.35,metalness:.25}),stall:mat(0xaab8b1),door:mat(0x8fa39b),counter:mat(0xa89e92,{roughness:.35}),mirror:mat(0xc3d3d6,{roughness:.08}),dark:mat(0x4c5152),paper:mat(0xf7f5ef),bin:mat(0xb7a99a)};
  const wc=new THREE.Group();wc.name='zhili-toilets';props.add(wc);
  const parts=new Map(),up=new THREE.Vector3(0,1,0);
  const put=(key,geo,m,matrix)=>{if(!parts.has(key))parts.set(key,{geo,mat:m,list:[]});parts.get(key).list.push(matrix);};
@@ -35,8 +35,13 @@ export function createToilets(THREE,{group,props,frame:f,emissive=.3}){
  delete T.basin.bin;
  T.mop={ceramic:merge([box(-.29,.1,0,.29,.5,.05),box(-.29,.1,.45,.29,.5,.5),box(-.29,.1,.05,-.24,.5,.45),box(.24,.1,.05,.29,.5,.45),box(-.29,.1,.02,.29,.2,.48),box(-.22,0,.08,.22,.1,.42)]),dark:merge([at(new THREE.CylinderGeometry(.035,.035,.006,12),0,.204,.25)]),
   steel:merge([rod([0,.82,0],[0,.82,.14],.014),rod([0,.82,.14],[0,.74,.16],.013),rod([-.035,.86,.05],[.035,.86,.05],.01)])};
- T.grab={steel:merge([rod([-.3,.7,.07],[.3,.7,.07],.017),rod([-.3,.7,0],[-.3,.7,.07],.017),rod([.3,.7,0],[.3,.7,.07],.017)])};
- T.loop={steel:merge([rod([0,1.1,0],[0,1.1,.47],.017),rod([0,1.1,.47],[0,.72,.47],.017),rod([0,.72,.47],[0,.72,0],.017)])};
+ // Accessible urinal: hung lower than the others (rim 0.38 m) under its own plate, between two floor-standing handrails.
+ T['urinal-a']=Object.fromEntries(Object.entries(T.urinal).map(([key,g])=>[key,g.clone().translate(0,-.14,0)]));
+ const pipe=(pts,r=.019)=>merge(pts.slice(1).flatMap((p,i)=>[rod(pts[i],p,r),...(i<pts.length-2?[at(new THREE.SphereGeometry(r,10,8),...p)]:[])])),flange=(x,y,z,r)=>at(new THREE.CylinderGeometry(.042,.042,.012,14),x,y,z,[1,1,1],r);
+ T.loop={rail:merge([pipe([[0,1.08,0],[0,1.08,.44],[0,1.05,.5],[0,.98,.53],[0,0,.53]]),pipe([[0,.72,0],[0,.72,.53]]),flange(0,1.08,.006,flat),flange(0,.72,.006,flat),flange(0,.006,.53,[0,0,0])])};
+ // Seat-toilet rail: L-shaped, on the wall / brick partition on both sides (the long leg at 0.7 m, the upright at the front).
+ T.grab=s=>({rail:merge([pipe([[-.3*s,.7,.075],[.27*s,.7,.075],[.3*s,.73,.075],[.3*s,1.3,.075]]),pipe([[-.3*s,.7,0],[-.3*s,.7,.075]]),pipe([[.24*s,.7,0],[.24*s,.7,.075]]),pipe([[.3*s,1.28,0],[.3*s,1.28,.075]]),flange(-.3*s,.7,.006,flat),flange(.24*s,.7,.006,flat),flange(.3*s,1.28,.006,flat)])});
+ T.grabL=T.grab(-1);T.grab=T.grab(1);
  T.bin={bin:merge([at(new THREE.CylinderGeometry(.1,.085,.26,16),0,.13,0)]),dark:merge([at(new THREE.CylinderGeometry(.103,.103,.012,16),0,.266,0)])};
  T.roll={steel:merge([box(-.07,.72,0,.07,.86,.02),box(-.075,.84,0,.075,.86,.13)]),paper:merge([at(new THREE.CylinderGeometry(.052,.052,.1,14),0,.775,.075,[1,1,1],[0,0,Math.PI/2])])};
  T.towel={steel:merge([box(-.14,1.15,0,.14,1.5,.11)]),paper:merge([box(-.09,1.1,.04,.09,1.15,.06)])};
@@ -46,7 +51,10 @@ export function createToilets(THREE,{group,props,frame:f,emissive=.3}){
  const cube=new THREE.BoxGeometry(1,1,1);
  const block=(r,y0,y1,key)=>{const[x,z]=f.toWorld((r[0]+r[2])/2,(r[1]+r[3])/2);put('box-'+key,cube,mats[key],new THREE.Matrix4().compose(new THREE.Vector3(x,(y0+y1)/2,z),new THREE.Quaternion().setFromAxisAngle(up,f.angle),new THREE.Vector3(r[2]-r[0],y1-y0,r[3]-r[1])));};
  const back=(r,face)=>face==='x0'?[r[0],(r[1]+r[3])/2]:face==='x1'?[r[2],(r[1]+r[3])/2]:face==='y0'?[(r[0]+r[2])/2,r[1]]:[(r[0]+r[2])/2,r[3]];
- function fixture(it,y){const r=it.r,n=NORMAL[it.face],wide=it.face[0]==='y',b=back(r,it.face);
+ function fixture(it,y,seats){const r=it.r,n=NORMAL[it.face],wide=it.face[0]==='y',b=back(r,it.face);
+  if(it.wc==='grab'){   // the upright of the L stands at the front of the seat it belongs to
+   const c=q=>[(q.r[0]+q.r[2])/2,(q.r[1]+q.r[3])/2],g=c(it),s=seats.reduce((a,q)=>Math.hypot(c(q)[0]-g[0],c(q)[1]-g[1])<Math.hypot(c(a)[0]-g[0],c(a)[1]-g[1])?q:a),F=NORMAL[s.face];
+   place(n[1]*F[0]-n[0]*F[1]>0?'grab':'grabL',b,n,y);return;}
   if(it.wc!=='vanity'){place(it.wc,b,n,y);if(it.wc==='seat'){const s=wide?[.4,0]:[0,-.42];place('bin',[b[0]+s[0]+n[0]*.14,b[1]+s[1]+n[1]*.14],n,y);}return;}
   block(r,y+.8,y+.85,'counter');
   const front=wide?[r[0],it.face==='y1'?r[1]:r[3]-.03,r[2],it.face==='y1'?r[1]+.03:r[3]]:[it.face==='x0'?r[2]-.03:r[0],r[1],it.face==='x0'?r[2]:r[0]+.03,r[3]];
@@ -82,13 +90,11 @@ export function createToilets(THREE,{group,props,frame:f,emissive=.3}){
  const doors=[];
  function door(d,y){const A=f.toWorld(...d.a),B=f.toWorld(...d.b),O=f.toWorld(d.a[0]+d.out[0],d.a[1]+d.out[1]),L=Math.hypot(B[0]-A[0],B[1]-A[1]),u=[(B[0]-A[0])/L,(B[1]-A[1])/L],o=[O[0]-A[0],O[1]-A[1]];
   doors.push({A,u,o,L:L-.012,y,mid:[(A[0]+B[0])/2,(A[1]+B[1])/2],locked:d.locked,rest:d.locked?0:.14,angle:d.locked?0:.14});}
- function addFloor(fl,y){for(const it of fl.furniture)if(it.wc)fixture(it,y);for(const s of fl.sills)if(s.wc)panel(s,y);const t=fl.toilets;tiles(t,y);for(const s of t.signs)sign(s,y);for(const d of t.doors)door(d,y);
-  // waste bins and paper holders in the squat stalls, towel boxes beside the basins (approximations)
-  for(const it of fl.furniture){if(it.wc!=='squat')continue;const r=it.r;if(it.face==='x0'){const s=r[1]<7?-1:1,wall=r[1]<7?4.52:10.71;place('roll',[r[2]+.36,r[1]+.15],[-1,0],y);place('bin',[r[2]+.2,wall-s*.14],[0,1],y);}
-   else{const west=r[0]<61;place('roll',[west?58.79:64.55,r[3]-.1],west?[1,0]:[-1,0],y);place('bin',[west?58.92:64.42,r[1]+.12],[0,1],y);}}}
+ function addFloor(fl,y){const seats=fl.furniture.filter(q=>q.wc==='seat');for(const it of fl.furniture)if(it.wc)fixture(it,y,seats);for(const s of fl.sills)if(s.wc)panel(s,y);const t=fl.toilets;tiles(t,y);for(const s of t.signs)sign(s,y);for(const d of t.doors)door(d,y);
+  for(const[k,p,n]of t.fittings)place(k,p,n,y);}   // paper boxes and bins of the squat stalls (approximations)
  function finish(host){
-  // Nothing in here shows from outside or from the rest of the tower: draw it only near one of the two blocks (or in the developer floor cut).
-  if(host){wc.visible=false;host.onBeforeRender=(r,sc,cam)=>{const p=f.toDrawing(cam.position.x,cam.position.z);wc.visible=Boolean(host.userData.floorCutOriginal)||[[38.8,7.6],[61.7,61.2]].some(b=>Math.hypot(p[0]-b[0],p[1]-b[1])<22);};}
+  // Nothing in here shows from outside or from the rest of the tower: draw it only near one of the blocks (or in the developer floor cut).
+  if(host){wc.visible=false;host.onBeforeRender=(r,sc,cam)=>{const p=f.toDrawing(cam.position.x,cam.position.z);wc.visible=Boolean(host.userData.floorCutOriginal)||[[38.8,7.6],[61.7,61.2],[24,51],[4,18]].some(b=>Math.hypot(p[0]-b[0],p[1]-b[1])<22);};}
   for(const[key,p]of parts){const m=new THREE.InstancedMesh(p.geo,p.mat,p.list.length);m.name='zhili-wc-'+key;p.list.forEach((q,i)=>m.setMatrixAt(i,q));m.computeBoundingSphere();wc.add(m);}
   const sheet=(pos,uv,mt,name)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();const m=new THREE.Mesh(g,mt);m.name=name;wc.add(m);};
   sheet(wp,wu,wallMat,'zhili-wc-wall-tiles');sheet(fp,fu,floorMat,'zhili-wc-floor-tiles');
