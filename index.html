@@ -75,7 +75,9 @@ import {mountMobileHud} from './mobile-hud.js';
 import {mountActionPad} from './action-pad.js';
 import {mountViewControls,loadFollow,easeAngle} from './view-controls.js';
 import {createScooter} from './scooter.js';
-import {createGarageCars} from './vehicles/garage-cars.js';
+import {createGarageCars,SCHOOL_BUS} from './vehicles/garage-cars.js';
+import {busDoorForward} from './vehicles/school-bus.js';
+import {gaussBusBay} from './facilities/gauss-stop/renderer.js';
 import {createZxBoarding,ZX_SEAT} from './vehicles/zx/zx-boarding.js';
 import {createLakeGarage,LAKE_GARAGE_CUT} from './vehicles/lake-garage.js';
 import {createCockpit} from './drive-cockpit.js';
@@ -323,7 +325,7 @@ const player=new THREE.Group();scene.add(player);const avatar=createAvatar(THREE
 const {body,head,backpack}=avatar;const initialGate=roadNetwork.nearest(-279,512,true),initialX=initialGate.segment.a.x+initialGate.segment.dx*initialGate.t,initialZ=initialGate.segment.a.z+initialGate.segment.dz*initialGate.t;player.position.set(initialX,walkHeight(initialX,initialZ),initialZ);
 const scooter=createScooter(THREE);scooter.scale.setScalar(.62);player.add(scooter);
 const garageCars=createGarageCars(THREE,scene,campus,terrain);
-garageCars.spawnCampusBus(-254,walkHeight(-254,507),507,Math.PI);
+{const b=siteDetails.gaussStop?.reader&&gaussBusBay(siteDetails.gaussStop,walkHeight,{doorForward:busDoorForward(SCHOOL_BUS),width:SCHOOL_BUS.wid});if(b)garageCars.spawnCampusBus(b.x,b.y,b.z,b.yaw,b.pitch);}   // waits at the Gauss stop (user 2026-12-23)
 const lakeGarage=createLakeGarage(THREE,scene,{walkHeight,garageCars,isDeveloper,canUseLimited,toast:(text,ms)=>showToast(text,ms)});cameraObstacles.push(...lakeGarage.blockers);
 let drivingCar=null,nearCar=null;
 const motion={riding:false,speed:0,heading:0,air:false,vy:0};
@@ -334,7 +336,7 @@ function toggleRun(){if(!active||aerial.enabled)return;stamina.toggle=!stamina.t
 function setRunToggle(on){stamina.toggle=on;actionPad.setRun(on);}
 function jump(){if(!active||aerial.enabled||motion.air||drivingCar||document.getElementById('mapDialog').open||window.campusDeveloper?.isOpen?.())return;motion.air=true;motion.vy=motion.riding?5.5:6.5;}
 const destinations=findDestinations(campus,roadNetwork);
-const buildingDestinations=findBuildingDestinations(campus,roadNetwork,buildingProfiles,destinations,(x,z)=>siteDetails.blocked(x,z,.8,walkHeight(x,z)));
+const buildingDestinations=findBuildingDestinations(campus,roadNetwork,buildingProfiles,destinations,(x,z)=>siteDetails.blocked(x,z,.8,walkHeight(x,z))||garageCars.blocked(x,z,.8,walkHeight(x,z)));
 function refreshDeveloperTravel(){const section=document.getElementById('developerTravel'),list=document.getElementById('developerTravelList');list.replaceChildren();section.hidden=!isDeveloper();if(!isDeveloper())return;for(const place of buildingDestinations){if(destinations.some(p=>p.id===place.id))continue;const button=document.createElement('button');button.type='button';button.dataset.travel=place.id;button.textContent=place.label;list.append(button);}}
 window.addEventListener('campus-developer-auth',refreshDeveloperTravel);refreshDeveloperTravel();
 let toastUntil=0;
@@ -404,7 +406,7 @@ function enterCar(car){
 }
 function exitCar(){
  if(!drivingCar)return;
- const car=drivingCar;car.mesh.userData.headMat.emissiveIntensity=.4;car.mesh.rotation.x=0;car.mesh.visible=true;car.steerSmooth=0;
+ const car=drivingCar;car.mesh.userData.headMat.emissiveIntensity=.4;if(!car.spec.bus)car.mesh.rotation.x=0;car.mesh.visible=true;car.steerSmooth=0;
  disposeCarCockpit();steeringWheel.setVisible(false);
  drivingCar=null;motion.speed=0;clearInput();
  const lx=-Math.cos(car.yaw),lz=Math.sin(car.yaw),bx=Math.sin(car.yaw),bz=Math.cos(car.yaw);
@@ -975,7 +977,7 @@ function frame(now){
    if(Math.hypot(move.dx,move.dz)>0)movePlayer(move.dx,move.dz,.95);
    player.rotation.y=motion.heading;
    drivingCar.x=player.position.x;drivingCar.y=player.position.y;drivingCar.z=player.position.z;drivingCar.yaw=motion.heading;
-   drivingCar.mesh.position.set(drivingCar.x,drivingCar.y,drivingCar.z);drivingCar.mesh.rotation.y=motion.heading;
+   drivingCar.mesh.position.set(drivingCar.x,drivingCar.y,drivingCar.z);drivingCar.mesh.rotation.order='YXZ';drivingCar.mesh.rotation.y=motion.heading;
    const carGround=(x,z)=>lakeGarage.supportAt(x,z,drivingCar.y)??(lakeGarage.inside(drivingCar.x,drivingCar.z,drivingCar.y)?drivingCar.y:walkHeight(x,z));
    const front=carGround(drivingCar.x-Math.sin(motion.heading)*1.8,drivingCar.z-Math.cos(motion.heading)*1.8);
    const back=carGround(drivingCar.x+Math.sin(motion.heading)*1.8,drivingCar.z+Math.cos(motion.heading)*1.8);
