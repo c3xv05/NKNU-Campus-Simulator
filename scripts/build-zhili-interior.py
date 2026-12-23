@@ -324,19 +324,24 @@ def fine_rects(mask):
     return out
 def ring_coords(P): return [[round(x, 3), round(y, 3)] for x, y in list(P.exterior.coords)[:-1]]
 
-def stair_layout(rect, entrance):
+# 乙梯 flights as drawn (user 2026-12-23): x of the first riser per floor and the going; eleven goings later the half landing begins.
+YI_FLIGHT = {'B': (61.56, .26), '1': (61.79, .26), 'up': (61.52, .261)}
+
+
+def stair_layout(rect, entrance, first=None):
     x0, y0, x1, y1 = rect; along_x = entrance in ('x0', 'x1')
     L = (x1 - x0) if along_x else (y1 - y0); Wd = (y1 - y0) if along_x else (x1 - x0)
     per = 11; h = FLOOR_H / (2 * per)
-    land = max(.9, min(1.4, (L - per * .26) / 2)); run = (L - 2 * land) / per
+    land = max(.9, min(1.4, (L - per * .26) / 2)); run = (L - 2 * land) / per; start = land
+    if first: start = first[0] - x0; run = first[1]; land = L - start - per * run   # entrance 'x0' only
     def r(a0, a1, b0, b1):
         if along_x:
             ax = (x0 + a0, x0 + a1) if entrance == 'x0' else (x1 - a1, x1 - a0); return [ax[0], y0 + b0, ax[1], y0 + b1]
         ay = (y0 + a0, y0 + a1) if entrance == 'y0' else (y1 - a1, y1 - a0); return [x0 + b0, ay[0], x0 + b1, ay[1]]
-    treads = [{'rect': r(land + i * run, land + (i + 1) * run, 0, Wd / 2), 'height': round((i + 1) * h, 4), 'flight': 0} for i in range(per)]
+    treads = [{'rect': r(start + i * run, start + (i + 1) * run, 0, Wd / 2), 'height': round((i + 1) * h, 4), 'flight': 0} for i in range(per)]
     treads.append({'rect': r(L - land, L, 0, Wd), 'height': round(per * h, 4), 'flight': -1})
     treads += [{'rect': r(L - land - (i + 1) * run, L - land - i * run, Wd / 2, Wd), 'height': round((per + 1 + i) * h, 4), 'flight': 1} for i in range(per)]
-    return treads, r(land, L, 0, Wd), run, land, r(land, L - land, Wd / 2 - .06, Wd / 2 + .06)
+    return treads, r(start, L, 0, Wd), run, land, r(start, L - land, Wd / 2 - .06, Wd / 2 + .06)
 
 plans = {f['key']: f for f in plan['floors']}
 import importlib.util as _ilu
@@ -666,9 +671,8 @@ for k in ALL_FLOORS:
             if s['name'] in CORE_STAIR: rect = list(CORE_STAIR[s['name']]['B' if k == 'B' else '1'])
             elif k == '1': rect = fit_hall(TYPICAL[s['name']], ink)
             elif k != 'B': rect = list(next(st_['rect'] for st_ in stairs_by_floor['1'] if st_['id'] == s['name']))
-            treads, hole, run, land, divider = stair_layout(rect, STAIR[s['name']]['entrance'])
             if k != 'B' and s['name'] == '乙梯': rect = [rect[0], rect[1], min(rect[2], 65.72), rect[3]]   # east end on the bay's side walls
-            treads, hole, run, land, divider = stair_layout(rect, STAIR[s['name']]['entrance'])
+            treads, hole, run, land, divider = stair_layout(rect, STAIR[s['name']]['entrance'], YI_FLIGHT.get(k, YI_FLIGHT['up']) if s['name'] == '乙梯' else None)
             extra = []
             bay_landing = None
             if k != 'B' and s['name'] == '乙梯':
