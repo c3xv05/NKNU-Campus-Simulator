@@ -46,9 +46,9 @@ export function addJiyuanInterior(THREE,parent,campus,terrain,data){
    // Steel cabinet: two metal doors with louvres at the top and bottom.
    if(v.type==='locker'){const[w,d]=v.size;put(w,1.74,d-.03,0,.93,.015,'locker');put(w-.04,.06,d-.08,0,.03,.02,'dark');
     for(const s of[-1,1]){put(w/2-.01,1.7,.02,s*w/4,.93,-d/2+.012,'locker');for(const y of[.3,.35,.4,1.5,1.55,1.6])put(w/2-.14,.014,.012,s*w/4,y,-d/2-.002,'steel');put(.016,.14,.025,s*.04,1,-d/2-.01,'dark');}put(.008,1.7,.024,0,.93,-d/2+.012,'dark');}
-   if(v.type==='bunk'){const[w,d]=v.size;for(const sx of[-1,1])for(const sz of[-1,1])put(.05,1.95,.05,sx*(w/2-.025),.975,sz*(d/2-.025),'bedframe');
-    for(const y of[.36,1.46]){put(w-.02,.08,d-.02,0,y,0,'bedframe');put(w-.1,.1,d-.1,0,y+.09,0,'mattress');put(.32,.09,d-.35,-w/2+.27,y+.18,0,'mattress');put(w*.52,.05,d-.12,w*.17,y+.16,0,'quilt');}
-    for(const y of[1.68,1.88]){put(w,.035,.035,0,y,d/2-.025,'bedframe');put(w*.68,.035,.035,-(v.ladder||1)*w*.16,y,-d/2+.025,'bedframe');for(const s of[-1,1])put(.035,.035,d,s*(w/2-.025),y,0,'bedframe');}
+   if(v.type==='bunk'){const[w,d]=v.size;for(const sx of[-1,1])for(const sz of[-1,1])put(.03,1.95,.03,sx*(w/2-.015),.975,sz*(d/2-.015),'bedframe');
+    for(const y of[.36,1.46]){put(w-.02,.08,d-.02,0,y,0,'bedframe');put(w-.06,.1,d-.06,0,y+.09,0,'mattress');put(.32,.09,d-.35,-w/2+.27,y+.18,0,'mattress');put(w*.52,.05,d-.12,w*.17,y+.16,0,'quilt');}
+    for(const y of[1.68,1.88]){put(w,.03,.03,0,y,d/2-.015,'bedframe');put(w*.68,.03,.03,-(v.ladder||1)*w*.16,y,-d/2+.015,'bedframe');for(const s of[-1,1])put(.03,.03,d,s*(w/2-.015),y,0,'bedframe');}
     const e=v.ladder||1;for(let k=0;k<5;k++)put(.34,.03,.03,e*(w/2-.22),.3+k*.27,-d/2+.012,'bedframe');put(.03,1.5,.03,e*(w/2-.4),.75,-d/2+.012,'bedframe');}
   }
   if(desks.length){const name='jiyuan-desks-'+f.floor;meshTriangles(desks.flatMap(v=>v.triangles),f.level+.75,f.level+.71,'desk',name,props);prisms(desks.map(v=>v.ring),f.level+.71,f.level+.75,'desk',name+'-edge',props);}
