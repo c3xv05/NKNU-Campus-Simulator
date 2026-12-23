@@ -94,11 +94,11 @@ for i,f in enumerate(data['floors'][:-1]):
    assert wall.buffer(.002).covers(shell),'outside wall must be continuous'
    assert len(stair['treads'])==19 and stair['solidDrop']>0
 assert len(data['floors'][0]['closedDoors'])==4
-# Trial furniture (user 2026-12-23): only 2F rooms 206 and 210, four seats at one window desk, two bunks, two wardrobes.
+# Trial furniture (user 2026-12-23): only 2F rooms 206 and 211, four seats at one window desk, two bunks, two wardrobes.
 for f in data['floors']:
  rooms={}
  for v in f['furniture']:rooms.setdefault(v['space'],[]).append(v['type']);assert Polygon(v['ring']).difference(Polygon(next(s for s in f['spaces'] if s['id']==v['space'])['ring'])).area<1e-6
- assert set(rooms)=={1:{'semicircle'},2:{'206','210'}}.get(f['floor'],set())
+ assert set(rooms)=={1:{'semicircle'},2:{'206','211'}}.get(f['floor'],set())
  for n in set(rooms)-{'semicircle'}:assert {t:rooms[n].count(t) for t in rooms[n]}=={'desk':1,'chair':4,'bunk':2,'wardrobe':2}
 assert len(data['floors'][0]['entrances'])==1,'only the main lobby is an exterior entrance'
 path=root/'buildings/foresight/interior.json';before=path.read_bytes();subprocess.run(['python',str(root/'scripts/build-jiyuan-interior.py')],check=True);assert before==path.read_bytes()

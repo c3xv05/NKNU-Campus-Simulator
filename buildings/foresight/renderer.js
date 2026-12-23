@@ -41,8 +41,8 @@ export function addJiyuanInterior(THREE,parent,campus,terrain,data){
     for(const s of[-1,1]){put(w/2-.012,1.72,.022,s*w/4,.93,-d/2+.012,'mattress');put(.018,.2,.025,s*.045,.98,-d/2-.01,'steel');}}
    if(v.type==='bunk'){const[w,d]=v.size;for(const sx of[-1,1])for(const sz of[-1,1])put(.05,1.95,.05,sx*(w/2-.025),.975,sz*(d/2-.025),'bedframe');
     for(const y of[.36,1.46]){put(w-.02,.08,d-.02,0,y,0,'bedframe');put(w-.1,.1,d-.1,0,y+.09,0,'mattress');put(.32,.09,d-.35,-w/2+.27,y+.18,0,'mattress');put(w*.52,.05,d-.12,w*.17,y+.16,0,'quilt');}
-    for(const y of[1.68,1.88]){put(w,.035,.035,0,y,d/2-.025,'bedframe');put(w*.68,.035,.035,-w*.16,y,-d/2+.025,'bedframe');for(const s of[-1,1])put(.035,.035,d,s*(w/2-.025),y,0,'bedframe');}
-    for(let k=0;k<5;k++)put(.34,.03,.03,w/2-.22,.3+k*.27,-d/2+.012,'bedframe');put(.03,1.5,.03,w/2-.4,.75,-d/2+.012,'bedframe');}
+    for(const y of[1.68,1.88]){put(w,.035,.035,0,y,d/2-.025,'bedframe');put(w*.68,.035,.035,-(v.ladder||1)*w*.16,y,-d/2+.025,'bedframe');for(const s of[-1,1])put(.035,.035,d,s*(w/2-.025),y,0,'bedframe');}
+    const e=v.ladder||1;for(let k=0;k<5;k++)put(.34,.03,.03,e*(w/2-.22),.3+k*.27,-d/2+.012,'bedframe');put(.03,1.5,.03,e*(w/2-.4),.75,-d/2+.012,'bedframe');}
   }
  }
  // The foundation follows the actual shell; no concrete plinth is added outside it.
