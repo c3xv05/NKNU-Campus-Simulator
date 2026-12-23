@@ -37,9 +37,12 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
     else if(bc>=ca){const m=mid(b,c);pushSubdividedTri(a,b,m,type,maxEdge);pushSubdividedTri(a,m,c,type,maxEdge);}
     else{const m=mid(c,a);pushSubdividedTri(a,b,m,type,maxEdge);pushSubdividedTri(m,b,c,type,maxEdge);}
   }
-  function concretePolygon(points){let pieces=[points.map(([x,z])=>[x,0,z])];for(const a of campusSiteLayout.levelAreas)pieces=pieces.flatMap(p=>subtract(p,a.ring));const w=Math.min(...points.map(p=>p[0])),e=Math.max(...points.map(p=>p[0])),n=Math.min(...points.map(p=>p[1])),s=Math.max(...points.map(p=>p[1]));for(const a of elevatedCuts)if(a.w<=e&&a.e>=w&&a.n<=s&&a.s>=n)pieces=pieces.flatMap(p=>subtract(p,a.points));for(const piece of pieces){const ring=piece.map(([x,,z])=>[x,z]);footprints.push(ring);pathFootprints.push(ring);for(let i=1;i<ring.length-1;i++)for(const p of [ring[0],ring[i],ring[i+1]])batches.concrete.push(...vertex(...p,'concrete'));}}
+  function concretePolygon(points){let pieces=[points.map(([x,z])=>[x,0,z])];if(mouthCut&&points.some(([x,z])=>x>mouthBox[0]&&x<mouthBox[1]&&z>mouthBox[2]&&z<mouthBox[3]))pieces=pieces.flatMap(p=>subtract(p,mouthCut));for(const a of campusSiteLayout.levelAreas)pieces=pieces.flatMap(p=>subtract(p,a.ring));const w=Math.min(...points.map(p=>p[0])),e=Math.max(...points.map(p=>p[0])),n=Math.min(...points.map(p=>p[1])),s=Math.max(...points.map(p=>p[1]));for(const a of elevatedCuts)if(a.w<=e&&a.e>=w&&a.n<=s&&a.s>=n)pieces=pieces.flatMap(p=>subtract(p,a.points));for(const piece of pieces){const ring=piece.map(([x,,z])=>[x,z]);footprints.push(ring);pathFootprints.push(ring);for(let i=1;i<ring.length-1;i++)for(const p of [ring[0],ring[i],ring[i+1]])batches.concrete.push(...vertex(...p,'concrete'));}}
+  const mouthCut=campus?.courtyard?.southAccess?.mouthCut,mouthBox=mouthCut&&[Math.min(...mouthCut.map(p=>p[0]))-30,Math.max(...mouthCut.map(p=>p[0]))+30,Math.min(...mouthCut.map(p=>p[1]))-2,Math.max(...mouthCut.map(p=>p[1]))+2];
   function paintPolygon(ring,type,excludeOsm=currentRoute?.osm){
-    const pieces=excludeOsm===null?[ring]:pavement.clip(ring,excludeOsm);
+    let pieces=excludeOsm===null?[ring]:pavement.clip(ring,excludeOsm);
+    // Plaza south forecourt (facilities/plaza-south): the kerb-side edge line opens at the mouth.
+    if(mouthCut&&ring.some(([x,z])=>x>mouthBox[0]&&x<mouthBox[1]&&z>mouthBox[2]&&z<mouthBox[3]))pieces=pieces.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),mouthCut).map(q=>q.map(([x,,z])=>[x,z])));
     for(const piece of pieces)for(let i=1;i<piece.length-1;i++)pushSubdividedTri(piece[0],piece[i],piece[i+1],type);
   }
   function quad(points,type,excludeOsm=currentRoute?.osm){
@@ -62,7 +65,7 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
     const nx=-dz/l,nz=dx/l,plus=network.nearest(mx+nx,mz+nz),minus=network.nearest(mx-nx,mz-nz),sign=(plus?.d||0)>(minus?.d||0)?1:-1;
     const outer=p=>[p[0]+nx*sign*.85,p[1]+nz*sign*.85],oa=outer(a),ob=outer(b);
     const polygon=[a,b,ob,oa];
-    let shoulderPieces=pavement.clip(polygon,undefined,true);if(campus?.courtParking?.entrance&&ringDistance(mx,mz,campus.courtParking.entrance.ring)<2)for(const cut of campus.courtParking.entrance.groundCuts)shoulderPieces=shoulderPieces.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),cut).map(q=>q.map(([x,,z])=>[x,z])));for(const piece of shoulderPieces)for(let i=1;i<piece.length-1;i++)for(const [x,z] of [piece[0],piece[i],piece[i+1]]){
+    let shoulderPieces=pavement.clip(polygon,undefined,true);for(const a of campus?.campusTransitions||[])if(a.surface==='asphalt')for(const cut of [...a.footprints,...(mouthCut?[mouthCut]:[])])shoulderPieces=shoulderPieces.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),cut).map(q=>q.map(([x,,z])=>[x,z])));if(campus?.courtParking?.entrance&&ringDistance(mx,mz,campus.courtParking.entrance.ring)<2)for(const cut of campus.courtParking.entrance.groundCuts)shoulderPieces=shoulderPieces.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),cut).map(q=>q.map(([x,,z])=>[x,z])));for(const piece of shoulderPieces)for(let i=1;i<piece.length-1;i++)for(const [x,z] of [piece[0],piece[i],piece[i+1]]){
       const t=Math.max(0,Math.min(1,((x-a[0])*nx*sign+(z-a[1])*nz*sign)/.85));
       const y=(network.surfaceHeight(x,z)+.005)*(1-t)+(groundHeight(x,z)+.015)*t;
       batches.earth.push(x,y,z);

@@ -701,7 +701,7 @@ campus.roads.filter(r=>r.width<=2.5).forEach(({line,width})=>{overviewCtx.beginP
 for(const rings of sidewalkPlan.regions)fillArea(overviewCtx,{ring:rings[0],holes:rings.slice(1)},'#e5e5dd');
 for(const ring of siteDetails.roadsidePlanters?.pieces||[])fillArea(overviewCtx,{ring},'#6f9a4f');
 for(const rings of motorPavementPlan.regions)fillArea(overviewCtx,{ring:rings[0],holes:rings.slice(1)},'#52595a');
-for(const a of [...(campus.campusTransitions||[]),campus.bioConnection.corridor].filter(Boolean))for(const [ring,...holes] of a.regions)fillArea(overviewCtx,{ring,holes},'#ecebe0');
+for(const a of [...(campus.campusTransitions||[]),campus.bioConnection.corridor].filter(Boolean))for(const [ring,...holes] of a.regions)fillArea(overviewCtx,{ring,holes},a.surface==='asphalt'?'#52595a':'#ecebe0');
 if(campus.courtyard)fillArea(overviewCtx,campus.courtyard,'#d5cebc');
 for(const [ring,...holes] of campus.courtyard?.floorRegions?.upper||[])fillArea(overviewCtx,{ring,holes},'#ecebe0');
 if(campus.huanyuAccess){fillArea(overviewCtx,campus.huanyuAccess,'#d5cebc');fillArea(overviewCtx,campus.huanyuAccess.ramp,'#d5cebc');}

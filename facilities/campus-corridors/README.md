@@ -84,3 +84,7 @@ CAMPUS_TEST_URL=http://127.0.0.1:8132/ THREE_MODULE_PATH=/tmp/three.module.js py
 來源buildings/bio-a、bio-b/building.json保留beforeSouthAlignment及原platformAnchor，避免平移導致樓層高程漂移。campus-corridors/layout.json的southAlignment記錄偏移、對齊目標及道路軸；build-campus-corridors依該軸推導坡口方向，向陽路東梯／梯腳鋪面跟隨新接點重建，保留矩形下層樓梯、露天上層與B端等寬通廊。原共用地形融合依新建物基座、通廊及坡口重新計算；白磚、車道裁切、植栽避讓同步重建，原始高程與道路坡度不動。
 
 重建時白磚差集出現零面積LineString，build-sidewalk-plan僅接收Polygon以消除無面積邊線，不刪除有效鋪面。依campus-corridors/README既有生成鏈重建。
+
+## 2026-12-23：S32 入口改為直線步道＋柏油前庭
+
+取代原本沿舊步道彎曲的坡道，見 `facilities/plaza-south/README.md`。`courtyard-s32*` 共用同一條高度曲線。
