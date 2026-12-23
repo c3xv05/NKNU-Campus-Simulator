@@ -100,7 +100,7 @@ for(const f of d.floors)for(const q of f.sills)if(q.top<2.0&&q.rect[0]>20&&q.rec
  for(const [x,y]of[[29.84,15.74],[40.41,64.35],[59.15,27.45],[59.15,29.12]])assert(hit(f.doorPosts,x,y),'drawn door post at '+x);
  for(const [x,y]of[[26.4,55.4],[26.4,57.6],[21.5,55.2]])assert(at(x,y),'drawn column at '+x+','+y);
  assert(!mids.some(m=>m[0]>8.7&&m[0]<16&&Math.abs(m[1]-46.4)<.3),'no door frame left inside 全家超商B區');
- for(const [x,y]of[[61.28,21],[61.28,25],[61.35,26.2],[61.35,28],[61.35,30]])assert(f.furniture.some(q=>q.room==='騎樓'&&hit([q.r],x,y)&&q.y[0]===0),'arcade edge is closed up to the sidewalk at '+x+','+y);
+ for(const [x,y]of[[61.28,21],[61.28,25]])assert(f.furniture.some(q=>q.room==='騎樓'&&hit([q.r],x,y)&&q.y[0]===0),'arcade edge is closed up to the sidewalk at '+x+','+y);
  // no wall may stand in an open doorway (6F 611 and 8F 811 were half blocked)
  for(const g of d.floors)for(const q of g.doors){if(!q.drawing)continue;const[a,b]=q.drawing,ax=Math.abs(a[0]-b[0])>Math.abs(a[1]-b[1])?0:1,o=1-ax,c=(a[o]+b[o])/2,l=Math.min(a[ax],b[ax]),h=Math.max(a[ax],b[ax]);
   if(g.doorLeaves.some(r=>r[ax]<h&&r[ax+2]>l&&r[o]-.05<c&&r[o+2]+.05>c))continue;let best=0,run=0;for(let t=l;t<=h;t+=.02){const w=[...g.walls,...g.blockOnly].some(r=>r[ax]<=t&&t<=r[ax+2]&&r[o]<=c&&c<=r[o+2]);run=w?0:run+.02;best=Math.max(best,run);}
@@ -140,4 +140,16 @@ for(const f of d.floors)for(const q of f.sills)if(q.top<2.0&&q.rect[0]>20&&q.rec
   if(fl.label!=='B1')assert(fl.stairs.filter(s=>s.id==='乙梯').every(s=>s.rect[3]<=58.3),'乙梯 stays out of the 女廁 '+fl.label);}
  // The neighbouring classrooms keep their own doors beside the north 男廁.
  for(const [f,n] of [['1F','112'],['2F','215'],['3F','318'],['4F','430'],['5F','522'],['6F','618'],['7F','720'],['8F','816']])assert(d.floors.find(q=>q.label===f).doors.some(q=>q.label.startsWith(n)&&Math.abs(q.drawing[0][0]-42.1)<.2),'classroom door '+n);}
+// East forecourt (user 2026-12-23): 1F-level tiles, then four even risers up to the higher S05 sidewalk, which is cut out there.
+{const s=d.site,tri=(t,x,y)=>{const[a,b,c]=t,k=(b[1]-c[1])*(a[0]-c[0])+(c[0]-b[0])*(a[1]-c[1]),u=((b[1]-c[1])*(x-c[0])+(c[0]-b[0])*(y-c[1]))/k,v=((c[1]-a[1])*(x-c[0])+(a[0]-c[0])*(y-c[1]))/k;return u>=-1e-9&&v>=-1e-9&&u+v<=1+1e-9?u*a[2]+v*b[2]+(1-u-v)*c[2]:null;};
+ const {createTerrain}=await import('../terrain.js'),{createRoadNetwork}=await import('../roads.js'),{createSidewalkSurface}=await import('../sidewalk-surface.js'),{sidewalkPlan}=await import('../data/sidewalk-plan.js');
+ const c=read('data/campus.json'),terrain=createTerrain(read('data/elevation.json'),[...c.places,...c.buildings,...c.water,...c.courts],{levelLink:c.levelLink,courtyard:c.courtyard,bioConnection:c.bioConnection}),n=createRoadNetwork(c.roads,terrain.rawHeight,read('data/road-tags.json'),{apron:c.entranceApron,pavedAreas:c.pavedAreas,junctionFillets:c.junctionFillets,sharedGradeGrid:true}),walk=createSidewalkSurface(n,sidewalkPlan);
+ const base=terrain.platformHeight(c.places.find(p=>p.osm===444867693)),T=d.transform,W=(x,y)=>[T.a*x-T.b*y+T.tx,T.b*x+T.a*y+T.tz];
+ for(let x=61.2;x<65.6;x+=.1)for(let y=25;y<30.5;y+=.1){if(ringDistance(...W(x,y),s.sidewalkCut)>0)continue;   // nothing left open where the sidewalk gives way
+  assert(walk.heightAt(...W(x,y))===null,'paving inside the cut');const kerb=[...s.boxes,...d.floors[1].furniture].some(b=>b.r&&inRect([x,y],[b.r[0]-.011,b.r[1]-.011,b.r[2]+.011,b.r[3]+.011])),slab=d.floors[1].slabTriangles.some(t=>ringDistance(...W(x,y),t)<.011);
+  assert(kerb||slab||s.walk.some(t=>tri(t,x,y)!==null||tri(t,x-.02,y)!==null)||d.floors[1].walls.some(w=>inRect([x,y],w)),'open gap in the forecourt at '+x.toFixed(2)+','+y.toFixed(2));}
+ for(const y of[25.4,26.5,28,29.5,30.1]){const k=(y-25.08)/5.24,line=(a,b)=>a+(b-a)*k,xs=[line(63.46,64.39),line(63.855,64.79),line(64.235,65.16),line(64.615,65.545)],h=[0];
+  for(let i=0;i<3;i++)h.push(s.walk.map(t=>tri(t,(xs[i]+xs[i+1])/2,y)).find(v=>v!==null));
+  h.push(walk.heightAt(...W(xs[3]+.03,y))-base);assert.equal(walk.heightAt(...W(xs[3]-.05,y)),null,'no sidewalk over the stair');assert.equal(walk.heightAt(...W(62.5,y)),null,'no sidewalk over the forecourt');
+  const rise=h.slice(1).map((v,i)=>v-h[i]);assert(Math.min(...rise)>.04&&Math.max(...rise)<.17&&Math.max(...rise)-Math.min(...rise)<.03,'even risers up to the sidewalk at y'+y+': '+rise.map(v=>v.toFixed(3)));}}
 console.log('PASS: Zhili B1–8F interior, B1–8F toilets reachable, stacked four-core stairwells reaching every floor, stair openings, doors for numbered rooms',{treads,doors});

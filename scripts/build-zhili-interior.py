@@ -438,15 +438,32 @@ DRAWN_WALLS = {'1': [[6.87, 20.71, 23.74, 20.85], [11.13, 20.1, 11.83, 20.85], [
                '6': [[55.69, 50.05, 55.84, 50.34], [55.69, 50.23, 56.05, 50.38], [26.33, 57.67, 26.48, 58.1], [36.28, 57.67, 36.43, 58.1]],
                '7': [[24.2, 55.15, 24.35, 55.3], [26.33, 57.67, 26.48, 58.1], [36.28, 57.67, 36.43, 58.1], [44.33, 57.67, 44.48, 58.1], [46.28, 57.67, 46.55, 57.8]],
                '8': [_SLANT, [55.69, 45.05, 55.84, 45.5], [55.69, 45.33, 56.75, 45.48], [55.69, 31.55, 55.84, 31.85], [55.69, 54.08, 55.84, 54.3], [55.69, 30.35, 56.7, 30.55], [55.69, 30.2, 55.84, 30.75], [55.69, 27.17, 55.84, 27.4], [55.69, 40.26, 55.84, 40.75], [46.58, 57.67, 46.85, 57.8]]}
-# 1F arcade beside S05. The sidewalk paving starts at x61.37 and lies above the 1F floor (0.78 m at y22.5 falling evenly to 0.31 m at y30), so:
-# the kerb wall drawn along x61.2 closes the edge north of the entrance; in front of the entrance three risers lead up (the sheet draws them, a little
-# further out, where the committed sidewalk already is) and the floor buried under the paving is no longer walked on.
-ARCADE_KERB = [([61.2, 20.73, 61.36, 22.5], .84), ([61.2, 22.5, 61.36, 25.86], .8)]
-ARCADE_STREET = [61.36, 25.8, 64.45, 30.3]
-ARCADE_STEPS = []
-for i_ in range(9):
-    y0_, y1_ = 25.86 + i_ * .49, 25.86 + (i_ + 1) * .49; h_ = .578 - .0658 * ((y0_ + y1_) / 2 - 26)
-    ARCADE_STEPS += [{'rect': [60.68, round(y0_, 3), 61.02, round(y1_, 3)], 'height': round(h_ / 3, 3)}, {'rect': [61.02, round(y0_, 3), 61.36, round(y1_, 3)], 'height': round(h_ * 2 / 3, 3)}]
+# East lobby forecourt (user 2026-12-23, as drawn): the coarse tiles are level with 1F, the fine tiles are the S05 sidewalk, and the slanted lines between
+# them are a stair of four risers. The sidewalk lies above 1F here (0.57 m at the north end of the stair falling evenly to 0.23 m at the south end), so it
+# leads UP to the street; each tread follows that fall so every riser is even across its going. Kerb walls as drawn hold the sidewalk north and south of it.
+ARCADE_Y = (25.08, 30.32)                                                   # stair / forecourt between the two drawn kerbs
+ARCADE_LINES = [(63.46, 64.39), (63.855, 64.79), (64.235, 65.16), (64.615, 65.545)]   # x of the four drawn lines at those two y
+ARCADE_TOP = (.568, .235)                                                   # sidewalk above 1F along the outer line
+ARCADE_KERB = [([61.18, 20.73, 61.31, 22.5], .84), ([61.18, 22.5, 61.31, 25.08], .8)]
+ARCADE_STAIR = Polygon([(ARCADE_LINES[0][0], ARCADE_Y[0]), (ARCADE_LINES[0][1], ARCADE_Y[1]), (66, ARCADE_Y[1]), (66, ARCADE_Y[0])])
+def arcade_site():
+    """Drawing-frame walk triangles, painted groups, kerb boxes and the ring where sidewalk paving and terrain give way."""
+    (ya, yb), walk, tile, tread, riser = ARCADE_Y, [], [], [], []
+    def quad(a, b, c, d): return [[a, b, c], [a, c, d]]
+    n = 4; at = lambda i, k: (ARCADE_LINES[i][k], (ya, yb)[k]); h = lambda j, k: round(ARCADE_TOP[k] * j / n, 4)
+    x25 = ARCADE_LINES[0][0] + (25.8 - ya) / (yb - ya) * (ARCADE_LINES[0][1] - ARCADE_LINES[0][0])
+    tile += quad([61.3, ya, 0], [ARCADE_LINES[0][0], ya, 0], [round(x25, 3), 25.8, 0], [61.3, 25.8, 0])   # the strip of forecourt outside the tower outline
+    for i in range(n):
+        (x0, y0), (x1, y1) = at(i, 0), at(i, 1)
+        riser += quad([x0, y0, h(i, 0) - .02], [x1, y1, h(i, 1) - .02], [x1, y1, h(i + 1, 1)], [x0, y0, h(i + 1, 0)])
+        if i < n - 1:
+            (u0, v0), (u1, v1) = at(i + 1, 0), at(i + 1, 1)
+            tread += quad([x0, y0, h(i + 1, 0)], [u0, v0, h(i + 1, 0)], [u1, v1, h(i + 1, 1)], [x1, y1, h(i + 1, 1)])
+    walk = tile + tread
+    boxes = [{'r': [61.18, 24.98, 64.82, 25.08], 'y': [-.3, .8], 'm': 'trim'}, {'r': [61.18, 24.98, 64.82, 25.08], 'y': [-.3, 1.3], 'block': True},   # guard: nobody steps down over the kerb
+             {'r': [64.4, 30.32, 65.55, 30.43], 'y': [-.3, .3], 'm': 'trim'}]
+    cut = [[61.1, 25.03], [ARCADE_LINES[3][0] - .009, 25.03], [ARCADE_LINES[3][1] + .009, 30.37], [64.35, 30.37], [64.35, 30.55], [61.1, 30.55]]   # up to the wall face at y30.46
+    return walk, [{'m': 'tile', 't': tile}, {'m': 'tread', 't': tread}, {'m': 'riser', 't': riser}], boxes, cut
 # 2026-12-23 (user: 1F walls are still misread): (rect, sill, head, panes). Entrance side panels, 郵局 east window wall, 114, 106-2 and the 放映室 window (its floor is raised).
 GLAZED = {'1': [([36.42, 64.27, 38.8, 64.39], .1, 2.4, 3), ([42.05, 64.27, 44.38, 64.39], .1, 2.4, 3), ([59.09, 20.72, 59.2, 25.85], .9, 2.4, 3),
                 ([26.87, 40.16, 28.05, 40.29], .9, 2.4, 1), ([44.52, 45.25, 44.65, 46.08], .9, 2.4, 1), ([34.99, 34.57, 35.12, 36.48], 1.9, 2.85, 1),
@@ -1423,10 +1440,7 @@ for k in ALL_FLOORS:
                         toilets['faces'].append([round(v, 3) for v in ((xa, ya, xb, yb) if ccw else (xb, yb, xa, ya))])
     if k == '1':
         for r_, top_ in ARCADE_KERB: furniture.append({'r': r_, 'y': [0, top_], 'm': 'trim', 'room': '騎樓'}); block_only.append(r_)
-        for t_ in ARCADE_STEPS:
-            furniture.append({'r': t_['rect'], 'y': [0, t_['height']], 'm': 'tread', 'room': '騎樓'})
-            if t_['rect'][2] == 61.36: furniture.append({'r': [61.34, t_['rect'][1], 61.4, t_['rect'][3]], 'y': [0, round(t_['height'] * 1.5 - .05, 3)], 'm': 'tread', 'room': '騎樓'})
-    floors_out.append({**({'toilets': toilets} if toilets else {}), 'garagePoly': garage_poly, 'stallLines': [[round(v, 3) for v in r] for r in stall_lines], 'garageLights': garage_lights, **({'porchSteps': ARCADE_STEPS} if k == '1' else {}), **({'swingDoors': GLASS_DOORS[k], 'doorPosts': DOOR_POSTS[k]} if k in GLASS_DOORS else {}), 'openAreas': [OPEN_2F] if k == '2' else ([DRIVE_OPEN_B1] if k == 'B' else ([[29.4, 15.55, 31.8, 24.55]] if k == '1' else [])), 'key': k, 'label': LABEL[k], 'level': LEVEL[k], 'outline': ring_coords(Pk), 'walls': walls_out, 'diagWalls': diag_walls, 'blockOnly': block_only, 'lintels': fine_rects(lint) + [r_ + [raise_h] for r_ in fine_rects(lint_up)],
+    floors_out.append({**({'toilets': toilets} if toilets else {}), 'garagePoly': garage_poly, 'stallLines': [[round(v, 3) for v in r] for r in stall_lines], 'garageLights': garage_lights, **({'swingDoors': GLASS_DOORS[k], 'doorPosts': DOOR_POSTS[k]} if k in GLASS_DOORS else {}), 'openAreas': [OPEN_2F] if k == '2' else ([DRIVE_OPEN_B1] if k == 'B' else ([[29.4, 15.55, 31.8, 24.55]] if k == '1' else [])), 'key': k, 'label': LABEL[k], 'level': LEVEL[k], 'outline': ring_coords(Pk), 'walls': walls_out, 'diagWalls': diag_walls, 'blockOnly': block_only, 'lintels': fine_rects(lint) + [r_ + [raise_h] for r_ in fine_rects(lint_up)],
                        'sills': sills, 'heads': heads, 'windows': glass, 'furniture': furniture, 'furnitureBlocks': fblocks, 'doors': [d for d in door_list if not d.get('_nowall')], 'doorLeaves': door_leaves, 'exits': exits, 'stairs': stairs, 'voidMask': void,
                        'spaces': [{'name': s['name'], 'num': s.get('num'), 'type': s['type'], 'anchor': world(s['anchor']) if s['anchor'] else None} for s in spaces]})
 
@@ -1446,7 +1460,7 @@ for i, fl in enumerate(floors_out):
     if fl['key'] == '2': slab = slab.difference(box(*HOLE_2F))
     ceil = slab.buffer(0)
     if fl['key'] == '1':
-        ceil = unary_union([ceil, box(*GENG_HOLE)]); slab = slab.difference(box(*ARCADE_STREET))
+        ceil = unary_union([ceil, box(*GENG_HOLE)]); slab = slab.difference(ARCADE_STAIR)
     if fl['key'] == '2':
         slab = unary_union([slab, TERRACE_2F_SLABS])
         fl['outline'] = ring_coords(unary_union([OUTLINE['2'], TERRACE_2F_SLABS]).buffer(0))
@@ -1466,7 +1480,6 @@ for i, fl in enumerate(floors_out):
         for r_ in st.get('extraHoles', []): ceil = ceil.difference(box(*r_).buffer(.05, join_style=2))
         if st.get('tiers') and st.get('id') == '理學院階梯教室': ceil = ceil.difference(box(*HALL_OPEN_1F))
     for r in fl['openAreas']: ceil = ceil.difference(box(*r))
-    if fl['key'] == '1': fl['openAreas'].append(ARCADE_STREET)   # sidewalk level: the campus ground carries the walker there
     gpoly = fl.pop('garagePoly')
     if gpoly is not None and not gpoly.is_empty:
         ceil = ceil.difference(gpoly)
@@ -1530,5 +1543,7 @@ p2 = plans['2']; plaza = unary_union([Polygon(q).buffer(0) for sp in p2['spaces'
 def wrings(P): return [[world(q) for q in list(g.exterior.coords)[:-1]] for g in ([P] if P.geom_type == 'Polygon' else P.geoms) if g.area > 1]
 out['site'] = {'groundOutline': [world(q) for q in list(OUTLINE_1F.exterior.coords)[:-1]], 'tower': [world(q) for q in list(TOWER.exterior.coords)[:-1]], 'plaza': wrings(plaza.difference(TOWER)),
                'reference': '1F外框（含裙樓）作中央廣場下層的建物範圍；2F中央廣場＝致理2F圖面廣場＋裙樓屋頂，扣塔樓。'}
+w_, p_, b_, c_ = arcade_site(); c_ = [world(q) for q in c_]
+out['site'].update({'walk': w_, 'paving': p_, 'boxes': b_, 'cuts': [[c_[0], c_[1], c_[2]], [c_[0], c_[2], c_[3]], [c_[0], c_[3], c_[4]], [c_[0], c_[4], c_[5]]], 'sidewalkCut': c_})
 (root / 'buildings/zhili/interior.json').write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
 print('Zhili interior:', ', '.join(f"{f['label']} walls {len(f['walls'])} doors {len(f['doors'])} windows {len(f['windows'])} exits {len(f['exits'])} stairs {len(f['stairs'])}" for f in floors_out), '| facade windows', {k: len(v) for k, v in facade.items()})

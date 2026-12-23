@@ -50,6 +50,9 @@ lib_path=root/'buildings/library/interior.json'
 if lib_path.exists():
  lib_outline=json.loads(lib_path.read_text()).get('site',{}).get('groundOutline')
  if lib_outline:shape=shape.difference(Polygon(lib_outline))
+# Zhili's east forecourt and its stair (user 2026-12-23) lie below the S05 sidewalk: the paving stops at the drawn outer line.
+zhili_cut=json.loads((root/'buildings/zhili/interior.json').read_text())['site'].get('sidewalkCut')
+if zhili_cut:shape=shape.difference(Polygon(zhili_cut))
 # Zhili driveway ramp and curb-cut pads (user 2026-11-22): the ramp is asphalt, the pads are tile at road level; both leave the
 # raised sidewalk. The sidewalk surface draws curbs along these cut edges.
 import sys;sys.path.insert(0,str(root/'scripts'))
