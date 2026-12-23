@@ -369,7 +369,7 @@ def fit_hall(rect, ink):
     return out
 GAP_REPORT = []
 WALLS = json.loads((root / 'buildings/zhili/walls.json').read_text())['floors']
-INNER_WINDOW = (1.1, 2.25)   # corridor windows: sill and head above the floor, head level with the door heads (model approximation)
+INNER_WINDOW = (1.1, 2.25)   # corridor windows: sill and head above the floor, head level with the door heads (not on the drawings; confirmed by the user 2026-12-23)
 def fill_door_gaps(rects, door_lines, others, report=None, label=''):
     """User 2026-11-25: a door frame must meet the wall beside it. Where a wall lies within 0.8 m of a door end along the same wall line but a gap is left
     (raster cut, clearance, thin lintel strips), fill it with a wall as thick as that neighbouring wall, so its faces stay flush with the wall (no recess).
@@ -1261,6 +1261,9 @@ for i, fl in enumerate(floors_out):
     slab = slab.buffer(0); parts = [slab] if slab.geom_type == 'Polygon' else list(slab.geoms)
     fl['slab'] = [[ring_coords(p), *[[[round(x, 3), round(y, 3)] for x, y in h.coords][:-1] for h in p.interiors]] for p in parts if p.area > .5]
     fl['slabTriangles'] = [[world(q) for q in list(t.exterior.coords)[:-1]] for p in parts for t in constrained_delaunay_triangles(p).geoms if t.area > 1e-6]
+    if fl['key'] == '2':   # the open terraces keep daylight tiles; the indoor tiles are unlit and would glow outside at night
+        for name, area in (('tileTriangles', slab.difference(TERRACE_2F_SLABS)), ('outdoorTriangles', slab.intersection(TERRACE_2F_SLABS))):
+            fl[name] = [[world(q) for q in list(t.exterior.coords)[:-1]] for p in getattr(area, 'geoms', [area]) if p.geom_type == 'Polygon' and p.area > .01 for t in constrained_delaunay_triangles(p).geoms if t.area > 1e-6]
     # Suspended T-bar ceiling (user 2026-11-19): over the floor, open over stair halls (this floor's flights and the
     # ones arriving from below that continue upward), the 己梯 opening and the double-height lecture hall.
     for st in stairs_by_floor[fl['key']] + (stairs_by_floor[ORDER[i - 1]] if i > 0 else []):
@@ -1321,7 +1324,7 @@ solid_ring = TOWER.difference(HALL_O); assert solid_ring.geom_type == 'Polygon' 
 out = {'version': 2, 'building': 444867693, 'floorHeight': FLOOR_H, 'slab': SLAB, 'transform': T,
        # Interior finish (user 2026-11-19): square floor tiles, off-white walls, black skirting, light-steel (T-bar)
        # suspended ceiling with recessed lights.
-       'finish': {'tile': .6, 'wall': '#efe9da', 'skirting': '#1c1c1e', 'skirtingHeight': .1, 'ceilingHeight': 3.0, 'ceilingPanel': .6, 'paint': {'floors': ['1F'], 'color': '#d9d2c3'}}, 'foundationRing': ring_coords(OUTLINE['B'].difference(box(*RAMP_SLOPE['rect']))), 'outline': ring_coords(unary_union([OUTLINE[k] for k in ORDER] + [TERRACE_2F_SLABS])),
+       'finish': {'tile': .6, 'wall': '#efe9da', 'skirting': '#1c1c1e', 'skirtingHeight': .1, 'ceilingHeight': 3.0, 'ceilingPanel': .6, 'paint': {'floors': ['B1', '1F', '2F', '3F', '4F', '5F', '6F', '7F', '8F'], 'color': '#d9d2c3'}}, 'foundationRing': ring_coords(OUTLINE['B'].difference(box(*RAMP_SLOPE['rect']))), 'outline': ring_coords(unary_union([OUTLINE[k] for k in ORDER] + [TERRACE_2F_SLABS])),
        'towerOutline': ring_coords(TOWER), 'solidRing': ring_coords(solid_ring), 'upperFloors': upper_floors, 'hallRoofTriangles': tris(hall_roof) if solid_above else [], 'hallRoofLevel': LEVEL[ALL_FLOORS[-1]] + FLOOR_H, 'podiumRoofLevel': LEVEL['2'],
        'planters3F': [{**p_, 'level': LEVEL['3']} for p_ in PLANTERS_3F],
        'source': {'plan': 'buildings/zhili/plan.json', 'basis': '使用者確認的平面圖判讀；B1–8F 全棟可走室內，3F 外圈梯形花台與 3F–6F 陽台女兒牆；門窗尺寸為模型近似。',

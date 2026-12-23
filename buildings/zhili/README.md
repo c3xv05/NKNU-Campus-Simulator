@@ -132,6 +132,6 @@
 
 ## 2026-12-23：1F 牆面顏色與依圖層判斷牆
 
-- `finish.paint`：列出的樓層（目前只有 1F）內牆用不受戶外光影響的漆面 `paintWall`，地磚用 `floorIndoor`；外牆磚只留外側 0.1 m，朝室內的面一律上漆。
+- `finish.paint`：列出的樓層（B1～8F，使用者 2026-12-23 確認牆色；2F 露臺地磚 `outdoorTriangles` 仍用日夜光材質）內牆用不受戶外光影響的漆面 `paintWall`，地磚用 `floorIndoor`；外牆磚只留外側 0.1 m，朝室內的面一律上漆。
 - `extract-zhili-walls.py` 對 1F 使用 PDF 的 CAD 圖層；輸出 `walls.json` 的 `windows`（圖面窗框）。指定樓層執行時只更新該樓層。2F～8F 的 PDF 沒有圖層，仍用線段配對。
-- 走廊窗寫入 `sills`（`low:true`）、`heads` 與 `windows[].inner`；高度 `INNER_WINDOW=(1.1, 2.25)` 是模型近似，圖面未標。
+- 走廊窗寫入 `sills`（`low:true`）、`heads` 與 `windows[].inner`；高度 `INNER_WINDOW=(1.1, 2.25)` 圖面未標，使用者 2026-12-23 確認。
