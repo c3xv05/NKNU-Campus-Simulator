@@ -28,7 +28,7 @@ OFFSETS = {
     '4': (-40.16, -6.14), '5': (-37.32, -3.31), '6': (-14.65, +0.94),   # line-raster correlation with the 2F sheet (±5 cm)
 }
 
-FLOORS = ['1F', '2F', '3F']
+FLOORS = ['1F', '2F', '3F', '4F', '5F', '6F']
 KEY = {f'{k}F': k for k in OFFSETS}
 _sp = importlib.util.spec_from_file_location('zhili_walls', root / 'scripts/extract-zhili-walls.py')
 zhili = importlib.util.module_from_spec(_sp); _sp.loader.exec_module(zhili)   # window and door symbol readers
@@ -49,6 +49,11 @@ NOT_WALL = {
            [-46.2, -24, 6.4, -18.35], [-24.3, -21, -15.3, -15.7], [-55.95, -10.9, -53.7, -8.35], [-49.0, 19.55, -46.2, 24],
            [-36.25, 1.6, -28, 22], [6.6, -7.85, 14, 2]],
 }
+# 4F–6F: the same cores; 陽台／露台 hatching, the crossed-out openings over the floor below and the roof edges seen from above.
+_UP = [*TOILETS, [6.6, -17.9, 9.5, -11.4], [-49.0, -17.8, -46.25, -11.4], [-24.3, -7.9, -21.1, -1.6], [-55.9, 16.0, -49.4, 18.95], [-55.95, -10.9, -53.75, -8.35]]
+NOT_WALL['4F'] = [*_UP, [-46.6, -24, 6.6, -18.3], [-24.4, -.55, -15.3, 1.9], [6.6, -7.75, 14, 2], [-49.0, 19.55, -34, 24], [-45.8, 16.1, -34, 24], [-36.3, 12, -33, 24]]
+NOT_WALL['5F'] = [*_UP, [-28.1, -24, -11.75, -18.3], [-58.9, -4.8, -56.4, -1.95], [-35.4, -.75, -32.0, 1.9], [-24.4, -.55, -8.4, 5], [-49.2, 20.9, -46.2, 24]]
+NOT_WALL['6F'] = [*_UP, [-28.0, -24, -24.7, -18.2], [-15.0, -24, -11.8, -18.2], [-58.9, -4.8, -56.4, -1.95], [-35.4, -.75, -32.0, 1.9], [-49.2, 20.9, -46.2, 24]]
 # Ducts drawn with a cross (管道間): closed shafts, the same on every floor.
 SHAFTS = [[-45.95, -12.15, -45.15, -11.2], [-31.7, -12.15, -30.95, -11.2], [-8.8, -12.15, -7.95, -11.2], [5.5, -12.15, 6.4, -11.2],
           [-25.25, -8.1, -24.45, -6.95], [-1.6, -8.1, -.85, -6.95], [-16.25, -8.1, -15.2, -6.8], [-50.15, 7.8, -49.1, 8.55],
@@ -156,7 +161,7 @@ def extract_floor(fl):
         m[max(0, y0):y1 + 1, max(0, x0):x1 + 1] = v
     for _, r in axis_aligned_pairs(s): fill(r, 1)
     for r in NOT_WALL[fl]: fill(r, 0)
-    for r in SHAFTS + ([[-39.8, 15.8, -38.45, 16.75]] if fl == '3F' else []): fill(r, 1)
+    for r in SHAFTS + ([[-39.8, 15.8, -38.45, 16.75]] if fl in ('3F', '5F', '6F') else []): fill(r, 1)
     n, cl, st, _ = cv2.connectedComponentsWithStats(m, 8)   # text strokes and fixtures
     for i in range(1, n):
         if st[i, cv2.CC_STAT_AREA] * C * C < .3 and max(st[i, cv2.CC_STAT_WIDTH], st[i, cv2.CC_STAT_HEIGHT]) * C < 1.35: m[cl == i] = 0
@@ -210,7 +215,6 @@ def windows(fl, s):
 
 
 def read_floor(fl):
-    if fl not in FLOORS: return fl, {'windows': windows(fl, segments(fl))}
     s, m, wall_rects, org = extract_floor(fl)
     return fl, {'walls': wall_rects, 'windows': windows(fl, s), 'doors': doors(s, m, org)}
 
@@ -218,6 +222,6 @@ def read_floor(fl):
 if __name__ == '__main__':
     from multiprocessing import Pool
     out = {'scale': S, 'center': [CX, CY], 'offsets': OFFSETS}
-    with Pool(3) as pool: out.update(pool.map(read_floor, [*FLOORS, '4F', '5F', '6F'], chunksize=1))
+    with Pool(4) as pool: out.update(pool.map(read_floor, FLOORS, chunksize=1))
     for fl in KEY: print(fl, {k: len(v) for k, v in out[fl].items()})
     (B / 'walls.json').write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
