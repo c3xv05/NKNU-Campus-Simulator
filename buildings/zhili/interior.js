@@ -144,11 +144,11 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
  }
  function addSwingDoor(d,y){
   const A=d.a,B=d.b,L=Math.hypot(B[0]-A[0],B[1]-A[1]);if(L<.4)return;
-  const u=[(B[0]-A[0])/L,(B[1]-A[1])/L],n=[-u[1],u[0]],H0=d.height??2.2,lw=L/2-.01;
+  const u=[(B[0]-A[0])/L,(B[1]-A[1])/L],n=[-u[1],u[0]],H0=d.height??2.2,lw=(d.single?L:L/2)-.01;   // single: one leaf hinged at a
   oBox(A,B,.12,y+H0,y+2.4,'frame');                                       // transom
   const wA=f.toWorld(...A),wB=f.toWorld(...B),ang=Math.atan2(-(wB[1]-wA[1]),wB[0]-wA[0]),nw=(()=>{const p=f.toWorld(A[0]+n[0],A[1]+n[1]);return[p[0]-wA[0],p[1]-wA[1]];})();
   const leaves=[];
-  for(const[h,base]of[[wA,ang],[wB,ang+Math.PI]]){
+  for(const[h,base]of d.single?[[wA,ang]]:[[wA,ang],[wB,ang+Math.PI]]){
    const g=new THREE.Group();g.position.set(h[0],y,h[1]);g.rotation.y=base;
    const box=(w,hh,dd,px,py,key)=>{const m=new THREE.Mesh(cube,mats[key]);m.scale.set(w,hh,dd);m.position.set(px,py,0);g.add(m);return m;};
    const pane=box(lw-.1,H0-.16,.02,lw/2,H0/2,'glass');

@@ -437,8 +437,10 @@ for i_ in range(9):
 GLAZED = {'1': [([36.42, 64.27, 38.8, 64.39], .1, 2.4, 3), ([42.05, 64.27, 44.38, 64.39], .1, 2.4, 3), ([59.09, 20.72, 59.2, 25.85], .9, 2.4, 3),
                 ([26.87, 40.16, 28.05, 40.29], .9, 2.4, 1), ([44.52, 45.25, 44.65, 46.08], .9, 2.4, 1), ([34.99, 34.57, 35.12, 36.48], 1.9, 2.85, 1),
                 ([16.37, 48.03, 18.63, 48.16], .9, 2.4, 3)]}   # last: three-pane window north of 己梯 (user 2026-12-23: the sheet decides; it replaces two hand-drawn doors)
-# Main entrances. The north one is a glass door (user 2026-12-23): two double doors with a middle post. The posts between the south and east entrance doors are drawn too.
-GLASS_DOORS = {'1': [{'a': [28.32, 15.74], 'b': [29.79, 15.74], 'locked': False}, {'a': [29.89, 15.74], 'b': [31.38, 15.74], 'locked': False}]}
+# Main entrances. All are glass doors (user 2026-12-23), leaves and posts as drawn: north and south two double doors, east single + double + single.
+GLASS_DOORS = {'1': [{'a': [28.32, 15.74], 'b': [29.79, 15.74], 'locked': False}, {'a': [29.89, 15.74], 'b': [31.38, 15.74], 'locked': False},
+                    {'a': [38.88, 64.35], 'b': [40.37, 64.35], 'locked': False}, {'a': [40.45, 64.35], 'b': [42.03, 64.35], 'locked': False},   # south and east entrances: glass too (user 2026-12-23)
+                    {'a': [59.15, 26.58], 'b': [59.15, 27.40], 'locked': False, 'single': True}, {'a': [59.15, 27.50], 'b': [59.15, 29.07], 'locked': False}, {'a': [59.15, 30.11], 'b': [59.15, 29.17], 'locked': False, 'single': True}]}
 DOOR_POSTS = {'1': [[29.79, 15.68, 29.89, 15.80], [40.37, 64.29, 40.45, 64.41], [59.10, 27.40, 59.20, 27.50], [59.10, 29.07, 59.20, 29.17]]}
 # ... and the slabs built between an open door leaf and the wall behind it (nothing is drawn there).
 LEAF_BLOBS = {'1': [[16.27, 45.7, 16.5, 46.08], [16.39, 47.55, 16.5, 47.9], [16.39, 48.3, 16.5, 48.6], [23.5, 46.29, 23.8, 46.5],

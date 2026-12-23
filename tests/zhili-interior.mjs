@@ -96,7 +96,7 @@ for(const f of d.floors)for(const q of f.sills)if(q.top<2.0&&q.rect[0]>20&&q.rec
  const mids=f.doors.filter(q=>q.drawing).map(q=>[0,1].map(i=>(q.drawing[0][i]+q.drawing[1][i])/2));
  assert(mids.some(m=>Math.abs(m[0]-44.57)<.1&&Math.abs(m[1]-10.1)<.2)&&!mids.some(m=>m[0]>44.9&&m[0]<45.6&&m[1]>10&&m[1]<11),'丁梯 1F door is in its west wall');
  assert(!mids.some(m=>m[0]>16.3&&m[0]<18.7&&Math.abs(m[1]-48.1)<.3),'no door north of 己梯: the sheet draws a window');
- assert(f.swingDoors.length===2&&f.swingDoors.every(q=>!q.locked&&Math.abs(q.a[1]-15.74)<.1)&&at(27.5,15.75)&&at(32.2,15.75),'north entrance: two glass double doors between plain walls');
+ assert(f.swingDoors.every(q=>!q.locked)&&f.swingDoors.filter(q=>Math.abs(q.a[1]-15.74)<.1).length===2&&f.swingDoors.filter(q=>Math.abs(q.a[1]-64.35)<.1).length===2&&f.swingDoors.filter(q=>Math.abs(q.a[0]-59.15)<.1).map(q=>Boolean(q.single)).join()==='true,false,true'&&at(27.5,15.75)&&at(32.2,15.75),'glass entrance doors as drawn (north between plain walls)');
  for(const [x,y]of[[29.84,15.74],[40.41,64.35],[59.15,27.45],[59.15,29.12]])assert(hit(f.doorPosts,x,y),'drawn door post at '+x);
  for(const [x,y]of[[26.4,55.4],[26.4,57.6],[21.5,55.2]])assert(at(x,y),'drawn column at '+x+','+y);
  assert(!mids.some(m=>m[0]>8.7&&m[0]<16&&Math.abs(m[1]-46.4)<.3),'no door frame left inside 全家超商B區');
