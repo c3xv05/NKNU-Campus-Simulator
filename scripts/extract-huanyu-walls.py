@@ -1,10 +1,11 @@
-"""Read walls straight from the vector line work of the Huanyu (化學系館／寰宇大樓) floor-plan PDFs (1F–3F).
+"""Read walls, windows and doors straight from the line work of the Huanyu (化學系館／寰宇大樓) floor plans.
 
-Reuses the double-line axis-aligned wall extraction from scripts/extract-gauss-walls.py,
-tuned for Huanyu's 1:300 CAD sheets (S = 0.0254 / 72 * 300 m/pt, 90° rotated into the Zhili drawing frame).
-Output (Zhili drawing metres): buildings/huanyu/walls.json.
+2026-12-23 (user: 牆、門、窗一律以平面圖為準): 1F–3F walls are the double lines, windows are the drawn sash symbols (both on the
+facade and beside the corridor) and doors are the drawn swings; nothing is spaced evenly or cut by hand any more.
+4F–6F give their windows only (solid volume). Sheets are 1:300 (S = 0.0254 / 72 * 300 m/pt), rotated 90° into the Zhili
+drawing frame. Output (Zhili drawing metres): buildings/huanyu/walls.json.
 """
-import json, math
+import importlib.util, json, math
 from pathlib import Path
 import numpy as np, cv2
 import pymupdf as fitz
@@ -24,12 +25,40 @@ OFFSETS = {
     '1': (-2.16, +7.84),
     '2': (0.0, 0.0),
     '3': (-7.76, -6.64),
+    '4': (-40.16, -6.14), '5': (-37.32, -3.31), '6': (-14.65, +0.94),   # line-raster correlation with the 2F sheet (±5 cm)
 }
 
-FLOORS = ['1F', '2F', '3F']
-KEY = {'1F': '1', '2F': '2', '3F': '3'}
+FLOORS = ['1F', '2F', '3F', '4F', '5F', '6F']
+KEY = {f'{k}F': k for k in OFFSETS}
+_sp = importlib.util.spec_from_file_location('zhili_walls', root / 'scripts/extract-zhili-walls.py')
+zhili = importlib.util.module_from_spec(_sp); _sp.loader.exec_module(zhili)   # window and door symbol readers
 PAIR_MIN, PAIR_MAX, OVERLAP_MIN = .06, .48, .25
 C = .025  # 2.5 cm extraction grid
+
+
+# Line work that is not wall: stair treads, toilet stalls (built from the measured layout in build-huanyu-interior.py),
+# lift cars, projection-room steps and floor tiles. [x0, y0, x1, y1] per floor.
+TOILETS = [[-56.0, -14.1, -49.3, -11.2], [-56.0, -8.0, -49.3, -5.15], [9.75, -16.0, 11.65, -11.2], [11.85, -16.0, 13.2, -11.0], [13.5, -16.0, 16.3, -11.2]]
+NOT_WALL = {
+    '1F': [*TOILETS, [6.6, -17.9, 9.5, -12.7], [-49.0, -17.8, -46.25, -12.45], [-24.3, -6.65, -21.1, -1.6], [-55.9, 16.0, -50.65, 18.95],
+           [3.35, -5.9, 9.3, -5.0], [-3.2, 9.4, -1.05, 12.6], [-62, -11.0, -53.75, -8.35], [-24.3, -23, -15.2, -18.3], [-54, 19.6, -51.7, 24]],
+    '2F': [*TOILETS, [6.6, -17.9, 9.5, -11.4], [-49.0, -17.8, -46.25, -11.4], [-24.3, -7.9, -21.1, -1.6], [-55.9, 16.0, -49.4, 18.95],
+           [-31.5, -20.8, -8.2, -18.35], [-28.0, -23, -11.7, -15.65], [-55.95, -10.9, -53.7, -8.35], [-49.0, 19.55, -46.2, 24],
+           [-58.8, 12.2, -56.2, 15.7], [-41.55, 1.75, -31.5, 4.85], [-38.4, -.9, 14, 8.3], [-1.5, -.9, 14, 17], [6.55, -7.85, 13.6, 17]],
+    '3F': [*TOILETS, [6.6, -17.9, 9.5, -11.4], [-49.0, -17.8, -46.25, -11.4], [-24.3, -7.9, -21.1, -1.6], [-55.9, 16.0, -49.4, 18.95],
+           [-46.2, -24, 6.4, -18.35], [-24.3, -21, -15.3, -15.7], [-55.95, -10.9, -53.7, -8.35], [-49.0, 19.55, -46.2, 24],
+           [-36.25, 1.6, -28, 22], [6.6, -7.85, 14, 2]],
+}
+# 4F–6F: the same cores; 陽台／露台 hatching, the crossed-out openings over the floor below and the roof edges seen from above.
+_UP = [*TOILETS, [6.6, -17.9, 9.5, -11.4], [-49.0, -17.8, -46.25, -11.4], [-24.3, -7.9, -21.1, -1.6], [-55.9, 16.0, -49.4, 18.95], [-55.95, -10.9, -53.75, -8.35]]
+NOT_WALL['4F'] = [*_UP, [-46.6, -24, 6.6, -18.3], [-24.4, -.55, -15.3, 1.9], [6.6, -7.75, 14, 2], [-49.0, 19.55, -34, 24], [-45.8, 16.1, -34, 24], [-36.3, 12, -33, 24]]
+NOT_WALL['5F'] = [*_UP, [-28.1, -24, -11.75, -18.3], [-58.9, -4.8, -56.4, -1.95], [-35.4, -.75, -32.0, 1.9], [-24.4, -.55, -8.4, 5], [-49.2, 20.9, -46.2, 24]]
+NOT_WALL['6F'] = [*_UP, [-28.0, -24, -24.7, -18.2], [-15.0, -24, -11.8, -18.2], [-58.9, -4.8, -56.4, -1.95], [-35.4, -.75, -32.0, 1.9], [-49.2, 20.9, -46.2, 24]]
+# Ducts drawn with a cross (管道間): closed shafts, the same on every floor.
+SHAFTS = [[-45.95, -12.15, -45.15, -11.2], [-31.7, -12.15, -30.95, -11.2], [-8.8, -12.15, -7.95, -11.2], [5.5, -12.15, 6.4, -11.2],
+          [-25.25, -8.1, -24.45, -6.95], [-1.6, -8.1, -.85, -6.95], [-16.25, -8.1, -15.2, -6.8], [-50.15, 7.8, -49.1, 8.55],
+          [-45.95, 8.5, -44.95, 9.45], [-49.95, -12.2, -49.1, -11.1], [-49.95, -5.9, -49.1, -5.0], [9.7, -12.0, 10.4, -11.1],
+          [-46.0, -1.45, -42.55, -.85]]
 
 
 def page_of(fl):
@@ -101,32 +130,6 @@ def axis_aligned_pairs(s, minlen=.28, exclude=()):
     return res
 
 
-def repeating_lines(s):
-    """Lines belonging to a regular parallel grid (stair treads, balcony/deck tiles, toilet tile hatch)."""
-    L, th, u, n, o, ta, tb = geometry(s)
-    idx = np.nonzero(L >= .22)[0]
-    step = math.radians(1); bk = np.round(th / step).astype(int) % 180
-    drop = set()
-    for b in np.unique(bk[idx]):
-        I = idx[bk[idx] == b]
-        if len(I) < 5: continue
-        ref = b * step; ur = np.array([math.cos(ref), math.sin(ref)]); nr = np.array([-ur[1], ur[0]])
-        oo = ((s[I, :2] + s[I, 2:]) / 2) @ nr; t1 = s[I, :2] @ ur; t2 = s[I, 2:] @ ur
-        a0, a1 = np.minimum(t1, t2), np.maximum(t1, t2)
-        order = np.argsort(oo); I, oo, a0, a1 = I[order], oo[order], a0[order], a1[order]
-        for i in range(len(I)):
-            ov = (np.minimum(a1[i], a1) - np.maximum(a0[i], a0)) >= .4 * np.minimum(a1[i] - a0[i], a1 - a0)
-            ov &= (np.abs(oo - oo[i]) <= 3.0) & (np.abs(oo - oo[i]) >= .08)
-            if ov.sum() >= 5:
-                ds = np.diff(np.sort(oo[ov | (np.arange(len(I)) == i)]))
-                ds = ds[(ds >= .08) & (ds <= 1.0)]
-                if len(ds) >= 4:
-                    med = np.median(ds)
-                    if (np.abs(ds - med) <= .04).sum() >= 4:
-                        drop.add(int(I[i]))
-    return drop
-
-
 def rects_from_mask(mask, ox, oy):
     H, W = mask.shape
     out, active = [], {}
@@ -150,67 +153,75 @@ def rects_from_mask(mask, ox, oy):
 
 def extract_floor(fl):
     s = segments(fl)
-    # Bounding box covering all of Huanyu in Zhili drawing metres (excluding title text in lower-right)
-    # Title text '化學系館 X層平面圖 S:1/300' is around zx in [-35..-10], zy in [10..26] on 1F/2F/3F
     ox, oy = -65.0, -32.0
-    W = int(90.0 / C) + 2   # zx in [-65 .. +25]
-    H = int(60.0 / C) + 2   # zy in [-32 .. +28]
-
-    rep = repeating_lines(s)
-    prs = axis_aligned_pairs(s, minlen=.28, exclude=rep)
-
-    def to_px(p): return [int(round((p[0] - ox) / C)), int(round((p[1] - oy) / C))]
-    wmask = np.zeros((H, W), np.uint8)
-    for _, r in prs:
-        p0 = to_px(r[:2]); p1 = to_px(r[2:])
-        x0, x1 = max(0, min(p0[0], p1[0])), min(W - 1, max(p0[0], p1[0]))
-        y0, y1 = max(0, min(p0[1], p1[1])), min(H - 1, max(p0[1], p1[1]))
-        if x1 >= x0 and y1 >= y0:
-            wmask[y0:y1 + 1, x0:x1 + 1] = 1
-
-    # Remove tiny isolated components (Chinese text strokes / fixture ticks)
-    n, cl, st, _ = cv2.connectedComponentsWithStats(wmask, 8)
+    W, H = int(90.0 / C) + 2, int(60.0 / C) + 2
+    m = np.zeros((H, W), np.uint8)
+    def fill(r, v):
+        x0, y0, x1, y1 = [int(round((q - o) / C)) for q, o in zip(r, (ox, oy, ox, oy))]
+        m[max(0, y0):y1 + 1, max(0, x0):x1 + 1] = v
+    for _, r in axis_aligned_pairs(s): fill(r, 1)
+    for r in NOT_WALL[fl]: fill(r, 0)
+    for r in SHAFTS + ([[-39.8, 15.8, -38.45, 16.75]] if fl in ('3F', '5F', '6F') else []): fill(r, 1)
+    n, cl, st, _ = cv2.connectedComponentsWithStats(m, 8)   # text strokes and fixtures
     for i in range(1, n):
-        area = st[i, cv2.CC_STAT_AREA] * C * C
-        span = max(st[i, cv2.CC_STAT_WIDTH], st[i, cv2.CC_STAT_HEIGHT]) * C
-        if span < 0.9 and area < 0.45:
-            wmask[cl == i] = 0
+        if st[i, cv2.CC_STAT_AREA] * C * C < .3 and max(st[i, cv2.CC_STAT_WIDTH], st[i, cv2.CC_STAT_HEIGHT]) * C < 1.35: m[cl == i] = 0
+    return s, m, rects_from_mask(m, ox, oy), (ox, oy)
 
-    wall_rects = rects_from_mask(wmask, ox, oy)
-    print(f'{fl}: segs={len(s)}, repeating={len(rep)}, pairs={len(prs)}, wall_rects={len(wall_rects)}, area={wmask.sum()*C*C:.1f}m2')
-    return s, wmask, wall_rects, (ox, oy, W, H)
+
+def door_leaves(s, m, org):
+    """Closed position of every drawn swing (R >= 0.7 m): the arc end that bridges a gap in a wall line, not the open leaf."""
+    def wall(p, r=.07):
+        x, y = [int(round((q - o) / C)) for q, o in zip(p, org)]; k = int(r / C)
+        return m[max(0, y - k):y + k + 1, max(0, x - k):x + k + 1].any()
+    cand = []
+    for a in zhili.steady_arcs(s):
+        if a['r'] < .7: continue
+        for t in (a['a0'], a['a1']):
+            q = round(t / (math.pi / 2)) % 4
+            if abs((t - q * math.pi / 2 + math.pi) % (2 * math.pi) - math.pi) > .3: continue
+            d = [(1, 0), (0, 1), (-1, 0), (0, -1)][q]; h, r = a['c'], a['r']
+            cand.append({'h': h, 't': [h[0] + d[0] * r, h[1] + d[1] * r], 'd': d, 'r': r})
+    out = []
+    for c in cand:
+        h, t, d, r = c['h'], c['t'], c['d'], c['r']
+        behind = any(wall([h[0] - d[0] * k, h[1] - d[1] * k]) for k in (.08, .16, .26))
+        ahead = any(wall([t[0] + d[0] * k, t[1] + d[1] * k]) for k in (.05, .14, .24))
+        mate = any(o is not c and o['d'] == (-d[0], -d[1]) and math.dist(o['t'], t) < .3 for o in cand)
+        clear = not any(wall([h[0] + d[0] * r * f, h[1] + d[1] * r * f], .03) for f in (.3, .5, .7))
+        if behind and (ahead or mate) and clear: out.append({'a': h, 'b': t, 'mate': mate and not ahead})
+    return out
+
+
+def doors(s, m, org):
+    """Leaves joined into openings (double doors; a double-acting leaf is drawn twice) -> {'a','b','twoWay'}."""
+    out = []
+    for l in door_leaves(s, m, org):
+        ax = 0 if abs(l['a'][0] - l['b'][0]) > abs(l['a'][1] - l['b'][1]) else 1
+        c = (l['a'][1 - ax] + l['b'][1 - ax]) / 2; lo, hi = sorted((l['a'][ax], l['b'][ax]))
+        for g in out:
+            if g['ax'] == ax and abs(g['c'] - c) < .3 and lo < g['hi'] + .2 and hi > g['lo'] - .2:
+                g['lo'], g['hi'] = min(g['lo'], lo), max(g['hi'], hi); g['n'] += 1; break
+        else: out.append({'ax': ax, 'c': c, 'lo': lo, 'hi': hi, 'n': 1})
+    res = []
+    for g in out:
+        p, q = [g['c'], g['c']], [g['c'], g['c']]; p[g['ax']], q[g['ax']] = g['lo'], g['hi']
+        res.append({'a': [round(v, 3) for v in p], 'b': [round(v, 3) for v in q], 'leaves': g['n']})
+    return sorted(res, key=lambda d: (d['a'], d['b']))
+
+
+def windows(fl, s):
+    zhili.segments = lambda _: s
+    return zhili.sash_windows(fl, .5, .8, False)
+
+
+def read_floor(fl):
+    s, m, wall_rects, org = extract_floor(fl)
+    return fl, {'walls': wall_rects, 'windows': windows(fl, s), 'doors': doors(s, m, org)}
 
 
 if __name__ == '__main__':
-    scratch = Path('/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/97a818a5-7f63-4f1b-b00a-5268d678fc1d/scratch')
-    scratch.mkdir(parents=True, exist_ok=True)
-    out_data = {
-        'scale': S,
-        'center': [CX, CY],
-        'offsets': OFFSETS,
-    }
-    for fl in FLOORS:
-        s, wmask, wall_rects, (ox, oy, W, H) = extract_floor(fl)
-        out_data[fl] = {'walls': wall_rects}
-        # Render annotated inspection image with 5 m coordinate grid
-        vis = np.full((H, W, 3), 248, np.uint8)
-        def to_px(p): return (int(round((p[0] - ox) / C)), int(round((p[1] - oy) / C)))
-        # 5 m grid lines
-        for gx in range(-65, 26, 5):
-            cv2.line(vis, to_px((gx, oy)), to_px((gx, oy + H * C)), (230, 235, 240), 1)
-        for gy in range(-30, 29, 5):
-            cv2.line(vis, to_px((ox, gy)), to_px((ox + W * C, gy)), (230, 235, 240), 1)
-        for seg in s:
-            cv2.line(vis, to_px(seg[:2]), to_px(seg[2:]), (195, 195, 195), 1)
-        vis[wmask > 0] = (40, 40, 210)
-        vis2 = cv2.resize(vis, (W // 3, H // 3), interpolation=cv2.INTER_AREA)
-        # Draw coordinate labels on downscaled image
-        for gx in range(-60, 25, 10):
-            px_x = int(round((gx - ox) / C / 3))
-            cv2.putText(vis2, f'x={gx}', (px_x + 2, 16), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (100, 100, 100), 1)
-        for gy in range(-30, 26, 10):
-            px_y = int(round((gy - oy) / C / 3))
-            cv2.putText(vis2, f'y={gy}', (4, px_y - 3), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (100, 100, 100), 1)
-        cv2.imwrite(str(scratch / f'huanyu-vec-{fl}.png'), vis2)
-    (B / 'walls.json').write_text(json.dumps(out_data, ensure_ascii=False, separators=(',', ':')))
-    print('Wrote buildings/huanyu/walls.json')
+    from multiprocessing import Pool
+    out = {'scale': S, 'center': [CX, CY], 'offsets': OFFSETS}
+    with Pool(4) as pool: out.update(pool.map(read_floor, FLOORS, chunksize=1))
+    for fl in KEY: print(fl, {k: len(v) for k, v in out[fl].items()})
+    (B / 'walls.json').write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
