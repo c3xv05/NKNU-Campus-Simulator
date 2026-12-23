@@ -271,6 +271,22 @@ export function createRoute(data, { terrain = null, network = false } = {}) {
       if (raw.skipStub) continue;
       for (let t = t0; t < t0 + g.len + 2; t += 6) addPoint(g.x + g.dx * t, g.z + g.dz * t, g.half + CROSS_WALK + 1);
     }
+    // right-turn slip lanes past the corner islands (raw.slips): our sidewalk opens where they leave
+    j.slipsGeo = (raw.slips || []).map(q => {
+      const [a, b, c] = q.pts, pts = [], N = 28;
+      for (let k = 0; k <= N; k++) {
+        const t = k / N, m = 1 - t, dx = 2 * m * (b[0] - a[0]) + 2 * t * (c[0] - b[0]), dz = 2 * m * (b[1] - a[1]) + 2 * t * (c[1] - b[1]), l = Math.hypot(dx, dz);
+        pts.push({ x: m * m * a[0] + 2 * m * t * b[0] + t * t * c[0], z: m * m * a[1] + 2 * m * t * b[1] + t * t * c[1], tx: dx / l, tz: dz / l });
+      }
+      const mid = pts[N / 2], out = Math.sign((mid.x - x[j.i]) * -mid.tz + (mid.z - z[j.i]) * mid.tx);   // side away from the junction
+      const near = (px, pz) => { let d = Infinity; for (const p of pts) d = Math.min(d, Math.hypot(p.x - px, p.z - pz)); return d; };
+      for (const p of pts) addPoint(p.x, p.z, q.half + CROSS_WALK + 1);
+      for (let k = Math.max(0, j.i - 40); k <= Math.min(n - 1, j.i + 40); k++) for (const sd of [1, -1]) {
+        const e = sd > 0 ? cs.outer[k] : cs.left[k];
+        if ([0.5, 1.75, 3].some(w => near(x[k] - tz[k] * (e + sd * w), z[k] + tx[k] * (e + sd * w)) < q.half + 0.3)) (sd > 0 ? fl.noWalkR : fl.noWalkL)[k] = 1;
+      }
+      return { pts, half: q.half, out, near };
+    });
     j.boxHalf = raw.box || boxHalf;
     if (!raw.minor) mark(fl.box, raw.s - j.boxHalf, raw.s + j.boxHalf);   // minor: the planted median stays closed
     j.stopS = raw.s - j.boxHalf - 4.5;
@@ -591,6 +607,48 @@ function wall(B, r, i0, i1, u, yb, yt, ox, oz, facing = 1, skip = null) {
   }
 }
 
+// Right-turn slip lane of a reviewed junction: asphalt just below the two roads it joins, edge lines
+// and an outer sidewalk only where it lies outside both, a zebra halfway.
+function buildSlip(B, route, j, q, ox, oz) {
+  const at = (p, u) => [p.x - p.tz * u, p.z + p.tx * u];
+  const inRoads = ([px, pz], m) => {
+    const p = route.project(px, pz, j.s), f = route.frame(p.s);
+    return (p.u > f.left - m && p.u < f.outer + m) || j.legsGeo.some(o => (px - o.x0) * o.dx + (pz - o.z0) * o.dz > 0 && Math.abs((px - o.x0) * -o.dz + (pz - o.z0) * o.dx) < o.crossHalf + m);
+  };
+  // level with our road near it, with the cross street along it, never under the ground between them
+  const yAt = ([px, pz]) => {
+    const p = route.project(px, pz, j.s), f = route.frame(p.s);
+    if (p.u > f.left - 0.3 && p.u < f.outer + 0.3) return f.y;
+    const leg = j.legsGeo.find(o => o.side === Math.sign(p.u)) || j.legsGeo[0];
+    const d = Math.max(0, (px - leg.x0) * leg.dx + (pz - leg.z0) * leg.dz);
+    return Math.max(route.legHeight(j, leg, d), inRoads([px, pz], 0) ? -Infinity : route.groundAtU(p.i, p.u) + 0.03);
+  };
+  const strip = (M, ua, ub, dy, skip) => {
+    for (let k = 0; k + 1 < q.pts.length; k++) {
+      const [a, b] = [q.pts[k], q.pts[k + 1]], c = [at(a, ua), at(a, ub), at(b, ub), at(b, ua)];
+      if (skip && c.some(skip)) continue;
+      const v = c.map(w => M.vertex(w[0] - ox, yAt(w) + dy, w[1] - oz, 0, 1, 0));
+      M.quad(v[0], v[1], v[2], v[3]);
+    }
+  };
+  const h = q.half, o = q.out, lo = (a, b) => [Math.min(a, b), Math.max(a, b)];
+  strip(B.under, -h, h, -0.012);
+  for (const sd of [1, -1]) strip(B.white, ...lo(sd * (h - 0.35), sd * (h - 0.2)), 0.05, w => inRoads(w, 0.1));
+  const walkSkip = w => inRoads(w, 0.05);
+  strip(B.walk, ...lo(o * h, o * (h + CROSS_WALK)), 0.16, walkSkip);
+  for (let k = 0; k + 1 < q.pts.length; k++) for (const u of [o * h, o * (h + CROSS_WALK)]) {
+    const [a, b] = [at(q.pts[k], u), at(q.pts[k + 1], u)];
+    if (walkSkip(a) || walkSkip(b) || walkSkip(at(q.pts[k], o * (h + CROSS_WALK))) || walkSkip(at(q.pts[k + 1], o * (h + CROSS_WALK)))) continue;
+    const v = [[a, -0.3], [a, 0.16], [b, 0.16], [b, -0.3]].map(([w, dy]) => B.curb.vertex(w[0] - ox, yAt(w) + dy, w[1] - oz, 0, 1, 0));
+    B.curb.quad(v[0], v[1], v[2], v[3]); B.curb.quad(v[3], v[2], v[1], v[0]);
+  }
+  const m = q.pts[q.pts.length >> 1];
+  for (let u = -h + 0.6; u < h - 0.6; u += 1) {
+    const v = [[-1.5, u], [-1.5, u + 0.5], [1.5, u + 0.5], [1.5, u]].map(([d, w]) => { const [px, pz] = at(m, w), c = [px + m.tx * d, pz + m.tz * d]; return B.white.vertex(c[0] - ox, yAt(c) + 0.05, c[1] - oz, 0, 1, 0); });
+    B.white.quad(v[0], v[1], v[2], v[3]);
+  }
+}
+
 // Oriented box (centre cx,cz on the ground, local +x axis = (ax,az)) with metre UVs.
 function box(B, cx, cz, y0, w, d, h, ax, az, colour, uvScale = [3, 3.2], roof = null) {
   const bx = -az, bz = ax;
@@ -658,10 +716,17 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
   const hasIsland = i => cs.island && cs.island[i] > 0.6 && !(noOpp && noOpp[i]);
   const isFreeway = i => cs.median[i] > 0.5 || hasIsland(i);   // divided: edge lines instead of the yellow centre line
   const narrowWedge = i => dO[i] - dL[i] < 1.05;
-  line(B.white, i => Math.min(cs.ownB[i] + 0.1, dO[i] - 0.35), false, i => atBox(i) || (trimR && trimR[i]) || narrowWedge(i));
+  // beside an acceleration lane (drive-network.js ACCEL_LANES) the edge line is a thick 穿越虛線
+  const atAccel = (i, side) => (r.accelDashes || []).some(a => a.side === side && r.s[i] >= a.s0 && r.s[i] < a.s1);
+  if (r.accelDashes) for (let i = i0; i < i1; i++) for (const side of [1, -1]) {
+    if (!atAccel(i, side) || skipSurf(i)) continue;
+    const u = side > 0 ? cs.ownB[i] + 0.1 : -cs.oppB[i] - 0.1;
+    roadQuad(B.white, r, r.s[i], r.s[i] + 2, u - 0.15, u + 0.15, 0.055, ox, oz);
+  }
+  line(B.white, i => Math.min(cs.ownB[i] + 0.1, dO[i] - 0.35), false, i => atBox(i) || (trimR && trimR[i]) || narrowWedge(i) || atAccel(i, 1));
   line(B.white, i => Math.max(cs.ownA[i] - 0.1, dL[i] + 0.35), false, i => (twoWay(i) && !isFreeway(i)) || innerBox(i, 1) || (trimL && trimL[i]) || narrowWedge(i));
   // Thick white dotted acceleration/deceleration guide line (台灣國道加減速車道寬白穿越虛線) along trimmed merge seam
-  if (trimL || trimR) {
+  if ((trimL || trimR) && !r.accelSpan) {   // (an ACCEL_LANES ramp: the dashes are on the freeway's edge line)
     for (let i = i0; i < i1; i++) {
       if (skipSurf(i) || dO[i] - dL[i] < 0.75) continue;
       if (trimL && trimL[i]) {
@@ -762,7 +827,7 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
       }
     }
   }
-  line(B.white, i => Math.max(-cs.oppB[i] - 0.1, dL[i] + 0.35), false, i => !twoWay(i) || atBox(i) || (trimL && trimL[i]));
+  line(B.white, i => Math.max(-cs.oppB[i] - 0.1, dL[i] + 0.35), false, i => !twoWay(i) || atBox(i) || (trimL && trimL[i]) || atAccel(i, -1));
   line(B.white, i => -cs.oppA[i] + 0.1, false, i => !twoWay(i) || !isFreeway(i) || (hasIsland(i) && innerBox(i, -1)));
   line(B.yellow, () => 0.12, false, i => !twoWay(i) || isFreeway(i) || inBox(i));
   line(B.yellow, () => -0.12, false, i => !twoWay(i) || isFreeway(i) || inBox(i));
@@ -1238,7 +1303,7 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
       const uBase = oneWay ? (g.side > 0 ? fN.ownB : fN.ownA) : (innerSide ? (g.dir > 0 ? fN.ownA : -fN.oppA) : (g.dir > 0 ? fN.ownB : -fN.oppB));
       const uSign = oneWay ? g.side : (innerSide ? -g.dir : g.dir * g.side);
       const sDir = (g.isExit ? 1 : -1) * (oneWay ? 1 : g.dir);
-      const L = 28, W = innerSide ? 2.8 : 2.5, sTip = Math.max(0, Math.min(route.length, g.sNose - sDir * L));
+      const L = g.len || 28, W = g.width || (innerSide ? 2.8 : 2.5), sTip = Math.max(0, Math.min(route.length, g.sNose - sDir * L));
       const pAt = (sv, u) => {
         const fr = route.frame(Math.max(0, Math.min(route.length, sv)));
         const uc = innerSide ? route.clampU(fr.i, u) : u;
@@ -1262,7 +1327,7 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
         const ds = sDir * 0.45;
         quadW(pAt(sIn, uBase + uSign * 0.12), pAt(sOut, uBase + uSign * (w - 0.12)), pAt(sOut + ds, uBase + uSign * (w - 0.12)), pAt(sIn + ds, uBase + uSign * 0.12));
       }
-      for (let d = 2; d < 46; d += 4) {
+      for (let d = 2; d < 46 && !g.noDashes; d += 4) {
         const sA = Math.max(0, Math.min(route.length, sTip - sDir * (d + 2)));
         const sB = Math.max(0, Math.min(route.length, sTip - sDir * d));
         if (Math.abs(sB - sA) > 0.5) roadQuad(B.white, route, Math.min(sA, sB), Math.max(sA, sB), uBase - 0.12, uBase + 0.12, 0.055, ox, oz);
@@ -1331,10 +1396,17 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
         const markFrom = leg.t0 - t0 + (spec && !j.signal ? 0 : 1.5), walkFrom = spec ? 0 : markFrom + CROSS_WALK / leg.sn;
         if (spec) {   // own width; its sidewalks stop at our road, at the other streets here and at other routes
           strip.cs.outer.fill(ch); strip.cs.left.fill(-ch);
+          if (j.divided) {   // planted median, lanes shared out between it and the kerb
+            const w = (ch - 1.85) / strip.lanes[0];
+            strip.cs.island.fill(2); strip.cs.ownA.fill(1.35); strip.cs.ownB.fill(ch - 0.5); strip.cs.laneW.fill(w);
+            strip.underDeck = new Uint8Array(strip.n);
+            for (let i = 0; i < strip.n; i++) if (strip.s[i] < markFrom + 5) strip.flags.box[i] = 1;
+          }
           for (let i = 0; i < strip.n; i++) for (const sd of [1, -1]) {
             const hit = [0.3, CROSS_WALK / 2, CROSS_WALK - 0.2].some(w => {
               const [px, pz] = strip.point(i, sd * (ch + w)), p = route.project(px, pz, j.s), f = route.frame(p.s);
               if (p.u > f.left - 0.2 && p.u < f.outer + 0.2) return true;
+              if ((j.slipsGeo || []).some(q => q.near(px, pz) < q.half + 0.3)) return true;
               if (j.legsGeo.some(o => o !== leg && (px - o.x0) * o.dx + (pz - o.z0) * o.dz > 0 && Math.abs((px - o.x0) * -o.dz + (pz - o.z0) * o.dx) < o.crossHalf + 0.2)) return true;
               return onOther(px, pz, jy);
             });
@@ -1398,6 +1470,7 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
           B.white.quad(v[0], v[1], v[2], v[3]);
         }
       }
+      for (const q of j.slipsGeo || []) buildSlip(B, route, j, q, ox, oz);
       if (!j.signal) continue;
       // zebra crossings across our road on both sides, stop lines, signal masts
       const f = route.frame(j.s);
