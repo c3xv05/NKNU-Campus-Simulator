@@ -256,7 +256,8 @@ SEMI_OPEN_2F = [16.0, 46.0, 21.5, 67.0]     # 2F under the overhang beside 己�
 HOLE_2F = [[19.0, 48.7], [21.45, 48.7], [21.45, 55.4], [21.2, 55.34], [20.88, 55.05], [20.72, 54.7], [20.6, 54.4], [20.4, 54.05], [20.1, 53.8], [19.8, 53.63], [19.45, 53.46], [19.2, 53.15], [19.0, 52.8]]  # B05 演講廳 double door to the south 門廳
 # Entrances on the 1F outline (drawing metres): north lobby, corridor south end, east main lobby, two west-lobby doors.
 MANUAL_EXITS = {'B': [[[1.9, 66.6], [6.95, 66.6]]],   # 車道入口 (ramp mouth)
-                '1': [[[64.4, 26.6], [64.4, 29.4]], [[26.17, 55.4], [26.17, 57.5]], [[36.6, 66.6], [42.7, 66.6]],
+                '1': [[[11.35, 17.27], [11.35, 18.80]],   # 演講廳門廳 to the plaza nook: the whole drawn double door, kept shut (user 2026-12-24)
+                      [[64.4, 26.6], [64.4, 29.4]], [[26.17, 55.4], [26.17, 57.5]], [[36.6, 66.6], [42.7, 66.6]],
                       [[6.7, 46.3], [8.45, 46.3]], [[11.4, 50.25], [13.35, 50.25]]],   # west lobby + 全家超商B區 south automatic door (user 2026-11-28)
                 # 2F: balcony doors onto the plaza walkway, corridor west end onto the plaza.
                 '2': [[[33.4, 26.6], [33.4, 29.8]], [[16.5, 55.4], [16.5, 57.5]]]}
@@ -473,7 +474,8 @@ GLAZED = {'1': [([36.42, 64.27, 38.8, 64.39], .1, 2.4, 3), ([42.05, 64.27, 44.38
                 ([26.87, 40.16, 28.05, 40.29], .9, 2.4, 1), ([44.52, 45.25, 44.65, 46.08], .9, 2.4, 1), ([34.99, 34.57, 35.12, 36.48], 1.9, 2.85, 1),
                 ([16.37, 48.03, 18.63, 48.16], .9, 2.4, 3)]}   # last: three-pane window north of 己梯 (user 2026-12-23: the sheet decides; it replaces two hand-drawn doors)
 # Main entrances. All are glass doors (user 2026-12-23), leaves and posts as drawn: north and south two double doors, east single + double + single.
-GLASS_DOORS = {'1': [{'a': [28.32, 15.74], 'b': [29.79, 15.74], 'locked': False}, {'a': [29.89, 15.74], 'b': [31.38, 15.74], 'locked': False},
+GLASS_DOORS = {'1': [{'a': [11.49, 17.24], 'b': [11.49, 18.84], 'locked': True},   # plaza nook: kept shut behind the lowered roller grille (user 2026-12-24)
+                     {'a': [28.32, 15.74], 'b': [29.79, 15.74], 'locked': False}, {'a': [29.89, 15.74], 'b': [31.38, 15.74], 'locked': False},
                     {'a': [38.88, 64.35], 'b': [40.37, 64.35], 'locked': False}, {'a': [40.45, 64.35], 'b': [42.03, 64.35], 'locked': False},   # south and east entrances: glass too (user 2026-12-23)
                     {'a': [59.15, 26.58], 'b': [59.15, 27.40], 'locked': False, 'single': True}, {'a': [59.15, 27.50], 'b': [59.15, 29.07], 'locked': False}, {'a': [59.15, 30.11], 'b': [59.15, 29.17], 'locked': False, 'single': True}]}
 DOOR_POSTS = {'1': [[29.79, 15.68, 29.89, 15.80], [40.37, 64.29, 40.45, 64.41], [59.10, 27.40, 59.20, 27.50], [59.10, 29.07, 59.20, 29.17]]}
@@ -1427,7 +1429,7 @@ for k in ALL_FLOORS:
     if k == '1':
         for r_, top_ in ARCADE_KERB: furniture.append({'r': r_, 'y': [0, top_], 'm': 'trim', 'room': '騎樓'}); block_only.append(r_)
     floors_out.append({**({'toilets': toilets} if toilets else {}), 'garagePoly': garage_poly, 'stallLines': [[round(v, 3) for v in r] for r in stall_lines], 'garageLights': garage_lights, **({'swingDoors': GLASS_DOORS[k], 'doorPosts': DOOR_POSTS[k]} if k in GLASS_DOORS else {}), 'openAreas': [OPEN_2F] if k == '2' else ([DRIVE_OPEN_B1] if k == 'B' else ([[29.4, 15.55, 31.8, 24.55]] if k == '1' else [])), 'key': k, 'label': LABEL[k], 'level': LEVEL[k], 'outline': ring_coords(Pk), 'walls': walls_out, 'diagWalls': diag_walls, 'blockOnly': block_only, 'lintels': fine_rects(lint) + [r_ + [raise_h] for r_ in fine_rects(lint_up)],
-                       'sills': sills, 'heads': heads, 'windows': glass, 'furniture': furniture, 'furnitureBlocks': fblocks, **({'pieces': pieces} if k == '1' else {}), 'doors': [d for d in door_list if not d.get('_nowall')], 'doorLeaves': door_leaves, 'exits': exits, 'stairs': stairs, 'voidMask': void,
+                       'sills': sills, 'heads': heads, 'windows': glass, 'furniture': furniture, 'furnitureBlocks': fblocks, **({'pieces': pieces} if k == '1' else {}), 'doors': [d for d in door_list if not d.get('_nowall')], 'doorLeaves': [q for q in door_leaves if not any(LineString([g_['a'], g_['b']]).distance(box(*q)) < .1 for g_ in GLASS_DOORS.get(k, []))], 'exits': exits, 'stairs': stairs, 'voidMask': void,
                        'spaces': [{'name': s['name'], 'num': s.get('num'), 'type': s['type'], 'anchor': world(s['anchor']) if s['anchor'] else None} for s in spaces]})
 
 for i, fl in enumerate(floors_out):

@@ -121,6 +121,10 @@ User street-view photos supersede the T-shaped platform and its thin or stone ra
 
 buildings/huanyu/facade.js adds the photographed concrete (columns, floor bands, slanted eaves, quarter-round walls, round window frames, gold lettering) in front of the drawn walls; it replaces the door name plate. Windows and walls still come only from the sheets. tests/huanyu-facade.mjs guards that no drawn window is covered. The other three sides have no photos: do not copy this front onto them.
 
+## Plaza nook between Huanyu 101 and Zhili (2026-12-24)
+
+facilities/plaza-nook draws the corner from the user's photo: the glazed lean-to over Huanyu 101's side stair (never the old brick low wall), slatted ceiling, concrete beam with brick infill, canted eave and the two drawn columns. User: the roller grille in front of Zhili's lobby door is rolled DOWN and the glass door behind it stays closed; never open it. Zhili 1F doors there follow the sheet. The upper-plaza railing must never cross a Huanyu 2F opening (the north passage was closed off once; tests/plaza-upper.mjs). build-huanyu-interior.py closes slits up to 8 cm beside every exterior door. Rebuilding Zhili drifts in B1 with the library version: splice only the floor you changed. Read the README there; tests/plaza-nook.mjs.
+
 ## Zhili 2F void beside the main steps (2026-12-24)
 
 The 挑空 beside the convenience-store steps is open: a stone parapet (not a wall) on its plaza side, concrete ring beams, two brick piers and a cream soffit (buildings/zhili/facade.js). The roofed 2F walk beside 己梯 is outdoors (wallOutline). The 己梯 opening has the drawn S-curve. The three planter tiers are level brick boxes with concrete copings (street photo), superseding the tiers that sloped with the sidewalk. When rebuilding interior.json replace only the floors you changed; the committed B1 has later adjustments. tests/zhili-facade.mjs guards it.
