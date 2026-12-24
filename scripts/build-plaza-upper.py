@@ -33,7 +33,7 @@ X = L['southEdgeX']
 shell = unary_union([Polygon(deck.exterior), box(X, 20.6, 6, 57.76)]).difference(box(-5, 20.6, X, 60)).buffer(.02, join_style=2).buffer(-.02, join_style=2)
 edge = max(parts(shell, 'Polygon'), key=lambda g: g.area).exterior.simplify(.08)
 inner = Polygon(edge).buffer(-half, join_style=2).exterior
-free = inner.difference(unary_union([zo.buffer(half + .14), ho.buffer(half + .14), planters.buffer(half + .02)]))
+free = inner.difference(unary_union([zo.buffer(half + .14), ho.buffer(half + .2), planters.buffer(half + .02)]))   # Huanyu .2: its floor and the deck leave a hairline joint at the north passage
 free = linemerge(free) if free.geom_type != 'LineString' else free
 rails = [list(l.simplify(.02).coords) for l in parts(free, 'LineString') if l.length > .5]
 rails += [[tuple(p) for p in l] for l in [*L['infill'], L['stairWell']]]   # infill: slot between the NW planter and the classroom wall
