@@ -140,3 +140,7 @@ The 挑空 beside the convenience-store steps is open: a stone parapet (not a wa
 ## Technology building raise and outside works (2026-12-24)
 
 科技大樓 (381961846) stands 3.4 m higher than before (user: too low; three site photos). Roads and the terrain outside the site rim are unchanged and must stay so. Levels relative to 1F: east brick forecourt about -2, terrace -1.2, plaza 0; the yard with the green glass stair tower is B1 level (-4.2), reached by the drawn drive; the open round ramp tower and its paving are at 1F. The light wells beside 1F are open to B1 and not walkable. 102's three blue shutters are down; 130 has windows, not shutters, on the south. Outside works come from scripts/technology_site.py and technology_facade.py, drawn and walked on the same triangles (technologyGround in index.html walkHeight). After any road or terrain change nearby rebuild in the order given in buildings/technology/README.md. tests/technology-interior.mjs guards levels, routes and the rim.
+
+## Zhili B05 lecture hall (2026-12-24)
+
+B05 follows the B1 and 1F sheets: 13 risers, 14 seat rows (10 + 13 + 10, the last row on 1F), half steps in all four aisles, one open void over seating, stage and corner stairs. This supersedes the 11- and 12-tier rakes. Edit scripts/zhili_hall.py and run it (an idempotent splice of B1 and 1F); never rebuild the whole of Zhili for it, or B1 drifts. The top two treads hang over the car park (underside 2.76 m, an estimate). tests/zhili-hall.mjs guards it.
