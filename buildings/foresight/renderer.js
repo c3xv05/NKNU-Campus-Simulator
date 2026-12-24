@@ -89,6 +89,8 @@ export function addJiyuanInterior(THREE,parent,campus,terrain,data){
      put(.026,.42,d-.03,e*(w/2-.013),1.59,.013,'bedwood');put(w-.28,.24,.02,e*.13,1.55,d/2-.012,'bedwood');
      // Head end: tall front and wall-side uprights with a shelf above each bunk; the foot rests on a wall-side post.
      for(const z of[-1,1])put(.26,2.3,.025,head,1.15,z*(d/2-.0125),'bedwood');for(const y of[1.19,2.1])put(.25,.025,d-.05,head,y,0,'bedwood');
+     // Cream back panel closing the head end behind the shelves (user: never see-through), set in so no window sill pokes through.
+     put(.018,1.76,d-.05,-e*(w/2-.09),1.22,0,'mattress');
      put(.08,1.42,.025,e*(w/2-.04),.71,d/2-.0125,'bedwood');beds.push({x,z,a,e,kind:'wood'});
     }
    }
