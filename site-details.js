@@ -25,7 +25,9 @@ export function addSiteDetails(THREE,scene,campus,terrain,network){
  function box(w,h,d,x,y,z,mat,angle=0){const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);mesh.position.set(x,y,z);mesh.rotation.y=angle;mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);return mesh;}
  function meshPositions(positions,mat,name){const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.computeVertexNormals();const mesh=new THREE.Mesh(geometry,mat);mesh.name=name;mesh.receiveShadow=true;group.add(mesh);return mesh;}
  function quad(p,positions){positions.push(...p[0],...p[2],...p[1],...p[1],...p[2],...p[3]);}
- const sidewalks=(sidewalkPlan.footprints||sidewalkPlan.triangles).map(points=>({points})),sidewalkSurface=createSidewalkSurface(network,sidewalkPlan,terrain.height);
+ // The curb face behind the paving reaches up to the ground; beside Zhili's stepped planters that ground is cut away, so no face may rise there.
+ const tierRings=(campus.courtyard?.planters||[]).filter(p=>p.source==='zhili').map(p=>p.ring),curbGround=(x,z)=>tierRings.some(r=>ringDistance(x,z,r)<.35)?Math.min(terrain.height(x,z),network.surfaceHeight(x,z)-.3):terrain.height(x,z);
+ const sidewalks=(sidewalkPlan.footprints||sidewalkPlan.triangles).map(points=>({points})),sidewalkSurface=createSidewalkSurface(network,sidewalkPlan,curbGround);
  const tileCanvas=document.createElement('canvas');tileCanvas.width=tileCanvas.height=512;const tileCtx=tileCanvas.getContext('2d');
  // Slightly varied white ceramic, fine grout and restrained grey inserts.
  tileCtx.fillStyle='#e1e2dc';tileCtx.fillRect(0,0,512,512);

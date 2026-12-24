@@ -85,5 +85,5 @@ def plaza_items(t):
         return {'outer':ring(box(sk[0],sk[1],sk[2],sk[3])),'inner':ring(box(sk[0]+.2,sk[1]+.15,sk[2]-.2,sk[3]-.15)),
                 'cells':[ring(box(sk[0]+.25+i*(sk[2]-sk[0]-.5)/cols,sk[1]+.2+j*(sk[3]-sk[1]-.4)/rows,sk[0]+.25+(i+1)*(sk[2]-sk[0]-.5)/cols,sk[1]+.2+(j+1)*(sk[3]-sk[1]-.4)/rows)) for j in range(rows) for i in range(cols)]}
     skies=[make_sky([34.06,41.3,43.4,45.16],8,3),make_sky([29.2,15.4,32.0,24.7],2,7)]
-    pillars=[ring(box(16.5,65.8,17.3,66.6))]
+    pillars=[ring(box(16.42,65.8,17.3,66.7))]
     return items,skies[0],pillars,skies
