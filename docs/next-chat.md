@@ -8,6 +8,15 @@
 - 待確認：樓層高 4.2 m（推定）、傢俱配置、外牆材質與窗高、130 南側鐵捲門是否要開。未做：B1、屋頂、開發者剖層（圖資大樓同樣沒有）。
 - 測試：`tests/technology-interior.mjs`（四條垂直動線各自走通、每間編號教室可到達、樓層不互穿）。`photo-buildings-browser.py`、`campus-features-browser.py` 在修改前（main）就於同一行失敗。
 
+## 2026-12-24（燕窩依平面圖重建，可走進去）
+
+- 使用者：「直接開始做燕窩，做完我再來調整，先不用做房間傢俱」。完成 B1–7F、屋頂平台、花園平台、螺旋梯、三組電梯與兩個大門；沒有房間傢俱。
+- 產生器 `scripts/build-swallow-dorm-interior.py` → `buildings/swallow-dorm/interior.json`；執行期 `buildings/swallow-dorm/interior.js`（室內只在 135 m 內繪製）。估計值清單見該資料夾 README。
+- `index.html` 的 `walkHeight` 多查一次 `dormGround`（草坡與門前鋪面），車輛與植栽才會貼著新地面。
+- 測試：`tests/swallow-dorm-interior.mjs`、`tests/swallow-dorm-browser.mjs`（桌面與手機橫向）通過。`jiyuan-interior`、`photo-buildings` 在 main 原本就失敗。
+- 透空檢查只剩原有步道邊緣的零星像素。本環境沒有 Python playwright，改用相同掛鉤的 Node 版檢查。
+- 待使用者：樓高、外牆顏色、2F 以上角廳、大門階梯、35–41 房號、電梯停靠樓層。
+
 ## 2026-12-24（圖資大樓室內依平面圖重讀）
 
 - 使用者：「檢視一下圖資大樓內部 目前問題很多」。B1／1F 的牆、門、窗、柱、樓梯、廁所、中庭全部依 PDF 重量重建，兩部電梯可搭，過曝的室內材質改掉。
