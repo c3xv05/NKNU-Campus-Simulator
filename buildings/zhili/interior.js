@@ -1,3 +1,4 @@
+import {addHuanyuFacade} from '../huanyu/facade.js';
 import {buildFurniture} from './furniture.js';
 import {ringDistance} from '../../planar.js';
 import {sidewalkPlan} from '../../data/sidewalk-plan.js';
@@ -468,7 +469,8 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
  // Building name over the main entrance (supports custom data.sign for multi-level entrances like Huanyu 2F).
  const main=data.floors.find(fl=>fl.label==='1F')?.exits.find(e=>Math.abs(f.toDrawing(...e.outside)[1]-f.toDrawing(...e.inside)[1])>.5&&f.toDrawing(...e.outside)[1]>f.toDrawing(...e.inside)[1]);
  const signText=data.signText??(osm===ZHILI_OSM?'致理大樓':null);
- if(data.sign&&signText){const [a,b]=[data.sign.a,data.sign.b],mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2,dx=data.sign.outside[0]-mx,dz=data.sign.outside[1]-mz,l=Math.hypot(dx,dz)||1,ang=Math.atan2(dx/l,dz/l);group.add(plate(signText,mx+dx/l*.32,base+data.sign.level,mz+dz/l*.32,ang,data.sign.width||3.2,'#8e8d80','#f3e3b5'));}
+ if(data.key==='huanyu')addHuanyuFacade(THREE,group,f,base+7.2,mats.glass);   // real lettering on the 5F eave instead of a door plate
+ else if(data.sign&&signText){const [a,b]=[data.sign.a,data.sign.b],mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2,dx=data.sign.outside[0]-mx,dz=data.sign.outside[1]-mz,l=Math.hypot(dx,dz)||1,ang=Math.atan2(dx/l,dz/l);group.add(plate(signText,mx+dx/l*.32,base+data.sign.level,mz+dz/l*.32,ang,data.sign.width||3.2,'#8e8d80','#f3e3b5'));}
  else if(main&&signText){const [a,b]=main.line,mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2,dx=main.outside[0]-mx,dz=main.outside[1]-mz,l=Math.hypot(dx,dz),ang=Math.atan2(-(b[1]-a[1]),b[0]-a[0]);group.add(plate(signText,mx+dx/l*.32,base+3.05,mz+dz/l*.32,ang,3.2,'#8e8d80','#f3e3b5'));}
  // Zhili's east forecourt: its floor tiles run on outside the tower and a slanted stair climbs to the sidewalk (drawn as groups; site.walk carries the walker).
  for(const s of data.site?.paving||[]){const pos=[],uv=[],mat=s.m==='tile'?surf.floorIndoor||surf.floor:new THREE.MeshStandardMaterial({color:s.m==='riser'?0x8f9189:0xcfcdc2,roughness:.9,side:THREE.DoubleSide});
