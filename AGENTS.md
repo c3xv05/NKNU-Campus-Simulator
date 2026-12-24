@@ -116,3 +116,7 @@ User photo: the upper-plaza railing is stone (tiled low base, stone posts, thick
 ## Huanyu S06 forecourt (2026-12-24)
 
 User street-view photos supersede the T-shaped platform and its thin or stone railing: a rectangular slab forecourt, the drawn 6.36 m bridge (floor-2.pdf), tiled beam rails round the forecourt, round concrete rails on the bridge / 2F terrace, a tiled planter wall with a round seat, a zigzag parapet and pillar. Edit facilities/huanyu-platform/layout.json and run scripts/build-huanyu-platform.py; read the README there. On site S06 lies ABOVE the door, in the game about 1.3 m below: never regrade S06 without the user's consent. tests/huanyu-forecourt.mjs guards it.
+
+## Huanyu west front (2026-12-24)
+
+buildings/huanyu/facade.js adds the photographed concrete (columns, floor bands, slanted eaves, quarter-round walls, round window frames, gold lettering) in front of the drawn walls; it replaces the door name plate. Windows and walls still come only from the sheets. tests/huanyu-facade.mjs guards that no drawn window is covered. The other three sides have no photos: do not copy this front onto them.
