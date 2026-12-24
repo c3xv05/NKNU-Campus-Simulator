@@ -8664,12 +8664,15 @@
           "type": "bunk",
           "at": [
             593.7,
-            444.4
+            446.0
           ],
           "back": [
             1,
             0
-          ]
+          ],
+          "ladder": -1,
+          "width": 1.82,
+          "frame": "steel"
         },
         {
           "type": "bunk",
