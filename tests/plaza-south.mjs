@@ -32,5 +32,11 @@ const ring=yard.regions[0][0],kind=(x,z)=>groundKindAt(x,z,support(x,z)+.08,c,t,
 assert.equal(kind(...yp),'road');assert.equal(kind((joint[0]+top[0])/2,(joint[1]+top[1])/2),'tile');
 // 5. Lawns, shrubs and the tree leave the way in free.
 for(const p of[...d.shrubs.map(([x,z,r])=>[x,z,r]),[...d.tree.center,d.tree.radius]]){const u=(p[0]-joint[0])*dir[0]+(p[1]-joint[1])*dir[1],v=Math.abs(-(p[0]-joint[0])*dir[1]+(p[1]-joint[1])*dir[0]);assert(u<-1||u>L+6||v-p[2]*.75>1.8,'Planting on the walk '+p);}
+// 2026-12-24: the slatted band is one continuous Z, trees stand in planting and not on paving.
+const on=(floor,x,z)=>c.courtyard.floorRegions[floor].some(([r,...h])=>ringDistance(x,z,r)===0&&!h.some(q=>ringDistance(x,z,q)===0));
+const mids=d.slats.map(r=>[(r[0][0]+r[2][0])/2,(r[0][1]+r[2][1])/2]);assert(mids.every(([x,z])=>on('lower',x,z)&&!on('lowerLawn',x,z)),'Slats lie on the paving');
+for(let i=1;i<mids.length;i++)assert(Math.hypot(mids[i][0]-mids[i-1][0],mids[i][1]-mids[i-1][1])<6,'The slatted band is continuous');
+assert(!d.terrace,'The reddish patch in the photo is a shadow (user 2026-12-24)');
+for(const t of d.trees)assert(t.top?c.courtyard.planters.some(p=>p.top===t.top&&ringDistance(...t.at,p.ring)===0):on('lowerLawn',...t.at),'Tree outside its bed '+t.at);
 for(const r of d.lawnEdges)for(const p of r)assert(c.courtyard.floorRegions.lower.some(([o])=>ringDistance(...p,o)<.05),'Lawn stays on the lower plaza');
 console.log('PASS: plaza south opening – straight walk, flush road mouth, no gaps',{maxGrade:+maxGrade.toFixed(4),samples,mouth,edge});
