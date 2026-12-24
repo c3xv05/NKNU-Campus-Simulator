@@ -30,6 +30,8 @@ KINDS = [  # (keyword, kind) — first match wins
     ('專題研究室', 'club'), ('教授室', 'office'), ('光譜', 'lab'), ('分析室', 'lab'), ('核磁共振', 'lab'), ('磁天平室', 'lab'), ('GC-MS', 'lab'),
     # Gauss / Physics building rooms (2026-12-23)
     ('電腦室', 'classroom'), ('陳列室', 'library'), ('訪問教授', 'office'), ('氦氣回收室', 'equipment'),
+    # Gauss B1 (2026-12-24)
+    ('綜合工廠', 'lab'), ('受電室', 'equipment'), ('主機房', 'equipment'), ('清水蓄水池', 'empty'), ('防空避難室', 'empty'),
     # Swallow Restaurant / Canteen rooms (2026-11-30)
     ('研討教室', 'classroom'), ('閱覽室', 'library'), ('活動大廳', 'recreation'), ('活動研討室', 'club'),
     ('機電室', 'equipment'), ('工作間', 'service'),
