@@ -113,10 +113,11 @@ for f in data['floors']:
 # School notice: every Jiyuan bunk has a 90 x 190 cm lying surface (the frame adds 3 cm on each side); never shrink a bed to fit a room.
 # The 202 hall door follows the drawing (x 201-220; it used to stand 6 px too far right, where the bed belongs).
 assert next(r for r in plan['rooms'] if r['number']==202)['door']==[210.4,880]
+# User photo 2026-12-24: the window-side bed of 206 (mirror 214) is a steel one, its ladder next to the wooden bed.
 # User 2026-12-23: the lower-right bed of 202 (mirror 218) and the upper-left bed of 211 (mirror 220) stay the short steel ones (1.82 m) beside a bathroom door; the others are wooden with an iron ladder.
 for f in data['floors']:
  short=[v['space'] for v in f['furniture'] if v['type']=='bunk' and v['size']!=[1.96,.96]]
- assert sorted(short)==(['102','111','117','118'] if f['floor']==1 else [str(f['floor']*100+n) for n in(2,11,18,20)]) and all((v['size'],v.get('frame')) in(([1.96,.96],None),([1.82,.96],'steel')) and v['height']==(1.95 if v.get('frame') else 2.3) for v in f['furniture'] if v['type']=='bunk')
+ assert sorted(short)==(['102','106','111','113','117','118'] if f['floor']==1 else [str(f['floor']*100+n) for n in(2,6,11,14,18,20)]) and all((v['size'],v.get('frame')) in(([1.96,.96],None),([1.82,.96],'steel')) and v['height']==(1.95 if v.get('frame') else 2.3) for v in f['furniture'] if v['type']=='bunk')
 assert len(data['floors'][0]['entrances'])==1,'only the main lobby is an exterior entrance'
 path=root/'buildings/foresight/interior.json';before=path.read_bytes();subprocess.run(['python',str(root/'scripts/build-jiyuan-interior.py')],check=True);assert before==path.read_bytes()
 print('PASS: 8 private + 8 shared baths per floor; every bathroom entered from its room only; no corridor intrusion; all spaces reachable; uniform XYZ 1.1; unchanged site; repeat build identical. Main clear widths:',clearances)
