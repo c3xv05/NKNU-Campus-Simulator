@@ -124,3 +124,11 @@ buildings/huanyu/facade.js adds the photographed concrete (columns, floor bands,
 ## Library drawing reread (2026-12-24)
 
 圖資大樓 walls, windows, doors, columns, stairs, toilets and the atrium are measured from its own PDF sheets (scripts/library_rooms.py + walls.json → scripts/build-library-rooms.py, idempotent); the drawing decides, as for Zhili, Huanyu and Gauss. This supersedes the interior part of "Library drawing rebuild (2026-11-25)". Entries tagged `"g":"site"` in buildings/library/interior.json are the frozen outdoor works of scripts/build-library-interior.py, whose heights follow the live terrain and drift on a rerun: never run it for an interior change. Read buildings/library/README.md; tests/library-interior.mjs walks every stair and checks that every room is reachable.
+
+## Plaza nook between Huanyu 101 and Zhili (2026-12-24)
+
+facilities/plaza-nook draws the corner from the user's photo: the glazed lean-to over Huanyu 101's side stair (never the old brick low wall), slatted ceiling, concrete beam with brick infill, canted eave and the two drawn columns. User: the roller grille in front of Zhili's lobby door is rolled DOWN and the glass door behind it stays closed; never open it. Zhili 1F doors there follow the sheet. The upper-plaza railing must never cross a Huanyu 2F opening (the north passage was closed off once; tests/plaza-upper.mjs). build-huanyu-interior.py closes slits up to 8 cm beside every exterior door. Rebuilding Zhili drifts in B1 with the library version: splice only the floor you changed. Read the README there; tests/plaza-nook.mjs.
+
+## Zhili 2F void beside the main steps (2026-12-24)
+
+The 挑空 beside the convenience-store steps is open: a stone parapet (not a wall) on its plaza side, concrete ring beams, two brick piers and a cream soffit (buildings/zhili/facade.js). The roofed 2F walk beside 己梯 is outdoors (wallOutline). The 己梯 opening has the drawn S-curve. The three planter tiers are level brick boxes with concrete copings (street photo), superseding the tiers that sloped with the sidewalk. When rebuilding interior.json replace only the floors you changed; the committed B1 has later adjustments. tests/zhili-facade.mjs guards it.

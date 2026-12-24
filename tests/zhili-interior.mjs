@@ -26,7 +26,7 @@ for(const [i,f] of d.floors.entries()){
  // Slab above each flight opens over the flights, keeping the entrance landing solid.
  const up=d.floors[i+1];for(const s of f.stairs){if(s.tiers)continue;const [x0,y0,x1,y1]=s.hole,c=[(x0+x1)/2,(y0+y1)/2];assert(!up.slab.some(([o,...holes])=>ringDistance(c[0],c[1],o)===0&&!holes.some(h=>ringDistance(c[0],c[1],h)===0)),'stair hole in '+up.label);}
 }
-assert.equal(d.floors[1].exits.filter(e=>e.manual).length,5,'1F north lobby, south corridor end, east main entrance, west lobby door and 全家超商B區 south automatic door');
+assert.equal(d.floors[1].exits.filter(e=>e.manual).length,6,'1F plaza-nook door (kept shut), north lobby, south corridor end, east main entrance, west lobby door and 全家超商B區 south automatic door');
 assert(treads>500&&doors>80,JSON.stringify({treads,doors}));
 // Furniture from room names (scripts/furnish.py): key rooms furnished, every piece inside its floor outline, nothing in doorways.
 {const rooms=new Set(d.floors.flatMap(f=>[...(f.furniture||[]),...(f.pieces||[])].map(i=>i.room)));for(const r of ['112 ','113-1 ','116 ','108 ','101 ','102-1 ','111 ','215 ','216 ','202 ','201 ','211 ','208 ','理學院階梯教室'])assert([...rooms].some(n=>n.startsWith(r)),'furnished '+r);  // 1F names from the current sheet (2026-11-19)
@@ -102,7 +102,7 @@ for(const f of d.floors)for(const q of f.sills)if(q.top<2.0&&q.rect[0]>20&&q.rec
  const mids=f.doors.filter(q=>q.drawing).map(q=>[0,1].map(i=>(q.drawing[0][i]+q.drawing[1][i])/2));
  assert(mids.some(m=>Math.abs(m[0]-44.57)<.1&&Math.abs(m[1]-10.1)<.2)&&!mids.some(m=>m[0]>44.9&&m[0]<45.6&&m[1]>10&&m[1]<11),'丁梯 1F door is in its west wall');
  assert(!mids.some(m=>m[0]>16.3&&m[0]<18.7&&Math.abs(m[1]-48.1)<.3),'no door north of 己梯: the sheet draws a window');
- assert(f.swingDoors.every(q=>!q.locked)&&f.swingDoors.filter(q=>Math.abs(q.a[1]-15.74)<.1).length===2&&f.swingDoors.filter(q=>Math.abs(q.a[1]-64.35)<.1).length===2&&f.swingDoors.filter(q=>Math.abs(q.a[0]-59.15)<.1).map(q=>Boolean(q.single)).join()==='true,false,true'&&at(27.5,15.75)&&at(32.2,15.75),'glass entrance doors as drawn (north between plain walls)');
+ assert(f.swingDoors.every(q=>Boolean(q.locked)===(Math.abs(q.a[0]-11.49)<.1))&&f.swingDoors.filter(q=>Math.abs(q.a[1]-15.74)<.1).length===2&&f.swingDoors.filter(q=>Math.abs(q.a[1]-64.35)<.1).length===2&&f.swingDoors.filter(q=>Math.abs(q.a[0]-59.15)<.1).map(q=>Boolean(q.single)).join()==='true,false,true'&&at(27.5,15.75)&&at(32.2,15.75),'glass entrance doors as drawn (north between plain walls)');
  for(const [x,y]of[[29.84,15.74],[40.41,64.35],[59.15,27.45],[59.15,29.12]])assert(hit(f.doorPosts,x,y),'drawn door post at '+x);
  for(const [x,y]of[[26.4,55.4],[26.4,57.6],[21.5,55.2]])assert(at(x,y),'drawn column at '+x+','+y);
  assert(!mids.some(m=>m[0]>8.7&&m[0]<16&&Math.abs(m[1]-46.4)<.3),'no door frame left inside 全家超商B區');

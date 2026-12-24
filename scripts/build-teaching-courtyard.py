@@ -128,6 +128,7 @@ if gaussInt:
  _crack=_zhili1F.union(_g12).buffer(.08,join_style=2).intersection(lowerShape.buffer(.08,join_style=2)).difference(_zhili1F).difference(_g12).intersection(box(-136,-236,-104,-220))
  lowerShape=lowerShape.union(_crack).buffer(0)
 lower=lowerShape.difference(unary_union([Polygon(st['ring']) for st in c['levelLink']['stairs'] if st.get('topLevel','zhili-ground')=='zhili-ground']));lower=lower.buffer(0)
+lower=lower.difference(zw(box(16.0,62.4,26.4,67.0))).buffer(0)   # no plaza strip above the steps or along the front of the planters (user 2026-12-24)
 # Exposed rims of the extension get a solid base (drop side) or retaining wall (uphill side) at runtime.
 extensionRegions=[];extensionEdges=[];extensionBase=[]
 if not extension.is_empty:

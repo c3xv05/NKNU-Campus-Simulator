@@ -24,6 +24,8 @@ for(const b of d.treeBeds){const n=b.ring.length,c=b.ring.reduce((s,p)=>[s[0]+p[
 assert(reached(...W([21,-5]),1.5),'Huanyu link deck reachable');assert(reached(...W([-20,1]),1.5),'Huanyu balcony walk reachable');assert(reached(...W([20.2,47.9]),.6),'top of the 己梯 stair stays open');
 // 己梯 is L-shaped: the side guard of its upper flight must not close the lower flight.
 {const low=campus.levelLink.stairs.find(q=>q.id==='zhili-ji-low');for(let i=0;i<=10;i++)for(const f of[-.25,0,.25]){const [a,b]=low.line,l=Math.hypot(b[0]-a[0],b[1]-a[1]),t=i/10-.1,x=a[0]+(b[0]-a[0])*t-(b[1]-a[1])/l*low.width*f,z=a[1]+(b[1]-a[1])*t+(b[0]-a[0])/l*low.width*f,[p,q]=d.stairSide,k=Math.max(0,Math.min(1,((x-p[0])*(q[0]-p[0])+(z-p[1])*(q[1]-p[1]))/((q[0]-p[0])**2+(q[1]-p[1])**2)));assert(Math.hypot(x-p[0]-(q[0]-p[0])*k,z-p[1]-(q[1]-p[1])*k)>.3,'lower flight of 己梯 open');}}
+// Every Huanyu 2F opening onto the deck stays free of the railing (user 2026-12-24: the north passage was closed off).
+{const H=world(huanyu.transform);let open=0;for(const e of huanyu.floors.find(f=>f.label==='2F').exits)for(const [x0,y0,x1,y1]of e.rect){if(x1-x0<y1-y0||y0<-9)continue;for(let k=0;k<=8;k++)for(let y=y0-.4;y<y1+1;y+=.1)assert(!railingBlocked(...H([x0+.35+(x1-x0-.7)*k/8,y]),.3),'railing closes the Huanyu opening '+[x0,x1]);open++;}assert(open>=6,'openings checked '+open);assert(reached(...H([8.7,-7]),.6)&&reached(...H([11,-7]),.6),'deck reaches the north passage');}
 // 3. Railing as on the user's photo; trees stand in their beds; beds do not overlap the planters.
 const R=d.railing;assert(R.height>=1.1&&R.base<R.bar&&R.bar<R.height-R.beam,'one bar inside the opening');
 for(const t of d.trees)assert(d.treeBeds.some(b=>inside(t[0],t[1],b.inner)),'tree in its bed');

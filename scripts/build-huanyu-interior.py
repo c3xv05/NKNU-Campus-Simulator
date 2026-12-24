@@ -129,7 +129,7 @@ OPEN_1F = unary_union([box(-24.80, -21.17, -14.95, -18.05), box(-57.5, -11.15, -
                        box(-3.33, 9.23, -0.85, 14.97)]).difference(OUTLINE['1']).buffer(0)
 PARAPET = {'1': [[-24.45, -21.17, -15.15, -21.02], [-57.5, -11.15, -57.35, -8.1], [-56.25, -11.15, -53.6, -11.0], [-57.5, -11.15, -56.2, -11.0], [-57.5, -8.25, -56.2, -8.1],
                  [-51.80, 19.40, -51.65, 22.97], [-51.80, 22.82, -46.0, 22.97], [-51.80, 19.40, -49.1, 19.55],
-                 [-3.33, 9.23, -3.18, 14.97], [-3.33, 14.82, -0.95, 14.97]],
+                 [-3.33, 9.23, -3.18, 14.97], [-3.33, 14.82, -0.95, 14.97]],   # 101's side stair: only the pit wall; the glazed porch above it is facilities/plaza-nook (user photo 2026-12-24)
            '2': [[-28.4, -21.0, -28.25, -18.2], [-11.55, -21.0, -11.4, -18.2]]}   # the terrace ends (solid: one could step off 7 m, 2026-12-24); its front and the bridge carry the round rail of facilities/huanyu-platform
 # 陽台 nobody can walk onto (the sheets draw only windows towards them): parapets round the roof slab. [rect, floor]
 BALCONY = [([-56.23, -11.05, -56.08, -8.2], '2'), ([-56.23, -11.05, -56.08, -8.2], '3'),
@@ -694,10 +694,21 @@ for k in ALL_FLOORS:
     heads += exit_heads
     if k == '1':
         hall, hall_blocks, pit = lecture_hall(); furniture += hall; fblocks += hall_blocks
-        heads.append({'rect': [-1.0, SIDE_DOOR[0][1] - .02, -.7, SIDE_DOOR[1][1] + .02], 'bottom': round(2.25 - HALL_DROP, 3)})
+        heads.append({'rect': [-1.0, SIDE_DOOR[0][1] - .045, -.7, SIDE_DOOR[1][1] + .03], 'bottom': round(2.25 - HALL_DROP, 3)})
         door_list.append({'name': '101 側門', 'label': '101 側門', 'kind': 'exit', 'to': 'outside', 'line': [world(SIDE_DOOR[0]), world(SIDE_DOOR[1])], 'frame': [.24, 0], 'out': [-1, 0], 'raise': -HALL_DROP})
 
     wall_rects = split_at_corners(rects(walls_final.astype(np.uint8)), Pk)
+    # The wall raster ends up to 8 cm beside an exterior door: let the wall over the door reach it and close the slit beside the leaf with frame.
+    for e in exits:
+        r = e['rect'][0]; ax = 0 if r[2] - r[0] > r[3] - r[1] else 1; o = 1 - ax
+        near = [w for w in wall_rects if min(w[o + 2], r[o + 2]) - max(w[o], r[o]) > .03]
+        lo = max([w[ax + 2] for w in near if 0 < r[ax] - w[ax + 2] <= .08], default=None); hi = min([w[ax] for w in near if 0 < w[ax] - r[ax + 2] <= .08], default=None)
+        for v, i in ((lo, ax), (hi, ax + 2)):
+            if v is None: continue
+            p_ = list(r); p_[ax], p_[ax + 2] = (v, r[ax]) if i == ax else (r[ax + 2], v)
+            posts.append([round(q, 3) for q in p_])
+        if lo is not None: r[ax] = round(lo, 3)
+        if hi is not None: r[ax + 2] = round(hi, 3)
     floors_out.append({
         'key': k, 'label': LABEL[k], 'level': LEVEL[k], 'outline': ring_coords(Pk),
         'walls': wall_rects,
@@ -737,6 +748,7 @@ for a, b in zip(ORDER, ORDER[1:]):
     if b == '2':
         R = unary_union([R, OPEN_1F]).difference(OUTLINE[b]).difference(DECK_2F.buffer(.05)).difference(EXISTING_UPPER.buffer(.05)).buffer(0)
     if R.area > 1:
+        if b == '2': R = R.difference(box(-3.5, 9.2, -1.55, 15.0))   # over 101's side stair: the glazed porch has its own roof (facilities/plaza-nook, user photo 2026-12-24)
         exposed.append({'level': LEVEL[b], 'triangles': tris(R)})
 
 out = {
@@ -760,7 +772,7 @@ out = {
     'site': {'cuts': [[world(q) for q in ((r[0], r[1]), (r[2], r[1]), (r[2], r[3]), (r[0], r[3]))] for r in (HALL, SIDE_PIT, DOOR_SILL)],   # terrain under the sunken 101 (no 1F slab there)
              'groundOutline': [world(q) for q in ring_coords(unary_union([OUTLINE['1'], OPEN_1F]).buffer(.01, join_style=2))],
              'boxes': [{'r': r, 'y': [round(LEVEL[k] - (SLAB if k == '3' else 0), 3), round(LEVEL[k] + 1.0, 3)], 'm': 'outer'} for r, k in BALCONY]
-                      + [{'r': r, 'y': [round(LEVEL[k] - (HALL_DROP if k == '1' and r[0] > -4 else 0), 3), round(LEVEL[k] + 1.0, 3)], 'm': 'outer', 'block': True} for k, rs in PARAPET.items() for r in rs] + FRAME}
+                      + [{'r': r, 'y': [round(LEVEL[k] - (HALL_DROP if k == '1' and r[0] > -4 else 0), 3), round(LEVEL[k] + (.02 if k == '1' and r[0] > -4 else 1.0), 3)], 'm': 'outer', 'block': True} for k, rs in PARAPET.items() for r in rs] + FRAME}
 }
 (root / 'buildings/huanyu/interior.json').write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
 print('Huanyu interior:', ', '.join(f"{f['label']} walls {len(f['walls'])} doors {len(f['doors'])} windows {len(f['windows'])} exits {len(f['exits'])} stairs {len(f['stairs'])}" for f in floors_out))
