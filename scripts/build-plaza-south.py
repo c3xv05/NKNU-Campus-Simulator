@@ -145,7 +145,7 @@ def spots(cfg):
         k = math.sin((i + 1) * 12.9898 + cfg['v'] * 7.13) * 43758.5453
         k -= math.floor(k)
         x, z = world(lo + (hi - lo) * i / n, cfg['v'] + (k - .5) * .22)
-        out.append([round(x, 3), round(z, 3), round(cfg['size'] * (.86 + .28 * k), 3)])
+        out.append([round(x, 3), round(z, 3), round(cfg['size'] * (.86 + .28 * k), 3), *([cfg['top']] if 'top' in cfg else [])])   # 4th: soil height above the lower plaza
     return out
 
 
@@ -161,6 +161,16 @@ def kerb_lines(p, other):
     return out
 
 
+def slats(b):
+    """Dark .34 m strips every .8 m, across v (or along it where the band turns)."""
+    (u0, u1), (v0, v1) = b['u'], b['v']
+    lo, hi = (u0, u1) if b.get('across') else (v0, v1)
+    for i in range(int((hi - lo) / .8 + 1e-6)):
+        t = lo + .8 * i
+        r = ((t, v0), (t + .34, v0), (t + .34, v1), (t, v1)) if b.get('across') else ((u0, t), (u1, t), (u1, t + .34), (u0, t + .34))
+        yield [[round(q, 4) for q in world(*p)] for p in r]
+
+
 M = L['motifs']
 grid = [M['u'][0] + (M['u'][1] - M['u'][0]) * i / (M['count'] - 1) for i in range(M['count'])]
 square = lambda u, v, h: [[round(q, 4) for q in world(u + a * h, v + b * h)] for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
@@ -172,10 +182,10 @@ court['southAccess'] = dict(
     fascia=[dict(line=[[round(q, 4) for q in world(*p)] for p in f['line']], **{k: v for k, v in f.items() if k != 'line'}) for f in L['fascia']],
     lawnEdges=[r[0] for g in lawns.values() for r in regions(g)],
     tree=dict(center=[round(tree.x, 4), round(tree.y, 4)], radius=L['tree']['radius'], height=L['tree']['height']),
-    slats=[square_ for b in L['bands'] for square_ in
-           [[[round(q, 4) for q in world(*p)] for p in ((b['u'][0], v), (b['u'][1], v), (b['u'][1], v + .34), (b['u'][0], v + .34))]
-            for v in [b['v'][0] + .8 * i for i in range(int((b['v'][1] - b['v'][0]) / .8))]]],
+    slats=[slat for b in L['bands'] for slat in slats(b)],
+    terrace=[[round(q, 4) for q in world(L['terrace']['u'][a], L['terrace']['v'][b])] for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))],
+    trees=[dict(at=[round(q, 3) for q in world(*t['at'])], size=t['size'], kind=t['kind'], top=t.get('top', 0)) for t in L['trees']],
     motifs=[dict(frame=square(u, M['v'], M['size'] / 2), inner=square(u, M['v'], M['size'] / 2 - .22), core=square(u, M['v'], .34)) for u in grid],
-    shrubs=[s for cfg in L['shrubs'] for s in spots(cfg)])
+    shrubs=[s for cfg in L['shrubs'] for s in spots(cfg)] + [[*(round(q, 3) for q in world(u, v)), size] for u, v, size in L['shrubPoints']])
 (root / 'data/campus.json').write_text(json.dumps(c, ensure_ascii=False, separators=(',', ':')) + '\n')
 print('Built plaza south opening: walk %.1f m², forecourt %.1f m², lawns %s m²' % (walk.area, yard.area, {k: round(g.area, 1) for k, g in lawns.items()}))

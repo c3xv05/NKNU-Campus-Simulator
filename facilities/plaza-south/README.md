@@ -45,3 +45,14 @@
 6. `scripts/build-gauss-interior.py`（需要 `cv2`、PyMuPDF）→ `scripts/build-plaza-south.py` → `scripts/splice-gauss-courts.py`：高斯西側草坡貼著 S28 路緣，道路改了就要重算
 
 `data/sidewalk-sections.js` 只更新了 S05、S26～S28、S32 的 `line`，不要整份重建。測試：`tests/s32-approach.mjs`、`tests/plaza-south.mjs`。
+
+## 2026-12-24 續：下層廣場植栽與鋪面
+
+同一張正射影像拉亮暗部後補上（設定在 `layout.json` 的 `bands`、`terrace`、`trees`、`shrubPoints`、`shrubs`）：
+
+- **看得清楚**：條狀鋪面是相連的 Z 形；西北草坪東緣有樹叢；高斯側階梯花圃長滿樹。
+- **較不確定**：寰宇前草坪裡偏紅的長方形，視為與草坪齊平的紅磚平台。
+- **模型近似**：樹種、大小、棵數、灌木間距；草坪改為較柔和的綠色並加草紋。
+- 未做：高斯前鋪面上的斜向暗帶與兩個深色圖樣，影像無法判斷是什麼。
+
+只改這些欄位時，跑完 `build-plaza-south.py` 後只取 `courtyard.southAccess` 併回原本的 `data/campus.json`；樓板邊界的重算差異只是座標捨入，不必提交。
