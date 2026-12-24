@@ -183,7 +183,6 @@ court['southAccess'] = dict(
     lawnEdges=[r[0] for g in lawns.values() for r in regions(g)],
     tree=dict(center=[round(tree.x, 4), round(tree.y, 4)], radius=L['tree']['radius'], height=L['tree']['height']),
     slats=[slat for b in L['bands'] for slat in slats(b)],
-    terrace=[[round(q, 4) for q in world(L['terrace']['u'][a], L['terrace']['v'][b])] for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))],
     trees=[dict(at=[round(q, 3) for q in world(*t['at'])], size=t['size'], kind=t['kind'], top=t.get('top', 0)) for t in L['trees']],
     motifs=[dict(frame=square(u, M['v'], M['size'] / 2), inner=square(u, M['v'], M['size'] / 2 - .22), core=square(u, M['v'], .34)) for u in grid],
     shrubs=[s for cfg in L['shrubs'] for s in spots(cfg)] + [[*(round(q, 3) for q in world(u, v)), size] for u, v, size in L['shrubPoints']])
