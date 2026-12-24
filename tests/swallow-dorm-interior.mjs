@@ -60,8 +60,8 @@ assert.equal(failures.length,0,failures.length+' routes fail:\n'+failures.join('
 // ---- floor containment: nothing on one storey pokes into the next one
 for(const g of d.groups.filter(g=>['1F','typ','7F'].includes(g.key)))for(const p of g.prisms)if(p.i)assert(p.y1<=d.floorHeight-d.slab+.001&&p.y0>=-d.slab-.001||p.m==='tread'&&p.y1<=d.floorHeight+.001,`${g.key} ${p.m} ${p.y0}..${p.y1}`);
 // ---- lifts: doors shut until called, then a ride in every bank
-assert.deepEqual(s.liftBanks.map(b=>b.floors.length),[8,7,7]);
-for(const b of s.liftBanks)for(const car of b.elevators.cars){const o=car.opening,mid=[(o[0]+o[2])/2,(o[1]+o[3])/2],front=b.frame.toWorld(o[0]-.6,mid[1]),centre=b.frame.toWorld((car.shaft[0]+car.shaft[2])/2,(car.shaft[1]+car.shaft[3])/2);
+assert.deepEqual(s.liftSurfaces.map(b=>b.floors.length),[8,7,7]);
+for(const b of s.liftSurfaces)for(const car of b.elevators.cars){const o=car.opening,mid=[(o[0]+o[2])/2,(o[1]+o[3])/2],front=b.frame.toWorld(o[0]-.6,mid[1]),centre=b.frame.toWorld((car.shaft[0]+car.shaft[2])/2,(car.shaft[1]+car.shaft[3])/2);
  for(const f of b.floors){assert(!s.blocked(...front,.3,f.y),`${car.id} ${f.label}: lobby side free`);assert(s.supportAt(...centre,f.y+.1)!==null,`${car.id} ${f.label}: car floor`);}
  const fi=2,f=b.floors[fi];car.floor=0;car.phase='idle';car.queue=[];car.open=0;assert(s.blocked(...b.frame.toWorld(...mid),.3,f.y),car.id+' closed door blocks');
  b.elevators.request(car,fi);for(let k=0;k<400&&!(car.floor===fi&&car.open===1);k++)b.elevators.update(.05);

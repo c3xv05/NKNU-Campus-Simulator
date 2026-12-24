@@ -38,7 +38,7 @@ export function createDormSurface(campus,terrain){
  }
  // Scooters: paving outside counts as tile; the bank behind the building is lawn.
  function groundKind(x,z,y){const h=supportAt(x,z,y);if(h===null)return null;for(const q of triAt(x,z))if(q.k==='bank'&&Math.abs(base+q.lo-h)<3&&ringDistance(x,z,data.outline)>0){const[ax,az,bx,bz,cx,cz]=q.t,u=((bz-cz)*(x-cx)+(cx-bx)*(z-cz))/q.d,v=((cz-az)*(x-cx)+(ax-cx)*(z-cz))/q.d;if(u>=0&&v>=0&&u+v<=1)return null;}return'tile';}
- const result={osm:DORM_OSM,base,floors,liftBanks:banks,supportAt,outdoorAt,blocked,groundKind,contains:(x,z)=>ringDistance(x,z,data.outline)===0};prepared.set(campus,result);return result;
+ const result={osm:DORM_OSM,base,floors,liftSurfaces:banks,supportAt,outdoorAt,blocked,groundKind,contains:(x,z)=>ringDistance(x,z,data.outline)===0};prepared.set(campus,result);return result;
 }
 // 莫蘭迪 greys and creams close to the 2023 orthophoto; wall colours are an approximation until the user sends photos.
 const COLORS={outer:0xdcd2c4,trim:0xcbc5b8,inner:0xece7da,ceiling:0xe9e6de,column:0xd8d2c5,tread:0xc6c0b4,rail:0x8c958f,steel:0x9aa29d,wood:0xa98c73,paving:0xcdc5b6,planter:0xa99a8a,soil:0x6f8a5c,roof:0xb5b5ad,frame:0x7a827e,glass:0x7f9ba1,floor:0xd8d3c8,grass:0x85bb78,under:0x9aa76c};
@@ -78,7 +78,7 @@ export function addDormInterior(THREE,parent,campus,terrain,data){
  // Room numbers above the doors' height, one small plaque per room and storey.
  const cache=new Map();for(const l of dormLabels(data)){let m=cache.get(l.n);if(!m){const c=document.createElement('canvas'),long=l.n.length>3;c.width=long?192:128;c.height=64;const x=c.getContext('2d');x.fillStyle='rgba(84,92,88,.88)';x.fillRect(0,0,c.width,64);x.fillStyle='#f4f1e8';x.font='bold '+(long?36:40)+'px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(l.n,c.width/2,34);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;m=new THREE.SpriteMaterial({map:t});m.userData.w=long?1.05:.7;cache.set(l.n,m);}
   const s=new THREE.Sprite(m);s.scale.set(m.userData.w,.35,1);s.position.set(l.at[0],base+l.y,l.at[1]);s.name='swallow-dorm-room-'+l.n;detail.add(s);}
- for(const b of surface.liftBanks){const view=addElevators(THREE,{group:inside,props:inside,frame:b.frame,floors:b.floors,lifts:b.elevators});(campus.liftViews??={})[b.osm]=view;blockers.push(...view.blockers);}
+ for(const b of surface.liftSurfaces){const view=addElevators(THREE,{group:inside,props:inside,frame:b.frame,floors:b.floors,lifts:b.elevators});(campus.liftViews??={})[b.osm]=view;blockers.push(...view.blockers);}
  return{group,shell,inside,detail,blockers,range:INTERIOR_RANGE};
 }
 // Labels with the storey filled in: {n,at,y,floor}; {f} stands for the storey number of the shared 2F–6F group.

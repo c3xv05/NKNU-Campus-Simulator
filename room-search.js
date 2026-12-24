@@ -109,7 +109,7 @@ export function roomSpot(entry){
    const a=i/n*Math.PI*2,x=entry.x+Math.cos(a)*r,z=entry.z+Math.sin(a)*r;
    const h=s.supportAt(x,z,probe);
    if(h===null||Math.abs(h-entry.floorY)>.7)continue;
-   if(s.blocked(x,z,.4,h,false)||s.elevators?.carAt(s.frame.toDrawing(x,z)))continue;   // never inside a lift car
+   if(s.blocked(x,z,.4,h,false)||s.elevators?.carAt(s.frame.toDrawing(x,z))||s.inLift?.(x,z))continue;   // never inside a lift car
    return{x,y:h,z};
   }
  }

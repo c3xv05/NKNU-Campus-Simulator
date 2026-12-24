@@ -12,7 +12,7 @@ await context.route('https://api.github.com/**',r=>r.fulfill({json:[]}));
 await context.addInitScript(()=>localStorage.setItem('nknu-onboarding-v1','done'));
 // As in zhili-elevators-browser: frames are drawn only for the pictures, the page's own loop runs as usual.
 const hook=`{const draw=renderer.render.bind(renderer);window.__draw=false;renderer.render=(...a)=>{if(window.__draw){draw(...a);window.__draws=(window.__draws??0)+1;}};
- const surf=planSurfaces(campus,terrain).find(s=>s.osm===DORM_OSM),bank=surf.liftBanks.find(b=>b.osm.endsWith('-C')),L=bank.elevators,F=bank.frame;
+ const surf=planSurfaces(campus,terrain).find(s=>s.osm===DORM_OSM),bank=surf.liftSurfaces.find(b=>b.osm.endsWith('-C')),L=bank.elevators,F=bank.frame;
  window.__dorm={floors:()=>buildingFloors(THREE,scene,campus,terrain,DORM_OSM).floors.map(f=>f.label),info:()=>({...renderer.info.render}),
  s:()=>({p:F.toDrawing(player.position.x,player.position.z),y:player.position.y,floor:bank.floors.findIndex(f=>Math.abs(player.position.y-f.y)<.3),cars:L.cars.map(c=>({id:c.id,floor:c.floor,phase:c.phase,open:c.open,o:c.opening,sh:c.shaft}))}),
  pose:(p,fi,to)=>{const w=F.toWorld(...p),t=F.toWorld(...to);player.position.set(w[0],bank.floors[fi].y+.08,w[1]);yaw=Math.atan2(-(t[0]-w[0]),-(t[1]-w[1]));motion.heading=yaw;player.rotation.y=yaw;}};}let previous=performance.now();`;
