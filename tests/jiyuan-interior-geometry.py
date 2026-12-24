@@ -116,7 +116,7 @@ assert next(r for r in plan['rooms'] if r['number']==202)['door']==[210.4,880]
 # User 2026-12-23: the lower-right bed of 202 (mirror 218) and the upper-left bed of 211 (mirror 220) stay the short steel ones (1.82 m) beside a bathroom door; the others are wooden with an iron ladder.
 for f in data['floors']:
  short=[v['space'] for v in f['furniture'] if v['type']=='bunk' and v['size']!=[1.96,.96]]
- assert sorted(short)==(['102','111','117','118'] if f['floor']==1 else [str(f['floor']*100+n) for n in(2,11,18,20)]) and all((v['size'],v.get('frame')) in(([1.96,.96],None),([1.82,.96],'steel')) for v in f['furniture'] if v['type']=='bunk')
+ assert sorted(short)==(['102','111','117','118'] if f['floor']==1 else [str(f['floor']*100+n) for n in(2,11,18,20)]) and all((v['size'],v.get('frame')) in(([1.96,.96],None),([1.82,.96],'steel')) and v['height']==(1.95 if v.get('frame') else 2.3) for v in f['furniture'] if v['type']=='bunk')
 assert len(data['floors'][0]['entrances'])==1,'only the main lobby is an exterior entrance'
 path=root/'buildings/foresight/interior.json';before=path.read_bytes();subprocess.run(['python',str(root/'scripts/build-jiyuan-interior.py')],check=True);assert before==path.read_bytes()
 print('PASS: 8 private + 8 shared baths per floor; every bathroom entered from its room only; no corridor intrusion; all spaces reachable; uniform XYZ 1.1; unchanged site; repeat build identical. Main clear widths:',clearances)

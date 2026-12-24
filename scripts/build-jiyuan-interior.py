@@ -82,6 +82,7 @@ def furnish(spaces,floor):
     w,d,h=(*item['size'],.45) if t=='table' else FURNITURE[t];w,d=item.get('width',w),item.get('depth',d);n=math.hypot(*item['back']);bx,by=(v/n for v in item['back']);x,y=item['at'];hw=w/2/UNIT;hd=d/2/UNIT;g=Polygon([(x+a*hw*-by+b*hd*bx,y+a*hw*bx+b*hd*by) for a,b in ((-1,-1),(1,-1),(1,1),(-1,1))]);rec.update(center=world(item['at']),angle=heading(item['back']),size=[w,d],**{k:item[k] for k in ('ladder','frame') if k in item})
    assert g.difference(free).area<.5,('furniture outside its room',key,t,g.difference(free).area)
    assert all(g.intersection(o).area<.5 for o in taken),('furniture overlaps',key,t)
+   if t=='bunk' and item.get('frame')!='steel':h=2.3  # the head end of the wooden bed (user photo)
    taken.append(g);rec.update(height=h,ring=[world(v) for v in list(g.exterior.coords)[:-1]])
    if t in('desk','sofa'):rec['triangles']=triangles(g)
    out.append(rec)
