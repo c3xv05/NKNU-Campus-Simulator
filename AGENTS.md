@@ -120,3 +120,7 @@ User street-view photos supersede the T-shaped platform and its thin or stone ra
 ## Huanyu west front (2026-12-24)
 
 buildings/huanyu/facade.js adds the photographed concrete (columns, floor bands, slanted eaves, quarter-round walls, round window frames, gold lettering) in front of the drawn walls; it replaces the door name plate. Windows and walls still come only from the sheets. tests/huanyu-facade.mjs guards that no drawn window is covered. The other three sides have no photos: do not copy this front onto them.
+
+## Zhili 2F void beside the main steps (2026-12-24)
+
+The 挑空 beside the convenience-store steps is open: a stone parapet (not a wall) on its plaza side, concrete ring beams, two brick piers and a cream soffit (buildings/zhili/facade.js). The roofed 2F walk beside 己梯 is outdoors (wallOutline). The 己梯 opening has the drawn S-curve. The three planter tiers are level brick boxes with concrete copings (street photo), superseding the tiers that sloped with the sidewalk. When rebuilding interior.json replace only the floors you changed; the committed B1 has later adjustments. tests/zhili-facade.mjs guards it.

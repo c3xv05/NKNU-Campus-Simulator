@@ -18,7 +18,7 @@ export function framedWindows(data){
  return list;
 }
 export function addZhiliFacade(THREE,group,data,f,base,brick){
- const parts={concrete:[],brick:[],pane:[],dark:[],white:[],line:[],tall:[]};
+ const parts={concrete:[],brick:[],pane:[],dark:[],white:[],line:[],tall:[],cream:[]};
  const tri=(k,a,b,c)=>parts[k].push(...a,...b,...c),W=(x,y,h)=>{const[wx,wz]=f.toWorld(x,y);return[wx,base+h,wz];},quad=(k,a,b,c,d)=>{tri(k,a,b,c);tri(k,a,c,d);};
  // A solid from two rings of equal length (bottom, top); drawing x→y→up is left-handed in the world, so rings are given clockwise-up.
  const loft=(k,lo,hi)=>{const n=lo.length;for(let i=0;i<n;i++){const j=(i+1)%n;quad(k,W(...lo[i]),W(...hi[i]),W(...hi[j]),W(...lo[j]));}
@@ -104,11 +104,20 @@ export function addZhiliFacade(THREE,group,data,f,base,brick){
  const tex=(()=>{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,256,256);let seed=11;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
   for(let i=0;i<70;i++){g.fillStyle=`rgba(70,72,66,${rnd()*.025})`;const w=8+rnd()*60;g.fillRect(rnd()*256,rnd()*256,w,10+rnd()*90);}for(let i=0;i<2600;i++){g.fillStyle=`rgba(50,50,45,${rnd()*.12})`;g.fillRect(rnd()*256,rnd()*256,1.5,1.5);}
   const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;})();
- const glow=(m,s)=>{m.userData.nightGlow=true;m.userData.glowStrength=s;return m;},mats={concrete:glow(new THREE.MeshStandardMaterial({color:0xb9b6b8,map:tex,roughness:.95,emissive:0xbfae98,emissiveIntensity:.13}),-.12)/* a little fill light by day that fades out at night */,brick,white:new THREE.MeshStandardMaterial({color:0xe2e1ea,roughness:.7}),line:new THREE.MeshStandardMaterial({color:0x6f6a5e,roughness:1}),dark:new THREE.MeshStandardMaterial({color:0x2b3336,roughness:.7}),
+ // --- 挑空 beside the main steps (street photo 1): concrete ring beams at 2F, two brick piers, the cream soffit with cross beams under 3F.
+ // The corner pier itself is zhili-2f-corner-column. The plaza railing runs along the north side (facilities/plaza-upper).
+ box('concrete',16.4,58.1,16.94,66,2.95,3.72);box('concrete',17.1,66.14,21.3,66.7,2.95,3.72);box('concrete',16.4,57.76,21.3,58.3,2.95,3.585);box('concrete',20.96,58.2,21.342,66.1,2.95,3.63);
+ box('brick',21.02,65.86,21.66,66.74,-4,2.96);box('brick',21.02,65.86,21.36,66.67,3.6,6.93);
+ box('brick',21.66,66.45,26.3,66.72,3.3,3.63);   // brick lip over the recess behind the second pier: hides the bare slab edge
+ box('cream',16.56,46.56,21.36,66.5,6.88,6.94);
+ for(const[y0,y1]of[[46.56,46.95],[50.6,50.95],[55.15,55.55],[57.85,58.25],[62.2,62.55],[66.1,66.56]])box('cream',16.56,y0,21.36,y1,6.45,6.9);
+ box('cream',16.56,46.56,16.95,66.56,6.46,6.9);
+
+ const glow=(m,s)=>{m.userData.nightGlow=true;m.userData.glowStrength=s;return m;},mats={cream:glow(new THREE.MeshStandardMaterial({color:0xc9bfb0,roughness:1,emissive:0xc2ac8c,emissiveIntensity:.6}),-.54),concrete:glow(new THREE.MeshStandardMaterial({color:0xb9b6b8,map:tex,roughness:.95,emissive:0xbfae98,emissiveIntensity:.13}),-.12)/* a little fill light by day that fades out at night */,brick,white:new THREE.MeshStandardMaterial({color:0xe2e1ea,roughness:.7}),line:new THREE.MeshStandardMaterial({color:0x6f6a5e,roughness:1}),dark:new THREE.MeshStandardMaterial({color:0x2b3336,roughness:.7}),
   pane:glow(new THREE.MeshStandardMaterial({color:0x34454a,transparent:true,opacity:.72,roughness:.35,emissiveIntensity:0,depthWrite:false}),.5),tall:glow(new THREE.MeshStandardMaterial({color:0x2f7478,transparent:true,opacity:.76,roughness:.25,emissiveIntensity:0,depthWrite:false}),.35)};
  for(const[k,pos]of Object.entries(parts)){if(!pos.length)continue;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();
   if(k==='concrete'){const uv=[],n=g.attributes.normal;for(let i=0;i<pos.length/3;i++){const x=pos[i*3],y=pos[i*3+1],z=pos[i*3+2],d=f.toDrawing(x,z);uv.push(Math.abs(n.getY(i))>.7?d[0]/3:(d[0]+d[1])/3,Math.abs(n.getY(i))>.7?d[1]/3:y/3);}g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));}
-  const m=new THREE.Mesh(g,mats[k]);m.name='zhili-facade-'+k;m.castShadow=k==='concrete';m.receiveShadow=k!=='pane'&&k!=='tall';if(k==='pane'||k==='tall')m.renderOrder=1;group.add(m);}
+  mats.cream.userData.dayFill=true;const m=new THREE.Mesh(g,mats[k]);m.name='zhili-facade-'+k;m.castShadow=k==='concrete';m.receiveShadow=k!=='pane'&&k!=='tall';if(k==='pane'||k==='tall')m.renderOrder=1;group.add(m);}
 
  for(const n of['zhili-3f-planters','zhili-3f-planter-rims']){const m=group.getObjectByName(n);if(m)m.material=mats.concrete;}{const m=group.getObjectByName('zhili-3f-planter-beds');if(m)m.position.y-=.14;}   // the skirt round 3F is concrete too
 

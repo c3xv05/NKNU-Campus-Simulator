@@ -22,7 +22,7 @@ export function addStoneRailing(THREE,group,lines,heightAt,name,{sloped=false,sk
    if(uv){const k=1/.4,a=p[1]*k+p[0]*k,b=q[1]*k+q[0]*k;uv.push(s0*k,a,s1*k,a,s1*k,b,s0*k,a,s1*k,b,s0*k,b);}}
   for(const s of [s0,s1])for(let i=1;i<n-1;i++){out.push(...f(s,...section[0]),...f(s,...section[i]),...f(s,...section[i+1]));if(uv)for(const p of [section[0],section[i],section[i+1]])uv.push(p[0]/.4,p[1]/.4);}};
  const rect=(w,y0,y1)=>[[-w,y0],[w,y0],[w,y1],[-w,y1]],c=R.barRadius,bar=Array.from({length:6},(_,k)=>[Math.cos(k*Math.PI/3)*c,R.bar+Math.sin(k*Math.PI/3)*c]);
- for(const line of lines)for(let i=1;i<line.length;i++){
+ let since=0;for(const line of lines)for(let i=1;i<line.length;i++){
   const a=line[i-1],b=line[i],l=Math.hypot(b[0]-a[0],b[1]-a[1]),ux=(b[0]-a[0])/l,uz=(b[1]-a[1])/l,n=Math.max(1,Math.round(l/R.pitch)),p=R.post/2;
   const node=Array.from({length:n+1},(_,k)=>heightAt(a[0]+ux*l*k/n,a[1]+uz*l*k/n)),ground=s=>{if(!sloped)return node[0];const k=Math.max(0,Math.min(n-1,Math.floor(s/l*n)));return node[k]+(node[k+1]-node[k])*(s/l*n-k);};
   const f=(s,o,y)=>[a[0]+ux*s-uz*o,ground(s)+y,a[1]+uz*s+ux*o];
@@ -34,7 +34,8 @@ export function addStoneRailing(THREE,group,lines,heightAt,name,{sloped=false,sk
    if(style==='pipe'){sweep(body,f,u0,u1,Array.from({length:10},(_,j)=>[Math.cos(j*Math.PI/5+.3)*(R.radius-e),H-R.radius+Math.sin(j*Math.PI/5+.3)*(R.radius-e)]));continue;}
    sweep(base,f,u0,u1,rect(w-.02,-skirt,R.base),baseUv);sweep(body,f,u0,u1,rect(w,R.base,R.base+.05+e));
    sweep(body,f,u0,u1,[[-w*.55,y0],[w*.55,y0],[w,y0+.1],[w,H-e],[-w,H-e],[-w,y0+.1]]);sweep(bars,f,Math.max(0,u0),Math.min(l,u1),bar);}
-  for(let k=0;k<=n;k++){if(!k&&i>1)continue;const s=l*k/n;
+  for(let k=0;k<=n;k++){if(!k&&i>1)continue;const s=l*k/n;if(k)since+=l/n;if(k===n&&i<line.length-1&&l<.6&&since<R.pitch*.7)continue;since=0;   // a curve is short chords: posts keep their pitch
+
    if(Y){const end=(!k&&i===1)||(k===n&&i===line.length-1);sweep(body,f,s-p,s+p,rect(end?half+.03:w-.03,-skirt,end?H+.02:style==='beam'?H-R.cap-R.beam+.03:H-R.radius));continue;}
    sweep(body,f,s-p,s+p,rect(w-.02,R.base+.04,y0+.06));}
  }

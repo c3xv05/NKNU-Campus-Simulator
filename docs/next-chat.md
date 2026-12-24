@@ -1,5 +1,15 @@
 # 新對話接續摘要
 
+## 2026-12-24（便利商店主階梯旁：2F 挑空、己梯開口、花台）
+
+- 使用者：「便利商店樓梯那附近，鏤空以及樓梯都有一些問題」。依致理 1F／2F 圖與街景照片 1 修正；使用者並確認致理外觀「基本上正確」，另兩側照片之後再補。
+- 2F 挑空北緣圖上是欄杆，原本誤做成整面牆 → 改廣場石欄杆（`facilities/plaza-upper/layout.json` infill）。四周加混凝土樑、第二根紅磚柱、米色天花與橫樑（`buildings/zhili/facade.js`，取代 `zhiliCurbCuts.corner`）。樑、柱尺寸與橫樑位置由照片目測。
+- 2F 己梯旁有頂蓋的通道算半戶外（`SEMI_OPEN_2F` → interior.json `wallOutline`）：紅磚牆、室外地磚、不做輕鋼架天花。
+- 己梯 2F 開口西南角照圖改 S 形（`HOLE_2F`），欄杆跟著彎。
+- 三層花台改水平紅磚加混凝土壓頂（`plan.json` planterTiers），取代 2026-11-22 隨人行道傾斜的作法。清掉懸在主階梯上方的廣場地板細條，以及花台前隆起的路緣側面（`site-details.js` curbGround）。
+- interior.json 只替換 2F；B1 的已提交資料含後續腳本調整，直接重跑 build-zhili-interior.py 會改掉 B1 外框，勿整檔覆蓋。
+- `two-level-plaza-browser.py` 仍在找早已移除的中央樓梯，會失敗（與本次無關）。
+
 ## 2026-12-24（致理大樓外觀照實景重做）
 
 - 使用者傳來三張街景（2012 年 3 月）：便利商店側轉角、S05 正面、乙梯玻璃帶側。
