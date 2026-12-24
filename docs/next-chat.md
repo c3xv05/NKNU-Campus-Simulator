@@ -2,7 +2,7 @@
 
 ## 2026-12-24：致理大樓逐層對圖第二輪
 
-丁梯牆與窗、甲／丙／丁梯踏階、門楣厚度、2F 陽台開口與西側走廊門、1F 全家超商隔牆、B1／5F 飲水機、7F 712 門框、8F 803 階梯教室已依圖修正；細節見 `buildings/zhili/README.md` 最後一節。B1 外框固定在 `buildings/zhili/b1-outline.json`，現在可以直接重跑 `scripts/build-zhili-interior.py`。待使用者決定：B02／B03 南半部、803 的講台、座椅與階高。
+丁梯牆與窗、甲／丙／丁梯踏階、門楣厚度、2F 陽台開口與西側走廊門、B1／5F 飲水機、7F 712 門框、8F 803 階梯教室（含講台、座椅）已依圖修正；細節見 `buildings/zhili/README.md` 最後一節。B1 外框固定在 `buildings/zhili/b1-outline.json`，現在可以直接重跑 `scripts/build-zhili-interior.py`。使用者確認：全家超商中間沒有隔牆（圖上有畫也不補），B02／B03 南半部維持實心。803 的階高與講台高是推估。
 
 ## 2026-12-24（科技大樓 1F–5F 室內與初步傢俱）
 

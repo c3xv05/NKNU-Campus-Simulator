@@ -11,7 +11,7 @@ let treads=0,doors=0;
 for(const [i,f] of d.floors.entries()){
  for(const w of f.walls)for(const [x,y] of [[(w[0]+w[2])/2,(w[1]+w[3])/2]])assert(ringDistance(x,y,f.outline)<.3,'wall outside outline '+f.label);
  for(const sp of f.spaces)if(sp.num!=null&&['classroom','office','library','hall'].includes(sp.type)&&/^\d/.test(String(sp.num))){if(['B1','1F','2F'].includes(f.label))assert(f.doors.some(dr=>dr.name===String(sp.num)),'door for '+sp.num);doors++;}
- if(f.label==='8F'){assert.deepEqual(f.stairs.map(s=>s.id),['803 階梯教室']);continue;}
+ if(f.label==='8F'){assert.deepEqual(f.stairs.map(s=>s.id),['803 講台','803 階梯教室']);continue;}
  const cores=f.stairs.filter(s=>!s.tiers);assert.deepEqual(cores.map(s=>s.id).sort(),['丁梯','丙梯','乙梯','甲梯'].sort(),f.label+' four cores');
  // B1 also carries the 理學院階梯教室 rake (double-height B1+1F auditorium).
  if(f.label==='B1'){const r=f.stairs.find(s=>s.tiers);assert(r&&r.id==='理學院階梯教室'&&r.treads.length===11);assert(Math.abs(Math.max(...r.treads.map(t=>t.height))-d.floorHeight)<1e-3,'rake reaches 1F');}

@@ -272,6 +272,8 @@ SEMI_OPEN_2F = [16.0, 46.0, 21.5, 67.0]     # 2F under the overhang beside 己�
 HOLE_2F = [[19.0, 48.7], [21.45, 48.7], [21.45, 55.4], [21.2, 55.34], [20.88, 55.05], [20.72, 54.7], [20.6, 54.4], [20.4, 54.05], [20.1, 53.8], [19.8, 53.63], [19.45, 53.46], [19.2, 53.15], [19.0, 52.8]]  # B05 演講廳 double door to the south 門廳
 # Entrances on the 1F outline (drawing metres): north lobby, corridor south end, east main lobby, two west-lobby doors.
 HALL803_X = [28.69, 29.70, 30.69, 31.70, 32.70, 33.69, 34.71]   # 8F 803 階梯教室: the drawn risers; 12 cm each is estimated (as in 108)
+# the drawn platform outline: two corner cuts joined to the straight front by arcs; its height is estimated
+HALL803_STAGE = [(24.16, 58.55), (25.12, 59.54), (25.36, 59.86), (25.51, 60.22), (25.57, 60.61), (25.57, 63.49), (25.51, 63.91), (25.36, 64.27), (25.12, 64.57), (24.16, 65.56)]
 HALL803_TREADS = [[x_, 57.90, (HALL803_X + [36.36])[i_ + 1], 66.42, round(.12 * (i_ + 1), 3)] for i_, x_ in enumerate(HALL803_X)]
 MANUAL_EXITS = {'B': [[[1.9, 66.6], [6.95, 66.6]]],   # 車道入口 (ramp mouth)
                 '1': [[[11.35, 17.27], [11.35, 18.80]],   # 演講廳門廳 to the plaza nook: the whole drawn double door, kept shut (user 2026-12-24)
@@ -804,6 +806,7 @@ for k in ALL_FLOORS:
     if k == '1':
         stairs.append({'id': '108 視聽教室', 'rect': [33.1, 28.35, 45.4, 40.0], 'entrance': 'x1', 'tiers': True, 'noCeilHole': True, 'hole': [0, 0, .001, .001], 'treads': [{'rect': r_[:4], 'height': r_[4], 'flight': 0} for r_ in HALL108_TREADS], 'run': 1.1, 'landing': 0})
     if k == '8':
+        stairs.append({'id': '803 講台', 'rect': [24.16, 58.55, 25.57, 65.56], 'entrance': 'x1', 'tiers': True, 'mat': 'wood', 'noCeilHole': True, 'hole': [0, 0, .001, .001], 'treads': [{'rect': [24.16, 58.55, 25.57, 65.56], 'height': ZR.STAGE_803, 'flight': 0, 'ring': [list(q_) for q_ in HALL803_STAGE], 'tris': [[[round(v, 3) for v in q_] for q_ in list(t_.exterior.coords)[:-1]] for t_ in constrained_delaunay_triangles(Polygon(HALL803_STAGE)).geoms]}], 'run': 1.4, 'landing': 0})
         stairs.append({'id': '803 階梯教室', 'rect': [28.69, 57.90, 36.36, 66.42], 'entrance': 'x0', 'tiers': True, 'noCeilHole': True, 'hole': [0, 0, .001, .001], 'treads': [{'rect': r_[:4], 'height': r_[4], 'flight': 0} for r_ in HALL803_TREADS], 'run': 1.0, 'landing': 0})
     stairs_by_floor[k] = stairs
     # Exterior entrances (drawing positions); runtime decides open, stepped or glazed from the ground outside.
@@ -1112,6 +1115,7 @@ for k in ALL_FLOORS:
     if k == '1':  # 108 視聽教室 (user 2026-11-28, 6A): east-facing tiered seating, screen & lectern on east wall, raised 放映室 on west
         sills = list(sills) + GENG_RAILS_1F
         pieces = ZR.rooms_1f(); fblocks += ZR.blocks(pieces)   # 1F rooms (user 2026-12-24): scripts/zhili_rooms.py, drawn by buildings/zhili/furniture.js
+    if k == '8': pieces = ZR.rooms_8f(HALL803_X, .12); fblocks += ZR.blocks(pieces)
     if k == 'B':  # 理學院階梯教室: fixed seats on each rake tier (aisles at both ends and down the middle)
         rk = next(st for st in stairs if st.get('tiers'))
         y0r, y1r = RAKE['rect'][1], RAKE['rect'][3]; ym = (y0r + y1r) / 2
@@ -1477,7 +1481,7 @@ for k in ALL_FLOORS:
     if k == '1':
         for r_, top_ in ARCADE_KERB: furniture.append({'r': r_, 'y': [0, top_], 'm': 'trim', 'room': '騎樓'}); block_only.append(r_)
     floors_out.append({**({'toilets': toilets} if toilets else {}), 'garagePoly': garage_poly, 'stallLines': [[round(v, 3) for v in r] for r in stall_lines], 'garageLights': garage_lights, **({'swingDoors': GLASS_DOORS[k], 'doorPosts': DOOR_POSTS[k]} if k in GLASS_DOORS else {}), 'openAreas': [OPEN_2F] if k == '2' else ([DRIVE_OPEN_B1] if k == 'B' else ([[29.4, 15.55, 31.8, 24.55]] if k == '1' else [])), 'key': k, 'label': LABEL[k], 'level': LEVEL[k], 'outline': ring_coords(Pk), 'walls': walls_out, 'diagWalls': diag_walls, 'blockOnly': block_only, 'lintels': fine_rects(lint) + [r_ + [raise_h] for r_ in fine_rects(lint_up)],
-                       'sills': sills, 'heads': heads, 'windows': glass, 'furniture': furniture, 'furnitureBlocks': fblocks, **({'pieces': pieces} if k == '1' else {}), 'doors': [d for d in door_list if not d.get('_nowall')], 'doorLeaves': [q for q in door_leaves if not any(LineString([g_['a'], g_['b']]).distance(box(*q)) < .1 for g_ in GLASS_DOORS.get(k, []))], 'exits': exits, 'stairs': stairs, 'voidMask': void,
+                       'sills': sills, 'heads': heads, 'windows': glass, 'furniture': furniture, 'furnitureBlocks': fblocks, **({'pieces': pieces} if k in ('1', '8') else {}), 'doors': [d for d in door_list if not d.get('_nowall')], 'doorLeaves': [q for q in door_leaves if not any(LineString([g_['a'], g_['b']]).distance(box(*q)) < .1 for g_ in GLASS_DOORS.get(k, []))], 'exits': exits, 'stairs': stairs, 'voidMask': void,
                        'spaces': [{'name': s['name'], 'num': s.get('num'), 'type': s['type'], 'anchor': world(s['anchor']) if s['anchor'] else None} for s in spaces]})
 
 for i, fl in enumerate(floors_out):

@@ -133,6 +133,17 @@ def rooms_1f():
     return out
 
 
+STAGE_803 = .15   # estimated platform height (the sheet draws its outline only)
+def rooms_8f(risers, rise):
+    """803 階梯教室 (user 2026-12-24): lectern and the nine rows of 13 seats as drawn, facing the west platform; a seat stands on the tier its row is drawn on."""
+    seat = lambda x, y: {'p': 'theatre', 'at': [round(x, 3), round(y, 3)], 'f': 'x0', 'w': .42, 'd': .48, 'z': round(rise * sum(x > r for r in risers), 3), 'room': '803 階梯教室'}
+    out = [{'p': 'podium', 'at': [25.015, 62.05], 'f': 'x1', 'w': 1.38, 'd': .51, 'h': 1.0, 'z': STAGE_803, 'room': '803 階梯教室'}]
+    for x in (27.34, 28.24, 29.26, 30.25, 31.26, 32.25, 33.24, 34.26, 35.25):   # front edge of each drawn row; the backrest stays clear of the next riser
+        out += [seat(x + .175, 59.24 + .4517 * j) for j in range(13)]
+    for q in out:
+        if not q.get('z'): q.pop('z', None)
+    return out
+
 def footprint(it):
     w, d = (it['w'], it['d']) if it['f'][0] == 'y' else (it['d'], it['w']); x, y = it['at']
     return [round(x - w / 2, 3), round(y - d / 2, 3), round(x + w / 2, 3), round(y + d / 2, 3)]

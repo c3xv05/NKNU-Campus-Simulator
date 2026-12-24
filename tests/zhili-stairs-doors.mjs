@@ -14,7 +14,7 @@ for(const f of d.floors){const b1=f.label==='B1',say=m=>`丁梯 ${m} ${f.label}`
  for(const l of f.lintels)assert(Math.min(l[2]-l[0],l[3]-l[1])<(['1F','2F'].includes(f.label)?.51:.36),'header no thicker than a wall '+f.label+' '+l);
  assert.equal(f.furniture.filter(q=>q.kind==='dispenser').length,b1||f.label==='5F'?0:2,'dispensers '+f.label);
 }
-assert(at(F('1F'),11.5,46.41)&&!at(F('1F'),9.2,46.41)&&!at(F('1F'),14.5,46.41),'partition between the two shop zones, open at both door places');
+for(const x of [9.2,11.5,14.5])assert(!at(F('1F'),x,46.41),'no partition inside the shop (user 2026-12-24)');
 assert(F('7F').doors.some(q=>Math.abs(q.drawing[0][0]-53.3)<.1&&q.drawing[0][1]>49&&q.drawing[1][1]<50.1),'712 has a door frame');
 assert.equal(F('2F').doors.filter(q=>q.drawing.every(p=>p[0]>21&&p[0]<22.5&&p[1]>55.5&&p[1]<57.5)).length,1,'one door from the corridor to the plaza walk');
 // Walk it.
@@ -31,4 +31,8 @@ for(let i=1;i<9;i++)walk([[46,9.95],[43.6,10.05]],i,'丁梯 door '+d.floors[i].l
 walk([[24.5,56.5],[20.5,56.5]],2,'2F corridor to the plaza walk');walk([[37.6,28],[37.6,29.7]],2,'陽台 to its opening');walk([[52,49.6],[54.3,49.6]],7,'712');
 {const e=F('2F').exits.find(q=>q.rect[0][0]>36&&q.rect[0][2]<39);assert(e&&e.manual&&e.rect.every(r=>!F('2F').walls.some(w=>w[0]<r[2]-.02&&w[2]>r[0]+.02&&w[1]<r[3]&&w[3]>r[1])),'the 陽台 opens onto the roof garden');}   // glazed or open by the ground outside
 const rise=walk([[27.5,58.4],[35.6,58.4]],8,'803 tiers')-surf.floors[8].y;assert(Math.abs(rise-.92)<.1,'803 tiers climb '+rise);
+{const P=F('8F').pieces,seats=P.filter(q=>q.p==='theatre');assert(seats.length===117&&seats.every(q=>q.f==='x0'),'803: nine rows of 13 seats facing the platform');
+ for(const q of seats){const y=surf.floors[8].y+(q.z||0),h=surf.supportAt(...W(q.at[0],q.at[1]),y+.08);assert(Math.abs(h-y-.08)<.02,'seat stands on its tier '+q.at);}
+ for(const y of [58.4,65.45])walk([[27,y],[35.5,y]],8,'803 aisle y'+y);
+ assert(Math.abs(walk([[26.2,60],[25.2,60],[25.2,60.4]],8,'803 platform')-surf.floors[8].y-.23)<.02,'platform');}
 console.log('PASS: Zhili 丁梯, flights, headers, 2F openings and 803 tiers follow the sheets');
