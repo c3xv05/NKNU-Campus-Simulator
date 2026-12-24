@@ -68,7 +68,7 @@ import {findDestinations,findBuildingDestinations,stepScooter} from './travel.js
 import {createJiyuanSurface,JIYUAN_OSM} from './buildings/foresight/surface.js';
 import {createZhiliSurface,ZHILI_OSM,planSurfaces,PLAN_OSMS} from './buildings/zhili/interior.js';
 import {LIBRARY_OSM} from './buildings/library/interior.js';
-import {TECHNOLOGY_OSM} from './buildings/technology/interior.js';
+import {TECHNOLOGY_OSM,createTechnologySurface} from './buildings/technology/interior.js';
 import {DORM_OSM,createDormSurface} from './buildings/swallow-dorm/interior.js';
 import {passageAt} from './building-passages.js';
 import {isDeveloper,canUseLimited} from './developer-auth.js';
@@ -185,8 +185,9 @@ gradeWencuiLot(terrain);
 // 文萃樓門口往 S06 的階梯：兩側地面順著階梯坡度（同一高度函式供走路用）。
 const wencuiStair=createWencuiStair(terrain,roadNetwork);wencuiStair.grade();
 let siteDetails=null;
+let technologyGround=null;   // 科技大樓's forecourt, B1 yard and lawns
 let dormGround=null;   // 燕窩's bank and forecourts (set once its interior data is loaded)
-const walkHeight=(x,z)=>{const court=campus.courts.find(a=>distanceToRing(x,z,a.ring)===0);return court?terrain.platformHeight(court)+.15:siteDetails?.planterAt?.(x,z)??siteDetails?.courtAccess.heightAt(x,z)??siteDetails?.sidewalkAt(x,z)??siteDetails?.corridorGroundAt(x,z)??dormGround?.(x,z)??(roadNetwork.onMotorRoad(x,z)?null:wencuiStair.heightAt(x,z)??wencuiLotWalk(x,z,terrainHeight(x,z),terrain.datum))??roadNetwork.walkHeight(x,z,terrainHeight(x,z));};
+const walkHeight=(x,z)=>{const court=campus.courts.find(a=>distanceToRing(x,z,a.ring)===0);return court?terrain.platformHeight(court)+.15:siteDetails?.planterAt?.(x,z)??siteDetails?.courtAccess.heightAt(x,z)??siteDetails?.sidewalkAt(x,z)??siteDetails?.corridorGroundAt(x,z)??dormGround?.(x,z)??technologyGround?.(x,z)??(roadNetwork.onMotorRoad(x,z)?null:wencuiStair.heightAt(x,z)??wencuiLotWalk(x,z,terrainHeight(x,z),terrain.datum))??roadNetwork.walkHeight(x,z,terrainHeight(x,z));};
 const terrainGeometry = new THREE.BufferGeometry();
 const terrainPositions = [], terrainIndices = [];
 const tm = terrain.mesh;
@@ -274,14 +275,14 @@ const labelMeshes = [];
 
 await loadingStage('準備校園設施…',60);
 campus.libraryInterior=buildingProfiles[LIBRARY_OSM]?.interiorData;campus.technologyInterior=buildingProfiles[TECHNOLOGY_OSM]?.interiorData;
-campus.dormInterior=buildingProfiles[DORM_OSM]?.interiorData;if(campus.dormInterior)dormGround=createDormSurface(campus,terrain).outdoorAt;
+campus.dormInterior=buildingProfiles[DORM_OSM]?.interiorData;if(campus.technologyInterior)technologyGround=createTechnologySurface(campus,terrain).outdoorAt;if(campus.dormInterior)dormGround=createDormSurface(campus,terrain).outdoorAt;
 campus.gaussWestBank=buildingProfiles[campus.levelLink.to]?.interiorData?.westBank;
 campus.zhiliInterior=buildingProfiles[ZHILI_OSM]?.interiorData;   // the stepped planters beside the main steps need its drawing frame
 siteDetails=addSiteDetails(THREE,scene,campus,terrain,roadNetwork);cameraObstacles.push(...siteDetails.blockers);
 await loadingStage('準備路面…',68);
 // Footpaths are not drawn inside buildings with walkable interiors or on the central plaza floors (user 2026-11-19).
 campus.pathCuts=[...['lower','upper','gaussCourt','gaussGarden'].flatMap(k=>(campus.courtyard?.floorRegions?.[k]||[]).map(r=>r[0])),...PLAN_OSMS.map(o=>buildingProfiles[o]?.interiorData?.site?.groundOutline).filter(Boolean),...(buildingProfiles[LIBRARY_OSM]?.interiorData?.site?.cuts||[]),...(buildingProfiles[TECHNOLOGY_OSM]?.interiorData?.site?.cuts||[]),...(buildingProfiles[DORM_OSM]?.interiorData?.site?.cuts||[]),...(campus.zhiliCurbCuts?[campus.zhiliCurbCuts.driveway.ramp,campus.zhiliCurbCuts.driveway.open,campus.zhiliCurbCuts.ada.ring]:[]),...(sidewalkPlan.curbCuts||[]).map(c=>c.ring),...(sidewalkPlan.curbRamps||[]).map(c=>c.ring)];
-campus.skirtCuts=siteDetails.bioSiteFootprints||[];campus.shoulderCuts=siteDetails.shoulderCuts||[];   // the S01 shoulder beside the Bio retaining wall is an exact surface, no earth skirt
+campus.skirtCuts=siteDetails.bioSiteFootprints||[];campus.shoulderCuts=[...(siteDetails.shoulderCuts||[]),...(campus.technologyInterior?.site?.cuts||[]).filter(r=>r.some(p=>(roadNetwork.nearest(p[0],p[1],true)?.d??99)<7.5))];   // the S01 shoulder beside the Bio retaining wall is an exact surface, no earth skirt
 const roadRendering=addRoads(THREE,scene,roadNetwork,terrainHeight,campus);
 await loadingStage('整理地表…',76);
 // Hide existing ground only inside the enlarged interior; the height field and exterior terrain stay unchanged.
@@ -326,7 +327,7 @@ scene.add(gateLabel);
 
 const welcomeBoard=await addWelcomeBoard(THREE,scene,walkHeight,campus);cameraObstacles.push(...welcomeBoard.blockers);campus.welcomeBoard={ring:welcomeBoard.ring,name:'校門迎賓看板'};
 await loadingStage('準備植栽…',94);
-campus.plantCuts=[...(campus.technologyInterior?.site?.cuts||[]),...PLAN_OSMS.flatMap(o=>buildingProfiles[o]?.interiorData?.site?.cuts||[]),...(siteDetails.bioSiteFootprints||[]),...(buildingProfiles[DORM_OSM]?.interiorData?.site?.plantCuts||[]),LAKE_GARAGE_CUT];   // no plants or lamps in the Swallow loading yard / ramp, nor on the Bio S01 retaining-wall strips
+campus.plantCuts=[...(campus.technologyInterior?.site?.plantCuts||[]),...PLAN_OSMS.flatMap(o=>buildingProfiles[o]?.interiorData?.site?.cuts||[]),...(siteDetails.bioSiteFootprints||[]),...(buildingProfiles[DORM_OSM]?.interiorData?.site?.plantCuts||[]),LAKE_GARAGE_CUT];   // no plants or lamps in the Swallow loading yard / ramp, nor on the Bio S01 retaining-wall strips
 const landscapeLayout=createLandscapeLayout(campus,roadNetwork,walkHeight);
 const landscapeGroup=addLandscape(THREE,scene,landscapeLayout,walkHeight);
 const retainingWall=landscapeGroup.getObjectByName('A1-retaining-wall');if(retainingWall)cameraObstacles.push(retainingWall);
