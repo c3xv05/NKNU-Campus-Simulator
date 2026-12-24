@@ -21,6 +21,4 @@
 - 致理 S05 車道口的紅磚矮牆（`zhiliCurbCuts.lwall`）現在有碰撞；之前可以穿過去掉 2.4 m。
 - 本腳本要在 `scripts/build-zhili-curbcuts.py` 與寰宇、致理室內資料之後執行。
 
-## 寰宇西側入口平台（使用者 2026-12-24「寰宇那邊補欄杆」）
-
-S06 往寰宇 2F 的 T 形平台原本是細鐵欄杆、沒有碰撞，會走出去摔下最多約 7 m。改用同一款石欄杆（共用元件 `railing.js`，沿坡度逐格走），線位也由 `scripts/build-plaza-upper.py` 算出（`accessRails`）；靠人行道與門口的方向保持開放。寰宇 2F 西側露台兩端的矮牆補上碰撞（`scripts/build-huanyu-interior.py` 的 `PARAPET`）。樣式比照中央廣場，尚無此處的現場照片。
+寰宇西側（S06）入口的欄杆見 `facilities/huanyu-platform/README.md`；`railing.js` 是共用元件（`stone`／`beam`／`pipe` 三種樣式）。
