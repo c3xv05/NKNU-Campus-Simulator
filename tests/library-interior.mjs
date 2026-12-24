@@ -83,6 +83,8 @@ assert((d.skirts||[]).length>20,'sloped approach perimeter skirts present');
   if(!((d1<0||d2<0||d3<0)&&(d1>0||d2>0||d3>0)))return true;}return false;});
  for(let x=31.2;x<=37.2;x+=.5)for(const dz of [.15,.6,1.2])assert(cover(x,-116.47+(x-30.93)*.035-dz),`lawn covers outside the lot south rim at x=${x.toFixed(1)}`);
 }
+// The partition window between 153 and 148 has a solid sill; the 129 paving meets the lawn without a slit.
+assert.equal(s.blocked(...W(71.09,76.9),.2,base+.02),true,'153/148 window sill');assert(d.walks.some(w=>w.k==='129-rim'),'129 paving rim');
 // Lifts A and B: call at B1, walk in through the open door, ride to 1F and walk out.
 for(const l of s.lifts)for(const c of l.elevators.cars){const E=l.elevators,o=c.opening,m=[(o[0]+o[2])/2,(o[1]+o[3])/2],i=[(c.shaft[0]+c.shaft[2])/2,(c.shaft[1]+c.shaft[3])/2],n=Math.hypot(m[0]-i[0],m[1]-i[1]),dir=[(m[0]-i[0])/n,(m[1]-i[1])/n],out=[m[0]+dir[0]*1.1,m[1]+dir[1]*1.1];
  const walk=(a,b,f)=>{for(let k=0;k<=40;k++){const p=l.frame.toWorld(a[0]+(b[0]-a[0])*k/40,a[1]+(b[1]-a[1])*k/40),y=base+.02+f*4.5;assert.equal(s.blocked(...p,.3,y),false,`lift ${l.id} floor ${f} step ${k}`);const g=s.supportAt(...p,y);assert(g!==null&&Math.abs(g-y)<.1,`lift ${l.id} floor ${f} support ${g}`);}};

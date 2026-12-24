@@ -213,6 +213,12 @@ for fl in ('1F', '2F'):
     slide = {'1F': [('N', [64.55, 50.84, 64.8, 51.82])], '2F': [('N', [64.55, 50.84, 64.8, 51.82])]}[fl]        # accessible toilets: sliding doors drawn beside the opening
     for fr, r in slide: q = rect(fr, r); cut.append(q); prism(rect(fr, [64.61, 50.8, 64.71, 51.86]), y + 2.1, y + CEIL, 'inner'); prism(box(64.72, 51.72, 64.76, 52.72), y + .02, y + 2.08, 'wood', False)
     w = w.difference(unary_union(cut))
+    for f, r in R.INNER_WINDOWS:                                # drawn windows in a partition
+        if f != fl: continue
+        hole = box(r[0] - .03, r[1], r[2] + .03, r[3]); g = w.intersection(hole); w = w.difference(hole); prism(g.buffer(.012, join_style=2).difference(g).difference(w).intersection(box(r[0] - .1, r[1], r[2] + .1, r[3])), y, y + .1, 'skirting', False, 0); m = (r[0] + r[2]) / 2
+        prism(g, y, y + R.SILL, 'inner'); prism(g, y + R.HEAD, y + CEIL, 'inner'); prism(box(m - .015, r[1], m + .015, r[3]), y + R.SILL, y + R.HEAD, 'glass')
+        for a_, b_ in ((r[1], r[1] + .05), ((r[1] + r[3]) / 2 - .02, (r[1] + r[3]) / 2 + .02), (r[3] - .05, r[3])): prism(box(m - .035, a_, m + .035, b_), y + R.SILL + .05, y + R.HEAD - .05, 'frame', False)
+        for a_, b_ in ((R.SILL, R.SILL + .05), (R.HEAD - .05, R.HEAD)): prism(box(m - .035, r[1], m + .035, r[3]), y + a_, y + b_, 'frame', False)
     w = unary_union([p for p in parts(w) if p.length > 1.1 or p.area > .1])
     walls_final[fl] = w
     for p in cells(w): prism(p, y, y + CEIL, 'inner')
@@ -412,6 +418,12 @@ for fl_, q in (('1F', box(62.78, 56.38, 63.22, 56.95)), ('2F', box(62.78, 56.38,
 # ------------------------------------------------------------------ splice
 site = [p for p in data['prisms'] if p.get('g') == 'site'], [w_ for w_ in data['walks'] if w_.get('g') == 'site']
 assert site[0] and site[1], 'interior.json carries no site entries: run scripts/build-library-interior.py first'
+# The 129 paving stopped ~5 cm short of the lawn, over the terrain cut: a slit with sky in it. Close it with paving 4 mm lower.
+def _inv(x, z): c, k = math.cos(LD.THETA), math.sin(LD.THETA); x, z = x - LD.T[0], z - LD.T[1]; return (c * x + k * z, -k * x + c * z)
+_cover = unary_union([Polygon([_inv(*w_['t'][i + j:i + j + 2]) for j in (0, 2, 4)]).buffer(.002) for w_ in walks + site[1] for i in range(0, len(w_['t']), 6)] + [O1])
+_slit = unary_union([Polygon([_inv(*q) for q in t]).buffer(.0005) for t in data['site']['cuts']]).difference(_cover).intersection(box(76, 82.5, 85, 106.2))
+_slit = unary_union([g for g in parts(_slit) if g.area > .05 and g.buffer(-.15).is_empty]).buffer(.04, join_style=2).difference(O1)
+walk(_slit, -.004, 'paving', '129-rim'); prism(_slit, -.6, -.006, 'trim', False)      # the lawn lies up to 7 cm lower there
 data['prisms'] = prisms + site[0]; data['walks'] = walks + site[1]
 data.update(rods=rods, domes=domes, toilets=toilets, elevators=elevators)
 for f in data['floors']: f['outline'] = wring(list(R.OUT[f['key']].exterior.simplify(.01).coords)[:-1])

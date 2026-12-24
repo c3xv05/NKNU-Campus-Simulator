@@ -240,3 +240,4 @@ def drawn_walls(fl, quads):
     if fl == '2F': w = w.difference(box(47.6, 80.0, 54.7, 80.9)).difference(box(54.3, 72.6, 54.7, 80))
     if fl == '2F': w = w.difference(VOIDS.buffer(.35)).difference(_region(18.6, (-30, 50)).difference(NORTH))
     return w
+INNER_WINDOWS = [('1F', (71.04, 76.37, 71.14, 77.42))]      # between 153 and 148
