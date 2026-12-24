@@ -3,6 +3,7 @@
 // Each entry knows its floor height and a walkable spot near its anchor for teleporting or guiding.
 import {PLAN_OSMS,createPlanSurface} from './buildings/zhili/interior.js';
 import {LIBRARY_OSM,createLibrarySurface} from './buildings/library/interior.js';
+import {DORM_OSM,createDormSurface,dormLabels} from './buildings/swallow-dorm/interior.js';
 import {JIYUAN_OSM,createJiyuanSurface} from './buildings/foresight/surface.js';
 
 // Short names people type; the first alias is shown in results.
@@ -14,6 +15,7 @@ const ALIASES={
  444867696:['生科A','生科A館','生物科技館','生技','生科'],
  444867695:['生科B','生科B館','生物教學大樓','生科'],
  [LIBRARY_OSM]:['圖資','圖資大樓','圖書館'],
+ [DORM_OSM]:['燕窩','燕窩宿舍','宿舍'],
  [JIYUAN_OSM]:['霽遠','霽遠樓','宿舍'],
  179221556:['行政','行政大樓'],
  179221553:['圖書館','和平圖書館'],
@@ -26,7 +28,7 @@ export function buildRoomIndex(campus,terrain){
  const entries=[],seen=new Set(),all=[...campus.places,...campus.buildings];
  const nameOf=osm=>all.find(b=>b.osm===osm)?.name??ALIASES[osm]?.[0]??String(osm);
  function add(e){let key=e.osm+':'+e.floor+':'+(e.num||e.name);if(seen.has(key))key+='@'+Math.round(e.x)+','+Math.round(e.z);if(seen.has(key))return;seen.add(key);e.id=key;entries.push(e);}
- const planOsms=[...new Set([...PLAN_OSMS,...Object.keys(campus.planInteriors||{}).map(Number).filter(n=>Number.isFinite(n)&&n!==LIBRARY_OSM&&n!==JIYUAN_OSM)])];
+ const planOsms=[...new Set([...PLAN_OSMS,...Object.keys(campus.planInteriors||{}).map(Number).filter(n=>Number.isFinite(n)&&n!==LIBRARY_OSM&&n!==JIYUAN_OSM&&n!==DORM_OSM)])];
  for(const osm of planOsms){
   const data=campus.planInteriors?.[osm],surface=createPlanSurface(campus,terrain,osm);if(!data||!surface)continue;
   for(const fl of surface.floors){
@@ -46,6 +48,8 @@ export function buildRoomIndex(campus,terrain){
    add({osm:LIBRARY_OSM,building:nameOf(LIBRARY_OSM),floor:fl.label,num:l.n,name:l.n,type:'room',x:l.at[0],z:l.at[1],floorY:libSurface.base+fl.level,surface:libSurface});
   }
  }
+ const dorm=campus.dormInterior,dormSurface=createDormSurface(campus,terrain);
+ if(dorm&&dormSurface)for(const l of dormLabels(dorm)){const isNum=/^\d+$/.test(l.n);add({osm:DORM_OSM,building:nameOf(DORM_OSM),floor:l.floor.label,num:isNum?l.n:null,name:l.n,type:'room',x:l.at[0],z:l.at[1],floorY:dormSurface.base+l.floor.level,surface:dormSurface});}
  const jiyuan=createJiyuanSurface(campus,terrain);
  if(jiyuan){
   for(const f of jiyuan.floors)for(const s of f.spaces){

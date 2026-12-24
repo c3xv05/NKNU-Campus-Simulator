@@ -1,5 +1,14 @@
 # 新對話接續摘要
 
+## 2026-12-24（燕窩依平面圖重建，可走進去）
+
+- 使用者：「直接開始做燕窩，做完我再來調整，先不用做房間傢俱」。完成 B1–7F、屋頂平台、花園平台、螺旋梯、三組電梯與兩個大門；沒有房間傢俱。
+- 產生器 `scripts/build-swallow-dorm-interior.py` → `buildings/swallow-dorm/interior.json`；執行期 `buildings/swallow-dorm/interior.js`（室內只在 135 m 內繪製）。估計值清單見該資料夾 README。
+- `index.html` 的 `walkHeight` 多查一次 `dormGround`（草坡與門前鋪面），車輛與植栽才會貼著新地面。
+- 測試：`tests/swallow-dorm-interior.mjs`、`tests/swallow-dorm-browser.mjs`（桌面與手機橫向）通過。`jiyuan-interior`、`photo-buildings` 在 main 原本就失敗。
+- 透空檢查只剩原有步道邊緣的零星像素。本環境沒有 Python playwright，改用相同掛鉤的 Node 版檢查。
+- 待使用者：樓高、外牆顏色、2F 以上角廳、大門階梯、35–41 房號、電梯停靠樓層。
+
 ## 2026-12-24（便利商店主階梯旁：2F 挑空、己梯開口、花台）
 
 - 使用者：「便利商店樓梯那附近，鏤空以及樓梯都有一些問題」。依致理 1F／2F 圖與街景照片 1 修正；使用者並確認致理外觀「基本上正確」，另兩側照片之後再補。
