@@ -3,38 +3,14 @@
 import {plazaUpper as d} from '../../data/plaza-upper.js';
 import {ringDistance} from '../../planar.js';
 import {createTreeSpecies} from '../../tree-models.js';
-const segmentDistance=(x,z,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t);};
-export function railingBlocked(x,z,r){return d.rails.some(l=>l.some((p,i)=>i&&segmentDistance(x,z,l[i-1],p)<d.railing.thickness/2+r));}
-let tiles=null;
-function smallTiles(THREE){
- if(tiles)return tiles;const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');g.fillStyle='#cfd0cb';g.fillRect(0,0,64,64);
- for(let i=0;i<4;i++)for(let j=0;j<4;j++){const v=236+((i*7+j*11)%5)*4;g.fillStyle=`rgb(${v},${v},${v-5})`;g.fillRect(i*16+1,j*16+1,14,14);}
- tiles=new THREE.CanvasTexture(c);tiles.wrapS=tiles.wrapT=THREE.RepeatWrapping;tiles.colorSpace=THREE.SRGBColorSpace;tiles.anisotropy=4;return tiles;
-}
+import {addStoneRailing,nearRailing,segmentDistance} from './railing.js';
+export const railingBlocked=(x,z,r)=>nearRailing(d.rails,x,z,r);
 export function addPlazaUpper(THREE,group,level){
  const blockers=[],mat=(color,extra={})=>new THREE.MeshStandardMaterial({color,roughness:1,side:THREE.DoubleSide,...extra});
- const stone=mat(0xb4b5af),light=mat(0xd3d0c5),soil=mat(0x7a6650),leaf=mat(0x5a8246);
+ const light=mat(0xd3d0c5),soil=mat(0x7a6650),leaf=mat(0x5a8246);
  const add=(pos,material,name,uv=null)=>{if(!pos.length)return null;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));if(uv)g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();const m=new THREE.Mesh(g,material);m.name=name;m.castShadow=m.receiveShadow=true;group.add(m);return m;};
  const quad=(o,a,b,c,e)=>o.push(...a,...b,...c,...a,...c,...e);
- // --- Railing (user photo 2026-12-24): tiled low base with a thin cap, stone posts, bevelled stone top beam, one iron bar per opening.
- const R=d.railing,half=R.thickness/2,H=R.height,body=[],base=[],baseUv=[],bars=[];
- // Closed cross-section [across, height] swept from s0 to s1 along a straight run.
- const sweep=(out,f,s0,s1,section,uv)=>{const n=section.length;for(let i=0;i<n;i++){const p=section[i],q=section[(i+1)%n];quad(out,f(s0,...p),f(s1,...p),f(s1,...q),f(s0,...q));
-   if(uv){const k=1/.4,a=p[1]*k+p[0]*k,b=q[1]*k+q[0]*k;uv.push(s0*k,a,s1*k,a,s1*k,b,s0*k,a,s1*k,b,s0*k,b);}}
-  for(const s of [s0,s1])for(let i=1;i<n-1;i++){out.push(...f(s,...section[0]),...f(s,...section[i]),...f(s,...section[i+1]));if(uv)for(const p of [section[0],section[i],section[i+1]])uv.push(p[0]/.4,p[1]/.4);}};
- const rect=(w,y0,y1)=>[[-w,y0],[w,y0],[w,y1],[-w,y1]];
- for(const line of d.rails)for(let i=1;i<line.length;i++){
-  const a=line[i-1],b=line[i],l=Math.hypot(b[0]-a[0],b[1]-a[1]),ux=(b[0]-a[0])/l,uz=(b[1]-a[1])/l,f=(s,o,y)=>[a[0]+ux*s-uz*o,level+y,a[1]+uz*s+ux*o];
-  // The first run of a line and every later one reach past the corner by half the thickness, so corners are closed.
-  const s0=-half+(i-1)*.002,s1=l+half-.002*i,w=half-.012*(i%2),e=.001*(i%3);
-  sweep(base,f,s0,s1,rect(w-.02,-R.skirt,R.base),baseUv);
-  sweep(body,f,s0,s1,rect(w,R.base,R.base+.05+e));
-  const y0=H-R.beam;sweep(body,f,s0,s1,[[-w*.55,y0],[w*.55,y0],[w,y0+.1],[w,H-e],[-w,H-e],[-w,y0+.1]]);
-  const n=Math.max(1,Math.round(l/R.pitch)),p=R.post/2;
-  for(let k=0;k<=n;k++){if(!k&&i>1)continue;const s=l*k/n;sweep(body,f,s-p,s+p,rect(w-.02,R.base+.04,y0+.06));}
-  const c=R.barRadius,oct=Array.from({length:6},(_,k)=>[Math.cos(k*Math.PI/3)*c,R.bar+Math.sin(k*Math.PI/3)*c]);sweep(bars,f,0,l,oct);
- }
- blockers.push(add(body,stone,'plaza-upper-railing'),add(base,mat(0xffffff,{map:smallTiles(THREE)}),'plaza-upper-railing-base',baseUv),add(bars,mat(0x4a4d4e,{metalness:.5,roughness:.5}),'plaza-upper-railing-bars'));
+ const H=d.railing.height;blockers.push(...addStoneRailing(THREE,group,d.rails,()=>level,'plaza-upper-railing'));
  // --- Planting beds: merged prisms (walls between an outer and an inner ring, soil, clipped hedge).
  const rims=[],earth=[],hedge=[],solids=[];
  const wall=(out,ring,y0,y1)=>ring.forEach((p,i)=>{const q=ring[(i+1)%ring.length];quad(out,[p[0],level+y0,p[1]],[q[0],level+y0,q[1]],[q[0],level+y1,q[1]],[p[0],level+y1,p[1]]);});
