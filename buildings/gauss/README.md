@@ -30,3 +30,23 @@
 - **樓層隔離與室內裝修**：`buildings/zhili/interior.js` 窗台底緣改止於樓板底（`y - SLAB`，不再向下 `y - 0.45` 穿入下層天花板 25 cm）；高斯加入與致理同級的 `finish`（60 cm 地磚、外磚內米白牆、黑色踢腳板、無光照輕鋼架天花板與燈具）。
 - **驗證**：`tests/gauss-interior.mjs` 新增 1F–3F 全空間 BFS 可達性與 8 段樓梯實走斷言，與 `zhili-interior`、`library-interior`、`teaching-quarter`、`campus-plazas`、`campus-corridors`、`spatial-corrections`、`s05-frontage-grade`、`two-level-plaza`、`gauss-stop`、`travel-landscape` 全數通過；3D 無頭瀏覽器實機截圖 0 錯誤。
 
+## 2026-12-23：照平面圖重讀 1F～7F（取代上面「4F～7F 實心」等段落）
+
+使用者：「再來處理高斯大樓 目前問題也是很多」。比照致理、寰宇，牆、窗、門一律以平面圖為準。
+
+- 流程：`scripts/extract-gauss-walls.py`（讀 PDF 線條 → `walls.json`）→ `scripts/build-gauss-interior.py`（→ `interior.json`）→ `scripts/splice-gauss-courts.py`（中央廣場鋪面接到新外框，可重複執行）→ `scripts/build-building-catalog.py`。
+- **1F～7F 都可步行**，各層有自己的外框、走廊側窗、陽台、柱與花台。樓梯四座，9 階＋平台＋9 階（每階 18 cm）。三座電梯（西、中 1、中 2）開放 1F～7F。
+- **101 視聽階梯教室**：地面 ±0，座位層照圖上標高 ⊕50～⊕130 換算為 0.2～1.0 m，走道半階 10 cm。西側戶外梯接最高層，東側門出去是 ⊕110 平台與 8 級踏階。圓形是旋轉舞台，隔牆後半屬準備室側。
+- **花台**：3F、5F 外挑的平行線比照致理 3F（使用者 2026-11-29：上寬下窄），執行端共用 `planters3F`，多了 `out`（外挑距離）。
+- **西側草坡** `facilities/gauss-west`：遊戲地面在西門外高出 1F 約 1.5 m、在北側室外梯處高約 4.4 m，原本兩個門都埋在土裡。圖上花圃線內改為 1F 高，向外平順接回原地形；道路、地形資料與樓座高度不變。室外梯旁有一道擋牆。
+- **中庭**：平台下方原有的實心磚基座挖除。階梯花台與花園擋土牆屬於 `facilities/plaza-south`（擋土牆起點改到 x −52.2，不伸進室外梯平台）；重跑 `build-plaza-south.py` 之後要再跑 `splice-gauss-courts.py`。
+
+模型近似：
+- 2F 北側室外梯圖上只畫 11 級（外面地面較高），遊戲延長為 20 級才到 1F 地面。
+- 圖上 1F 室內比室外高 30 cm；遊戲兩者齊平，入口踏階省略。
+- 401 東端圖上只有開口沒有門，裝一扇門（使用者 2026-12-24 同意保留）。
+- 座椅、家具、花台與欄杆高度為推估。
+
+未做：B1。
+
+測試：`tests/gauss-interior.mjs`（每個空間、門、樓梯、電梯可走；窗與圖面一致；廣場與室內無縫；草坡）。

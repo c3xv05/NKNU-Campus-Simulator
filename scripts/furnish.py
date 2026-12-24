@@ -10,6 +10,7 @@ Output item: {'r': [x0, y0, x1, y1], 'y': [bottom, top], 'm': material}; blocks:
 import numpy as np, cv2
 
 KINDS = [  # (keyword, kind) — first match wins
+    ('教師專題研究室', 'office'), ('訪問教授專題研究室', 'office'),
     ('校長室', 'principal'), ('會議室', 'conference'), ('接待室', 'lounge'), ('休息室', 'lounge'), ('茶水間', 'pantry'),
     ('影印室', 'copy'), ('健康中心', 'clinic'), ('郵局', 'post'), ('教務處', 'service'), ('學務處', 'service'),
     ('總務處', 'service'), ('人事會計室', 'service'), ('辦公室', 'office'), ('祕書室', 'office'), ('電化教室', 'classroom'),
@@ -27,6 +28,8 @@ KINDS = [  # (keyword, kind) — first match wins
     ('水處理室', 'equipment'), ('瓦斯存放室', 'equipment'),
     # Huanyu 4F–6F (2026-12-23)
     ('專題研究室', 'club'), ('教授室', 'office'), ('光譜', 'lab'), ('分析室', 'lab'), ('核磁共振', 'lab'), ('磁天平室', 'lab'), ('GC-MS', 'lab'),
+    # Gauss / Physics building rooms (2026-12-23)
+    ('電腦室', 'classroom'), ('陳列室', 'library'), ('訪問教授', 'office'), ('氦氣回收室', 'equipment'),
     # Swallow Restaurant / Canteen rooms (2026-11-30)
     ('研討教室', 'classroom'), ('閱覽室', 'library'), ('活動大廳', 'recreation'), ('活動研討室', 'club'),
     ('機電室', 'equipment'), ('工作間', 'service'),
