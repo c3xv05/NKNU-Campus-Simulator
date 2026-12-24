@@ -67,7 +67,7 @@ export function addPlazaUpper(THREE,group,level){
  {const [x,z]=C.mast.foot,k=C.north[C.mast.peak],top=new THREE.Vector3(x,level+k[2]+.5,z);posts.push([x,z]);tube(new THREE.Vector3(x,level,z),top,.09);tube(top,V(k).setY(level+k[2]),.03);}
  add(steel,mat(0xe6e6e0,{roughness:.6}),'plaza-upper-sail-frame');
  return{blockers:blockers.filter(Boolean),posts,blocked(x,z,r,y){
-  // The open side of 己梯 has a handrail (connections.js): it also stops people stepping off the flight.
+  // The open side of 己梯's upper flight has a handrail (connections.js): it also stops people stepping off. The L's lower flight stays open.
   if(y>level-2.95&&y<level+.4&&segmentDistance(x,z,...d.stairSide)<r)return true;
   if(y<level-.6||y>level+3)return false;
   if(y<level+H-.1&&railingBlocked(x,z,r))return true;
