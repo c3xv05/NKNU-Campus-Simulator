@@ -275,7 +275,7 @@ siteDetails=addSiteDetails(THREE,scene,campus,terrain,roadNetwork);cameraObstacl
 await loadingStage('準備路面…',68);
 // Footpaths are not drawn inside buildings with walkable interiors or on the central plaza floors (user 2026-11-19).
 campus.pathCuts=[...['lower','upper','gaussCourt','gaussGarden'].flatMap(k=>(campus.courtyard?.floorRegions?.[k]||[]).map(r=>r[0])),...PLAN_OSMS.map(o=>buildingProfiles[o]?.interiorData?.site?.groundOutline).filter(Boolean),...(buildingProfiles[LIBRARY_OSM]?.interiorData?.site?.cuts||[]),...(campus.zhiliCurbCuts?[campus.zhiliCurbCuts.driveway.ramp,campus.zhiliCurbCuts.driveway.open,campus.zhiliCurbCuts.ada.ring]:[]),...(sidewalkPlan.curbCuts||[]).map(c=>c.ring),...(sidewalkPlan.curbRamps||[]).map(c=>c.ring)];
-campus.skirtCuts=siteDetails.bioSiteFootprints||[];   // the S01 shoulder beside the Bio retaining wall is an exact surface, no earth skirt
+campus.skirtCuts=siteDetails.bioSiteFootprints||[];campus.shoulderCuts=siteDetails.shoulderCuts||[];   // the S01 shoulder beside the Bio retaining wall is an exact surface, no earth skirt
 const roadRendering=addRoads(THREE,scene,roadNetwork,terrainHeight,campus);
 await loadingStage('整理地表…',76);
 // Hide existing ground only inside the enlarged interior; the height field and exterior terrain stay unchanged.

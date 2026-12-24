@@ -1,10 +1,7 @@
 import {createGaussWest} from './surface.js';
-import {createCorridorGround} from '../campus-corridors/surface.js';
 import {coverAt} from '../../landcover.js';
 export function addGaussWest(THREE,group,campus,terrain,network){
- // The S32 soil blend equals the terrain 3 m away from the paving, so its height function serves the whole free edge.
- const soil=campus.gaussWestBank&&createCorridorGround(campus,terrain,network).surfaces.find(s=>s.id==='courtyard-s32-soil-blend');
- const site=createGaussWest(campus,terrain,campus.gaussWestBank,soil?.profile),blockers=[];
+ const site=createGaussWest(campus,terrain,campus.gaussWestBank,network),blockers=[];
  if(site.triangles.length){
   const positions=[],colors=[],normals=[];
   for(const t of site.triangles){let [a,b,c]=t;if((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])>0)[b,c]=[c,b];

@@ -55,7 +55,7 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
     const nx=-dz/l*(width/2),nz=dx/l*(width/2);
     paintPolygon([[p0[0]-nx,p0[1]-nz],[p0[0]+nx,p0[1]+nz],[p1[0]+nx,p1[1]+nz],[p1[0]-nx,p1[1]-nz]],type,excludeOsm);
   }
-  function skirt(a,b){
+  function skirt(a,b,flush=currentRoute?.plainEdges){
     // A broad sloped shoulder stitches the analytic pavement to the existing
     // triangulated ground, without changing clipped terrain edge interpolation.
     const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz)||1,mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2;
@@ -63,11 +63,13 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
     if((campus?.skirtCuts||[]).some(r=>ringContains(mx,mz,r)))return;
     if(campusSiteLayout.levelAreas.some(a=>ringContains(mx,mz,a.ring))||elevatedCuts.some(a=>mx>=a.w&&mx<=a.e&&mz>=a.n&&mz<=a.s&&ringDistance(mx,mz,a.points)===0))return;
     const nx=-dz/l,nz=dx/l,plus=network.nearest(mx+nx,mz+nz),minus=network.nearest(mx-nx,mz-nz),sign=(plus?.d||0)>(minus?.d||0)?1:-1;
+    // Roads without sidewalk or edge line: the shoulder meets the asphalt sheet (+3.5 cm), so no slit of sky shows under its edge.
+    const lip=flush?.033:.005;
     const outer=p=>[p[0]+nx*sign*.85,p[1]+nz*sign*.85],oa=outer(a),ob=outer(b);
     const polygon=[a,b,ob,oa];
-    let shoulderPieces=pavement.clip(polygon,undefined,true);for(const a of campus?.campusTransitions||[])if(a.surface==='asphalt')for(const cut of [...a.footprints,...(mouthCut?[mouthCut]:[])])shoulderPieces=shoulderPieces.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),cut).map(q=>q.map(([x,,z])=>[x,z])));if(campus?.courtParking?.entrance&&ringDistance(mx,mz,campus.courtParking.entrance.ring)<2)for(const cut of campus.courtParking.entrance.groundCuts)shoulderPieces=shoulderPieces.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),cut).map(q=>q.map(([x,,z])=>[x,z])));for(const piece of shoulderPieces)for(let i=1;i<piece.length-1;i++)for(const [x,z] of [piece[0],piece[i],piece[i+1]]){
+    let shoulderPieces=pavement.clip(polygon,undefined,true);for(const cut of campus?.shoulderCuts||[])if(shoulderPieces.length&&ringDistance(mx,mz,cut)<l/2+1)shoulderPieces=shoulderPieces.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),cut).map(q=>q.map(([x,,z])=>[x,z])));for(const a of campus?.campusTransitions||[])if(a.surface==='asphalt')for(const cut of [...a.footprints,...(mouthCut?[mouthCut]:[])])shoulderPieces=shoulderPieces.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),cut).map(q=>q.map(([x,,z])=>[x,z])));if(campus?.courtParking?.entrance&&ringDistance(mx,mz,campus.courtParking.entrance.ring)<2)for(const cut of campus.courtParking.entrance.groundCuts)shoulderPieces=shoulderPieces.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),cut).map(q=>q.map(([x,,z])=>[x,z])));for(const piece of shoulderPieces)for(let i=1;i<piece.length-1;i++)for(const [x,z] of [piece[0],piece[i],piece[i+1]]){
       const t=Math.max(0,Math.min(1,((x-a[0])*nx*sign+(z-a[1])*nz*sign)/.85));
-      const y=(network.surfaceHeight(x,z)+.005)*(1-t)+(groundHeight(x,z)+.015)*t;
+      const y=(network.surfaceHeight(x,z)+lip)*(1-t)+(groundHeight(x,z)+.015)*t;
       batches.earth.push(x,y,z);
     }
   }
@@ -124,6 +126,14 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
     const half=route.width/2,inner=route.style.center?.22:-(half-.35),outer=half-.35;
     const local=(side,fwd)=>[p.x+rx*side+fx*fwd,p.z+rz*side+fz*fwd];
     quad([local(inner,-.18),local(outer,-.18),local(inner,.18),local(outer,.18)],'white');
+  }
+  // Scooter stalls in the middle of a small road with a one-way lane on either side.
+  function drawScooterRow(route,row){
+    const n=Math.round((row.to-row.from)/row.pitch),hw=row.width/2,lane=(hw+route.width/2)/2,at=i=>pointAt(route,row.from+(row.to-row.from)*i/n),side=(p,o)=>[p.x-p.dz*o,p.z+p.dx*o];
+    for(let i=0;i<=n;i++){const p=at(i);paintStroke(side(p,-hw),side(p,hw),.1,'white');
+      if(i)for(const o of[-hw,hw])paintStroke(side(at(i-1),o),side(p,o),.1,'white');}
+    for(const d of row.arrows)for(const dir of[1,-1])drawArrow(pointAt(route,d),dir,lane);
+    if(row.giveWay)for(const [k,back] of[[0,0],[1,.45]].values()){const p=pointAt(route,row.giveWay+back);for(let o=-route.width/2+.5+k*.35;o<route.width/2-.5;o+=1.25)paintStroke(side(p,o),side(p,Math.min(o+.75,route.width/2-.2)),.14,'white');}
   }
   function drawCrosswalk(route,cw){
     const p=pointAt(route,Math.max(2,Math.min(route.length-2,cw.distance)));
@@ -268,7 +278,9 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
       for(const cw of routeCws)drawCrosswalk(route,cw);
       for(const st of stopByOsm.get(route.osm)||[])drawStopLine(route,st.distance,st.dir);
       for(const gr of routeGrids)drawYellowGrid(route,gr);
-      if(route.style.oneWay&&route.length>16){
+      const row=(roadMarkings.scooterRows||[]).find(a=>a.osm===route.osm);
+      if(row)drawScooterRow(route,row);
+      else if(route.style.oneWay&&route.length>16){
         const direction=route.style.reverse?-1:1;
         const count=Math.max(1,Math.floor(route.length/36));
         for(let k=0;k<count;k++){
@@ -316,7 +328,7 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
     }
   }
   for(const area of [...(network.pavedAreas||[]),...(network.junctionFillets||[])]){
-    for(let i=0;i<area.ring.length;i++)skirt(area.ring[i],area.ring[(i+1)%area.ring.length]);
+    for(let i=0;i<area.ring.length;i++)skirt(area.ring[i],area.ring[(i+1)%area.ring.length],area.id?.startsWith('s32-approach-'));
   }
   // Seal the newly graded Yongxu road/forecourt against the coarser terrain cut.
   // Work on the actual union boundary, including the road-to-door apron.

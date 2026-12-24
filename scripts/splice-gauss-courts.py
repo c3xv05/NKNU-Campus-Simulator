@@ -58,7 +58,7 @@ ext = court['zhiliExtension']                                                   
 ext['baseRegions'] = regions(clean(get(ext['baseRegions']).difference(unary_union([rooms['1'], court_, garden, box(-16.2, 33.6, -13.9, 39.4)]).buffer(.03, join_style=2)).buffer(-.03, join_style=2).buffer(.03, join_style=2)))
 ext['edges'] = [e for e in ext['edges'] if not rooms['2'].buffer(.3).contains(Point([(to_d(e['line'][0])[i] + to_d(e['line'][1])[i]) / 2 for i in (0, 1)]))]
 # The S32 soil blend ends at the west bank (facilities/gauss-west) and the wall beside the 2F north stair.
-lane = unary_union([Polygon([to_d(p) for p in t]).buffer(1e-6) for t in gauss['westBank']['footprints']] + [box(-67.2, 28.6, -52.2, 30.3)])
+lane = unary_union([Polygon([to_d(p) for p in t]).buffer(1e-6) for t in gauss['westBank']['footprints']] + [box(-67.9, 28.6, -52.2, 30.3)])
 blend = next(t for t in campus['campusTransitions'] if t['id'] == 'courtyard-s32')['groundBlendPlan']
 def trim(ts):
     out = []
