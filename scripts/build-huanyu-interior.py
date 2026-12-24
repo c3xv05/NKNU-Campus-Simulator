@@ -114,7 +114,8 @@ EXISTING_UPPER = unary_union([
 # 2F outdoor walkable decks (open to sky, tiled):
 # - West 露台／陽台 meets S06 huanyuAccess T-plaza flush at y=-21.00
 # - East 陽台 follows floor-2.pdf's own drawn 2F balcony & terrace, strictly minus EXISTING_UPPER (zero overlap!)
-DECK_WEST_2F = box(-28.25, -21.00, -11.55, -15.35).difference(OUTLINE['2'])
+# The bridge rails fold back into the terrace and leave a small open well beside each column (floor-2.pdf).
+DECK_WEST_2F = box(-28.25, -21.00, -11.55, -15.35).difference(unary_union([OUTLINE['2'], box(-24.40, -21.1, -23.03, -19.92), box(-16.67, -21.1, -15.35, -19.92)]))
 DECK_EAST_2F = unary_union([
     box(-38.90, -1.35, 13.55, 2.10),     # East 陽台 along 209–203 (exact floor-2.pdf balcony)
     box(-1.50, -7.85, 13.55, 16.00),     # North-east 接未來廣場 over 1F 101 (clipped strictly against EXISTING_UPPER)
@@ -129,7 +130,7 @@ OPEN_1F = unary_union([box(-24.80, -21.17, -14.95, -18.05), box(-57.5, -11.15, -
 PARAPET = {'1': [[-24.45, -21.17, -15.15, -21.02], [-57.5, -11.15, -57.35, -8.1], [-56.25, -11.15, -53.6, -11.0], [-57.5, -11.15, -56.2, -11.0], [-57.5, -8.25, -56.2, -8.1],
                  [-51.80, 19.40, -51.65, 22.97], [-51.80, 22.82, -46.0, 22.97], [-51.80, 19.40, -49.1, 19.55],
                  [-3.33, 9.23, -3.18, 14.97], [-3.33, 14.82, -0.95, 14.97]],
-           '2': [[-28.25, -21.05, -23.60, -20.85], [-15.45, -21.05, -11.55, -20.85], [-28.4, -21.0, -28.25, -18.2], [-11.55, -21.0, -11.4, -18.2]]}   # flanking the 8 m huanyuAccess arrival, and the terrace ends (solid: one could step off 7 m, 2026-12-24)
+           '2': [[-28.4, -21.0, -28.25, -18.2], [-11.55, -21.0, -11.4, -18.2]]}   # the terrace ends (solid: one could step off 7 m, 2026-12-24); its front and the bridge carry the round rail of facilities/huanyu-platform
 # 陽台 nobody can walk onto (the sheets draw only windows towards them): parapets round the roof slab. [rect, floor]
 BALCONY = [([-56.23, -11.05, -56.08, -8.2], '2'), ([-56.23, -11.05, -56.08, -8.2], '3'),
            ([-59.03, 12.1, -58.88, 15.87], '2'), ([-59.03, 15.72, -56.2, 15.87], '2'),
@@ -162,6 +163,7 @@ def free_edges(P, near, t_=.15):
 for _k in '456': PARAPET[_k] = free_edges(OPEN[_k], OUTLINE[_k])
 # Free-standing columns and beams in front of the set-back 3F／4F (the sheets cross these bays out: open down to the floor below); they carry 5F.
 FRAME = [{'r': [x, -21.17, x + .45, -20.4], 'y': [7.2 if x in (-24.85, -15.35) else 10.8, 17.8], 'm': 'outer', 'block': True} for x in (-46.2, -39.1, -31.95, -24.85, -15.35, -8.2, -1.1, 5.95)]
+FRAME += [{'r': [-24.85, -21.17, -14.9, -21.02], 'y': [-.3, 3.6], 'm': 'outer'}]   # face of the 1F platform beside the narrower drawn bridge
 FRAME += [{'r': [-45.75, -20.8, 5.95, -20.45], 'y': [13.95, 14.4], 'm': 'outer'}, {'r': [13.08, -1.3, 13.53, -.7], 'y': [7.2, 17.8], 'm': 'outer', 'block': True}]
 FRAME += [{'r': r, 'y': [z - .45, z], 'm': 'outer'} for z in (10.8, 14.4) for r in ([13.13, -7.95, 13.48, -1.3], [6.45, -1.2, 13.08, -.8])]
 

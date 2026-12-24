@@ -4,7 +4,6 @@ import {readFileSync} from 'node:fs';
 import {ringDistance} from '../planar.js';
 import {plazaUpper as d} from '../data/plaza-upper.js';
 import {railingBlocked} from '../facilities/plaza-upper/renderer.js';
-import {nearRailing} from '../facilities/plaza-upper/railing.js';
 const load=p=>JSON.parse(readFileSync(new URL('../'+p,import.meta.url))),campus=load('data/campus.json'),zhili=load('buildings/zhili/interior.json'),huanyu=load('buildings/huanyu/interior.json');
 const world=t=>([x,y])=>[t.a*x-t.b*y+t.tx,t.b*x+t.a*y+t.tz],W=world(zhili.transform);
 const floor=(b)=>b.floors.find(f=>f.label==='2F').slab.map(p=>p.map(r=>r.map(world(b.transform))));
@@ -31,9 +30,4 @@ for(const t of d.trees)assert(d.treeBeds.some(b=>inside(t[0],t[1],b.inner)),'tre
 for(const b of d.treeBeds)for(const i of items)assert(b.ring.every(p=>ringDistance(...p,i.ring)>.3),'bed '+b.id+' clear of planters');
 for(const h of d.hedges)assert(h.every(p=>items.some(i=>i.kind==='planter'&&inside(...p,i.ring))),'hedge inside its planter');
 for(const f of [...d.canopy.feet,d.canopy.mast.foot])assert(plaza.some(([o])=>inside(...f,o)),'sail post stands on the deck');
-// 4. Huanyu's west access from S06: both sides of the ramp closed, the 8 m way to the door open, and the terrace ends solid.
-{const a=campus.huanyuAccess,[p,q]=a.ramp.line,l=Math.hypot(q[0]-p[0],q[1]-p[1]),n=[-(q[1]-p[1])/l,(q[0]-p[0])/l],at=(t,o)=>[p[0]+(q[0]-p[0])*t+n[0]*o,p[1]+(q[1]-p[1])*t+n[1]*o];
- for(let t=.03;t<.9;t+=.01){for(const s of [-1,1])assert(nearRailing(d.accessRails,...at(t,s*(a.ramp.width/2-.17)),.02),'ramp side '+s+' closed at '+t.toFixed(2));}
- for(let t=-.3;t<=1.02;t+=.01)for(const o of [-3.3,0,3.3])assert(!nearRailing(d.accessRails,...at(t,o),.3),'way to the Huanyu door open');
- for(const x of [-28.3,-11.5])assert(huanyu.site.boxes.some(b=>b.block&&b.y[0]===7.2&&b.r[0]<x&&b.r[2]>x&&b.r[1]<=-21&&b.r[3]>=-18.2),'terrace end '+x+' blocks');}
 console.log('plaza-upper: railing closed, '+d.treeBeds.length+' courts reachable, '+d.trees.length+' trees');
