@@ -1,4 +1,4 @@
-"""Read walls, windows and doors straight from the line work of the Gauss (物理系館／高斯大樓) floor plans, 1F–7F.
+"""Read walls, windows and doors straight from the line work of the Gauss (物理系館／高斯大樓) floor plans, B1–7F (B1 added 2026-12-24).
 
 2026-12-23 (user: 牆、門、窗一律以平面圖為準): walls are the double lines, windows are the drawn sash symbols (facade and corridor side)
 and doors are the drawn swings; nothing is spaced evenly or cut by hand any more. Uses the symbol readers of the Huanyu and Zhili extractors.
@@ -18,7 +18,7 @@ plan = json.loads((B / 'plan.json').read_text())
 F = plan['drawingToZhiliMetres']; MP = F['metresPerPixel']; K = 110.0 / 72.0
 # Page offsets (px) of every sheet, from matching the west lift, the central lifts and the 乙, 丙, 丁 stairs with the 3F sheet (±3 cm).
 OFFSETS = {k: tuple(v) for k, v in plan['floorOffsets']['v'].items()}
-FLOORS = ['1F', '2F', '3F', '4F', '5F', '6F', '7F']
+FLOORS = ['B1', '1F', '2F', '3F', '4F', '5F', '6F', '7F']
 C = hy.C
 AREA = (-70.0, 24.0, 4.0, 73.0)
 
@@ -26,7 +26,10 @@ AREA = (-70.0, 24.0, 4.0, 73.0)
 CORES = [[-61.65, 30.72, -55.4, 33.4], [-54.85, 58.0, -52.55, 63.45], [-6.2, 58.0, -3.55, 63.45], [-33.25, 48.65, -30.55, 54.5]]
 TOILETS = [[-61.65, 52.05, -56.05, 54.8], [-61.65, 57.5, -55.5, 60.25], [-3.15, 57.95, .12, 61.65]]
 TOILET_NE = {'low': [-3.15, 51.15, .12, 55.0], 'high': [-3.15, 48.95, .12, 55.0]}   # 1F–3F two basins and three stalls; 4F–7F one stall more
+TOILETS_B1 = [[-61.80, 52.05, -56.10, 54.36], [-56.20, 52.70, -55.36, 54.36], [-61.80, 54.60, -56.78, 57.38], [-56.55, 55.90, -55.44, 57.38]]   # the B1 toilets have their own layout
 NOT_WALL = {
+    'B1': [*TOILETS_B1, [-70, 24, -64.7, 73], [-18.75, 49.35, -13.9, 54.45], [-24.0, 49.6, -18.3, 51.3], [-52, 66.7, 4, 73], [-26, 24, -16, 48.2], [.5, 24, 4, 73], [-60.7, 30.7, -60.1, 33.4],
+           [-54.6, 62.3, -53.5, 62.6], [-5.6, 62.1, -4.7, 62.4], [-32.0, 49.8, -30.4, 50.1]],
     '1F': [TOILET_NE['low'], [-70, 24, -64.6, 73], [-70, 61.0, -55.55, 73], [-70, 55.15, -62.15, 57.2], [-52.2, 24, -30.2, 33.4], [-39.4, 24, -16.1, 45.9], [-33.2, 45.0, -14.1, 48.2],
            [-16.1, 33.9, -14.1, 41.2], [-13.6, 34.0, .3, 48.7], [-33.2, 64.3, -25.4, 73], [-52, 66.65, 4, 73], [-5.2, 49.2, -1.6, 52.0], [-15, 41.4, -14.1, 43.4]],
     '2F': [TOILET_NE['low'], [-59, 24, -52, 29.9], [-45.7, 40.1, -16, 48.2], [-48.9, 43.1, -45.5, 45.4], [-16.3, 24, 4, 48.3], [-6.2, 48.4, 4, 50.7], [-6.2, 50, -3.55, 52.1],
@@ -66,7 +69,7 @@ def read_floor(fl):
         x0, y0, x1, y1 = [int(round((q - o) / C)) for q, o in zip(r, (ox, oy, ox, oy))]
         m[max(0, y0):y1 + 1, max(0, x0):x1 + 1] = v
     for _, r in hy.axis_aligned_pairs(s): fill(r, 1)
-    for r in CORES + TOILETS + NOT_WALL[fl]: fill(r, 0)
+    for r in CORES + ([] if fl == 'B1' else TOILETS) + NOT_WALL[fl]: fill(r, 0)
     n, cl, st, _ = cv2.connectedComponentsWithStats(m, 8)   # text strokes and fixtures
     for i in range(1, n):
         if st[i, cv2.CC_STAT_AREA] * C * C < .3 and max(st[i, cv2.CC_STAT_WIDTH], st[i, cv2.CC_STAT_HEIGHT]) * C < 1.2: m[cl == i] = 0
