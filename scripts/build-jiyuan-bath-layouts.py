@@ -76,9 +76,9 @@ def inner():
 def private():
  # Absolute source coordinates of the left-wing private baths; frame = own bounding box.
  return {
- 'p201':{'frame':[157,880,205,920],'doors':[{'at':[170,920],'width':20}],
+ 'p201':{'frame':[157,880,199,920],'doors':[{'at':[170,920],'width':20}],
   'fixtures':[{'kind':'sink','at':[190.4,898],'back':[1,0]},{'kind':'seat','at':[187.9,911],'back':[1,0]},{'kind':'showerhead','at':[194.1,886],'back':[1,0]}],
-  'cabinets':[],'stalls':[{'kind':'shaft','polygon':[[196,880],[205,880],[205,920],[196,920]]}],'vents':[]},
+  'cabinets':[],'stalls':[{'kind':'shaft','polygon':[[196,880],[199,880],[199,920],[196,920]]}],'vents':[]},
  'p206':{'frame':[550,518,607,588],'doors':[{'at':[570,518],'width':18}],
   'fixtures':[{'kind':'sink','at':[555.6,530],'back':[-1,0]},{'kind':'urinal','at':[554.7,551],'back':[-1,0]},
    {'kind':'squat','at':[560,577],'back':[-1,0]},{'kind':'shower','at':[598.4,531],'back':[1,0]}],
@@ -100,9 +100,9 @@ def private():
   'cabinets':[],'stalls':[],'vents':[]},
  # 224 (2F-5F) is not a mirror of 201 on the drawing: fixtures on the room side, door on the corridor side.
  # Written for the mirrored frame. 1F room 122 does mirror 101 and keeps p201.
- 'p224':{'frame':[157,880,205,920],'doors':[{'at':[185,920],'width':20}],
+ 'p224':{'frame':[157,880,199,920],'doors':[{'at':[185,920],'width':20}],
   'fixtures':[{'kind':'sink','at':[162.6,898],'back':[-1,0]},{'kind':'seat','at':[165.1,911],'back':[-1,0]},{'kind':'showerhead','at':[158.9,886],'back':[-1,0]}],
-  'cabinets':[],'stalls':[{'kind':'shaft','polygon':[[196,880],[205,880],[205,920],[196,920]]}],'vents':[]}}
+  'cabinets':[],'stalls':[{'kind':'shaft','polygon':[[196,880],[199,880],[199,920],[196,920]]}],'vents':[]}}
 templates={'outer':outer(),'inner':inner(),**private()}
 # Left-wing bath -> template; right-wing counterparts are mirrors of these.
 assign={'left-shared-202-203':'outer','left-shared-204-205':'outer','left-shared-208-209':'inner','left-shared-210-211':'inner'}
