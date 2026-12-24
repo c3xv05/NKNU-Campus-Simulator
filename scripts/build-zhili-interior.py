@@ -346,6 +346,7 @@ def stair_layout(rect, entrance, first=None):
     return treads, r(start, L, 0, Wd), run, land, r(start, L - land, Wd / 2 - .06, Wd / 2 + .06)
 
 plans = {f['key']: f for f in plan['floors']}
+import zhili_rooms as ZR
 import importlib.util as _ilu
 _spec = _ilu.spec_from_file_location('zhili_walls', root / 'scripts/extract-zhili-walls.py'); EXTRACT = _ilu.module_from_spec(_spec); _spec.loader.exec_module(EXTRACT)
 def line_raster(label):
@@ -1077,30 +1078,11 @@ for k in ALL_FLOORS:
     if k == 'B':   # doorways between the 準備室 and the stage beside the west wall stay clear of shelves
         for r_ in ([1.4, 23.2, 2.5, 25.2], [1.4, 35.4, 2.5, 37.4]): keep |= rect_mask(r_)
     keep = cv2.dilate(keep.astype(np.uint8), disk(int(1.3 / CELL)))
-    furniture, fblocks = ([], []) if k in ('3', '4', '5', '6', '7', '8') else furnish_floor([sp for sp in spaces if not (k == 'B' and sp['name'].startswith('B04')) and not (k == '1' and ('108' in sp['name'] or '放映室' in sp['name']))], walls_final, keep, O, H, W, CELL, ox, oy, CELL)   # 3F-8F: empty walkable rooms first (user 2026-11-29); toilets/elevators/dispensers still built
+    furniture, fblocks = ([], []) if k in ('1', '3', '4', '5', '6', '7', '8') else furnish_floor([sp for sp in spaces if not (k == 'B' and sp['name'].startswith('B04'))], walls_final, keep, O, H, W, CELL, ox, oy, CELL)   # 3F-8F: empty walkable rooms first (user 2026-11-29); toilets/elevators/dispensers still built
     furniture += ov_fixtures; fblocks += [f['r'] for f in ov_fixtures if f['y'][1] > .3 and f.get('wc') not in ('grab', 'loop')]
     if k == '1':  # 108 視聽教室 (user 2026-11-28, 6A): east-facing tiered seating, screen & lectern on east wall, raised 放映室 on west
         sills = list(sills) + GENG_RAILS_1F
-        furniture += [
-            {'r': [52.68, 32.0, 52.76, 38.0], 'y': [0.9, 2.1], 'm': 'board', 'room': '108 視聽教室'},
-            {'r': [52.66, 32.5, 52.72, 37.5], 'y': [2.2, 3.1], 'm': 'screen', 'room': '108 視聽教室'},
-            {'r': [50.85, 34.4, 51.45, 35.8], 'y': [0.0, 1.0], 'm': 'wood', 'room': '108 視聽教室'},
-        ]
-        fblocks.append([50.85, 34.4, 51.45, 35.8])
-        # Seat columns facing EAST (+x): backrest on WEST side (x - 0.08..x - 0.02), seat on EAST (x - 0.08..x + 0.34)
-        cols_108 = [(48.0, 0.0, 11), (46.9, 0.0, 11), (45.8, 0.0, 12)] + [(round(44.7 - i * 1.1, 3), round(0.12 * (i + 1), 3), 13) for i in range(8)]
-        for xc, hc, cnt in cols_108:
-            ya, yb = (32.4, 38.0) if cnt <= 11 else (31.9, 38.5)
-            pitch = (yb - ya) / cnt
-            for j in range(cnt):
-                y0s = ya + j * pitch + .035; y1s = ya + (j + 1) * pitch - .035
-                seat = [round(xc - .08, 3), round(y0s, 3), round(xc + .34, 3), round(y1s, 3)]
-                back = [round(xc - .08, 3), round(y0s, 3), round(xc - .02, 3), round(y1s, 3)]
-                furniture += [
-                    {'r': seat, 'y': [hc, round(hc + .45, 3)], 'm': 'fabric', 'room': '108 視聽教室'},
-                    {'r': back, 'y': [round(hc + .45, 3), round(hc + .95, 3)], 'm': 'fabric', 'room': '108 視聽教室'},
-                ]
-                fblocks.append(seat)
+        pieces = ZR.rooms_1f(); fblocks += ZR.blocks(pieces)   # 1F rooms (user 2026-12-24): scripts/zhili_rooms.py, drawn by buildings/zhili/furniture.js
     if k == 'B':  # 理學院階梯教室: fixed seats on each rake tier (aisles at both ends and down the middle)
         rk = next(st for st in stairs if st.get('tiers'))
         y0r, y1r = RAKE['rect'][1], RAKE['rect'][3]; ym = (y0r + y1r) / 2
@@ -1441,7 +1423,7 @@ for k in ALL_FLOORS:
     if k == '1':
         for r_, top_ in ARCADE_KERB: furniture.append({'r': r_, 'y': [0, top_], 'm': 'trim', 'room': '騎樓'}); block_only.append(r_)
     floors_out.append({**({'toilets': toilets} if toilets else {}), 'garagePoly': garage_poly, 'stallLines': [[round(v, 3) for v in r] for r in stall_lines], 'garageLights': garage_lights, **({'swingDoors': GLASS_DOORS[k], 'doorPosts': DOOR_POSTS[k]} if k in GLASS_DOORS else {}), 'openAreas': [OPEN_2F] if k == '2' else ([DRIVE_OPEN_B1] if k == 'B' else ([[29.4, 15.55, 31.8, 24.55]] if k == '1' else [])), 'key': k, 'label': LABEL[k], 'level': LEVEL[k], 'outline': ring_coords(Pk), 'walls': walls_out, 'diagWalls': diag_walls, 'blockOnly': block_only, 'lintels': fine_rects(lint) + [r_ + [raise_h] for r_ in fine_rects(lint_up)],
-                       'sills': sills, 'heads': heads, 'windows': glass, 'furniture': furniture, 'furnitureBlocks': fblocks, 'doors': [d for d in door_list if not d.get('_nowall')], 'doorLeaves': door_leaves, 'exits': exits, 'stairs': stairs, 'voidMask': void,
+                       'sills': sills, 'heads': heads, 'windows': glass, 'furniture': furniture, 'furnitureBlocks': fblocks, **({'pieces': pieces} if k == '1' else {}), 'doors': [d for d in door_list if not d.get('_nowall')], 'doorLeaves': door_leaves, 'exits': exits, 'stairs': stairs, 'voidMask': void,
                        'spaces': [{'name': s['name'], 'num': s.get('num'), 'type': s['type'], 'anchor': world(s['anchor']) if s['anchor'] else None} for s in spaces]})
 
 for i, fl in enumerate(floors_out):

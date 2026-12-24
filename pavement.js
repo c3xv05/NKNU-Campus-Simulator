@@ -4,7 +4,8 @@ export function routeSections(route){const total=route.length??route.points.redu
 // Densely sampled, already-rounded routes whose envelope is the plain offset strip (user 2026-12-11, S06 詠霽路):
 // the per-vertex 16-gons (circumradius +1.9%) and per-segment rectangles left a 3-15 cm sawtooth along the
 // asphalt edge and the sidewalk/planter that is clipped by it. Route ends keep their round caps.
-export const SMOOTH_ENVELOPE=new Set([293423729]);
+// S26 / S27 / S28 / S32 (user 2026-12-23) are sampled every metre along measured arcs, too.
+export const SMOOTH_ENVELOPE=new Set([293423729,418049573,418049574,418049575,495017564]);
 // Routes that continue each other through a plain node (no junction, equal width there): centre/edge lines and yellow
 // grids are not clipped by the continuation's envelope, so the paint runs through the joint (S06 詠霽路 -> S07 at the
 // 歸燕食巢 door, both 10.5 m at the node).
