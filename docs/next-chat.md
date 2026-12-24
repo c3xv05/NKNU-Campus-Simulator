@@ -5,7 +5,7 @@
 - 使用者：「再來處理高斯大樓 目前問題也是很多」。比照致理、寰宇，牆窗門以平面圖為準；1F～7F 可步行、三座電梯、101 階梯座位、3F／5F 外挑花台。
 - 中央廣場鋪面用 `scripts/splice-gauss-courts.py` 接到新外框（可重複執行；不要重跑 `build-teaching-courtyard.py`）。西側新增草坡 `facilities/gauss-west`，西門與 2F 北側室外梯原本埋在土裡，現在走得通。
 - `campus.zhiliInterior` 改在 `addSiteDetails` 之前設定：正門階梯旁花台原本要沿 S05 坡度，但執行時讀不到圖面座標而退回平頂。
-- 細節、模型近似與未做項目（B1）見 `buildings/gauss/README.md` 文末。尚未合併。
+- 細節、模型近似與未做項目（B1）見 `buildings/gauss/README.md` 文末。使用者 2026-12-24 同意保留 401 東端的門，並同意合併。
 - Python 版瀏覽器測試本次環境沒有 Python Playwright，未執行。
 ## 2026-12-24（室內走路很卡）
 
