@@ -42,5 +42,6 @@
 3. 在 `scripts/` 內：`build-sidewalk-plan.py`、`build-motor-pavement-plan.py`
 4. `scripts/build-road-regions.py`（之後把 `roadRegionRevision` 改回原值，以免使用者瀏覽器內的區域草稿失聯）
 5. `scripts/build-r04-vegetation.py`
+6. `scripts/build-gauss-interior.py`（需要 `cv2`、PyMuPDF）→ `scripts/build-plaza-south.py` → `scripts/splice-gauss-courts.py`：高斯西側草坡貼著 S28 路緣，道路改了就要重算
 
 `data/sidewalk-sections.js` 只更新了 S05、S26～S28、S32 的 `line`，不要整份重建。測試：`tests/s32-approach.mjs`、`tests/plaza-south.mjs`。

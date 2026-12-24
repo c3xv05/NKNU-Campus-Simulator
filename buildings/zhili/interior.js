@@ -21,6 +21,8 @@ const insideRegions=(p,regions)=>regions.some(([outer,...holes])=>ringDistance(p
 // Closed footprint of a locked swing door (drawing a→b, axis-aligned): a 0.12 m band on the door line.
 function swingRect(d){const t=.06;return[Math.min(d.a[0],d.b[0])-(d.a[1]===d.b[1]?0:t),Math.min(d.a[1],d.b[1])-(d.a[1]===d.b[1]?t:0),Math.max(d.a[0],d.b[0])+(d.a[1]===d.b[1]?0:t),Math.max(d.a[1],d.b[1])+(d.a[1]===d.b[1]?t:0)];}
 function grid(rects){const cells=new Map();for(const r of rects)for(let i=Math.floor(r[0]/4);i<=Math.floor(r[2]/4);i++)for(let j=Math.floor(r[1]/4);j<=Math.floor(r[3]/4);j++){const k=i+','+j;if(!cells.has(k))cells.set(k,[]);cells.get(k).push(r);}return(p,m)=>{const out=new Set();for(let i=Math.floor((p[0]-m)/4);i<=Math.floor((p[0]+m)/4);i++)for(let j=Math.floor((p[1]-m)/4);j<=Math.floor((p[1]+m)/4);j++)for(const r of cells.get(i+','+j)||[])out.add(r);return out;};}
+// Gauss 101 (2026-12-23): rows with slanted edges are polygons: `ring` + `tris` in the drawing frame, `rect` is their bounding box.
+const inTri=(p,[a,b,c])=>{const s=(u,v)=>(v[0]-u[0])*(p[1]-u[1])-(v[1]-u[1])*(p[0]-u[0]),x=s(a,b),y=s(b,c),z=s(c,a);return(x>=-1e-9&&y>=-1e-9&&z>=-1e-9)||(x<=1e-9&&y<=1e-9&&z<=1e-9);};
 export function createZhiliSurface(campus,terrain){return createPlanSurface(campus,terrain,ZHILI_OSM);}
 // The library (buildings/library/interior.js) has its own prism data but the same surface interface.
 export function planSurfaces(campus,terrain){return [...PLAN_OSMS.map(o=>createPlanSurface(campus,terrain,o)),createLibrarySurface(campus,terrain)].filter(Boolean);}
@@ -45,7 +47,7 @@ export function createPlanSurface(campus,terrain,osm){
   if(ringDistance(p[0],p[1],data.outline)!==0&&!stepRects.some(r=>inRect(p,r)))return null;
   // Stairs first: the slab below a flight must never pull a walker down.
   let best=null,error=Infinity;
-  for(const fl of floors){if(y<under(fl)||y>fl.y+fl.h+.6)continue;for(const s of fl.stairs){if(!inRect(p,s.rect))continue;for(const t of s.treads)if(inRect(p,t.rect)){const h=fl.y+t.height+ZHILI_CLEARANCE,e=Math.abs(y-h);if(e<.44&&e<error){best=h;error=e;}}}}
+  for(const fl of floors){if(y<under(fl)||y>fl.y+fl.h+.6)continue;for(const s of fl.stairs){if(!inRect(p,s.rect))continue;for(const t of s.treads)if(inRect(p,t.rect)&&(!t.tris||t.tris.some(q=>inTri(p,q)))){const h=fl.y+t.height+ZHILI_CLEARANCE,e=Math.abs(y-h);if(e<.44&&e<error){best=h;error=e;}}}}
   for(const fl of floors)for(const e of fl.exits)for(const t of e.steps||[])if(inRect(p,t.rect)){const h=fl.y+t.height+ZHILI_CLEARANCE,er=Math.abs(y-h);if(er<.44&&er<error){best=h;error=er;}}
   if(best!==null)return best;
   // Driveway ramp (B1): the floor slopes from the garage mouth down to the sidewalk-tile pad at the road.
@@ -346,8 +348,11 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
     const alongY=(rN[3]-rN[1])<(rN[2]-rN[0]);
     if(alongY){for(const rx of [r0[0]+.10,r0[2]-.10])cheekWall([rx,r0[1]],[rx,rN[3]],hTop,hBot,.22,.82,'outer','trim');}
     else{for(const ry of [r0[1]+.10,r0[3]-.10])cheekWall([r0[0],ry],[rN[2],ry],hTop,hBot,.22,.82,'outer','trim');}}}
+  const polyTread=(t,y0,mat)=>{const top=y0+t.height,pos=[],W3=(p,h)=>{const[x,z]=f.toWorld(...p);return[x,h,z];};for(const q of t.tris){const v=q.map(p=>W3(p,top)),ny=(v[1][2]-v[0][2])*(v[2][0]-v[0][0])-(v[1][0]-v[0][0])*(v[2][2]-v[0][2]);for(const c of ny>=0?v:[v[0],v[2],v[1]])pos.push(...c);}
+   for(let i=0;i<t.ring.length;i++){const a=t.ring[i],b=t.ring[(i+1)%t.ring.length],A=W3(a,y0),B=W3(b,y0),C=W3(b,top),D=W3(a,top);pos.push(...A,...B,...C,...A,...C,...D);}
+   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();const m=new THREE.Mesh(g,mats[mat]);m.name=key+'-row-'+fl.label;m.receiveShadow=true;group.add(m);blockers.push(m);};
   for(const b of fl.pit?.boxes||[])rectBox(b.r,y+b.y[0],y+b.y[1],b.m);
-  for(const st of fl.stairs){if(st.tiers){for(const t of st.treads)rectBox(t.rect,t.height<0?y-fl.pit.depth-.25:y,y+t.height,st.mat||'tread');
+  for(const st of fl.stairs){if(st.tiers){for(const t of st.treads)if(t.ring)polyTread(t,y,st.mat||'tread');else rectBox(t.rect,t.height<0?y-fl.pit.depth-.25:y,y+t.height,st.mat||'tread');
     // Sloped handrails for 戊梯 & 庚梯; low solid sloped cheek wall along open north edge of 108 北側小梯 (flush against south wall, user 2026-11-29).
     if(st.id==='庚梯'){railRun([11.1,15.66],[21.1,15.66],y+.15,y+3.6,8);railRun([11.1,17.84],[21.1,17.84],y+.15,y+3.6,8);}
     else if(st.id==='戊梯'){railRun([6.75,42.50],[1.50,42.50],y+.2,y+2.0,6);railRun([6.75,43.90],[1.50,43.90],y+.2,y+2.0,6);railRun([1.50,42.40],[4.95,42.40],y+2.0,y+3.6,5);railRun([1.50,41.05],[4.95,41.05],y+2.0,y+3.6,5);}
@@ -420,7 +425,7 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   };
   for(const pl of data.planters3F){
    if(!pl.pts||pl.pts.length<2)continue;
-   const yB=base+pl.level-.22,yT=base+pl.level+.90,dB=.20,dT=1.60;
+   const yB=base+pl.level-.22,yT=base+pl.level+.90,dB=.20,dT=pl.out||1.60;
    const inner=pl.pts;
    const outB=offsetPoly(inner,pl.side,dB,false,false);
    const outT=offsetPoly(inner,pl.side,dT,pl.flareStart,pl.flareEnd);
