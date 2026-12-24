@@ -63,7 +63,7 @@ export function addPlazaUpper(THREE,group,level){
  const steel=[],tube=(a,b,r)=>{const v=b.clone().sub(a),l=v.length();if(l<.01)return;const g=new THREE.CylinderGeometry(r,r,l,8).toNonIndexed();g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize()));g.translate((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2);steel.push(...g.attributes.position.array);g.dispose();};
  for(const v of [0,1])for(let i=0;i<NU;i++)tube(at(i/NU,v),at((i+1)/NU,v),.045);
  for(const u of [0,1])tube(at(u,0),at(u,1),.045);
- const posts=[];for(const [u,v]of C.poles){const p=at(u,v),foot=[p.x,p.z];posts.push(foot);tube(new THREE.Vector3(p.x,level,p.z),p.clone().setY(p.y+.12),.075);}
+ const posts=[];for(const [i,[u,v]]of C.poles.entries()){const p=at(u,v),foot=C.feet[i];posts.push(foot);tube(new THREE.Vector3(foot[0],level,foot[1]),p.clone().setY(p.y+.12),.075);}
  {const [x,z]=C.mast.foot,k=C.north[C.mast.peak],top=new THREE.Vector3(x,level+k[2]+.5,z);posts.push([x,z]);tube(new THREE.Vector3(x,level,z),top,.09);tube(top,V(k).setY(level+k[2]),.03);}
  add(steel,mat(0xe6e6e0,{roughness:.6}),'plaza-upper-sail-frame');
  return{blockers:blockers.filter(Boolean),posts,blocked(x,z,r,y){

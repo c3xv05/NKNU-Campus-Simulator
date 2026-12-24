@@ -27,4 +27,5 @@ const R=d.railing;assert(R.height>=1.1&&R.base<R.bar&&R.bar<R.height-R.beam,'one
 for(const t of d.trees)assert(d.treeBeds.some(b=>inside(t[0],t[1],b.inner)),'tree in its bed');
 for(const b of d.treeBeds)for(const i of items)assert(b.ring.every(p=>ringDistance(...p,i.ring)>.3),'bed '+b.id+' clear of planters');
 for(const h of d.hedges)assert(h.every(p=>items.some(i=>i.kind==='planter'&&inside(...p,i.ring))),'hedge inside its planter');
+for(const f of [...d.canopy.feet,d.canopy.mast.foot])assert(plaza.some(([o])=>inside(...f,o)),'sail post stands on the deck');
 console.log('plaza-upper: railing closed, '+d.treeBeds.length+' courts reachable, '+d.trees.length+' trees');
