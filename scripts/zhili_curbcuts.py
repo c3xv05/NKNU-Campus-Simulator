@@ -74,7 +74,7 @@ def plaza_items(t):
     # Planter C (花台C, user 2026-12-04, from floor-2F.pdf): C-shaped planter ring opening north (y17.3–19.3),
     # inner/outer tiled benches, and central tree planter box around C.
     planters.append(poly_strip([(16.32,17.30),(16.32,15.48),(8.68,15.48),(8.68,21.08),(16.32,21.08),(16.32,19.30)],w))
-    planters.append(box(11.55,17.55,13.50,19.05))
+    # The tree pit C inside this planter is drawn by facilities/plaza-upper (2026-12-24).
     benches.append(poly_strip([(15.72,17.30),(15.72,16.08),(9.28,16.08),(9.28,20.48),(15.72,20.48),(15.72,19.30)],BENCH))
     benches.append(poly_strip([(8.31,21.68),(16.92,21.68),(16.92,19.30)],BENCH))
     benches.append(poly_strip([(16.92,15.11),(16.92,17.30)],BENCH))
