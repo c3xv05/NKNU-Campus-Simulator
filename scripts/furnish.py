@@ -10,6 +10,7 @@ Output item: {'r': [x0, y0, x1, y1], 'y': [bottom, top], 'm': material}; blocks:
 import numpy as np, cv2
 
 KINDS = [  # (keyword, kind) — first match wins
+    ('教師專題研究室', 'office'), ('訪問教授專題研究室', 'office'),
     ('校長室', 'principal'), ('會議室', 'conference'), ('接待室', 'lounge'), ('休息室', 'lounge'), ('茶水間', 'pantry'),
     ('影印室', 'copy'), ('健康中心', 'clinic'), ('郵局', 'post'), ('教務處', 'service'), ('學務處', 'service'),
     ('總務處', 'service'), ('人事會計室', 'service'), ('辦公室', 'office'), ('祕書室', 'office'), ('電化教室', 'classroom'),
@@ -22,9 +23,13 @@ KINDS = [  # (keyword, kind) — first match wins
     ('閱覽資料室', 'library'), ('資料室', 'storage'), ('衛保組', 'clinic'), ('資訊室', 'equipment'), ('教務長室', 'principal'),
     # Huanyu / Chemistry building rooms (user 2026-11-30)
     ('系主任辦公室', 'principal'), ('視聽階梯教室', 'lecture'), ('小型教室', 'classroom'),
-    ('實驗室', 'lab'), ('化學實驗', 'lab'), ('光譜儀', 'lab'), ('樣品儀室', 'lab'), ('元素分析', 'lab'), ('教具製作室', 'lab'),
+    ('實驗室', 'lab'), ('化學實驗', 'lab'), ('光譜儀', 'lab'), ('極譜儀室', 'lab'), ('元素分析', 'lab'), ('教具製作室', 'lab'),
     ('系學會室', 'club'), ('副室', 'office'), ('藥品室', 'storage'), ('加工器材室', 'storage'),
     ('水處理室', 'equipment'), ('瓦斯存放室', 'equipment'),
+    # Huanyu 4F–6F (2026-12-23)
+    ('專題研究室', 'club'), ('教授室', 'office'), ('光譜', 'lab'), ('分析室', 'lab'), ('核磁共振', 'lab'), ('磁天平室', 'lab'), ('GC-MS', 'lab'),
+    # Gauss / Physics building rooms (2026-12-23)
+    ('電腦室', 'classroom'), ('陳列室', 'library'), ('訪問教授', 'office'), ('氦氣回收室', 'equipment'),
     # Swallow Restaurant / Canteen rooms (2026-11-30)
     ('研討教室', 'classroom'), ('閱覽室', 'library'), ('活動大廳', 'recreation'), ('活動研討室', 'club'),
     ('機電室', 'equipment'), ('工作間', 'service'),
@@ -37,6 +42,11 @@ def kind_of(name):
 
 def largest_rect(free):
     """Largest axis-aligned all-True rectangle (cells): returns (x0, y0, x1, y1) inclusive or None."""
+    ys, xs = np.nonzero(free)
+    if not len(ys): return None
+    if free.shape != (np.ptp(ys) + 1, np.ptp(xs) + 1):   # scan only the room itself
+        a, b = int(ys.min()), int(xs.min()); r = largest_rect(free[a:ys.max() + 1, b:xs.max() + 1])
+        return (r[0] + b, r[1] + a, r[2] + b, r[3] + a)
     H, W = free.shape; h = np.zeros(W, int); best = (0, None)
     for y in range(H):
         h = np.where(free[y], h + 1, 0); stack = []

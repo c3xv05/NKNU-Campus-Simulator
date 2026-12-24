@@ -8,6 +8,7 @@ import {createSiteLevels} from './site-levels.js';
 import {widthAtDistance} from './road-width.js';
 import {gradeGrid} from './grade-grid.js';
 import {createLibraryJunctionGrade} from './library-junction-grade.js';
+import {createApproachRoadGrade} from './approach-road-grade.js';
 import {SIDEWALK_WIDTH} from './sidewalk-layout.js';
 import {hasRoadsidePlanter} from './facilities/roadside-planters/layout.js';
 import {ringDistance} from './terrain.js';
@@ -18,7 +19,7 @@ const pointKey=(x,z)=>`${x.toFixed(3)},${z.toFixed(3)}`;
 export function roadStyle(road,tags={}) {
   const path=['footway','pedestrian','path','steps'].includes(tags.highway)||road.width<=2.5;
   const oneWay=tags.oneway==='yes'||tags.oneway==='1'||tags.oneway==='-1';
-  return {path,oneWay,reverse:tags.oneway==='-1',center:!road.entrance&&!path&&!oneWay&&tags.lanes!=='1'&&road.width>=6.5,edges:!path&&road.width>=4};
+  return {path,oneWay,reverse:tags.oneway==='-1',center:!road.entrance&&!path&&!oneWay&&tags.lanes!=='1'&&road.width>=6.5,edges:!path&&road.width>=4&&!road.plainEdges};
 }
 // Round unconnected bends; retain every original junction position.
 function roundedLine(line,width,connections) {
@@ -192,7 +193,7 @@ export function createRoadNetwork(roads,height,tags={},options={}) {
   const localGrade=options.observedGrade===false||options.localFrontageGrade===false?null:createLocalRoadGrade(routes);
   const s06Grade=options.observedGrade===false||options.localFrontageGrade===false?null:createLocalRoadGrade(routes,s06FrontageGrade);
   const wencuiGrade=options.observedGrade===false||options.localFrontageGrade===false?null:createLocalRoadGrade(routes,wencuiDriveGrade);
-  const gradedAt=(x,z)=>(roadGrade?.near(x,z)&&roadGrade.sample(x,z).weight>0)||(localGrade?.sample(x,z).weight>0)||(s06Grade?.sample(x,z).weight>0)||(libraryGradeRef.grade?.sample(x,z).weight>0)||(wencuiGrade?.sample(x,z).weight>0);
+  const gradedAt=(x,z)=>(roadGrade?.near(x,z)&&roadGrade.sample(x,z).weight>0)||(localGrade?.sample(x,z).weight>0)||(s06Grade?.sample(x,z).weight>0)||(libraryGradeRef.grade?.sample(x,z).weight>0)||(wencuiGrade?.sample(x,z).weight>0)||(libraryGradeRef.approach?.sample(x,z).weight>0);
   const libraryGradeRef={grade:null};
   const gradePads=(options.gradeObstacles||[]).map(a=>({...a,west:Math.min(...a.ring.map(p=>p[0]))-3,east:Math.max(...a.ring.map(p=>p[0]))+3,north:Math.min(...a.ring.map(p=>p[1]))-3,south:Math.max(...a.ring.map(p=>p[1]))+3}));
   const siteLevels=createSiteLevels(height);
@@ -212,7 +213,12 @@ export function createRoadNetwork(roads,height,tags={},options={}) {
   const libraryGrade=options.observedGrade===false||options.libraryJunctionGrade===false?null:createLibraryJunctionGrade(routes,junctionCarriageway,undefined,onMotorRoad);
   const libraryOffset=libraryGrade?(options.sharedGradeGrid?gradeGrid(libraryGrade.offset):libraryGrade.offset):()=>0;
   libraryGradeRef.grade=libraryGrade;
-  const carriagewayHeight=libraryGrade?(x,z)=>junctionCarriageway(x,z)+libraryOffset(x,z):junctionCarriageway;
+  const libraryCarriageway=libraryGrade?(x,z)=>junctionCarriageway(x,z)+libraryOffset(x,z):junctionCarriageway;
+  // S26 / S27 / S28 behind 高斯: even grades from S05 up to the junction (user 2026-12-23, facilities/plaza-south).
+  const approachGrade=options.observedGrade===false||options.approachGrade===false?null:createApproachRoadGrade(routes,libraryCarriageway);
+  const approachOffset=approachGrade?(options.sharedGradeGrid?gradeGrid(approachGrade.offset):approachGrade.offset):null;
+  libraryGradeRef.approach=approachGrade;
+  const carriagewayHeight=approachOffset?(x,z)=>libraryCarriageway(x,z)+approachOffset(x,z):libraryCarriageway;
   // Junction fillets flagged gradeTerrain (wide aprons far from any centre line, e.g. S10/S11, 2026-12-06):
   // - their asphalt height is an inverse-distance blend of the joined roads' centre-line heights, eased in from each
   //   carriageway edge (from 2 m out), instead of the per-road extrapolation that dipped ~3 m below both roads 10 m off the centre line;
@@ -273,7 +279,7 @@ export function createRoadNetwork(roads,height,tags={},options={}) {
     if((s06Grade?.sample(x,z).weight||0)>0&&ground<level+.15)return ground+.035;
     const depth=siteLevels.insideDepth(x,z),w=ease(4,6,depth??0);return normal+(level+.185-normal)*w;
   }
-  return {roadGrade,localGrade,s06Grade,wencuiGrade,libraryGrade,siteLevels:siteLevels.areas,siteLevelAt:siteLevels.levelAt,edgePavement:options.edgePavement||[],junctionFillets:options.junctionFillets||[],pavedAreas:options.pavedAreas||[],apron:options.apron,entranceLevel,integratedHeight,routes,segments,junctions,nearest,surfaceHeight,gradeTerrain,walkHeight,onMotorRoad,groundHeight:height};
+  return {roadGrade,localGrade,s06Grade,wencuiGrade,libraryGrade,approachGrade,siteLevels:siteLevels.areas,siteLevelAt:siteLevels.levelAt,edgePavement:options.edgePavement||[],junctionFillets:options.junctionFillets||[],pavedAreas:options.pavedAreas||[],apron:options.apron,entranceLevel,integratedHeight,routes,segments,junctions,nearest,surfaceHeight,gradeTerrain,walkHeight,onMotorRoad,groundHeight:height};
 }
 
 export function prepareRoadCurves(roads){const sources=roads.map(r=>({...r,line:r.sourceLine||r.line})),connections=new Map();for(const r of sources)for(const p of r.line){const k=pointKey(...p);connections.set(k,(connections.get(k)||0)+1);}return sources.map(r=>({...r,sourceLine:r.line,line:r.preservedLine||(r.entrance?r.line:roundedLine(r.line,r.width,connections)),curvesPrepared:true}));}
