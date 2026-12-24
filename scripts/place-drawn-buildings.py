@@ -85,6 +85,8 @@ PLACEMENTS = {
 def main():
     src_pdfs = sorted(UP.glob('*/*____.pdf')) if UP.exists() else []
     for name, cfg in PLACEMENTS.items():
+        if name == 'technology':
+            continue  # since 2026-12-24 its outline comes from scripts/build-technology-interior.py; never overwrite it here
         d = load(name)
         g, a = d['geometry'], d['appearance']
         old = g.setdefault('beforeRelocationRing', g['ring'])
