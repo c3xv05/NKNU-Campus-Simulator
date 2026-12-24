@@ -531,6 +531,7 @@ def lecture_hall():
     side = [[HALL[0], 2.4, HALL[0] + .03, SIDE_DOOR[0][1]], [HALL[0], SIDE_DOOR[1][1], HALL[0] + .03, HALL[3]], [HALL[2] - .03, 2.4, HALL[2], HALL[3]], [HALL[0], HALL[3] - .03, HALL[2], HALL[3]]]
     boxes = [{'r': [round(v, 3) for v in r], 'y': [f, 0], 'm': 'inner'} for r in side]
     boxes += [{'r': r, 'y': [f - .4, 0], 'm': 'outer'} for r in ([-3.33, 9.42, -3.18, 14.97], [-3.33, 14.82, -.95, 14.97])]
+    boxes += [{'r': [-3.47, 9.38, -3.33, 14.98], 'y': [f - .4, 0], 'm': 'trim'}]     # kerb closing the 12 cm slot between the plaza paving and this wall (2026-12-24)
     return fix, blocks, {'depth': HALL_DROP, 'rects': [HALL], 'boxes': boxes}
 
 

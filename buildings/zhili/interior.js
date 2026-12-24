@@ -37,7 +37,7 @@ export function createPlanSurface(campus,terrain,osm){
  const stepRects=floors.flatMap(fl=>fl.exits.flatMap(e=>(e.steps||[]).map(t=>t.rect)));
  // Outdoor site pieces outside the outline (Swallow sunken loading yard and ramp, 2026-12): sloped walk triangles
  // [[x,y,h]x3] in the drawing frame with heights above the base, and blocking boxes {r,y:[bottom,top]}.
- const siteWalk=(data.site?.walk||[]).map(t=>{const xs=t.map(q=>q[0]),ys=t.map(q=>q[1]);return{t,r:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]};}),siteBlocks=(data.site?.boxes||[]).filter(b=>b.block);
+ const siteWalk=(data.site?.walk||[]).map(t=>{const xs=t.map(q=>q[0]),ys=t.map(q=>q[1]);return{t,r:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]};}),siteBlocks=[...(data.site?.boxes||[]).filter(b=>b.block),...(data.site?.blocks||[])];   // `blocks`: undrawn, height-limited (walls under a stair that people walk over)
  const siteHeight=p=>{for(const{t,r}of siteWalk){if(!inRect(p,r))continue;const[a,b,c]=t,d=(b[1]-c[1])*(a[0]-c[0])+(c[0]-b[0])*(a[1]-c[1]);if(!d)continue;const u=((b[1]-c[1])*(p[0]-c[0])+(c[0]-b[0])*(p[1]-c[1]))/d,v=((c[1]-a[1])*(p[0]-c[0])+(a[0]-c[0])*(p[1]-c[1]))/d,w=1-u-v;if(u>=-1e-9&&v>=-1e-9&&w>=-1e-9)return u*a[2]+v*b[2]+w*c[2];}return null;};
  // `pit` = part of a floor that steps down below its level (Huanyu 101, 2026-12-23): its treads have negative heights and the floor's walls block down there too.
  const under=fl=>fl.y-.5-(fl.pit?.depth||0);
@@ -127,7 +127,16 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
  let paintFloor='',paintWalls=false,wallPieces=[],openings=[];   // floors listed in finish.paint use the matt wall paint
  // Brick that ends exactly at the plaza floor (Gauss 1F under the lower plaza) stops 12 cm lower, inside the 25 cm slab, else its top shows as red hairlines in the paving, from far away too.
  const plazaFloor=campus.levelLink&&osm===campus.levelLink.to?terrain.platformHeight(campus.places.find(b=>b.osm===campus.levelLink.from)):null;
- function rectBox(r,y0,y1,key){if(key==='outer'&&plazaFloor!==null&&Math.abs(y1-plazaFloor)<.012)y1=plazaFloor-.12;if(y1-y0<=.001)return;if(paintWalls&&key==='inner')key='paintWall';if(dimWalls&&key==='inner')key='innerB1';const [x,z]=f.toWorld((r[0]+r[2])/2,(r[1]+r[3])/2);if(!batches.has(key))batches.set(key,[]);batches.get(key).push({floor:paintFloor,w:r[2]-r[0],h:y1-y0,d:r[3]-r[1],x,y:(y0+y1)/2,z});}
+ // 2026-12-24 (user: basement walls above the plaza floor): the same for every plan building under either plaza floor, but only where the paving really covers the brick.
+ const plazaFloors=(()=>{const c=campus.courtyard,from=campus.levelLink&&campus.places.find(b=>b.osm===campus.levelLink.from);if(!c?.floorRegions||!from)return[];const y=terrain.platformHeight(from);return[[y,[...c.floorRegions.lower,...(c.floorRegions.lowerLawn||[])]],[y+c.floorHeight,c.floorRegions.upper]];})();
+ function rectBox(r,y0,y1,key){
+  const deck=key==='outer'&&y1-y0>.2&&plazaFloors.find(([y])=>y1>y-.03&&y1<y+.012);if(!deck)return box3(r,y0,y1,key);
+  const ax=r[2]-r[0]>=r[3]-r[1]?0:1,L=r[ax+2]-r[ax],n=Math.max(1,Math.round(L/.2)),mid=(r[1-ax]+r[3-ax])/2;
+  const under=i=>{const p=[mid,mid];p[ax]=r[ax]+(i+.5)*L/n;const w=f.toWorld(...p);return deck[1].some(([o,...holes])=>ringDistance(...w,o)<.15&&!holes.some(h=>ringDistance(...w,h)===0&&!h.some((a,k)=>segmentGap(w,a,h[(k+1)%h.length])<.15)));};
+  for(let i=0,j;i<n;i=j){const u=under(i);for(j=i+1;j<n&&under(j)===u;)j++;const q=r.slice(0,4);q[ax]=r[ax]+i*L/n;q[ax+2]=r[ax]+j*L/n;box3(q,y0,u?deck[0]-.12:y1,key);}
+ }
+ const segmentGap=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
+ function box3(r,y0,y1,key){if(key==='outer'&&plazaFloor!==null&&Math.abs(y1-plazaFloor)<.012)y1=plazaFloor-.12;if(y1-y0<=.001)return;if(paintWalls&&key==='inner')key='paintWall';if(dimWalls&&key==='inner')key='innerB1';const [x,z]=f.toWorld((r[0]+r[2])/2,(r[1]+r[3])/2);if(!batches.has(key))batches.set(key,[]);batches.get(key).push({floor:paintFloor,w:r[2]-r[0],h:y1-y0,d:r[3]-r[1],x,y:(y0+y1)/2,z});}
  // Box along a slanted drawing segment a→b (e.g. the glazed bay beside 乙梯): length along, 'across' thick, shifted 'out' along n.
  function oBox(a,b,across,y0,y1,key,n=[0,0],out=0,extend=0){if(y1-y0<=.001)return;if(paintWalls&&key==='inner')key='paintWall';const wa=f.toWorld(a[0]+n[0]*out,a[1]+n[1]*out),wb=f.toWorld(b[0]+n[0]*out,b[1]+n[1]*out),len=Math.hypot(wb[0]-wa[0],wb[1]-wa[1]);if(!batches.has(key))batches.set(key,[]);batches.get(key).push({floor:paintFloor,w:len+extend,h:y1-y0,d:across,x:(wa[0]+wb[0])/2,y:(y0+y1)/2,z:(wa[1]+wb[1])/2,ang:Math.atan2(-(wb[1]-wa[1]),wb[0]-wa[0])});}
  function addAutoDoor(d,y){
@@ -391,7 +400,8 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
  }
  // Foundation: where the ground under the lowest walkable floor is lower than its slab, fill down to the ground
  // (the floor's ground cut would otherwise open a see-through gap along the facade).
- {const fl0=data.floors[0],ring=data.foundationRing||fl0.outline,top=base+fl0.level-SLAB,low=Math.min(...ring.map(([x,y])=>{const [wx,wz]=f.toWorld(x,y);return terrain.height(wx,wz);}))-.6;
+ // `foundations` (Gauss, 2026-12-24): B1 lies under a part of 1F only; the rest of 1F keeps its own solid base.
+ for(const {ring,level} of data.foundations||[{ring:data.foundationRing||data.floors[0].outline,level:data.floors[0].level}]){const top=base+level-SLAB,low=Math.min(...ring.map(([x,y])=>{const [wx,wz]=f.toWorld(x,y);return terrain.height(wx,wz);}))-.6;
   if(low<top-.05){const sh=new THREE.Shape();ring.forEach(([x,y],i)=>{const [wx,wz]=f.toWorld(x,y);i?sh.lineTo(wx,-wz):sh.moveTo(wx,-wz);});sh.closePath();const g=new THREE.ExtrudeGeometry(sh,{depth:top-low,bevelEnabled:false});g.rotateX(-Math.PI/2);const m=new THREE.Mesh(g,mats.outer);m.position.y=low;m.name=key+'-foundation';m.receiveShadow=true;group.add(m);blockers.push(m);}}
  for(const r of data.exposedRoofs||[]){const ry=base+r.level;slab(r.triangles,ry-.01,ry-SLAB,'ceiling',key+'-exposed-roof-'+r.level);
   // The exposed roofs lie at plaza level, so their top face is tiled like the plaza floor instead of plain off-white (user 2026-11-23).
