@@ -1,10 +1,13 @@
 import {ringDistance} from '../../planar.js';
-// 圖資大樓 (library): walkable B1 / 1F compiled from the user's floor plans by scripts/build-library-interior.py.
+import {createToilets} from '../zhili/toilets.js';
+import {createElevators,addElevators} from '../zhili/elevators.js';
+// 圖資大樓 (library): walkable B1 / 1F compiled from the user's floor plans by scripts/build-library-rooms.py (rooms) and scripts/build-library-interior.py (site).
 // The data are world-coordinate prisms (walls, glass, columns, treads, planters…) and flat walk surfaces with
 // heights relative to the B1 floor; the B1 floor sits on the building's terrain pad (terrain.platformHeight).
 export const LIBRARY_OSM=381963953;
 const CLEARANCE=.02,STEP_UP=.45,BODY_LOW=.3,BODY_HIGH=1.7;
 const prepared=new WeakMap();
+const frameOf=t=>({toDrawing:(x,z)=>[t.a*(x-t.tx)+t.b*(z-t.tz),-t.b*(x-t.tx)+t.a*(z-t.tz)],toWorld:(x,y)=>[t.a*x-t.b*y+t.tx,t.b*x+t.a*y+t.tz],angle:Math.atan2(-t.b,t.a)});
 function bbox(points){let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;for(const[x,z]of points){a=Math.min(a,x);b=Math.min(b,z);c=Math.max(c,x);d=Math.max(d,z);}return[a,b,c,d];}
 // Spatial hash on a 4 m grid.
 function index(items,boxOf){const cells=new Map();for(const it of items){const[a,b,c,d]=boxOf(it);for(let i=Math.floor(a/4);i<=Math.floor(c/4);i++)for(let j=Math.floor(b/4);j<=Math.floor(d/4);j++){const k=i+','+j;if(!cells.has(k))cells.set(k,[]);cells.get(k).push(it);}}return(x,z,m=0)=>{const out=new Set();for(let i=Math.floor((x-m)/4);i<=Math.floor((x+m)/4);i++)for(let j=Math.floor((z-m)/4);j<=Math.floor((z+m)/4);j++)for(const it of cells.get(i+','+j)||[])out.add(it);return out;};}
@@ -14,6 +17,8 @@ export function createLibrarySurface(campus,terrain){
  if(!prepared.has(campus))prepared.set(campus,null);const cached=prepared.get(campus);if(cached)return cached;
  const data=campus.libraryInterior,building=[...campus.places,...campus.buildings].find(b=>b.osm===LIBRARY_OSM);if(!data||!building)return null;
  const base=terrain.platformHeight(building);
+ const floors=data.floors.map(f=>({label:f.label,level:f.level,y:base+f.level+CLEARANCE})),floorOf=y=>floors.findIndex(f=>y>f.y-.3&&y<f.y+2);
+ const lifts=Object.entries(data.elevators||{}).map(([id,e])=>({id,frame:frameOf(e.frame),elevators:createElevators(e.specs,floors.map(f=>f.label))}));
  const tris=[];for(const w of data.walks)for(let o=0;o<w.t.length;o+=6)tris.push({t:w.t,o,y:base+w.y+CLEARANCE,yv:w.yv?[w.yv[o/2],w.yv[o/2+1],w.yv[o/2+2]].map(v=>base+v+CLEARANCE):null,box:[Math.min(w.t[o],w.t[o+2],w.t[o+4]),Math.min(w.t[o+1],w.t[o+3],w.t[o+5]),Math.max(w.t[o],w.t[o+2],w.t[o+4]),Math.max(w.t[o+1],w.t[o+3],w.t[o+5])]});
  const triAt=index(tris,t=>t.box);
  const solids=data.prisms.filter(p=>p.b).map(p=>({p:p.p,y0:base+p.y0,y1:base+p.y1,box:bbox(p.p[0])}));
@@ -22,13 +27,19 @@ export function createLibrarySurface(campus,terrain){
  function supportAt(x,z,y){let best=null;for(const t of triAt(x,z)){if(x<t.box[0]||x>t.box[2]||z<t.box[1]||z>t.box[3])continue;const h=t.yv?slopeY(x,z,t):t.y;if(h>y+STEP_UP||(best!==null&&h<=best))continue;if(inTri(x,z,t.t,t.o))best=h;}return best;}
  function blocked(x,z,r,y,riding=false){
   if(riding&&ringDistance(x,z,data.outline)<r)return true;
+  for(const l of lifts)if(l.elevators.blocked(l.frame.toDrawing(x,z),r,floorOf(y),riding))return true;
   for(const s of solidAt(x,z,r+.1)){if(s.y1<=y+BODY_LOW||s.y0>=y+BODY_HIGH)continue;if(x<s.box[0]-r||x>s.box[2]+r||z<s.box[1]-r||z>s.box[3]+r)continue;if(polyDistance(x,z,s.p)<r)return true;}
   return false;
  }
- const result={osm:LIBRARY_OSM,base,supportAt,blocked,contains:(x,z)=>ringDistance(x,z,data.outline)===0};prepared.set(campus,result);return result;
+ const contains=(x,z)=>ringDistance(x,z,data.outline)===0,result={osm:LIBRARY_OSM,base,floors,supportAt,blocked,contains,lifts,frame:frameOf(data.transform)};
+ // Two lifts in two directions (B in the north block, A turned towards the round hall): one lift view per frame.
+ result.liftSurfaces=lifts.map(l=>({osm:LIBRARY_OSM+'-'+l.id,base,floors,contains,frame:l.frame,elevators:l.elevators}));
+ result.inLift=(x,z)=>lifts.some(l=>l.elevators.carAt(l.frame.toDrawing(x,z)));prepared.set(campus,result);return result;
 }
 const COLORS={outer:0xc9ccc4,trim:0xe1e0d4,inner:0xece6d6,column:0xd9d6cb,ceiling:0xe9e7df,floor:0xd3cfc4,tread:0xc9c5b8,rail:0x8f979c,steel:0x7f898b,wood:0xa87c50,
- paving:0xcfc8b8,planter:0x9a8f80,soil:0x5f8a3e,pebble:0xb9b1a2,water:0x3f7d94,portal:0xe8e6de,paint:0xf2f2ec,roof:0xb7b8b1,frame:0x6f7a7d,glass:0x6f98a3,asphalt:0x4b4e50,road:0x3d4248,lawn:0x8d9c66};
+ paving:0xcfc8b8,planter:0x9a8f80,soil:0x5f8a3e,pebble:0xb9b1a2,water:0x3f7d94,portal:0xe8e6de,paint:0xf2f2ec,roof:0xb7b8b1,frame:0x6f7a7d,glass:0x6f98a3,asphalt:0x4b4e50,road:0x3d4248,lawn:0x8d9c66,white:0xe6e3d9,skirting:0x4a4c4b,clear:0xb9c9c8,rod:0x9aa29f,tactile:0xc9a95c};
+// Rooms are unlit with a fixed shade per face direction (as 致理's painted walls): lit, emissive walls clipped to pure white in daylight.
+const INDOOR={inner:0xd9d2c3,column:0xdcd7cb,floor:0xffffff,tread:0xe6dfd2,wood:0xa8845f,steel:0x8f9896,white:0xe6e3d9,skirting:0x55585a,rod:0xa3aba8,tactile:0xc9a95c};
 export function addLibraryInterior(THREE,parent,campus,terrain,data){
  campus.libraryInterior=data;(campus.planInteriors??={})[LIBRARY_OSM]=data;
  const building=[...campus.places,...campus.buildings].find(b=>b.osm===LIBRARY_OSM),base=terrain.platformHeight(building);
@@ -38,12 +49,12 @@ export function addLibraryInterior(THREE,parent,campus,terrain,data){
  const grid=(bg,line,n,lw,noise=0)=>tex((g,s)=>{g.fillStyle=bg;g.fillRect(0,0,s,s);for(let k=0;k<noise;k++){g.fillStyle=`rgba(90,85,75,${Math.random()*.08})`;g.fillRect(Math.random()*s,Math.random()*s,2,2);}g.fillStyle=line;for(let i=0;i<n;i++){g.fillRect(i*s/n,0,lw,s);g.fillRect(0,i*s/n,s,lw);}});
  const maps={floor:()=>grid('#d6d2c8','#aaa498',4,3,1200),ceiling:()=>tex((g,s)=>{g.fillStyle='#e2e1da';g.fillRect(0,0,s,s);g.fillStyle='#ffffff';g.fillRect(s/4+4,s/4+4,s/2-8,s/4-8);g.fillStyle='#a9aaa5';for(let i=0;i<4;i++){g.fillRect(i*s/4-1,0,3,s);g.fillRect(0,i*s/4-1,s,3);}}),
   paving:()=>grid('#cbc3b2','#a99f8c',6,2,1500),asphalt:()=>grid('#4b4e50','#4b4e50',1,0,3000),road:()=>tex((g,s)=>{const im=g.createImageData(s,s);let r=38197;for(let i=0;i<im.data.length;i+=4){r=(r*1664525+1013904223)>>>0;const v=182+(r%37);im.data[i]=Math.round(v*0x3d/255);im.data[i+1]=Math.round(v*0x42/255);im.data[i+2]=Math.round(v*0x48/255);im.data[i+3]=255;}g.putImageData(im,0,0);},128),outer:()=>grid('#cfd2cb','#b3b7af',3,2,600),tread:()=>grid('#cdc9bc','#b1ad9f',2,2,800),roof:()=>grid('#b9bab3','#a3a49c',2,2,1500)};
- const mats={};const mat=k=>{if(!mats[k]){const c=COLORS[k]??0xcccccc,lit=['inner','floor','column','tread'].includes(k),map=maps[k]?.();
-   mats[k]=k==='ceiling'?new THREE.MeshBasicMaterial({map,color:0xf4f2ea,side:THREE.DoubleSide}):new THREE.MeshStandardMaterial({color:map?0xffffff:c,map,roughness:k==='glass'||k==='water'?.25:k==='road'?1:.88,side:THREE.DoubleSide,...(k==='glass'?{transparent:true,opacity:.45,depthWrite:false}:{}),...(k==='water'?{transparent:true,opacity:.8}:{}),...(lit?{emissive:map?0xffffff:c,emissiveMap:map||null,emissiveIntensity:.62}:{})});if(k==='glass'){mats[k].userData.nightGlow=true;mats[k].userData.glowStrength=.5;}}return mats[k];};
+ const mats={};const mat=k=>{if(!mats[k]){const c=COLORS[k]??0xcccccc,map=maps[k]?.()??null;
+   mats[k]=k==='ceiling'?new THREE.MeshBasicMaterial({map,color:0xf4f2ea,side:THREE.DoubleSide}):k==='clear'?new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:.24,depthWrite:false,side:THREE.DoubleSide}):INDOOR[k]!==undefined?new THREE.MeshBasicMaterial({color:INDOOR[k],map,vertexColors:true,side:THREE.DoubleSide}):new THREE.MeshStandardMaterial({color:map?0xffffff:c,map,roughness:k==='glass'||k==='water'?.25:k==='road'?1:.88,side:THREE.DoubleSide,...(k==='glass'?{transparent:true,opacity:.4,depthWrite:false}:{}),...(k==='water'?{transparent:true,opacity:.8}:{})});if(k==='glass'){mats[k].userData.nightGlow=true;mats[k].userData.glowStrength=.5;}}return mats[k];};
  // Prisms merged per material: top, bottom and side faces of each polygon (with holes), world-aligned UVs.
  const buffers=new Map();const buf=k=>{if(!buffers.has(k))buffers.set(k,{p:[],u:[]});return buffers.get(k);};
  const V=(x,z)=>new THREE.Vector2(x,z),R=2.4;
- for(const pr of data.prisms){const out=buf(pr.m),y0=base+pr.y0,y1=base+pr.y1,rings=pr.p.map(r=>{const v=r.map(([x,z])=>V(x,z));return THREE.ShapeUtils.isClockWise(v)?v:v.reverse();});
+ for(const pr of data.prisms){if(!pr.m)continue;const out=buf(pr.m),y0=base+pr.y0,y1=base+pr.y1,rings=pr.p.map(r=>{const v=r.map(([x,z])=>V(x,z));return THREE.ShapeUtils.isClockWise(v)?v:v.reverse();});
   const outer=rings[0],holes=rings.slice(1).map(h=>h.slice().reverse()),all=[...outer,...holes.flat()];
   let faces=[];try{faces=THREE.ShapeUtils.triangulateShape(outer,holes);}catch(e){faces=[];}
   const top=(i,y)=>{out.p.push(all[i].x,y,all[i].y);out.u.push(all[i].x/R,all[i].y/R);};
@@ -57,13 +68,26 @@ export function addLibraryInterior(THREE,parent,campus,terrain,data){
  const smoothNormals=g=>{const p=g.attributes.position.array,n=g.attributes.normal.array,acc=new Map(),key=i=>Math.round(p[i]*50)+','+Math.round(p[i+2]*50);
   for(let i=0;i<p.length;i+=3){const k=key(i),a=acc.get(k)||[0,0,0];a[0]+=n[i];a[1]+=n[i+1];a[2]+=n[i+2];acc.set(k,a);}
   for(let i=0;i<p.length;i+=3){const a=acc.get(key(i)),l=Math.hypot(...a)||1;n[i]=a[0]/l;n[i+1]=a[1]/l;n[i+2]=a[2]/l;}g.attributes.normal.needsUpdate=true;};
+ // Round posts, handrails, struts and props.
+ {const up=new THREE.Vector3(0,1,0),A=new THREE.Vector3(),B=new THREE.Vector3(),q=new THREE.Quaternion(),v=new THREE.Vector3();
+  for(const r of data.rods||[]){const out=buf(r.m);A.set(r.a[0],base+r.a[2],r.a[1]);B.set(r.b[0],base+r.b[2],r.b[1]);q.setFromUnitVectors(up,B.clone().sub(A).normalize());const n=r.r>.08?16:6,at=(P,i)=>v.set(Math.cos(i/n*Math.PI*2)*r.r,0,Math.sin(i/n*Math.PI*2)*r.r).applyQuaternion(q).add(P).toArray();
+   for(let i=0;i<n;i++){out.p.push(...at(A,i),...at(B,i),...at(B,i+1),...at(A,i),...at(B,i+1),...at(A,i+1));for(let k=0;k<6;k++)out.u.push(0,0);}}}
+ // Shade by face direction: floors and tops full, undersides darkest, walls between by heading.
+ const shaded=g=>{const n=g.attributes.normal.array,c=new Float32Array(n.length);for(let i=0;i<n.length;i+=3){const y=n[i+1],s=y>.5?1:y<-.5?.8:.9+.06*Math.abs(n[i])-.02*n[i+2];c[i]=c[i+1]=c[i+2]=s;}g.setAttribute('color',new THREE.BufferAttribute(c,3));};
  const blockers=[];
- for(const[k,arr]of buffers){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(arr.p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(arr.u,2));g.computeVertexNormals();if(k==='lawn')smoothNormals(g);const m=new THREE.Mesh(g,mat(k));m.name='library-'+k;m.receiveShadow=true;m.castShadow=['outer','portal'].includes(k);if(k==='glass'||k==='water')m.renderOrder=2;group.add(m);if(['outer','inner','portal','column','roof','ceiling'].includes(k))blockers.push(m);}
+ for(const[k,arr]of buffers){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(arr.p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(arr.u,2));g.computeVertexNormals();if(k==='lawn')smoothNormals(g);if(INDOOR[k]!==undefined)shaded(g);const m=new THREE.Mesh(g,mat(k));m.name='library-'+k;m.receiveShadow=true;m.castShadow=['outer','portal'].includes(k);if(k==='glass'||k==='water')m.renderOrder=2;group.add(m);if(['outer','inner','portal','column','roof','ceiling'].includes(k))blockers.push(m);}
  // Atrium dome (glass) over the pool.
- for(const d of data.domes||[]){const s=new THREE.Mesh(new THREE.SphereGeometry(d.r,40,10,0,Math.PI*2,0,Math.PI/2),mat('glass'));s.scale.y=.35;s.position.set(d.c[0],base+d.y,d.c[1]);s.name='library-dome';group.add(s);
-  for(let i=0;i<12;i++){const rib=new THREE.Mesh(new THREE.TorusGeometry(d.r,.05,4,24,Math.PI),mat('frame'));rib.rotation.y=i/12*Math.PI;const holder=new THREE.Group();holder.position.set(d.c[0],base+d.y,d.c[1]);holder.scale.y=.35;holder.add(rib);group.add(holder);}}
+ for(const d of data.domes||[]){const flat=d.s??.35,s=new THREE.Mesh(new THREE.SphereGeometry(d.r,40,10,0,Math.PI*2,0,Math.PI/2),mat('glass'));s.scale.y=flat;s.position.set(d.c[0],base+d.y,d.c[1]);s.name='library-dome';group.add(s);
+  for(let i=0;i<12;i++){const rib=new THREE.Mesh(new THREE.TorusGeometry(d.r,.05,4,24,Math.PI),mat('frame'));rib.rotation.y=i/12*Math.PI;const holder=new THREE.Group();holder.position.set(d.c[0],base+d.y,d.c[1]);holder.scale.y=flat;holder.add(rib);group.add(holder);}}
  // Room numbers (user: numbers only), small plaques readable indoors.
  const cache=new Map();for(const l of data.labels||[]){if(!cache.has(l.n)){const c=document.createElement('canvas');c.width=128;c.height=64;const x=c.getContext('2d');x.fillStyle='rgba(40,52,60,.85)';x.fillRect(0,0,128,64);x.fillStyle='#f4f1e6';x.font='bold 40px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(l.n,64,34);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;cache.set(l.n,new THREE.SpriteMaterial({map:t,depthTest:true}));}
   const s=new THREE.Sprite(cache.get(l.n));s.scale.set(.7,.35,1);s.position.set(l.at[0],base+l.y,l.at[1]);s.name='library-room-'+l.n;detail.add(s);}
+ // Toilets share the 致理 model kit: one kit per drawing direction (north block, south wing), drawn only from nearby.
+ for(const key of new Set((data.toilets||[]).map(t=>t.frame))){const list=data.toilets.filter(t=>t.frame===key),a=key==='S'?19.47*Math.PI/180:0,T=data.transform,ca=Math.cos(a),sa=Math.sin(a),frame=frameOf({a:T.a*ca-T.b*sa,b:T.b*ca+T.a*sa,tx:T.tx,tz:T.tz}),holder=new THREE.Group();holder.name='library-toilets-'+key;detail.add(holder);
+  const kit=createToilets(THREE,{group,props:holder,frame});for(const t of list)kit.addFloor(t,base+t.level+CLEARANCE);kit.finish();
+  const spots=list.map(t=>t.furniture[0]).filter(Boolean).map(f=>frame.toWorld(f.r[0],f.r[1])),inner=group.getObjectByName('library-inner'),before=inner.onBeforeRender;
+  inner.onBeforeRender=(r,sc,cam)=>{before?.(r,sc,cam);holder.visible=spots.some(p=>Math.hypot(p[0]-cam.position.x,p[1]-cam.position.z)<16);};}
+ const surface=createLibrarySurface(campus,terrain);
+ for(const l of surface.liftSurfaces){const view=addElevators(THREE,{group,props:detail,frame:l.frame,floors:l.floors,lifts:l.elevators});(campus.liftViews??={})[l.osm]=view;blockers.push(...view.blockers);}
  return{group,detail,shell:group,blockers};
 }

@@ -120,3 +120,7 @@ User street-view photos supersede the T-shaped platform and its thin or stone ra
 ## Huanyu west front (2026-12-24)
 
 buildings/huanyu/facade.js adds the photographed concrete (columns, floor bands, slanted eaves, quarter-round walls, round window frames, gold lettering) in front of the drawn walls; it replaces the door name plate. Windows and walls still come only from the sheets. tests/huanyu-facade.mjs guards that no drawn window is covered. The other three sides have no photos: do not copy this front onto them.
+
+## Library drawing reread (2026-12-24)
+
+圖資大樓 walls, windows, doors, columns, stairs, toilets and the atrium are measured from its own PDF sheets (scripts/library_rooms.py + walls.json → scripts/build-library-rooms.py, idempotent); the drawing decides, as for Zhili, Huanyu and Gauss. This supersedes the interior part of "Library drawing rebuild (2026-11-25)". Entries tagged `"g":"site"` in buildings/library/interior.json are the frozen outdoor works of scripts/build-library-interior.py, whose heights follow the live terrain and drift on a rerun: never run it for an interior change. Read buildings/library/README.md; tests/library-interior.mjs walks every stair and checks that every room is reachable.

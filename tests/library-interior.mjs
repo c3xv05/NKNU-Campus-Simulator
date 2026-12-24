@@ -26,10 +26,15 @@ function route(name,start,y0,moves,expectEnd){
 const top=d.prisms&&s.supportAt(...W(9.0,88.8),base+8);   // S04 side of the fan
 // S04 sidewalk side -> 202 steps -> 203 -> 204 plaza -> 218 main entrance -> lobby (1F).
 route('fan to lobby',[9.4,88.8],top,[[25,0],[0,-3.6],[12,0]],4.5);
-// Lobby -> C stair north flight -> landing -> central flight -> B1 hall 126.
-route('C stair',[46,85.2],base+4.5,[[7.5,0],[1,0],[0,2.6],[-8,0],[-4,0]],0);
-// B1 corridor 133 -> lobby 132 -> D stair up -> 1F lobby 222.
-route('D stair',[44.5,72.0],base,[[-2.6,0],[0,-6.3],[-1.6,0],[0,5.2],[0,1.2]],4.5);
+// Drawing frames (scripts/library_rooms.py): S(b, a) = south wing turned 19.47 deg; polar = round hall about the pool centre.
+const G=19.47*Math.PI/180,S=(b,a)=>[b*Math.cos(G)-a*Math.sin(G),b*Math.sin(G)+a*Math.cos(G)],O=[62.2,89.35],P=(r,deg)=>[O[0]+r*Math.cos(deg*Math.PI/180),O[1]+r*Math.sin(deg*Math.PI/180)];
+const via=(name,y0,pts,end)=>route(name,pts[0],base+y0,pts.slice(1).map((p,i)=>[p[0]-pts[i][0],p[1]-pts[i][1]]),end);
+// C stair (127) as drawn: curved flight from the B1 hall, landing, 11 more risers, upper landing, then back out on either side to 1F.
+for(const a of [203,177])via('C stair '+a,.2,[P(16,190),P(8.4,190),P(8.4,a),P(13,a)],4.5);
+// Two-flight stairs A (wing), B (south-east) and D (north block).
+via('A stair',.2,[S(81.65,79.6),S(81.65,85.55),S(83.6,85.55),S(83.6,79.6)],4.5);
+via('B stair',.2,[S(108.8,98.2),S(108.8,103.4),S(110.4,103.4),S(110.4,98.2)],4.5);
+via('D stair',.2,[[41.88,71.4],[41.88,65.7],[40.25,65.7],[40.25,71.4]],4.5);
 // Half-open 125 under the plaza -> B1 lobby 126 through the west glazing door.
 route('125 to 126',[30,85.2],base,[[11,0]],0);
 // West hillside (user 2026-11-26): level with the B1 floor / north car park, original ground kept 1.5x the sidewalk width (5.4 m) beyond the sidewalk.
@@ -37,7 +42,7 @@ for(const[x,z]of[[3,-45],[3,-25],[6,-8],[14,-90],[4,-75]])assert(Math.abs(t.heig
 {const roads=c.roads.filter(r=>r.osm===293423728),line=roads[0].line;let reserved=0;for(const p of line){if(p[1]<-80||p[1]>10)continue;const nx=-1;const q=[p[0]+14.2+1,p[1]];/* beyond the 14.25 m reserve */reserved++;}assert(reserved>0);}
 const noPath=[445696818,459920530,459920531,459920532,459920533,459920534];for(const id of noPath)assert(!c.roads.some(r=>r.osm===id),'footpath '+id+' must stay removed');
 // Voids: 1F floor stops at the atrium / wing voids (balustrade), B1 below.
-assert.equal(s.blocked(...W(61.3,90),.35,base+4.5),true,'atrium balustrade beside the bridge');assert.equal(s.blocked(...W(62.2,90),.35,base+4.5),false,'bridge across the atrium');
+assert.equal(s.blocked(...W(61.2,90),.35,base+4.5),true,'balustrade of bridge 219');via('bridge 219',4.7,[[59.4,76],[64.9,102]],4.5);
 assert(Math.abs(s.supportAt(...W(52,116),base+4.6)-base-.02)<.05,'wing void opens to B1');
 // The ㄇ wall's middle is a beam over the plaza: walkers pass under it, its legs block.
 assert.equal(s.blocked(...W(34.3,90),.35,base+4.5),false,'pass under the ㄇ beam');
@@ -45,16 +50,15 @@ assert.equal(s.blocked(...W(34.3,90),.35,base+4.5),false,'pass under the ㄇ bea
 for(const[name,a0,a1,b1]of[['H',[24.09,73.58],[14.76,66.50],[15.95,64.93]],['G',[21.01,91.50],[9.86,95.06],[10.51,97.13]]]){const L=Math.hypot(a1[0]-a0[0],a1[1]-a0[1]),u=[(a1[0]-a0[0])/L,(a1[1]-a0[1])/L],st=[(a1[0]+b1[0])/2+u[0],(a1[1]+b1[1])/2+u[1]];{let h=base+9;const end=route(name+' stair down',st,h,[[-u[0]*(L+1.5),-u[1]*(L+1.5)]],null);assert(end-base<.5,name+' stair reaches the bottom treads');}}
 // Iron rolling doors (double line with a dashed middle, user 2026-11-25) are open passages, not walls.
 route('2F shutters 236',[58,75],base+4.5,[[0,-4.5]],4.5);
-route('2F shutter 221/233',[50.5,82],base+4.5,[[0,-3.5]],4.5);
+route('2F shutter and glass front of the display room',[50.7,82],base+4.5,[[0,-3.5]],4.5);
+via('1F shutters round the display hall',.2,[S(84,95),S(84,99)],0);
 // B, F (up & down), and E stairs + top landing guard (2026-11-29 fixes).
-{const U=[Math.cos(109.47*Math.PI/180),Math.sin(109.47*Math.PI/180)],WW=[Math.cos(19.47*Math.PI/180),Math.sin(19.47*Math.PI/180)],P=(o,a,b)=>[o[0]+U[0]*a+WW[0]*b,o[1]+U[1]*a+WW[1]*b];
- route('B stair up',P([67.75,129.25],-.8,.8),base+.2,[[U[0]*5.9,U[1]*5.9],[WW[0]*1.7,WW[1]*1.7],[-U[0]*6.2,-U[1]*6.2]],4.5);}
-route('F stair down',[84.5,57.65],base+4.6,[[2.8,0],[0,14.2]],0);
-route('F stair up',[87.3,71.8],base+.2,[[0,-14.15],[-2.8,0]],4.5);
+via('F stair up',.3,[[87.67,70.4],[87.67,58.8],[84.2,58.8]],4.5);
+via('F stair down',4.7,[[84.2,58.8],[87.67,58.8],[87.67,70.4]],.03);
 route('E stair up',[41.2,46.8],base+.2,[[11.8,0]],4.5);
 assert.equal(s.blocked(...W(53.7,46.8),.35,base+4.5),true,'E stair east end guard prevents mid-air drop');
 // Floor containment: interior walls stay under their floor's slab (never poke into the slab above).
-for(const p of d.prisms)if(p.m==='inner'&&p.y1!==5.5){assert(p.y0<4.5?p.y1<=4.5-d.slab+.01:p.y1<=9.0-d.slab+.01,`inner prism ${p.y0}..${p.y1} violates slab containment`);}
+for(const p of d.prisms)if(['inner','column','wood','frame','skirting','steel'].includes(p.m)&&p.b!==0&&p.y1!==5.5&&!(p.m==='column'&&p.y1===4.5)&&!(p.y0<4.5&&p.y1>8)){assert(p.y0<4.5?p.y1<=4.5-d.slab+.01:p.y1<=9.0-d.slab+.01,`inner prism ${p.y0}..${p.y1} violates slab containment`);}
 assert((d.skirts||[]).length>20,'sloped approach perimeter skirts present');
 // 2026-12-06 user review (NLSC 2023 PHOTO2): the east arc is a ~2 m pedestrian path from the lot's NE corner to the
 // paving outside the B1 glass arc (129), not a driveway; the lot includes the north stall-row strip.
@@ -79,4 +83,21 @@ assert((d.skirts||[]).length>20,'sloped approach perimeter skirts present');
   if(!((d1<0||d2<0||d3<0)&&(d1>0||d2>0||d3>0)))return true;}return false;});
  for(let x=31.2;x<=37.2;x+=.5)for(const dz of [.15,.6,1.2])assert(cover(x,-116.47+(x-30.93)*.035-dz),`lawn covers outside the lot south rim at x=${x.toFixed(1)}`);
 }
+// Lifts A and B: call at B1, walk in through the open door, ride to 1F and walk out.
+for(const l of s.lifts)for(const c of l.elevators.cars){const E=l.elevators,o=c.opening,m=[(o[0]+o[2])/2,(o[1]+o[3])/2],i=[(c.shaft[0]+c.shaft[2])/2,(c.shaft[1]+c.shaft[3])/2],n=Math.hypot(m[0]-i[0],m[1]-i[1]),dir=[(m[0]-i[0])/n,(m[1]-i[1])/n],out=[m[0]+dir[0]*1.1,m[1]+dir[1]*1.1];
+ const walk=(a,b,f)=>{for(let k=0;k<=40;k++){const p=l.frame.toWorld(a[0]+(b[0]-a[0])*k/40,a[1]+(b[1]-a[1])*k/40),y=base+.02+f*4.5;assert.equal(s.blocked(...p,.3,y),false,`lift ${l.id} floor ${f} step ${k}`);const g=s.supportAt(...p,y);assert(g!==null&&Math.abs(g-y)<.1,`lift ${l.id} floor ${f} support ${g}`);}};
+ const tick=(p,f,until)=>{let r=null;for(let t=0;t<60&&!until(r);t+=.05)r=E.update(.05,p,f)||r;assert(until(r),`lift ${l.id} timed out`);return r;};
+ E.request(c,0);tick(out,0,()=>c.floor===0&&c.open===1);walk(out,i,0);
+ E.request(c,1);tick(i,0,()=>c.floor===1);tick(i,1,()=>c.open===1);walk(i,out,1);}
+// 2026-12-24 reread: every numbered room is reached on foot (0.3 m body), from the 218 entrance and through the drawn doors only.
+{const R=.3,step=.2,seen=new Set(),key=(i,j,f)=>i+','+j+','+f,start=[39.5,85.3],q=[[Math.round(start[0]/step),Math.round(start[1]/step),base+4.52]],inside=(x,y)=>x>17&&x<89&&y>45.5&&y<137;
+ const lv=h=>h-base<2.2?0:1;seen.add(key(q[0][0],q[0][1],1));const reached=[[],[]];
+ while(q.length){const[i,j,h]=q.pop();const f=lv(h);if(Math.abs(h-base-.02-f*4.5)<.06)reached[f].push([i*step,j*step]);
+  for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]]){const x=(i+a)*step,y=(j+b)*step;if(!inside(x,y))continue;const w=W(x,y),g=s.supportAt(...w,h);if(g===null||Math.abs(g-h)>.46)continue;
+   const k=key(i+a,j+b,Math.round((g-base)/.7));if(seen.has(k)||s.blocked(...w,R,g))continue;seen.add(k);q.push([i+a,j+b,g]);}}
+ const inv=(wx,wz)=>{const dx=wx-T.tx,dz=wz-T.tz;return[T.a*dx+T.b*dz,-T.b*dx+T.a*dz];};
+ const shut=[];for(const l of d.labels){const f=l.y<4.5?0:1,p=inv(...l.at);if(!reached[f].some(r=>Math.hypot(r[0]-p[0],r[1]-p[1])<1.3))shut.push(l.n);}
+ console.log('rooms not reached:',shut.join(' ')||'none','| cells',reached.map(r=>r.length));
+ // Outdoors or standing on a stair: 122/124/129/161 and the 144 by the E stair are outside the walked window or floor level, 127 is the C stair itself.
+ assert.deepEqual([...shut].map(String).sort(),['122','124','127','129','144','161'],'every room is reachable');}
 console.log(JSON.stringify({result:'PASS',base:+base.toFixed(2),prisms:d.prisms.length,walks:d.walks.length,skirts:(d.skirts||[]).length,labels:d.labels.length}));

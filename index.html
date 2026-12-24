@@ -345,8 +345,8 @@ const buildingDestinations=findBuildingDestinations(campus,roadNetwork,buildingP
 function refreshDeveloperTravel(){const section=document.getElementById('developerTravel'),list=document.getElementById('developerTravelList');list.replaceChildren();section.hidden=!isDeveloper();if(!isDeveloper())return;for(const place of buildingDestinations){if(destinations.some(p=>p.id===place.id))continue;const button=document.createElement('button');button.type='button';button.dataset.travel=place.id;button.textContent=place.label;list.append(button);}}
 window.addEventListener('campus-developer-auth',refreshDeveloperTravel);refreshDeveloperTravel();
 let toastUntil=0;
-// Lifts of 致理 and 寰宇 (buildings/zhili/elevators.js): call with E, ride with the floor buttons or the 1–8 / B keys.
-const lifts=createElevatorRide({surfaces:planSurfaces(campus,terrain).filter(s=>s.elevators),views:campus.liftViews,toast:(text,ms)=>showToast(text,ms)});
+// Lifts of 致理, 寰宇, 高斯 and 圖資 (buildings/zhili/elevators.js): call with E, ride with the floor buttons or the 1–8 / B keys.
+const lifts=createElevatorRide({surfaces:planSurfaces(campus,terrain).flatMap(s=>[s,...(s.liftSurfaces||[])]).filter(s=>s.elevators),views:campus.liftViews,toast:(text,ms)=>showToast(text,ms)});
 // 燕巢 ⇄ 和平 drive (user 2026-12-04): an air wall closes the main gate. Near it, a driver or rider
 // may agree to go to Heping on one of the routes: the wall opens and going out through the gate
 // continues on that road (campus-link.js hands over position, heading and speed). Cars must be
