@@ -5,6 +5,7 @@ import {ringDistance} from '../../planar.js';
 import {sidewalkPlan} from '../../data/sidewalk-plan.js';
 import {ROAD_SURFACE_LIFT} from '../../sidewalk-layout.js';
 import {createLibrarySurface} from '../library/interior.js';
+import {createTechnologySurface} from '../technology/interior.js';
 import {createDormSurface} from '../swallow-dorm/interior.js';
 import {addGarageDetails,inLightWell} from './garage.js';
 import {createToilets,panelBlock} from './toilets.js';
@@ -27,8 +28,8 @@ function grid(rects){const cells=new Map();for(const r of rects)for(let i=Math.f
 // Gauss 101 (2026-12-23): rows with slanted edges are polygons: `ring` + `tris` in the drawing frame, `rect` is their bounding box.
 const inTri=(p,[a,b,c])=>{const s=(u,v)=>(v[0]-u[0])*(p[1]-u[1])-(v[1]-u[1])*(p[0]-u[0]),x=s(a,b),y=s(b,c),z=s(c,a);return(x>=-1e-9&&y>=-1e-9&&z>=-1e-9)||(x<=1e-9&&y<=1e-9&&z<=1e-9);};
 export function createZhiliSurface(campus,terrain){return createPlanSurface(campus,terrain,ZHILI_OSM);}
-// The library (buildings/library/interior.js) and 燕窩 (buildings/swallow-dorm/interior.js) have their own prism data but the same surface interface.
-export function planSurfaces(campus,terrain){return [...PLAN_OSMS.map(o=>createPlanSurface(campus,terrain,o)),createLibrarySurface(campus,terrain),createDormSurface(campus,terrain)].filter(Boolean);}
+// The library (buildings/library/interior.js), 科技大樓 (buildings/technology/interior.js) and 燕窩 (buildings/swallow-dorm/interior.js) have their own prism data but the same surface interface.
+export function planSurfaces(campus,terrain){return [...PLAN_OSMS.map(o=>createPlanSurface(campus,terrain,o)),createLibrarySurface(campus,terrain),createTechnologySurface(campus,terrain),createDormSurface(campus,terrain)].filter(Boolean);}
 export function createPlanSurface(campus,terrain,osm){
  if(!prepared.has(campus))prepared.set(campus,new Map());const cache=prepared.get(campus);if(cache.has(osm))return cache.get(osm);
  const data=campus.planInteriors?.[osm]??(osm===ZHILI_OSM?campus.zhiliInterior:null),building=[...campus.places,...campus.buildings].find(b=>b.osm===osm);

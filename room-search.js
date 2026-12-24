@@ -3,6 +3,7 @@
 // Each entry knows its floor height and a walkable spot near its anchor for teleporting or guiding.
 import {PLAN_OSMS,createPlanSurface} from './buildings/zhili/interior.js';
 import {LIBRARY_OSM,createLibrarySurface} from './buildings/library/interior.js';
+import {TECHNOLOGY_OSM,createTechnologySurface,technologyData} from './buildings/technology/interior.js';
 import {DORM_OSM,createDormSurface,dormLabels} from './buildings/swallow-dorm/interior.js';
 import {JIYUAN_OSM,createJiyuanSurface} from './buildings/foresight/surface.js';
 
@@ -15,6 +16,7 @@ const ALIASES={
  444867696:['生科A','生科A館','生物科技館','生技','生科'],
  444867695:['生科B','生科B館','生物教學大樓','生科'],
  [LIBRARY_OSM]:['圖資','圖資大樓','圖書館'],
+ [TECHNOLOGY_OSM]:['科技','科技大樓','工教大樓','工教'],
  [DORM_OSM]:['燕窩','燕窩宿舍','宿舍'],
  [JIYUAN_OSM]:['霽遠','霽遠樓','宿舍'],
  179221556:['行政','行政大樓'],
@@ -28,7 +30,7 @@ export function buildRoomIndex(campus,terrain){
  const entries=[],seen=new Set(),all=[...campus.places,...campus.buildings];
  const nameOf=osm=>all.find(b=>b.osm===osm)?.name??ALIASES[osm]?.[0]??String(osm);
  function add(e){let key=e.osm+':'+e.floor+':'+(e.num||e.name);if(seen.has(key))key+='@'+Math.round(e.x)+','+Math.round(e.z);if(seen.has(key))return;seen.add(key);e.id=key;entries.push(e);}
- const planOsms=[...new Set([...PLAN_OSMS,...Object.keys(campus.planInteriors||{}).map(Number).filter(n=>Number.isFinite(n)&&n!==LIBRARY_OSM&&n!==JIYUAN_OSM&&n!==DORM_OSM)])];
+ const planOsms=[...new Set([...PLAN_OSMS,...Object.keys(campus.planInteriors||{}).map(Number).filter(n=>Number.isFinite(n)&&n!==LIBRARY_OSM&&n!==JIYUAN_OSM&&n!==DORM_OSM&&n!==TECHNOLOGY_OSM)])];
  for(const osm of planOsms){
   const data=campus.planInteriors?.[osm],surface=createPlanSurface(campus,terrain,osm);if(!data||!surface)continue;
   for(const fl of surface.floors){
@@ -39,13 +41,13 @@ export function buildRoomIndex(campus,terrain){
    }
   }
  }
- const library=campus.libraryInterior,libSurface=createLibrarySurface(campus,terrain);
- if(library&&libSurface){
+ for(const[LIB,library,libSurface]of[[LIBRARY_OSM,campus.libraryInterior,createLibrarySurface(campus,terrain)],[TECHNOLOGY_OSM,technologyData(campus),createTechnologySurface(campus,terrain)]]){
+  if(!library||!libSurface)continue;
   // Labels carry their height above the storey (2.6 m); the storey is the one whose level is just below.
   const floors=[...library.floors].sort((a,b)=>a.level-b.level);
   for(const l of library.labels||[]){
    const fl=floors.filter(f=>f.level<=l.y-1).pop()??floors[0];
-   add({osm:LIBRARY_OSM,building:nameOf(LIBRARY_OSM),floor:fl.label,num:l.n,name:l.n,type:'room',x:l.at[0],z:l.at[1],floorY:libSurface.base+fl.level,surface:libSurface});
+   add({osm:LIB,building:nameOf(LIB),floor:fl.label,num:l.n,name:l.t?l.n+' '+l.t:l.n,type:'room',x:l.at[0],z:l.at[1],floorY:libSurface.base+fl.level,surface:libSurface});
   }
  }
  const dorm=campus.dormInterior,dormSurface=createDormSurface(campus,terrain);

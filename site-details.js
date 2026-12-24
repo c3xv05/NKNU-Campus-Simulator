@@ -104,7 +104,7 @@ export function addSiteDetails(THREE,scene,campus,terrain,network){
  const huanyu=addHuanyuPlatform(THREE,group,campus,terrain,network,tileMaterial);blockers.push(...huanyu.blockers);
  const xiangyangPlanter=addXiangyangPlanter(THREE,group,campus,terrain,network);blockers.push(...xiangyangPlanter.blockers);
  const s06Planter=addS06Planter(THREE,group,campus,network);
- const roadsidePlanters=addRoadsidePlanters(THREE,group,campus,network,{excludeRings:campus.libraryInterior?.site?.cuts||[],sidewalkAt:sidewalkSurface.heightAt});
+ const roadsidePlanters=addRoadsidePlanters(THREE,group,campus,network,{excludeRings:[...(campus.libraryInterior?.site?.cuts||[]),...(campus.technologyInterior?.site?.cuts||[])],sidewalkAt:sidewalkSurface.heightAt});
  const connections=addConnections(THREE,group,campus,terrain,network,tileMaterial);
  const {bridgeLevel,courtyardLevel,bioLevel}=connections;blockers.push(...connections.blockers);
  const bioSite=addBiologySite(THREE,group,campus,terrain,network);blockers.push(...bioSite.blockers);   // 2026-12-04: Bio hillside / S01 retaining wall
