@@ -133,18 +133,33 @@ FRAME += [{'r': r, 'y': [3.6, 4.15], 'm': 'outer', 'block': True} for r in PLANT
 # Outside stair of the 2F north door: 1.5 m wide as drawn. The sheet draws its last eleven goings only (it starts on higher ground
 # there); in the game the ground lies at 1F, so the same flight runs on to it: 20 risers of 18 cm.
 NORTH_STEPS = [{'rect': [round(-55.05 - (i + 1) * .28, 3), 28.72, round(-55.05 - i * .28, 3), 30.20], 'height': round(-.18 * (i + 1), 3), 'bottom': -4.0} for i in range(19)]
-# West bank (facilities/gauss-west): the game ground stands 1.5 m above 1F at the west entrance and 4.4 m at the north stair. A wall beside the
-# stair keeps the S32 side; the grass inside the drawn 花圃 line lies at 1F and rises evenly to the untouched ground beside the road.
-FRAME += [{'r': [-67.2, 28.5, -52.2, 28.7], 'y': [-.6, 5.3], 'm': 'outer', 'block': True}]
+# West bank (facilities/gauss-west): the road beside Gauss (S28, on its orthophoto line since 2026-12-23) stands 0.5-4.2 m above 1F, the north stair
+# 4.4 m. A wall beside the stair keeps the S32 side; the grass inside the drawn 花圃 line lies at 1F and rises evenly to the road edge.
+FRAME += [{'r': [-67.0, 28.5, -52.2, 28.7], 'y': [-.6, 5.3], 'm': 'outer', 'block': True}]
 # The walls that close the plaza edge against the garden and the court belong to facilities/plaza-south (retaining, fascia).
-BANK_FREE = [[[-67.2, 28.6], [-72.6, 28.6], 4.5], [[-72.6, 28.6], [-72.6, 64.2], 5.4], [[-72.6, 64.2], [-55.4, 64.2], 3.0]]    # edge line, width of the slope
+BANK_FREE = [[[-72.6, 64.2], [-55.4, 64.2], 3.0]]    # edge towards the untouched ground: line, width of the slope
+BANK_ROAD, BANK_TUCK = 3.1, .3                       # width of the slope below the road edge, and how far the grass runs on under the asphalt
+def west_roads():
+    """Asphalt beside Gauss in drawing coordinates: the shared road plan (scripts/build-motor-pavement-plan.py) and the plaza forecourt."""
+    det = T['a'] ** 2 + T['b'] ** 2
+    draw = lambda p: ((T['a'] * (p[0] - T['tx']) + T['b'] * (p[1] - T['tz'])) / det, (-T['b'] * (p[0] - T['tx']) + T['a'] * (p[1] - T['tz'])) / det)
+    text = (root / 'data/motor-pavement-plan.js').read_text(); plan = json.loads(text[text.index('{'):text.rindex('}') + 1])
+    yard = next(t for t in json.loads((root / 'data/campus.json').read_text())['campusTransitions'] if t['id'] == 'courtyard-s32-yard')
+    return unary_union([Polygon([draw(p) for p in r[0]], [[draw(p) for p in h] for h in r[1:]]).buffer(0).intersection(box(-90, 10, -50, 80)) for r in [*plan['regions'], *yard['regions']]])
 def west_bank():
     parts = lambda P: [g for g in getattr(P, 'geoms', [P]) if g.geom_type == 'Polygon']
-    area = max(parts(box(-72.6, 28.6, -52.2, 64.2).difference(unary_union([OUTLINE['1'], OPEN['1']]).buffer(-.05, join_style=2)).difference(box(-55.5, 30.25, -50, 70))), key=lambda g: g.area)
+    roads = west_roads()
+    area = max(parts(box(-72.6, 28.6, -52.2, 64.2).difference(roads.buffer(-BANK_TUCK)).difference(unary_union([OUTLINE['1'], OPEN['1']]).buffer(-.05, join_style=2)).difference(box(-55.5, 30.25, -50, 70))), key=lambda g: g.area)
     cells = [q for x in np.arange(-72.6, -52, .6) for y in np.arange(28.6, 64.3, .6) for q in parts(area.intersection(box(x, y, x + .6, y + .6)))]
     ts = [[world(p) for p in list(t.exterior.coords)[:3]] for q in cells for t in constrained_delaunay_triangles(q).geoms if t.area > 1e-6]
+    edge = max(parts2(roads.boundary.intersection(box(-72.6, 27, -52.2, 66)).simplify(.01)), key=lambda l: l.length)
     return {'triangles': ts, 'footprints': [[world(p) for p in list(t.exterior.coords)[:3]] for t in constrained_delaunay_triangles(area).geoms if t.area > 1e-6],
-            'free': [{'line': [world(a), world(b)], 'width': w} for a, b, w in BANK_FREE], 'reference': '圖面花圃線內地面為 1F（⊕0）；向外平順接回原地形（模型取捨）'}
+            'road': {'line': [world(p) for p in edge.coords], 'width': BANK_ROAD},
+            'free': [{'line': [world(a), world(b)], 'width': w} for a, b, w in BANK_FREE], 'reference': '圖面花圃線內地面為 1F（⊕0）；向外均勻升到 S28 路緣，南端接回原地形（模型取捨）'}
+def parts2(L):
+    from shapely.ops import linemerge
+    L = linemerge(L) if L.geom_type == 'MultiLineString' else L
+    return [g for g in getattr(L, 'geoms', [L]) if g.geom_type == 'LineString']
 
 
 # Trapezoidal planters in front of the balconies, drawn as parallel lines with mitred corners: the same 花台 (上寬下窄) the user described

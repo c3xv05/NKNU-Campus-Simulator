@@ -11,8 +11,8 @@ n.gradeTerrain(t.mesh);gradeCampusCorridors(t,c,n);gradeTeachingAccess(t,c,n);
 const walk=s.approaches.find(a=>a.id==='courtyard-s32'),yard=s.approaches.find(a=>a.id==='courtyard-s32-yard'),d=c.courtyard.southAccess;
 assert(walk&&yard&&d);assert.equal(yard.level,s.lower);assert.equal(walk.level,s.lower);
 const inLower=(x,z)=>c.courtyard.floorRegions.lower.some(([r,...h])=>ringDistance(x,z,r)===0&&!h.some(q=>ringDistance(x,z,q)===0));
-// The drawn asphalt reaches 2.5 cm beyond the road's nominal half width.
-const onRoad=(x,z)=>[[0,0],[.04,0],[-.04,0],[0,.04],[0,-.04]].some(([u,v])=>n.onMotorRoad(x+u,z+v));
+// On its curves the drawn asphalt reaches up to 8 cm beyond the road's nominal half width.
+const onRoad=(x,z)=>[[0,0],[.08,0],[-.08,0],[0,.08],[0,-.08]].some(([u,v])=>n.onMotorRoad(x+u,z+v));
 const support=(x,z)=>walk.heightAt(x,z)??yard.heightAt(x,z)??(inLower(x,z)?s.lower:onRoad(x,z)?n.surfaceHeight(x,z)+.035/*drawn asphalt*/:null);
 // 1. From the S32 centre line to the plaza, over the full width of the walk: always supported, one gentle grade, no step.
 const line=walk.line,top=line.at(-1),joint=line.at(-2),L=Math.hypot(top[0]-joint[0],top[1]-joint[1]),dir=[(top[0]-joint[0])/L,(top[1]-joint[1])/L];

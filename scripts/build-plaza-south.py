@@ -74,7 +74,7 @@ def tessellate(p, step, diagonal=False):
 
 
 js = """import fs from 'node:fs';import{createRoadNetwork}from'./roads.js';import{pavementIndex}from'./pavement.js';const c=JSON.parse(fs.readFileSync('data/campus.json')),n=createRoadNetwork(c.roads,()=>0,JSON.parse(fs.readFileSync('data/road-tags.json')),{apron:c.entranceApron,pavedAreas:c.pavedAreas,junctionFillets:c.junctionFillets});process.stdout.write(JSON.stringify(pavementIndex(n).all.filter(a=>!a.actual).map(a=>a.points)));"""
-near = box(-160, -200, -95, -135)
+near = box(-160, -200, -95, -145)
 motor = unary_union([set_precision(q, .0001) for p in json.loads(subprocess.check_output(['node', '--input-type=module', '-e', js], cwd=root))
                      for q in [Polygon(p).buffer(0)] if q.area > 1e-7 and q.intersects(near)])
 
@@ -103,7 +103,7 @@ if first:
 wall = rect(L['retaining']['u'], L['retaining']['v'])
 walk = rect(W['u'], W['v']).difference(huanyu).difference(lower)
 joint = [world(W['u'][0], 20.35), world(W['u'][0], W['v'][1])]
-yard = Polygon([joint[0], *spline(L['yard']['west']), *spline(L['yard']['east'] + [joint[1]])]).buffer(0).difference(motor).difference(buildings).difference(walk)
+yard = Polygon([joint[0], *spline(L['yard']['west']), *spline(L['yard']['east'] + [joint[1]])]).buffer(0).difference(motor.buffer(-.06)).difference(buildings).difference(walk)   # 6 cm under the road edge: no hairline
 yard = max(polygons(yard), key=lambda p: p.area)
 mid = sum(W['v']) / 2
 line = [list(p) for p in L['line']] + [list(world(W['u'][0], mid)), list(world(top, mid))]
