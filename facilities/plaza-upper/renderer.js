@@ -10,7 +10,7 @@ export function addPlazaUpper(THREE,group,level){
  const light=mat(0xd3d0c5),soil=mat(0x7a6650),leaf=mat(0x5a8246);
  const add=(pos,material,name,uv=null)=>{if(!pos.length)return null;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));if(uv)g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();const m=new THREE.Mesh(g,material);m.name=name;m.castShadow=m.receiveShadow=true;group.add(m);return m;};
  const quad=(o,a,b,c,e)=>o.push(...a,...b,...c,...a,...c,...e);
- const H=d.railing.height;blockers.push(...addStoneRailing(THREE,group,d.rails,()=>level,'plaza-upper-railing'));
+ const H=d.railing.height;blockers.push(...addStoneRailing(THREE,group,d.rails.slice(0,-d.slabRails),()=>level,'plaza-upper-railing'),...addStoneRailing(THREE,group,d.rails.slice(-d.slabRails),()=>level,'plaza-upper-slab-railing',{skirt:.2}));
  // --- Planting beds: merged prisms (walls between an outer and an inner ring, soil, clipped hedge).
  const rims=[],earth=[],hedge=[],solids=[];
  const wall=(out,ring,y0,y1)=>ring.forEach((p,i)=>{const q=ring[(i+1)%ring.length];quad(out,[p[0],level+y0,p[1]],[q[0],level+y0,q[1]],[q[0],level+y1,q[1]],[p[0],level+y1,p[1]]);});

@@ -1,5 +1,6 @@
 import {addHuanyuFacade} from '../huanyu/facade.js';
 import {buildFurniture} from './furniture.js';
+import {addZhiliFacade} from './facade.js';
 import {ringDistance} from '../../planar.js';
 import {sidewalkPlan} from '../../data/sidewalk-plan.js';
 import {ROAD_SURFACE_LIFT} from '../../sidewalk-layout.js';
@@ -89,7 +90,7 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
    e.steps=[];for(let k=0;k<n-1;k++)e.steps.push({rect:rect(-(k+1)*.3,-k*.3),height:-(k+1)*h,bottom:rise-.4});e.open=true;}}
  const group=new THREE.Group();group.name=key+'-interior';parent.add(group);const blockers=[],props=new THREE.Group();props.name=key+'-interior-details';group.add(props);
  const mats={};for(const[k,c]of Object.entries({outer:data.palette?.outer??0xa7644e,trim:data.palette?.trim??0xbdbcb1,inner:0xece6d6,floor:0xd3cfc4,ceiling:0xe4e2da,frame:0x8f938c,tread:0xc9c5b8,glass:0x6f98a3,steel:0x7f898b,wood:0xa87c50,metal:0x8f979c,fabric:0x4f6f98,board:0x2e4a3c,white:0xeeeeea,dark:0x3b3d40,screen:0xe6e8ea,green:0x2f6d4a,orange:0xd96b27,red:0xb83b3b}))mats[k]=k==='ceiling'?new THREE.MeshBasicMaterial({color:c,side:THREE.DoubleSide}):new THREE.MeshStandardMaterial({color:c,roughness:.88,side:THREE.DoubleSide,...(k==='glass'?{transparent:true,opacity:.5,roughness:.3}:{}),...(['inner','floor','tread','wood','metal','fabric','board','white','dark','screen','green','orange','red'].includes(k)?{emissive:c,emissiveIntensity:.38}:{})});
- mats.glass.userData.nightGlow=true;mats.glass.userData.glowStrength=.5;
+ mats.glass.userData.nightGlow=true;mats.glass.userData.glowStrength=.5;if(osm===ZHILI_OSM)mats.glass.emissiveIntensity=0;   // clear by day, lit at night
  // Interior finish (Zhili, user 2026-11-19): square floor tiles, off-white walls, black skirting, T-bar ceiling with recessed lights.
  const fin=data.finish,surf={};
  if(fin){mats.inner.color.set(fin.wall);mats.inner.emissive.set(fin.wall);mats.inner.emissiveIntensity=.72;mats.innerB1=mats.inner.clone();mats.innerB1.emissiveIntensity=.42;
@@ -455,7 +456,7 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
    const k=inner.length-1;
    quad(pPos,W(inner[k],yB),W(outB[k],yB),W(outT[k],yT),W(inner[k],yT));
   }
-  const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.Float32BufferAttribute(pPos,3));pg.computeVertexNormals();const pm=new THREE.Mesh(pg,mats.outer);pm.name=key+'-3f-planters';pm.receiveShadow=true;group.add(pm);blockers.push(pm);
+  const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.Float32BufferAttribute(pPos,3));pg.computeVertexNormals();const pm=new THREE.Mesh(pg,osm===ZHILI_OSM?mats.trim:mats.outer);pm.name=key+'-3f-planters';pm.receiveShadow=true;group.add(pm);blockers.push(pm);
   const tg=new THREE.BufferGeometry();tg.setAttribute('position',new THREE.Float32BufferAttribute(tPos,3));tg.computeVertexNormals();const tm2=new THREE.Mesh(tg,mats.trim);tm2.name=key+'-3f-planter-rims';group.add(tm2);
   const gg=new THREE.BufferGeometry();gg.setAttribute('position',new THREE.Float32BufferAttribute(gPos,3));gg.computeVertexNormals();const gm=new THREE.Mesh(gg,mats.green);gm.name=key+'-3f-planter-beds';group.add(gm);
  }
@@ -468,7 +469,8 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
  else if(data.towerOutline){const ring=data.towerOutline;for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];if(slanted(a,b)){oBox(a,b,.24,roofY,roofY+.9,'outer',[0,0],0,.2);oBox(a,b,.24,roofY+.9,roofY+1,'trim',[0,0],0,.2);continue;}const horiz=Math.abs(b[1]-a[1])<Math.abs(b[0]-a[0]),len=Math.hypot(b[0]-a[0],b[1]-a[1]),cx=(a[0]+b[0])/2,cy=(a[1]+b[1])/2,r=horiz?[cx-len/2-.1,cy-.12,cx+len/2+.1,cy+.12]:[cx-.12,cy-len/2-.1,cx+.12,cy+len/2+.1];rectBox(r,roofY,roofY+.9,'outer');rectBox(r,roofY+.9,roofY+1,'trim');}}
  // Building name over the main entrance (supports custom data.sign for multi-level entrances like Huanyu 2F).
  const main=data.floors.find(fl=>fl.label==='1F')?.exits.find(e=>Math.abs(f.toDrawing(...e.outside)[1]-f.toDrawing(...e.inside)[1])>.5&&f.toDrawing(...e.outside)[1]>f.toDrawing(...e.inside)[1]);
- const signText=data.signText??(osm===ZHILI_OSM?'致理大樓':null);
+ const signText=data.signText??null;   // Zhili's name stands on the facade eave (facade.js)
+ if(osm===ZHILI_OSM)addZhiliFacade(THREE,group,data,f,base,mats.outer);
  if(data.key==='huanyu')addHuanyuFacade(THREE,group,f,base+7.2,mats.glass);   // real lettering on the 5F eave instead of a door plate
  else if(data.sign&&signText){const [a,b]=[data.sign.a,data.sign.b],mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2,dx=data.sign.outside[0]-mx,dz=data.sign.outside[1]-mz,l=Math.hypot(dx,dz)||1,ang=Math.atan2(dx/l,dz/l);group.add(plate(signText,mx+dx/l*.32,base+data.sign.level,mz+dz/l*.32,ang,data.sign.width||3.2,'#8e8d80','#f3e3b5'));}
  else if(main&&signText){const [a,b]=main.line,mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2,dx=main.outside[0]-mx,dz=main.outside[1]-mz,l=Math.hypot(dx,dz),ang=Math.atan2(-(b[1]-a[1]),b[0]-a[0]);group.add(plate(signText,mx+dx/l*.32,base+3.05,mz+dz/l*.32,ang,3.2,'#8e8d80','#f3e3b5'));}
