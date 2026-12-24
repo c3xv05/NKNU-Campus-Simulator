@@ -1650,11 +1650,12 @@ function render(realDt) {
     camera.position.copy(camPos); camLook.copy(focus);
     car.mesh.visible = !aerial.only;
   } else if ((car.view === 'window' || car.view === 'windowL') && car.spec.bus) {
-    // Panoramic bus passenger window view (right or left side) with free-look
+    // Passenger's view from a window seat inside the bus (right or left side) with free-look
     const side = car.view === 'windowL' ? -1 : 1;
-    const baseHeading = car.heading - side * 0.57 + look.yaw;
+    const baseHeading = car.heading - side * 0.95 + look.yaw;
     const lookDir = new THREE.Vector3(-Math.sin(baseHeading), Math.sin(look.pitch) - 0.025, -Math.cos(baseHeading));
-    camPos.copy(car.mesh.position).addScaledVector(fwd, 0.8).addScaledVector(right, 1.38 * side).add(new THREE.Vector3(0, 2.25, 0));
+    const [ex, ey, ez] = car.mesh.userData.seatEye; car.mesh.updateMatrixWorld(true);
+    camPos.set(ex * side, ey, ez).applyMatrix4(car.mesh.matrixWorld);   // stays in the seat on a slope
     camera.position.copy(camPos);
     camLook.copy(camPos).addScaledVector(lookDir, 18);
     car.mesh.visible = true;
@@ -1683,7 +1684,9 @@ function render(realDt) {
     camera.position.copy(camPos);
     camLook.copy(car.mesh.position).addScaledVector(fwd, look.yaw ? 1.5 : 6).add(new THREE.Vector3(0, car.spec.bus ? 2.0 : 1.2, 0));
   }
-  const wantNear = showCockpit ? 0.05 : aerial.on ? 1.5 : 0.5, wantFar = aerial.on ? 9000 : 4000;
+  const inSeat = !aerial.on && !hasDebugCam && !!car.spec.bus && (car.view === 'window' || car.view === 'windowL');
+  car.mesh.userData.setInside?.(inSeat);
+  const wantNear = showCockpit || inSeat ? 0.05 : aerial.on ? 1.5 : 0.5, wantFar = aerial.on ? 9000 : 4000;
   if (camera.far !== wantFar) { camera.far = wantFar; camera.updateProjectionMatrix(); }
   // Driver's seat: a slightly wider view so the cluster and the top of the wheel both show.
   const wantFov = showCockpit && !car.spec.scooter ? 68 : 60;

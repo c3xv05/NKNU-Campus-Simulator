@@ -4,7 +4,9 @@ import { createTerrain } from '../terrain.js';
 import { createRoadNetwork } from '../roads.js';
 import { createSidewalkSurface } from '../sidewalk-surface.js';
 import { sidewalkPlan } from '../data/sidewalk-plan.js';
-import { gaussStopLayout } from '../facilities/gauss-stop/renderer.js';
+import { gaussStopLayout, gaussBusBay } from '../facilities/gauss-stop/renderer.js';
+import { SCHOOL_BUS } from '../vehicles/garage-cars.js';
+import { busDoorForward } from '../vehicles/school-bus.js';
 import { createHepingWorld } from '../heping-world.js';
 import { CAMPUSES, HEPING_SHUTTLE_STOP, SHUTTLE_READER_RADIUS } from '../campus-link.js';
 
@@ -34,6 +36,18 @@ const yGateMid = [
 ];
 assert(Math.hypot(yGateMid[0] - gs.reader.x, yGateMid[1] - gs.reader.z) > 100,
   'Yanchao main gate no longer overlaps shuttle reader');
+
+// The bus itself waits beside the shelter (user 2026-12-23): on the asphalt, door at the reader, nose south, own lane only.
+const bay = gaussBusBay(gs, (x, z) => network.walkHeight(x, z), { doorForward: busDoorForward(SCHOOL_BUS), width: SCHOOL_BUS.wid });
+const fwd = [-Math.sin(bay.yaw), -Math.cos(bay.yaw)], side = [-fwd[1], fwd[0]];
+assert(fwd[1] > 0.8, 'Bus faces south with the traffic on the shelter side');
+assert(Math.hypot(bay.door.x - gs.reader.x, bay.door.z - gs.reader.z) < 2, 'Bus door is beside the card reader');
+for (const f of [-5.3, 0, 5.3]) for (const q of [-1.24, 1.24]) {
+  const x = bay.x + fwd[0] * f + side[0] * q, z = bay.z + fwd[1] * f + side[1] * q, road = network.nearest(x, z, true);
+  assert(sidewalk.heightAt(x, z) === null && road.d < road.width / 2, `Bus corner ${f}/${q} is on the asphalt`);
+  const c = network.nearest(bay.x, bay.z, true), lane = Math.hypot(x - bay.x, z - bay.z);
+  assert(c.d > SCHOOL_BUS.wid / 2 && lane < 6, 'Bus keeps clear of the centre line');
+}
 
 // 2. Heping: Roundabout left-half boarding card reader & right-half alighting spot
 const hp = read('campuses/heping/campus.json');
