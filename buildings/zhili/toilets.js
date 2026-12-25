@@ -3,8 +3,9 @@
 // plans); shapes, colours and small fittings are model approximations. Every repeated part is one InstancedMesh for the
 // whole tower, so all floors add only a couple of dozen draw calls.
 const NORMAL={x0:[1,0],x1:[-1,0],y0:[0,1],y1:[0,-1]};   // a fixture's back side -> the direction it faces (drawing frame)
-export function createToilets(THREE,{group,props,frame:f,emissive=.3}){
- const mat=(color,extra={})=>new THREE.MeshStandardMaterial({color,roughness:.6,emissive:color,emissiveIntensity:emissive,side:THREE.DoubleSide,...extra});
+export function createToilets(THREE,{group,props,frame:f,emissive=.3,night=0}){
+ const lit=(m,k=1)=>{if(night)Object.assign(m.userData,{nightGlow:true,dayFill:true,glowStrength:night*k});return m;};   // night: extra lamp light after dark, in the material's own colour
+ const mat=(color,extra={})=>lit(new THREE.MeshStandardMaterial({color,roughness:.6,emissive:color,emissiveIntensity:emissive,side:THREE.DoubleSide,...extra}));
  const mats={ceramic:mat(0xf1f0ea,{roughness:.25}),shade:mat(0xc4c9c7,{roughness:.3}),rail:mat(0xe3e2dc,{roughness:.3}),steel:mat(0x9aa3a5,{roughness:.35,metalness:.25}),stall:mat(0xaab8b1),door:mat(0x8fa39b),counter:mat(0xa89e92,{roughness:.35}),mirror:mat(0xc3d3d6,{roughness:.08}),dark:mat(0x4c5152),paper:mat(0xf7f5ef),bin:mat(0xb7a99a)};
  const wc=new THREE.Group();wc.name='zhili-toilets';props.add(wc);
  const parts=new Map(),up=new THREE.Vector3(0,1,0);
@@ -72,7 +73,7 @@ export function createToilets(THREE,{group,props,frame:f,emissive=.3}){
  const canvas=(n,draw)=>{const c=document.createElement('canvas');c.width=c.height=n;draw(c.getContext('2d'),n);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;t.colorSpace=THREE.SRGBColorSpace;return t;};
  const tileTex=(shades,grout,k)=>canvas(256,(g,n)=>{const s=n/k;let q=0;for(let i=0;i<k;i++)for(let j=0;j<k;j++){g.fillStyle=shades[(q=(q*7+i*3+j*5+1)%97)%shades.length];g.fillRect(i*s,j*s,s,s);}g.fillStyle=grout;for(let i=0;i<k;i++){g.fillRect(i*s,0,2,n);g.fillRect(0,i*s,n,2);}});
  const wallTex=tileTex(['#dcdcd3','#d8d9d0','#d5d7cf'],'#b9bbb3',4),floorTex=tileTex(['#a3a9a5','#9ca39f','#a8ada8','#989f9b'],'#7f8683',4);
- const wallMat=new THREE.MeshStandardMaterial({map:wallTex,roughness:.35,emissive:0xffffff,emissiveMap:wallTex,emissiveIntensity:.3,side:THREE.DoubleSide}),floorMat=new THREE.MeshStandardMaterial({map:floorTex,roughness:.5,emissive:0xffffff,emissiveMap:floorTex,emissiveIntensity:.25,side:THREE.DoubleSide});
+ const wallMat=lit(new THREE.MeshStandardMaterial({map:wallTex,roughness:.35,emissive:0xffffff,emissiveMap:wallTex,emissiveIntensity:.3,side:THREE.DoubleSide}),1.25),floorMat=lit(new THREE.MeshStandardMaterial({map:floorTex,roughness:.5,emissive:0xffffff,emissiveMap:floorTex,emissiveIntensity:.25,side:THREE.DoubleSide}),1.9);   // the tiles catch the blue night sky light, so they need more lamp light
  const wp=[],wu=[],fp=[],fu=[];
  function tiles(t,y){for(const[xa,ya,xb,yb]of t.faces){const L=Math.hypot(xb-xa,yb-ya),n=[-(yb-ya)/L*.016,(xb-xa)/L*.016],e=[(xb-xa)/L*.018,(yb-ya)/L*.018],A=f.toWorld(xa+n[0]-e[0],ya+n[1]-e[1]),B=f.toWorld(xb+n[0]+e[0],yb+n[1]+e[1]),u0=(Math.abs(xb-xa)>Math.abs(yb-ya)?xa:ya)/.8,u1=(Math.abs(xb-xa)>Math.abs(yb-ya)?xb:yb)/.8,h=t.tileTop,y0=y+.008,y1=y+h;
    for(const[p,u,q]of[[A,u0,y0],[B,u1,y0],[B,u1,y1],[A,u0,y0],[B,u1,y1],[A,u0,y1]]){wp.push(p[0],q,p[1]);wu.push(u,(q-y)/.8);}
