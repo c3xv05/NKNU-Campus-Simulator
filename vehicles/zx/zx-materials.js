@@ -43,6 +43,26 @@ export function carbonWeave(m) {
   m.customProgramCacheKey = () => 'zx-carbon';
 }
 
+// Hexagon mesh for the intakes and the tail, drawn in the shader: no triangles, and it fades to a flat tone far away.
+function hexMesh(m) {
+  m.color.set(0xffffff); m.roughness = 0.5; m.metalness = 0.2;
+  m.onBeforeCompile = s => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vZxP; varying vec3 vZxN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvZxP = position; vZxN = normal;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vZxP; varying vec3 vZxN;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      { vec3 a = abs(vZxN);
+        vec2 p = (a.y >= a.x && a.y >= a.z ? vZxP.xz : a.x >= a.z ? vZxP.zy : vZxP.xy) / .021;   // 21 mm cells
+        const vec2 r = vec2(1., 1.7320508);
+        vec2 u = mod(p, r) - r * .5, v = mod(p - r * .5, r) - r * .5;
+        vec2 q = abs(dot(u, u) < dot(v, v) ? u : v);
+        float d = max(dot(q, r * .5), q.x), px = max(length(dFdx(p)), length(dFdy(p)));
+        float bar = smoothstep(.40 - px, .40 + px, d);
+        diffuseColor.rgb = mix(vec3(.004), vec3(.11, .115, .125), mix(bar, .30, smoothstep(.35, .9, px))); }`);
+  };
+  m.customProgramCacheKey = () => 'zx-hex';
+}
+
 // Leather grain: one small tileable normal map, laid on by object position (the parts have no uv).
 let grain = null;
 function grainMap(THREE) {
@@ -93,6 +113,7 @@ export function finishZxMaterials(THREE, model) {
   const lit = [];
   for (const m of mats.values()) {
     if (m.name === 'ZX_carbon') carbonWeave(m);
+    if (m.name === 'ZX_grille') hexMesh(m);
     if (/^ZX_(leather|leather_dark|pad_leather)$/.test(m.name)) leatherGrain(THREE, m);
     for (const t of [m.map, m.emissiveMap]) if (t) t.anisotropy = 8;   // key labels are seen at a flat angle
     if (m.name === 'ZX_rim_forged') m.color.set(0x55585d);

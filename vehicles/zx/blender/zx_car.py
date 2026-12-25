@@ -325,14 +325,14 @@ def hit_y(x, z, s):
     ok, p, *_ = body.ray_cast(Vector((x, s * 3, z)), Vector((0, -s, 0))); return p.y if ok else s * W * .9
 def hit_z(x, y):
     ok, p, *_ = body.ray_cast(Vector((x, y, 3)), Vector((0, 0, -1))); return p.z if ok else .5
-def strip_cut(rows, mat):
+def strip_cut(rows, mat, target=None):
     """Cut a recess that follows the body: rows of (outer a, outer b, floor b, floor a) points, lofted."""
     bm = bmesh.new(); vs = [[bm.verts.new(p) for p in row] for row in rows]
     for a, b in zip(vs, vs[1:]):
         for i in range(4): bm.faces.new((a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i]))
     bm.faces.new(vs[0]); bm.faces.new(vs[-1][::-1])
     bmesh.ops.triangulate(bm, faces=bm.faces); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    boolean(body, bm_to_obj('scut', bm, [mat]), transfer=True)
+    boolean(target or body, bm_to_obj('scut', bm, [mat]), transfer=True)
 def flank(s, st, mat):          # st: x, z top, z bottom, depth at top, depth at bottom
     strip_cut([[(x, s * 1.6, zt), (x, s * 1.6, zb), (x, hit_y(x, zb, s) - s * db, zb), (x, hit_y(x, max(zb, zt - .006), s) - s * dt, zt)] for x, zt, zb, dt, db in st], mat)
 def bonnet(st, mat):            # st: x, y0, y1, depth at y0, depth at y1
@@ -368,9 +368,9 @@ for s in (1, -1):
                    s * W * .80, s * W * 1.4, SATIN)
     boolean(body, intake, transfer=True)   # dark duct walls
 # front intake, rear lamp slot, exhaust ports
-boolean(body, prism('fintake', [(2.0, -.56), (2.0, .56), (2.5, .60), (2.5, -.60)], 'z', .17, .31, MESH))
+boolean(body, prism('fintake', [(2.0, -.56), (2.0, .56), (2.5, .60), (2.5, -.60)], 'z', .17, .31, SATIN), transfer=True)
 for pts_, ax_, a0_, a1_ in LAMP_CUTS:
-    boolean(body, prism('lslot', pts_, ax_, a0_, a1_, LAMP_HOUSING))
+    boolean(body, prism('lslot', pts_, ax_, a0_, a1_, LAMP_HOUSING), transfer=True)
 EXH = os.environ.get('ZX_EXH', 'trap')        # user 2026-12-13: E2 trap (twin | trap | quad | hidden)
 DIFF = os.environ.get('ZX_DIFF', 'small')     # user 2026-12-13: D1 small (small | large)
 RFACE = os.environ.get('ZX_RFACE', 'black')   # user 2026-12-13: F2 matte black (plain | black | carbon)
@@ -399,11 +399,12 @@ if EXH == 'hidden':
     inlay('ZX_exhaust_grille', slot, 'z', .315, .36, MESH, (.025, 0, 0))
     boolean(body, prism('exh', slot, 'z', .315, .36, MESH))
 DZ, DW = (.30, .6) if DIFF == 'small' else (.37, .70)
-boolean(body, prism('diffuser', [(-1.95, -DW), (-1.95, DW), (-2.5, DW + .02), (-2.5, -DW - .02)], 'z', 0, DZ, CARBON))
+boolean(body, prism('diffuser', [(-1.95, -DW), (-1.95, DW), (-2.5, DW + .02), (-2.5, -DW - .02)], 'z', 0, DZ, SATIN), transfer=True)
 DIFF_RX = surface_x(0, DZ + .01)
 if RFACE != 'plain':  # lower rear face in a contrasting finish, split along a clean line
     VAL = [(-2.02, -1.3), (-2.02, 1.3), (-2.6, 1.3), (-2.6, -1.3)]
     valance = copy(body, 'ZX_rear_valance')
+    VMESH = [[(-2.7, y, .598), (-2.7, y, .506), (surface_x(y, .506) + .020, y, .506), (surface_x(y, .598) + .020, y, .598)] for y in [k / 8 * .515 for k in range(-8, 9)]]
     def vcut():
         if TAILF == 'B1': return prism('vcut', [(-.60, .63), (.60, .63), (.46, .25), (-.46, .25)], 'x', -2.6, -1.95)
         if TAILF == 'B2': return prism('vcut', [(-1.3, .635), (1.3, .635), (1.3, .545), (.50, .545), (.38, .25), (-.38, .25), (-.50, .545), (-1.3, .545)], 'x', -2.6, -2.02)
@@ -413,6 +414,7 @@ if RFACE != 'plain':  # lower rear face in a contrasting finish, split along a c
     boolean(valance, vcut(), 'INTERSECT')
     for i_ in range(len(valance.data.materials)):
         if valance.data.materials[i_] == PAINT: valance.data.materials[i_] = SATIN if RFACE == 'black' else CARBON
+    if TAILF == 'B1': strip_cut(VMESH, MESH, valance)     # framed hexagon mesh above the exhausts (2026-12-25)
     boolean(body, vcut())
 
 # ------------------------------------------------------------------ greenhouse
@@ -432,6 +434,10 @@ glass = greenhouse('ZX_glass', [GLASS], shrink=.009)
 so = glass.modifiers.new('solid', 'SOLIDIFY'); so.thickness = .005; so.offset = -1
 bake(glass)
 
+for ob_ in (gh, glass):                 # the hidden feet of the greenhouse must not reach into the wheel wells
+    for s in (1, -1):
+        for wx, R in ((WF, RF), (WR, RR)):
+            boolean(ob_, prim('cylinder', 'warch', SATIN, loc=(wx, s * W * 1.02, R - .005), rot=(math.pi/2, 0, 0), vertices=64, radius=R + .053, depth=.66), transfer=True)
 SIDE_WIN = [(0.94, .80), (0.55, 1.0), (0.12, 1.14), (-0.32, 1.16), (-0.57, 1.07), (-0.64, .885)]
 for s in (1, -1):
     boolean(gh, prism('swin', SIDE_WIN, 'y', s * W * .735, s * W * 1.4))
@@ -572,6 +578,9 @@ else:
 
 # ------------------------------------------------------------------ exterior details
 details = []
+def bevel_later(ob, w, seg=2):
+    b = ob.modifiers.new('bev', 'BEVEL'); b.width = w; b.segments = seg; b.limit_method = 'ANGLE'; b.angle_limit = math.radians(50)
+    return ob
 if NOSE == 'N1':                        # two slats inside each bonnet outlet
     for s in (1, -1):
         for x in (1.47, 1.56): details.append(prim('cube', 'ZX_bonnet_slat', CARBON, loc=(x, s * .33, NOSE_Z[0] - .012 - (1.56 - x) * .02), rot=(0, .30, 0), scale=(.022, .115, .003), bevel=.002))
@@ -579,8 +588,18 @@ if SIDE == 'S1':                        # carbon blade standing in the intake mo
     for s in (1, -1): details.append(prim('cube', 'ZX_intake_blade', CARBON, loc=(-.80, s * W * .955, .59), rot=(s * -.05, .06, 0), scale=(.075, .006, .165), bevel=.005))
 for s in (1, -1):
     details.append(prim('plane', f'ZX_intake_mesh_{s}', MESH, loc=(-.84, s * W * .82, .58), rot=(math.pi/2, 0, 0), scale=(.2, .2, 1)))
-details.append(prim('plane', 'ZX_front_mesh', MESH, loc=(2.08, 0, .24), rot=(0, math.pi/2, 0), scale=(.08, .58, 1)))
-details.append(prim('cube', 'ZX_splitter', CARBON, loc=(2.06, 0, .125), scale=(.16, .70, .01), bevel=.008))
+details.append(prim('plane', 'ZX_front_mesh', MESH, loc=(2.135, 0, .24), rot=(0, math.pi/2, 0), scale=(.08, .58, 1)))
+details.append(prim('cube', 'ZX_front_blade', CARBON, loc=(2.185, 0, .240), rot=(0, -.12, 0), scale=(.030, .565, .0045), bevel=.003))
+for s in (1, -1): details.append(prim('cube', 'ZX_front_strut', CARBON, loc=(2.178, s * .30, .240), scale=(.034, .005, .070), bevel=.003))
+# splitter that follows the plan of the nose, joined to the body by a dark chin (2026-12-25: it was a loose plank before)
+NOSE_PLAN = [(0, 2.205), (.16, 2.204), (.30, 2.200), (.43, 2.190), (.55, 2.176), (.63, 2.155), (.70, 2.126), (.76, 2.085), (.80, 2.045), (.84, 1.985), (.862, 1.93)]
+def nose_outline(d, back):
+    half = [(x + d, y) for y, x in NOSE_PLAN]
+    return half + [(back, NOSE_PLAN[-1][0]), (back, -NOSE_PLAN[-1][0])] + [(x, -y) for x, y in half[:0:-1]]
+details.append(bevel_later(prism('ZX_splitter', nose_outline(.045, 1.88), 'z', .104, .118, CARBON), .004))
+details.append(prism('ZX_chin', nose_outline(-.022, 1.90), 'z', .112, .19, SATIN))
+for s in (1, -1):                       # end plates
+    details.append(prim('cube', 'ZX_splitter_end', CARBON, loc=(1.955, s * .866, .135), scale=(.070, .004, .026), bevel=.003))
 details.append(prim('cube', 'ZX_side_skirt_L', CARBON, loc=(-.2, W * .935, .175), scale=(1.05, .04, .02), bevel=.01))
 details.append(prim('cube', 'ZX_side_skirt_R', CARBON, loc=(-.2, -W * .935, .175), scale=(1.05, .04, .02), bevel=.01))
 # diffuser plate and fins end flush with the tail (user 2026-12-13: no shelf sticking out behind the body)
@@ -604,14 +623,14 @@ for k, ((kind, cy, cz, r), sx) in enumerate(zip(PORTS, PORT_X)):
     else:
         w, h = r
         frame = prism(f'ZX_exhaust_{k}', trap_pts(cy, cz, w - .004, h - .004), 'x', -2.27 + EDX, -2.13 + EDX, CHROME)
-        boolean(frame, prism('hole', trap_pts(cy, cz, w - .034, h - .034), 'x', -2.4, -2.0))
+        boolean(frame, prism('hole', trap_pts(cy, cz, w - .046, h - .040), 'x', -2.4, -2.0))
         # trim the tip parallel to the leaning tail so it stands ~2 cm proud along its whole height
         zt, zb, xt, xb = PORT_LEAN[k]
         k_ = (xb - xt) / (zb - zt)
         lean = [(xt + k_ * .1, zt + .1), (xb - k_ * .1, zb - .1), (-3.0, zb - .1), (-3.0, zt + .1)]
         boolean(frame, prism('lean', lean, 'y', cy - .3, cy + .3))
         details.append(frame)
-        details.append(prism(f'ZX_exhaust_in_{k}', trap_pts(cy, cz, w - .034, h - .034), 'x', -2.19 + EDX, -2.15 + EDX, GAP))
+        details.append(prism(f'ZX_exhaust_in_{k}', trap_pts(cy, cz, w - .046, h - .040), 'x', -2.165 + EDX, -2.13 + EDX, GAP))
 # engine-cover louvres under the rear glass
 for i in range(6):
     details.append(prim('cube', f'ZX_louvre_{i}', SATIN, loc=(-1.15 - i * .13, 0, .80 + .0), scale=(.035, .30, .01), bevel=.004))
@@ -627,20 +646,27 @@ for s in (1, -1):
 def wheel(name, R, width, rim_r, x, side):
     bm = bmesh.new()
     hw = width / 2
-    prof = [(rim_r - .005, -hw + .02), (R - .05, -hw), (R - .012, -hw + .025), (R, -hw + .06),
-            (R, hw - .06), (R - .012, hw - .025), (R - .05, hw), (rim_r - .005, hw - .02)]
+    # bead, rim guard, bulging sidewall, shoulder, and four grooves round the tread (2026-12-25)
+    half = [(rim_r - .005, hw - .022), (rim_r + .010, hw - .008), (rim_r + .016, hw - .012), (R - .045, hw), (R - .014, hw - .022), (R - .003, hw - .042)]
+    tread = []
+    for g in (.62, .22):
+        yg = (hw - .042) * g; tread += [(R, yg + .0065), (R - .007, yg + .0045), (R - .007, yg - .0045), (R, yg - .0065)]
+    side_ = half + tread
+    prof = [(a, -b) for a, b in side_] + side_[::-1]
     vs = [bm.verts.new((r, y, 0)) for r, y in prof]
     es = [bm.edges.new((vs[i], vs[i+1])) for i in range(len(vs) - 1)]
-    bmesh.ops.spin(bm, geom=vs + es, cent=(0, 0, 0), axis=(0, 1, 0), angle=2 * math.pi, steps=72, use_merge=True)
+    bmesh.ops.spin(bm, geom=vs + es, cent=(0, 0, 0), axis=(0, 1, 0), angle=2 * math.pi, steps=64, use_merge=True)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     tire = smooth(bm_to_obj(name + '_tire', bm, [TIRE]))
     parts = [tire]
     face_y = hw - .035
     barrel = prim('cylinder', 'barrel', RIM, rot=(math.pi/2, 0, 0), vertices=64, radius=rim_r, depth=width - .04, end_fill_type='NOTHING')
-    lip = prim('torus', 'lip', LIP, loc=(0, face_y + .012, 0), rot=(math.pi/2, 0, 0), major_radius=rim_r - .004, minor_radius=.008)
+    lip = prim('torus', 'lip', LIP, loc=(0, face_y + .012, 0), rot=(math.pi/2, 0, 0), major_radius=rim_r - .004, minor_radius=.008, major_segments=56, minor_segments=8)
     hub = prim('cylinder', 'hub', RIM, loc=(0, face_y - .05, 0), rot=(math.pi/2, 0, 0), vertices=32, radius=.075, depth=.05, bevel=.01)
-    cap = prim('cylinder', 'cap', BLACK, loc=(0, face_y - .02, 0), rot=(math.pi/2, 0, 0), vertices=24, radius=.035, depth=.01)
-    parts += [barrel, lip, hub, cap]
+    # centre-lock nut in a bright ring
+    cap = prim('cylinder', 'cap', BLACK, loc=(0, face_y - .018, 0), rot=(math.pi/2, 0, 0), vertices=6, radius=.033, depth=.024, bevel=.003, smooth_on=False)
+    ring = prim('torus', 'capring', LIP, loc=(0, face_y - .025, 0), rot=(math.pi/2, 0, 0), major_radius=.044, minor_radius=.004, major_segments=32, minor_segments=6)
+    parts += [barrel, lip, hub, cap, ring]
     N = 14; L = rim_r - .07; tilt = math.atan2(.035, L)
     for k in range(N):
         a = k * 2 * math.pi / N
@@ -650,12 +676,32 @@ def wheel(name, R, width, rim_r, x, side):
         sp.rotation_euler = M.to_euler()
         sp.location = (math.cos(a) * r_mid, face_y - .03, math.sin(a) * r_mid)
         parts.append(sp)
-    disc = prim('cylinder', 'disc', DISC, loc=(0, -.02, 0), rot=(math.pi/2, 0, 0), vertices=48, radius=rim_r - .04, depth=.03)
-    parts.append(disc)
+    # brake rotor with drilled holes on a dark bell, and a caliper that wraps round its rim (2026-12-25)
+    yd, rd = face_y - .102, rim_r - .038
+    disc = prim('cylinder', 'disc', DISC, loc=(0, yd, 0), rot=(math.pi/2, 0, 0), vertices=56, radius=rd, depth=.028)
+    bell = prim('cylinder', 'bell', SATIN, loc=(0, yd + .010, 0), rot=(math.pi/2, 0, 0), vertices=40, radius=rd * .60, depth=.030, bevel=.004)
+    holes = bmesh.new()
+    for q in range(20):
+        for m_ in range(3):
+            a, rr = (q + m_ * .30) * math.tau / 20, rd * (.69 + m_ * .115)
+            holes.faces.new([holes.verts.new((math.cos(a) * rr + math.cos(b * math.pi / 3) * .0042, yd + .0146, math.sin(a) * rr + math.sin(b * math.pi / 3) * .0042)) for b in range(5, -1, -1)])
+    parts += [disc, bell, bm_to_obj('dholes', holes, [GAP])]
     w = join(name, parts)
-    cal = prim('cube', name + '_caliper', CALIPER, loc=(0, .01, 0), scale=(.05, .035, .11), bevel=.015)
-    cal.location = (math.cos(2.3) * (rim_r - .07), .02, math.sin(2.3) * (rim_r - .07))
-    cal.rotation_euler = (0, -2.3 + math.pi / 2, 0)
+    ca = 2.45 if (x > 0) == (side > 0) else math.pi - 2.45      # behind the front axle, ahead of the rear one (side < 0 is turned round below)
+    def sector(nm, r0, r1, half_deg, y0, y1, mat, n=12, taper=0.):
+        h0, h1 = math.radians(half_deg), math.radians(half_deg - taper)
+        pts = [(math.cos(ca - h0 + 2 * h0 * q / n) * r1, math.sin(ca - h0 + 2 * h0 * q / n) * r1) for q in range(n + 1)]
+        pts += [(math.cos(ca + h1 - 2 * h1 * q / n) * r0, math.sin(ca + h1 - 2 * h1 * q / n) * r0) for q in range(n + 1)]
+        return prism(nm, pts, 'y', y0, y1, mat)
+    shell_ = sector(name + '_caliper', rd - .066, rd + .013, 33, yd - .040, yd + .040, CALIPER, taper=6)
+    bev = shell_.modifiers.new('bev', 'BEVEL'); bev.width = .006; bev.segments = 2; bev.limit_method = 'ANGLE'; bev.angle_limit = math.radians(40)
+    smooth(shell_)
+    bits = [shell_]
+    for h_ in (-19, 0, 19):                                         # piston covers on the outer face
+        a = ca + math.radians(h_)
+        bits.append(prim('cylinder', 'cpiston', CALIPER, loc=(math.cos(a) * (rd - .030), yd + .0405, math.sin(a) * (rd - .030)), rot=(math.pi/2, 0, 0), vertices=20, radius=.0165, depth=.008, bevel=.002, seg=2))
+    bits.append(sector('cline', rd - .001, rd + .003, 27, yd + .034, yd + .0408, GAP))
+    cal = join(name + '_caliper', bits); set_origin(cal, (0, 0, 0))
     if side < 0:
         for o in (w, cal):
             o.data.transform(Matrix.Rotation(math.pi, 4, 'Z'))
@@ -871,7 +917,7 @@ seats = [seat(1), seat(-1)]
 #   W1 classic three-spoke flat-bottom, W2 GT racing (flat top and bottom, carbon hub with a small display),
 #   W3 minimal two-spoke with a floating hub, W4 open-top racing yoke with a shift-light bar
 WHEEL = os.environ.get('ZX_WHEEL', 'L1')   # user 2026-12-13: L1 (reference photo) chosen
-def sweep(name, pts, closed, a_fn, b, mat, n=14):
+def sweep(name, pts, closed, a_fn, b, mat, n=14, sub=1):
     """Tube along a polyline in the wheel plane (z = 0); cross-section radial half-size a_fn(i), axial half-size b."""
     bm = bmesh.new(); rings = []; N = len(pts)
     for i, p in enumerate(pts):
@@ -884,7 +930,8 @@ def sweep(name, pts, closed, a_fn, b, mat, n=14):
         for k in range(n): bm.faces.new((r0[k], r0[(k + 1) % n], r1[(k + 1) % n], r1[k]))
     if not closed: bm.faces.new(rings[0][::-1]); bm.faces.new(rings[-1])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    ob = bm_to_obj(name, bm, [mat]); sub = ob.modifiers.new('sub', 'SUBSURF'); sub.levels = sub.render_levels = 1
+    ob = bm_to_obj(name, bm, [mat])
+    if sub: m_ = ob.modifiers.new('sub', 'SUBSURF'); m_.levels = m_.render_levels = sub
     return smooth(ob)
 def rim_path(R, top=None, bottom=None, n=96, sx=1.0, power=2.0, t0=0.0, t1=2 * math.pi):
     """Rim centreline: superellipse of radius R (x scaled by sx); +y is DOWN. top/bottom clamp the y extent (flat sections)."""
@@ -1043,21 +1090,21 @@ def steering():
         WLEATHER = principled('ZX_wheel_leather', '34353a', .5)   # user: dark grey
         STITCH = principled('ZX_wheel_stitch', '4f7d93', .65)   # user: quieter stitching
         GUNMETAL = principled('ZX_wheel_gunmetal', '6a6c70', .28, 1.0)
-        P = rim_path(RL, bottom=BOT, power=2.15, sx=1.02, n=120)   # user: round top arc, flat bottom
+        P = rim_path(RL, bottom=BOT, power=2.15, sx=1.02, n=80)   # user: round top arc, flat bottom
         parts.append(sweep('swrim', P, True, grip_a(P, .0175, .0205), .0195, WLEATHER))
         def rim_at(h, inset=0.):   # point on the rim centreline nearest clock hour h
             d = ck(1, h); q = max(P, key=lambda p: p.normalized().dot(d))
             return q - q.normalized() * inset
         for h in (1.25, 10.75, 4.85, 7.15):    # section seams
             q = rim_at(h); t = (rim_at(h + .08) - rim_at(h - .08)).normalized()
-            seam = prim('torus', 'swseam', GAP, loc=q, major_radius=.0192, minor_radius=.0009)
+            seam = prim('torus', 'swseam', GAP, loc=q, major_radius=.0192, minor_radius=.0009, major_segments=28, minor_segments=5)
             seam.rotation_mode = 'QUATERNION'; seam.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(t)
             parts.append(seam)
         parts.append(sweep('swmark', [rim_at(h) for h in (-.10, -.035, .035, .10)], False, lambda i: .0182, .0202, ACCENT))
         # glacier-blue stitching along the inner edge of the rim, both faces
         inner = [p - p.normalized() * .0150 for p in P]
         for z in (.0115, -.0115):
-            parts.append(sweep('swstitch', [p + Vector((0, 0, z)) for p in inner], True, lambda i: .0007, .0007, STITCH, n=6))
+            parts.append(sweep('swstitch', [p + Vector((0, 0, z)) for p in inner], True, lambda i: .0007, .0007, STITCH, n=4, sub=0))
         # gunmetal inserts on the inner side of the side grips (2, 4, 8, 10 o'clock)
         for h0, h1 in ((1.6, 2.55), (3.45, 4.45), (7.55, 8.55), (9.45, 10.4)):
             seg = [rim_at(h0 + (h1 - h0) * k / 10, .014) for k in range(11)]
@@ -1088,7 +1135,7 @@ def steering():
         rim_sh = prism('swhubrim', [(x * 1.09, y * 1.09 + .002) for x, y in SH], 'z', -.004, .016, GUNMETAL)   # thin gunmetal frame
         boolean(rim_sh, prism('rimcut', [(x * .99, y * .99) for x, y in SH], 'z', -.1, .1, GAP))
         parts.append(bevel_mod(rim_sh, .002))
-        parts.append(sweep('swhubline', [Vector((x * .78, y * .78 + .004, .0245)) for x, y in SH], True, lambda i: .0006, .0006, STITCH, n=6))
+        parts.append(sweep('swhubline', [Vector((x * .78, y * .78 + .004, .0245)) for x, y in SH], True, lambda i: .0006, .0006, STITCH, n=4, sub=0))
         # lower V spoke with a trapezoid window
         lw = prism('swlow', [(-.050, .040), (.050, .040), (.040, BOT + .004), (-.040, BOT + .004)], 'z', -.006, .012, BLACK)
         boolean(lw, prism('lwhole', [(-.020, .090), (.020, .090), (.026, .128), (-.026, .128)], 'z', -.1, .1, GAP))
