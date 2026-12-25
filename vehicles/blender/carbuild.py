@@ -255,7 +255,7 @@ def build(ID, M, OUT, SHOTS, SAMPLES, detail=None):
         for s in (1, -1):
             strip = lambda d: [(xd0, s * (wd(xd0) - .002)), (xd1, s * (wd(xd1) - .002)), (xd1, s * (wd(xd1) - d)), (xd0, s * (wd(xd0) - d))]
             parts += [prism(strip(.030), 'z', zd - .34, zd - .13, LOWER), prism(strip(.022), 'z', zd - .13, zd - .07, INSERT), prism(strip(.034), 'z', zd - .07, zd, UPPER), prism(strip(.085), 'z', zd - .19, zd - .145, LOWER)]
-    bpy.ops.mesh.primitive_torus_add(major_radius=.175, minor_radius=.016, major_segments=28, minor_segments=6, location=(tx0 - .40, HW * .40, dz - .05), rotation=(0, math.radians(66), 0))
+    bpy.ops.mesh.primitive_torus_add(major_radius=.175, minor_radius=.016, major_segments=G('wheel_segs') or 28, minor_segments=6, location=(tx0 - .40, HW * .40, dz - .05), rotation=(0, math.radians(66), 0))
     o = bpy.context.object; o.data.materials.append(CABIN); bpy.ops.object.transform_apply(location=True, rotation=True); parts.append(shade(o, 50))
     parts.append(beam((tx0 - .40, HW * .40 - .17, dz - .05), (tx0 - .40, HW * .40 + .17, dz - .05), .05, .02, CABIN))
     parts.append(plate([(tx0 - .305, dz + .0), (tx0 - .29, dz + .13), (tx0 - .28, dz + .13), (tx0 - .29, dz)], 'y', -.15, .13, LENS, .004, 'screen'))
