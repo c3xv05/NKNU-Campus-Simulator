@@ -21,6 +21,12 @@ const only=process.argv[2],jobs={north:[inW,inS,inR],west:[inN,inS,inR],spiral:[
 const start=[15,56];
 for(const[name,bans]of Object.entries(jobs)){if(only&&only!==name)continue;const q=flood(name==='north'?[39.5,21]:start,base+.2,(x,y,h)=>bans.some(f=>f(x,y))||(name==='north'?false:false)),l=levels(q);if(only)console.log(name,l,q.length);
  if(name==='north')assert.deepEqual(l.filter(f=>f),[1,2,3,4],'north stair reaches 2F–5F: '+l);else assert.deepEqual(l,[0,1,2,3,4],name+' joins all floors: '+l);}
+if(!only||only==='entrance'){   // user 2026-12-25: a railing stood across the covered slope; walk it from the forecourt, every other way in closed
+ const q=flood([75,50],base-1.9,(x,y)=>y<48||x>90||y>90||(x<59&&y<66)),got=(x,y,z)=>q.some(v=>Math.hypot(v[0]*G-x,v[1]*G-y)<.8&&Math.abs(v[2]-base-z)<.2);
+ assert(got(70.9,54.2,-1.2)&&got(66.2,62,-.6)&&got(61.2,70.5,0),'covered slope open from the forecourt to the doors');assert(got(56,79,0),'through the glass doors into the lobby');
+ // The road round the west side is level with 1F (photos).
+ const w=c.roads.find(r=>r.osm===293423736).line,hs=w.filter((p,i)=>i>=w.length-40).map(p=>rimHeight(...p));for(const h of hs)assert(Math.abs(h)<.25,'west road off 1F '+h);
+ if(only)console.log('entrance',q.length,Math.min(...hs),Math.max(...hs));}
 if(!only||only==='all'){
  const q=flood(start,base+.2),cell=new Set(q.map(v=>v[0]+','+v[1]+','+Math.round((v[2]-base)/4.2-.12)));
  const near=(l,f)=>{const[x,y]=D(...l.at),i=Math.round(x/G),j=Math.round(y/G);for(let r=0;r<9;r++)for(let a=-r;a<=r;a++)for(const e of[[a,-r],[a,r],[-r,a],[r,a]])if(cell.has((i+e[0])+','+(j+e[1])+','+f))return true;return false;};
@@ -30,7 +36,7 @@ if(!only||only==='all'){
  assert(!q.some(v=>v[2]>base+4*4.2+1.3),'the roof is not reachable');
  // User 2026-12-24 (photos): the building stands above the forecourt. Steps, covered slope, terrace and both drives join 1F to every level outside.
  const at=(x,y,z,name,d=.25)=>assert(q.some(v=>Math.hypot(v[0]*G-x,v[1]*G-y)<.8&&Math.abs(v[2]-base-z)<d),name);
- at(7.5,28,3.3,'west drive up to the road',.4);at(70.6,54.6,-1.15,'mouth of the covered slope');at(75,50,-2.4,'brick forecourt',.35);at(59.7,27.5,-1.2,'east terrace');at(52,27,0,'plaza');at(57.4,27.5,-.6,'drawn stair between terrace and plaza',.2);at(40,105,-4.2,'B1 yard');at(70,117,-2,'B1 drive',1);
+ at(7.5,28,0,'west drive level with the road',.3);at(70.6,54.6,-1.15,'mouth of the covered slope');at(75,50,-2.4,'brick forecourt',.35);at(59.7,27.5,-1.2,'east terrace');at(52,27,0,'plaza');at(57.4,27.5,-.6,'drawn stair between terrace and plaza',.2);at(40,105,-4.2,'B1 yard');at(70,117,-2,'B1 drive',1);
  // ...and nobody drops off a wall: neighbouring reached cells only differ by a step (guaranteed by the flood), the wells stay empty.
  assert(!q.some(v=>v[2]-base<-4&&(v[0]*G>59&&v[0]*G<75&&v[1]*G>31&&v[1]*G<71||v[0]*G<20&&v[1]*G>31&&v[1]*G<50)),'light wells are not reachable');
  // The road in front stays below 1F and the new ground meets the untouched terrain along its rim.
