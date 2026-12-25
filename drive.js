@@ -726,8 +726,8 @@ function stepTraffic(dt) {
       const needCar = (car.spec.len + t.mesh.userData.len) / 2 + 1.5;
       if (du < 2 && (car.s - t.s) * dir < needCar && (car.s - t.s) * dir > -needCar * 0.5) { t.s -= dir * Math.min(needCar - (car.s - t.s) * dir, 6 * dt + Math.max(0, t.v - Math.abs(car.v) * (car.dir === dir ? 1 : 0)) * dt); t.v = Math.min(t.v, Math.max(car.dir === dir ? Math.abs(car.v) : 0, t.v - 9 * dt)); }
       t.uAt = Math.abs(laneU(t, f));
-      { const g = route.frame(clampS(t.s)); if (dir > 0 || g.opp >= 0.5) { relane(t, g); t.uAt = Math.abs(laneU(t, g)); } else if (f.opp >= 0.5) oncomingLeaves(t, f); }
       trafficOntoExit(t, sPrev, dir);
+      if (!t.gone) { const g = route.frame(clampS(t.s)); if (dir > 0 || g.opp >= 0.5) { relane(t, g); t.uAt = Math.abs(laneU(t, g)); } else if (f.opp >= 0.5) oncomingLeaves(t, f); }
       if (t.mesh.userData.brake) t.mesh.userData.brake.material = (t.v < prevV - 0.05 || (t.v < 0.3 && lim < 1)) ? tBrakeBright : tBrakeDim;
     }
   }

@@ -370,6 +370,8 @@ THREE_MODULE_PATH=<three@0.160.1/build/three.module.js> NODE_PATH=$(npm root -g)
 
 `scripts/drive_gate_link.py`：四條路線共用一條有分隔島的聯絡道，並產生 `routes/yanchao-gate.json`（`drive-gate.js` 繪製）。重建順序：highway → highway-north → surface → surface-n10，再執行該腳本。樹林、寬度與高度為模型近似。
 
+**面埔前溪的橋**（2026-12-25）：聯絡道在離校門約 300–475 m 處過橋，之後才右轉深中路。同一支腳本的 `bridge()` 把橋面與谷底高度寫入四條路線（重複執行結果不變），`build-drive-route.py` 也會呼叫。溪流線與河岸形狀讀自 NLSC 1/5000 地形圖，存於 `yanchao-gate.json` 的 `stream`，由 `drive-terrain.js` 的 `carve` 挖出；`bank()` 與 `carve` 是同一公式。校門附近的地形列較密，否則窄谷會被跳過。測試：`tests/gate-bridge-browser.mjs`。
+
 ## 高雄市文化中心（2026-12-22）
 
 `routes/culture-center.json`（OSM 與 NLSC 2024 正射影像描圖，通行座標系）由 `drive-culture.js` 繪製，掛在路線地標 `w108131874` 上；`inside` 列出的地標屬於主建築，不另外畫。高度與立面為模型近似。園區缺口是同慶路口的西側支線。
@@ -384,6 +386,8 @@ THREE_MODULE_PATH=<three@0.160.1/build/three.module.js> NODE_PATH=$(npm root -g)
 - `ACCEL_LANES`（`drive-network.js`）：仁武上國10的兩條加速車道。長度以正射影像為準，不要縮回固定 72 m 的漸變。
 - `LANE_MERGES`／`HOST_LANES`／`RAMP_PAIRS`（`drive-network.js`，2026-12-23）：鼎金與燕巢由路線本身的匝道匯入國道處。匝道排在主線外側，車道數與長度讀自正射影像；新增匯入點時在這裡加一筆，不要再讓匝道收尖插進主線。
 - `DECEL_LANES`／`LANE_EXITS`（`drive-network.js`，2026-12-25）：出口。前者是仁武的減速車道（虛線起點、實線起點、槽化線尖端與護欄距離），後者是主線車道直接成為匝道的出口（高雄交流道第 5 線、燕巢第 4 線）；座標都讀自正射影像。`flags.exitIn` 讓自動駕駛提早靠右，`route.laneExits` 決定車在分流點之後屬於哪條路。`closeSeams` 補鼎金兩處路面交接。
+- `TWO_LANE_EXITS`（`drive-network.js`，2026-12-25）：雙線出口（鼎金 國10→國1、國1→中正一路）。右側車道早已屬於出口，第二條在旁邊展開，過實線後兩條成為匝道；座標讀自正射影像。
+- 車流（`drive.js`）：國道內側是超車道，`trafficLane`／`passing` 讓它大多空著；`relane` 處理車道數改變，`oncomingLeaves` 讓對向車在路線換手處接到國道本線，不可直接改 `lane` 造成橫移。測試：`tests/drive-smooth-browser.mjs`。
 
 ### 國10下其他路段（2026-12-22）
 
