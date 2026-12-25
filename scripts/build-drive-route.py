@@ -1190,7 +1190,15 @@ REVIEWED_JUNCTIONS = {
                      'slips': [[[-5216.75, 10637.55], [-5239.67, 10644.79], [-5265.53, 10622.68]],
                                [[-5285.26, 10635.59], [-5277.51, 10665.37], [-5301.58, 10683.71]],
                                [[-5181.26, 10655.68], [-5217.22, 10683.79], [-5210.49, 10727.09]],
-                               [[-5234.33, 10735.35], [-5256.36, 10710.71], [-5302.03, 10723.49]]]}],
+                               [[-5234.33, 10735.35], [-5256.36, 10710.71], [-5302.03, 10723.49]]]},
+                    # user 2026-12-25: three wide divided streets that OSRM gives as two streets 16-20 m apart
+                    # (11.9 km: a divided street and a divided diagonal one in one box, right-turn lanes past the corner islands)
+                    {'at': (-4562.2, 8682.4), 'drop': 125.0, 'box': 21.0, 'half': 17.5, 'len': 125, 'rels': [-90.0, 90.0], 'mouth': [34.0, 0.0],
+                     'extra': [{'from': (-4532.66, 8685.07), 'to': (-4491.79, 8663.48), 'half': 15.5, 'len': 125, 'mouth': 22.0}],
+                     'slips': [[[-4497.82, 8563.49], [-4500.92, 8605.67], [-4424.8, 8612.32]],
+                               [[-4533.8, 8764.31], [-4516.4, 8716.76], [-4450.66, 8724.44]]]},
+                    {'at': (-9112.7, 14044.7), 'drop': 30.0, 'box': 22.0, 'half': 14.5, 'len': 90, 'rels': [-79.3, 100.7]},
+                    {'at': (-8853.4, 16850.0), 'drop': 30.0, 'box': 25.0, 'half': [17.5, 12.5], 'len': 90, 'rels': [-65.0, 115.0]}],
 }
 
 
@@ -1199,11 +1207,19 @@ def reviewed_junctions(route_id, junctions, out, s, bearing_at):
         i = min(range(len(out)), key=lambda k: math.hypot(out[k][0] - J['at'][0], out[k][1] - J['at'][1]))
         junctions = [j for j in junctions if abs(j['s'] - s[i]) > J['drop']]
         spec = []
-        for rel in J['rels']:
+        halves = J['half'] if isinstance(J['half'], list) else [J['half']] * len(J['rels'])
+        mouths = J.get('mouth') or [0] * len(J['rels'])   # extra depth of the box before a street's crosswalk
+        for rel, half, mouth in zip(J['rels'], halves, mouths):
             b = math.radians(bearing_at(i) + rel)
-            spec.append({'x': J['at'][0], 'z': J['at'][1], 'dx': round(math.sin(b), 5), 'dz': round(-math.cos(b), 5), 'half': J['half'], 'len': J['len']})
-        junctions.append({'s': round(s[i], 1), 'kind': 'urban', 'legs': J['rels'], 'legSpec': spec, 'size': len(spec) + 2,
-                          'signal': True, 'box': J['box'], 'divided': True, 'slips': [{'pts': q, 'half': 2.75} for q in J['slips']]})
+            spec.append({'x': J['at'][0], 'z': J['at'][1], 'dx': round(math.sin(b), 5), 'dz': round(-math.cos(b), 5), 'half': half, 'len': J['len'], **({'mouth': mouth} if mouth else {})})
+        legs = list(J['rels'])
+        for e in J.get('extra', []):   # a street with its own axis (from -> to, away from the junction)
+            dx, dz = e['to'][0] - e['from'][0], e['to'][1] - e['from'][1]
+            l = math.hypot(dx, dz)
+            spec.append({'x': e['from'][0], 'z': e['from'][1], 'dx': round(dx / l, 5), 'dz': round(dz / l, 5), 'half': e['half'], 'len': e['len'], 'mouth': e['mouth']})
+            legs.append(round((math.degrees(math.atan2(dx, -dz)) - bearing_at(i) + 180) % 360 - 180, 1))
+        junctions.append({'s': round(s[i], 1), 'kind': 'urban', 'legs': legs, 'legSpec': spec, 'size': len(spec) + 2,
+                          'signal': True, 'box': J['box'], 'divided': True, 'slips': [{'pts': q, 'half': 2.75} for q in J.get('slips', [])]})
     return sorted(junctions, key=lambda j: j['s'])
 
 
