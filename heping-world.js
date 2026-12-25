@@ -26,6 +26,7 @@ export function createHepingWorld(data,planSurfaces=[],opts={}){
   if(!inCampus(x,z)&&!opts.outsideOk?.(x,z))return true;
   if(opts.extraBlocked?.(x,z,r))return true;
   if(y>-1.5&&y<2.5){
+   if((data.planters||[]).some(p=>p.center?Math.hypot(x-p.center[0],z-p.center[1])<p.radius+r:ringDistance(x,z,p.ring)<r))return true;   // ring wall and beds round the roundabout
    if(trees.some(t=>Math.hypot(x-t.x,z-t.z)<r+.28))return true;
    if(data.courts.some(c=>c.sport==='swimming'&&ringDistance(x,z,c.ring)<r))return true;
   }

@@ -95,15 +95,15 @@ export const CAMPUSES = {
 };
 export const OTHER = { yanchao: 'heping', heping: 'yanchao' };
 export const SHUTTLE_READER_RADIUS = 4.5;
-// Heping campus roundabout near main gate (center [-95.22, -27.86], road radius ~15.3 m,
+// Heping campus roundabout near main gate (centre and radii: scripts/heping_roundabout.py, asphalt 12.3–19.8 m,
 // entering from main gate along [0.924, -0.383]):
 // - Left half (左半邊, north-northwest rim): card reader on paved walkway for boarding.
 // - Right half (右半邊, south-southeast rim): alighting location on paved walkway.
 export const HEPING_SHUTTLE_STOP = {
-  roundaboutCenter: [-95.22, -27.86],
-  reader: { x: -102.42, z: -45.23, nx: -0.383, nz: -0.924, width: 0.34, depth: 0.3, height: 1.4 },
-  alighting: { x: -88.25, z: -11.04, heading: Math.atan2(-0.383, -0.924) },
-  alightingSign: { x: -86.4, z: -12.6, nx: 0.383, nz: 0.924 },
+  roundaboutCenter: [-93.2, -28.01],
+  reader: { x: -103.25, z: -47.13, nx: -0.383, nz: -0.924, width: 0.34, depth: 0.3, height: 1.4 },
+  alighting: { x: -83.46, z: -9.43, heading: Math.atan2(-0.383, -0.924) },
+  alightingSign: { x: -81.79, z: -9.82, nx: 0.383, nz: 0.924 },
 };
 
 // Signed distance from the gate line (positive = outside the campus) and position along it (0..1).

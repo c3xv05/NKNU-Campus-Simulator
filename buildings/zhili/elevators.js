@@ -125,7 +125,7 @@ function rideOf({surface,frame:f,view,toast,id}){
   if(here.inside){if(floor!==c.floor)lifts.request(c,floor);else if(c.phase!=='moving')lifts.request(c,c.floor);return true;}   // inside: E holds / reopens the doors
   const came=lifts.call(c.bank,floor);if(came.floor!==floor||came.phase==='moving')toast('電梯從 '+lifts.label(came)+' 過來…',1800);return true;
  }
- function key(event){if(!here?.inside||event.repeat)return false;const m=/^(?:Digit|Numpad)([1-8])$/.exec(event.code),label=m?m[1]+'F':event.code==='KeyB'?'B1':null,i=label?lifts.labels.indexOf(label):-1;if(i<0)return false;event.preventDefault();pick(i);return true;}
+ function key(event){if(!here?.inside||event.repeat)return false;const m=/^(?:Digit|Numpad)([0-9])$/.exec(event.code),label=m?(m[1]==='0'?'10':m[1])+'F':event.code==='KeyB'?'B1':null,i=label?lifts.labels.indexOf(label):-1;if(i<0)return false;event.preventDefault();pick(i);return true;}
  // position = the player ({x,y,z}); walking = on foot. Returns the height change when the car has just carried the player.
  function update(dt,position,walking){
   const p=f.toDrawing(position.x,position.z);floor=walking&&surface.contains(position.x,position.z)?floorOf(position.y):-1;

@@ -45,18 +45,34 @@
   - **教育大樓（`179221555`）**：B1–5F 可步行室內（教室／演講廳／研究室／會議室），東／西雙樓梯，北側廁所突出依圖修正朝向行政大樓。
   - **三棟連通空橋與地下通道**：依平面圖於 **2F–4F** 建立封閉採光空橋（行政大樓北端↔圖書館南側、行政大樓南端↔教育大樓北側），**1F** 採柱廊開放穿行並開門相通，**B1** 設地下連通道。
 
+## 2026-12-25 圓環三棟依平面圖重建、圓環與道路依正射影像重畫
+
+使用者要求重新審視佈局與三棟圓環建築；外觀照片使用者有，但指示「先照平面圖做」。本節取代上面 12-03 對三棟室內、穿堂、空橋與圓環的描述。
+
+- **位置**：`source/plan-placement.json`。三棟以空橋互相對齊，再對 2024 正射影像；軸向 −20°。
+- **牆、窗、門**：`scripts/extract-heping-walls.py` 從各棟 `source/floor-*.pdf` 線稿讀出 `walls.json`；房名、器具、修正在 `scripts/heping_plan_notes.py`；`scripts/build-heping-interiors.py` 產生 `interior.json`。圖上沒畫窗就是牆。
+- **行政大樓**：B1–10F、屋突；1–2F 中央穿堂在地面高度，兩側各有台階、西南側有坡道；南北塔的廁所在樓梯半層平台；兩部電梯 B1–10F。
+- **圖書館、教育大樓**：B1–5F；1F 西段穿堂正對圓環步道；圖書館電梯 B1–5F。
+- **空橋**：有牆的室內通道，B1–4F。使用者 2026-12-25：圖書館與行政大樓之間那條兩端的門都是關的。模型把**1F** 那條兩端關閉（`CLOSED_LINKS`），其他樓層是否也關閉待使用者確認。
+- **圓環、大門、道路、步道**：`scripts/heping_roundabout.py`，邊線量自正射影像（柏油半徑 12.3–19.8 m）；花圃高度與植栽是近似。`campus-link.js` 的校車讀卡機、下車點隨圓環移動。
+- **`groundRings`**：建築真正落地的部分；`ring` 是整體外框（地圖用）。穿堂地面要靠前者保留。
+- **模型近似，待照片核對**：層高 3.6 m、1F 高出地面 0.82 m（圖面 5 階）、B1 窗高、外牆材質與顏色。10F 沒有平面圖，由 9F 梯廳與舊房名推得。
+- **沒有做**：行政大樓 B1 樓梯下的廁所（淨高只有約 1.6 m，門畫成關閉）、B1 西側採光井；圖書館 5F 電梯廳的小階差已拉平。圖書館、教育大樓部分房號是暫定。
+- **尚未修正的外圍建築**（與正射影像比對）：芝心樓、蘭苑、涵泳樓偏北 5–8 m；文學大樓偏南約 5 m 且多了兩個南側突出；研究大樓東半應有方形中庭；逸清樓應往西北 5–6 m；部分教職員宿舍已不存在或是獨立小屋；泳池更衣室偏西且太窄；`1562623205` 影像上看不到。
+
 ## 開發
 
 修改各棟 JSON 或來源後：
 
 ```sh
 python scripts/apply-heping-plans.py     # 冪等套用 10 棟官方平面圖外框與高度
+python scripts/extract-heping-walls.py  # 只有平面圖或讀取規則改變時才需要
 python scripts/build-heping-interiors.py # 編譯行政／圖書館／教育三棟可步行室內與連通空橋
 python scripts/build-heping.py           # Shapely 2.1.2
 node tests/heping.mjs
 node tests/heping-interiors.mjs
 python tests/heping-geometry.py
-python tests/heping-browser.py
+python tests/heping-browser.py            # 或 node tests/heping-browser.mjs
 ```
 
 `campus.json`為生成檔。生成器只寫和平資料，不重建燕巢鋪面。`heping-world.js`共用渲染水平高度與通行基準，步行／騎車採小步碰撞；`heping.js`支援 `tiers` 分層退縮量體與中庭挖空地坪，並重用avatar、scooter、開發者登入／紀錄／座標介面。開發者座標與草稿附 `campus: heping`，便於後續定位。主頁切換器為獨立小模組，不導入和平場景或圖資。

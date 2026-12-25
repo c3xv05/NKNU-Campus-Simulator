@@ -58,131 +58,61 @@ def update_building(bid, spec):
     return data
 
 
+def ring_specs():
+    """The three buildings round the roundabout, from their floor plans (scripts/build-heping-interiors.py). Heights: 1F floor .818 m
+    above the ground, storeys 3.6 m (estimates). `groundRings` = what stands on the ground; the 1F-2F passages stay open."""
+    place = json.loads((ROOT / "campuses/heping/source/plan-placement.json").read_text())
+    L1, H = 0.818, 3.6
+    lv = lambda n: round(L1 + H * n, 3)
+    out = {}
+
+    def tier(bid, y0, y1, pts):
+        p = place[bid]
+        return {"y0": y0, "y1": y1, "ring": to_world(pts, p["x"], p["z"], p["deg"]), "floorYs": [lv(i) for i in range(1, 10) if y0 + 1 < lv(i) < y1 - 1]}
+
+    def spec(bid, name, levels, ring, tiers, ground, note):
+        p = place[bid]
+        out[bid] = {"name": name, "levels": levels, "height": max(t["y1"] for t in tiers), "ring": to_world(ring, p["x"], p["z"], p["deg"]), "tiers": tiers,
+                    "groundRings": [to_world(g, p["x"], p["z"], p["deg"]) for g in ground],
+                    "confidence": note + "；平面取自校方各層平面圖線稿，位置依 NLSC 2024 正射影像與三棟空橋對齊；層高 3.6m、1F 高出地面 0.82m（圖面 5 階）及外觀為模型近似", "planSource": PLAN_PAGE}
+
+    adm = "179221556"
+    n_wing = [(-9.6, -20.8), (9.6, -20.8), (9.6, -6.25), (-12.8, -6.25), (-12.8, -11.35), (-9.6, -11.35)]
+    s_wing = [(u, -v) for u, v in reversed(n_wing)]
+    body = [(-9.6, -20.8), (9.6, -20.8), (9.6, 20.8), (-9.6, 20.8), (-9.6, 11.35), (-12.8, 11.35), (-12.8, 6.25), (-9.6, 6.25), (-9.6, -6.25), (-12.8, -6.25), (-12.8, -11.35), (-9.6, -11.35)]
+    n_link, s_link = rect(-1.3, -43.7, 1.3, -20.8), rect(-1.3, 20.8, 1.3, 42.8)
+    spec(adm, "行政大樓", 10, body, [tier(adm, 0.0, lv(2), n_wing), tier(adm, 0.0, lv(2), s_wing), tier(adm, lv(2), lv(9), body), tier(adm, lv(9), lv(10), rect(-12.8, -20.8, 9.6, 20.8)),
+         tier(adm, lv(10), lv(10) + 3.2, rect(-9.6, -11.35, 4.5, -6.25)), tier(adm, lv(10), lv(10) + 3.2, rect(-9.6, 6.25, 4.5, 11.35)), tier(adm, 0.0, lv(4), n_link), tier(adm, 0.0, lv(4), s_link)],
+         [n_wing, s_wing, n_link, s_link], "B1–10F，1–2F 中央穿堂，B1–4F 兩側空橋")
+    bumps = [(-33.75, -28.65), (-19.35, -14.25), (14.25, 19.35), (28.65, 33.75)]
+
+    def comb(u0, u1):
+        pts = [(u0, -6.4), (u1, -6.4)]
+        for a, b in reversed(bumps):
+            if a >= u0 - .01 and b <= u1 + .01:
+                pts += [(b, 6.4), (b, 9.6), (a, 9.6), (a, 6.4)]
+        pts = [p for i, p in enumerate([*pts[:2], *([(u1, 6.4)] if pts[2][0] < u1 - .1 else []), *pts[2:], *([(u0, 6.4)] if pts[-1][0] > u0 + .1 else [])])]
+        clean = []
+        for q in pts:                                             # drop corners that lie on the wing's own end
+            if len(clean) > 1 and abs(clean[-1][0] - clean[-2][0]) < .01 and abs(q[0] - clean[-1][0]) < .01:
+                clean.pop()
+            clean.append(q)
+        while abs(clean[-1][0] - clean[-2][0]) < .01 and abs(clean[0][0] - clean[-1][0]) < .01:
+            clean.pop()
+        return clean
+
+    for bid, name, k in (("179221553", "圖書館", 1), ("179221555", "教育大樓", -1)):
+        side = lambda pts: pts if k > 0 else [(u, -v) for u, v in reversed(pts)]
+        west, east, full = side(comb(-41.6, -28.65)), side(comb(-19.35, 41.6)), side(comb(-41.6, 41.6))
+        spec(bid, name, 5, full, [tier(bid, 0.0, lv(1), west), tier(bid, 0.0, lv(1), east), tier(bid, lv(1), lv(4), full), tier(bid, lv(4), lv(5), side(rect(-41.6, -6.4, 41.6, 9.6)))],
+             [west, east], "B1–5F，1F 西段穿堂正對圓環步道")
+    return out
+
+
 def build_specs():
     specs = {}
 
-    # 1. 行政大樓 (179221556): 10F (10 * 3.6 = 36.0m, 10F wider to west) + R樓屋突 (+3.6m -> 39.6m)
-    # Exact CAD dims: 41.30m (N-S) x 18.12m (E-W), plus two 3.59m stair/toilet projections on west side (10F full 21.71m).
-    admin_cx, admin_cz, admin_deg = -47.8, -45.5, -20.0
-    admin_ring_local = [
-        (-9.06, -20.65),
-        (9.06, -20.65),
-        (9.06, 20.65),
-        (-9.06, 20.65),
-        (-9.06, 11.30),
-        (-12.65, 11.30),
-        (-12.65, 4.90),
-        (-9.06, 4.90),
-        (-9.06, -4.90),
-        (-12.65, -4.90),
-        (-12.65, -11.30),
-        (-9.06, -11.30),
-    ]
-    admin_10f_local = rect(-12.65, -20.65, 9.06, 20.65)
-    admin_pent_n = rect(-5.0, -11.3, 4.5, -6.3)
-    admin_pent_s = rect(-5.0, 6.3, 4.5, 11.3)
-    specs["179221556"] = {
-        "name": "行政大樓",
-        "levels": 10,
-        "height": 39.6,
-        "ring": to_world(admin_ring_local, admin_cx, admin_cz, admin_deg),
-        "tiers": [
-            {
-                "y0": 0.0,
-                "y1": 32.4,
-                "ring": to_world(admin_ring_local, admin_cx, admin_cz, admin_deg),
-                "floorYs": [round(3.6 * i, 2) for i in range(1, 9)],
-            },
-            {
-                "y0": 32.4,
-                "y1": 36.0,
-                "ring": to_world(admin_10f_local, admin_cx, admin_cz, admin_deg),
-                "floorYs": [],
-            },
-            {
-                "y0": 36.0,
-                "y1": 39.6,
-                "ring": to_world(admin_pent_n, admin_cx, admin_cz, admin_deg),
-                "floorYs": [],
-            },
-            {
-                "y0": 36.0,
-                "y1": 39.6,
-                "ring": to_world(admin_pent_s, admin_cx, admin_cz, admin_deg),
-                "floorYs": [],
-            },
-        ],
-        "confidence": "依校方行政大樓 1F–10F（含 109–112 學年新版 2F/5F/6F/7F/9F/10F）與 R 樓平面圖外框與 2024 正射影像定位；層高 3.6m 及外觀為模型近似",
-        "planSource": PLAN_PAGE,
-    }
-
-    # 2. 圖書館 (179221553): 5F (5 * 3.6 = 18.0m)
-    # Exact CAD dims: 83.2m (E-W) x 15.4m (N-S) + south stair/restroom bump-outs (3.6m deep).
-    lib_cx, lib_cz, lib_deg = -86.2, -82.8, -20.0
-    lib_local = [
-        (-41.6, -7.7),
-        (41.6, -7.7),
-        (41.6, 7.7),
-        (33.8, 7.7),
-        (33.8, 11.3),
-        (28.5, 11.3),
-        (28.5, 7.7),
-        (18.0, 7.7),
-        (18.0, 11.3),
-        (12.5, 11.3),
-        (12.5, 7.7),
-        (-13.5, 7.7),
-        (-13.5, 11.3),
-        (-19.0, 11.3),
-        (-19.0, 7.7),
-        (-28.5, 7.7),
-        (-28.5, 11.3),
-        (-33.8, 11.3),
-        (-33.8, 7.7),
-        (-41.6, 7.7),
-    ]
-    specs["179221553"] = {
-        "name": "圖書館",
-        "levels": 5,
-        "height": 18.0,
-        "ring": to_world(lib_local, lib_cx, lib_cz, lib_deg),
-        "confidence": "依校方圖書館 1F–5F 平面圖外框（83.2×15.4m 含南側突出）與 2024 正射影像定位；層高 3.6m 及外觀為模型近似",
-        "planSource": PLAN_PAGE,
-    }
-
-    # 3. 教育大樓 (179221555): 5F (5 * 3.6 = 18.0m)
-    # CAD S=1:250 (A3->A4): ~83.2m (E-W) x 15.4m (N-S) + north (-v, facing Admin) restroom bump-outs.
-    edu_cx, edu_cz, edu_deg = -54.5, 8.2, -20.0
-    edu_local = [
-        (-41.6, -7.7),
-        (-32.5, -7.7),
-        (-32.5, -11.2),
-        (-27.0, -11.2),
-        (-27.0, -7.7),
-        (-20.5, -7.7),
-        (-20.5, -11.2),
-        (-15.0, -11.2),
-        (-15.0, -7.7),
-        (7.5, -7.7),
-        (7.5, -11.2),
-        (13.0, -11.2),
-        (13.0, -7.7),
-        (25.5, -7.7),
-        (25.5, -11.2),
-        (31.5, -11.2),
-        (31.5, -7.7),
-        (41.6, -7.7),
-        (41.6, 7.7),
-        (-41.6, 7.7),
-    ]
-    specs["179221555"] = {
-        "name": "教育大樓",
-        "levels": 5,
-        "height": 18.0,
-        "ring": to_world(edu_local, edu_cx, edu_cz, edu_deg),
-        "confidence": "依校方教育大樓 1F–5F 平面圖外框（83.2×15.4m 含北側廁所突出）與 2024 正射影像定位；層高 3.6m 及外觀為模型近似",
-        "planSource": PLAN_PAGE,
-    }
+    specs.update(ring_specs())
 
     # 4. 文學大樓 (179221946): 5F (5 * 3.6 = 18.0m)
     # Exact CAD dims: 101.4m (E-W) with octagonal wings at east/west ends and south angled projections.

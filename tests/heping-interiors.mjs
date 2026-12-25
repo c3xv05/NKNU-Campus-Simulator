@@ -28,65 +28,55 @@ for(const osm of OSMS){
  }
 }
 
-// 2. Helper to walk straight between two world points in small steps
-function walkPath(pts,startY){
- const p={x:pts[0][0],y:startY,z:pts[0][1]};
- const sup0=world.supportAt(p.x,p.z,p.y);
- assert(sup0!==null,`No support at start (${p.x},${p.y},${p.z})`);
- p.y=sup0;
- for(let i=1;i<pts.length;i++){
-  const dx=pts[i][0]-p.x,dz=pts[i][1]-p.z,dist=Math.hypot(dx,dz);
-  const steps=Math.max(1,Math.ceil(dist/.12));
-  for(let k=0;k<steps;k++){
-   const ok=world.move(p,dx/steps,dz/steps,.28,false);
-   assert(ok,`Blocked at step ${k}/${steps} toward seg ${i}: (${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)})`);
+// 2. Walk everywhere. A flood of small steps starts on the roundabout's walk and must reach every floor and every named room on foot
+// (passages, steps, ramps, both stairs, tower toilets, bridges); room spots are the anchors used by the room search.
+const C=Math.cos(-Math.PI/9),S=Math.sin(-Math.PI/9),toWorld=(u,v)=>[u*C-v*S,u*S+v*C],STEP=.2;   // a 0.9 m door leaves 0.3 m for the walker's centre
+const start=toWorld(-60,-58.4),seen=new Map(),at=(i,j)=>[start[0]+(i*C-j*S)*STEP,start[1]+(i*S+j*C)*STEP];
+const near=(x,z)=>{const u=x*C+z*S,v=-x*S+z*C;return u>-99&&u<-8&&v>-118&&v<0;};
+{
+ const stack=[[0,0,world.supportAt(start[0],start[1],0)]];seen.set('0,0',[stack[0][2]]);
+ while(stack.length){
+  const[i,j,y]=stack.pop();
+  for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]]){
+   const k=(i+a)+','+(j+b),[x,z]=at(i+a,j+b);if(!near(x,z))continue;
+   const h=world.supportAt(x,z,y);if(h===null||Math.abs(h-y)>.75)continue;
+   const levels=seen.get(k);if(levels?.some(q=>Math.abs(q-h)<.12))continue;
+   if(world.blocked(x,z,.28,h,false))continue;
+   levels?levels.push(h):seen.set(k,[h]);stack.push([i+a,j+b,h]);
   }
  }
- return p;
 }
-
-const tf=osm=>{const t=adapter.planInteriors[osm].transform;return(x,y)=>[t.a*x-t.b*y+t.tx,t.b*x+t.a*y+t.tz];};
-const admW=tf(179221556),libW=tf(179221553),eduW=tf(179221555);
-
-// 3. Walk straight through 行政大樓 1F central 穿堂 (west roundabout -> east Vienna Forest)
-const pBreeze=walkPath([admW(-11,0),admW(0,0),admW(11,0)],0.08);
-assert(Math.abs(pBreeze.y)<.2,'Admin 1F breezeway stays at ground level');
-
-// 4. Walk across North Skybridge (行政大樓 -> 圖書館) and South Skybridge (行政大樓 -> 教育大樓) on B1, 2F, 3F, 4F!
-for(const [label,y] of [['B1',-3.52],['2F',3.68],['3F',7.28],['4F',10.88]]){
- // North skybridge: Admin corridor -> North Bridge -> Library south corridor
- const pN=walkPath([admW(0,-15),admW(0,-30),admW(0,-42),libW(23.3,4.5)],y);
- assert(Math.abs(pN.y-y)<.15,`North bridge ${label} height mismatch: ${pN.y} vs ${y}`);
- // South skybridge: Admin corridor -> South Bridge -> Education north corridor
- const pS=walkPath([admW(0,15),admW(0,30),admW(0,42),eduW(24.7,-6.0)],y);
- assert(Math.abs(pS.y-y)<.15,`South bridge ${label} height mismatch: ${pS.y} vs ${y}`);
+const reached=(x,z,y,r=1.3)=>{const dx=x-start[0],dz=z-start[1],i=Math.round((dx*C+dz*S)/STEP),j=Math.round((-dx*S+dz*C)/STEP),n=Math.ceil(r/STEP);
+ for(let a=-n;a<=n;a++)for(let b=-n;b<=n;b++)if(Math.hypot(a,b)*STEP<=r&&seen.get((i+a)+','+(j+b))?.some(q=>Math.abs(q-y)<1.2))return true;return false;};
+// An anchor may lie on a table: then a reached spot within 4 m must see it (no wall, window sill or shut door between).
+const visible=(osm,fl,s)=>{const t=adapter.planInteriors[osm].transform,n=t.a*t.a+t.b*t.b,D=(x,z)=>[(t.a*(x-t.tx)+t.b*(z-t.tz))/n,(-t.b*(x-t.tx)+t.a*(z-t.tz))/n],a=D(...s.anchor),solid=[...fl.walls,...(fl.sills||[]).map(q=>q.rect),...(fl.fireDoors||[])];
+ const dx=s.anchor[0]-start[0],dz=s.anchor[1]-start[1],i=Math.round((dx*C+dz*S)/STEP),j=Math.round((-dx*S+dz*C)/STEP),m=Math.ceil(4/STEP);
+ for(let u=-m;u<=m;u++)for(let v=-m;v<=m;v++){if(!seen.get((i+u)+','+(j+v))?.some(q=>Math.abs(q-fl.level)<1.2))continue;const p=D(...at(i+u,j+v));let ok=true;for(let k=0;k<=40&&ok;k++){const x=p[0]+(a[0]-p[0])*k/40,y=p[1]+(a[1]-p[1])*k/40;if(solid.some(r=>x>=r[0]&&x<=r[2]&&y>=r[1]&&y<=r[3]))ok=false;}if(ok)return true;}
+ return false;};
+const missing=[];
+for(const osm of OSMS)for(const fl of [...adapter.planInteriors[osm].floors,...(adapter.planInteriors[osm].upperFloors||[])])for(const s of fl.spaces||[]){
+ if(s.name!=='1F 空橋（往圖書館）'&&!s.name.endsWith('管道間')&&!visible(osm,fl,s))missing.push(`${osm} ${fl.label} ${s.name}`);
 }
+if(process.env.LIST){console.log(missing.join('\n'));console.log('cells',seen.size);if(process.env.DUMP){const{writeFileSync}=await import('node:fs');writeFileSync(process.env.DUMP,JSON.stringify([...seen].flatMap(([k,l])=>{const[i,j]=k.split(',').map(Number),p=at(i,j);return l.map(y=>[p[0],p[1],y]);})));}}
+assert.deepEqual(missing,[],'every named room is reachable on foot');
 
-// 5. Climb staircases in all 3 buildings!
-// Admin north stair: 1F -> 2F (enter from east corridor x=0, y=-8.0 -> west to landing x=-8.0 -> turn north y=-10.2 -> east to x=0)
-const pAdmUp=walkPath([admW(0,-7.8),admW(-8.0,-7.8),admW(-8.0,-10.0),admW(0,-10.0)],0.08);
-assert(Math.abs(pAdmUp.y-3.68)<.35,`Admin stair 1F->2F failed, y=${pAdmUp.y}`);
+// 3. The passages stay at ground level, and the 1F library bridge is closed at both ends (user 2026-12-25).
+const tf=osm=>{const t=adapter.planInteriors[osm].transform;return(x,y)=>[t.a*x-t.b*y+t.tx,t.b*x+t.a*y+t.tz];},admW=tf(179221556);
+for(const[u,v]of[[-62,-58.4],[-50,-58.4],[-31,-58.4],[-15,-62],[-78,-81],[-81,-90],[-78,-22]]){const[x,z]=toWorld(u,v);assert(reached(x,z,0,.6),`passage / walk at ${u},${v}`);}
+const L1=adapter.planInteriors[179221556].floors.find(f=>f.key==='1F').level;
+{const[x,z]=admW(0,-32);assert(!reached(x,z,L1,.8),'1F library bridge is shut at both ends');const[a,b]=admW(0,32);assert(reached(a,b,L1,.8),'1F education bridge is open');}
+for(const key of ['B1','2F','3F','4F'])for(const v of [-32,32]){const[x,z]=admW(0,v);assert(reached(x,z,adapter.planInteriors[179221556].floors.find(f=>f.key===key).level,.8),`${key} bridge ${v}`);}
 
-// Library west stair: 1F -> 2F (entrance S at y=-1.8: enter south-west x=-32.4, walk north to landing y=-6.8, turn east x=-30.0, walk south to y=-0.5)
-const pLibUp=walkPath([libW(-32.4,-0.5),libW(-32.4,-6.8),libW(-30.0,-6.8),libW(-30.0,-0.5)],0.08);
-assert(Math.abs(pLibUp.y-3.68)<.35,`Library stair 1F->2F failed, y=${pLibUp.y}`);
+// 4. Lifts: 行政大樓 serves B1–10F, 圖書館 B1–5F.
+assert.deepEqual(surfaces[0].elevators.labels,adapter.planInteriors[179221556].floors.map(f=>f.label));assert(surfaces[1].elevators);
 
-// Education west stair: 1F -> 2F (entrance N at y=-4.2: enter north-east x=-28.5, walk south to landing y=1.3, turn west x=-31.0, walk north to y=-5.5)
-const pEduUp=walkPath([eduW(-28.5,-5.5),eduW(-28.5,1.3),eduW(-31.0,1.3),eduW(-31.0,-5.5)],0.08);
-assert(Math.abs(pEduUp.y-3.68)<.35,`Education stair 1F->2F failed, y=${pEduUp.y}`);
-
-// Admin north stair: 9F -> 10F
-const pAdm10=walkPath([admW(0,-7.8),admW(-8.0,-7.8),admW(-8.0,-10.0),admW(0,-10.0)],28.88);
-assert(Math.abs(pAdm10.y-32.48)<.35,`Admin stair 9F->10F failed, y=${pAdm10.y}`);
-
-// 6. Room search index covers all 3 buildings & finds key rooms with valid walkable spots!
+// 5. Room search finds key rooms with walkable spots.
 const rooms=buildRoomIndex(adapter,terrain);
 assert(rooms.length>=170,`Expected >=170 Heping rooms, got ${rooms.length}`);
 for(const q of ['校長室','總務長室','0603','0701','01001','國際會議廳','圖書館 3F','教育 1105','1401']){
  const hits=searchRooms(rooms,q,{x:-48,z:-45});
  assert(hits.length>0,`Room search failed for "${q}"`);
- const spot=roomSpot(hits[0]);
- assert(spot,`No walkable spot for "${q}" (${hits[0].title})`);
+ assert(roomSpot(hits[0]),`No walkable spot for "${q}" (${hits[0].title})`);
 }
 
-console.log(`PASS: Heping 3 roundabout interiors (${rooms.length} searchable rooms, Admin B1–10F), 1F breezeway, B1 & 2F–4F skybridges, staircases, floor containment`);
+console.log(`PASS: Heping 3 roundabout interiors (${rooms.length} searchable rooms, all reached on foot), passages, bridges, lifts, floor containment`);

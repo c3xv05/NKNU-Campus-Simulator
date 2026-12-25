@@ -878,3 +878,7 @@ floor_spaces 在每個空間遮罩做小閉運算（走廊5格、其他3格，0.
 ## 2026-12-23：致理 2F–8F 廁所
 
 見 docs/next-chat.md 同日條目。技術要點：每層 PDF 線稿有數公分偏移，廁所範圍內先清掉各層自己的線稿、只留量定的牆，否則牆會疊厚並蓋住鏡子與牆磚；器具為合併幾何的 InstancedMesh，整棟共用。
+
+## 2026-12-25：和平圓環三棟與圓環
+
+見 docs/next-chat.md 同日條目。技術要點：`constrained_delaunay_triangles` 的座標取到公釐後會出現零面積三角形，`triangleContains` 會把它延長線上的點都算在內，所以 `build-heping.py` 先濾掉；`interior.json` 的 `extraCeilings` 是同一層裡較低的天花（穿堂下方的 B1）；樓梯半層平台下的牆必須用第五個值限高，否則會擋住平台上的門。
