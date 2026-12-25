@@ -8,7 +8,7 @@
 
 import { createZxScreen, createZxEngine, createZxConsole, createZxPassenger, MAX_RPM, speedMax } from './zx-screens.js';
 import { createZxSound } from './zx-sound.js';
-import { createZxMirror } from './zx-mirror.js';
+import { createZxMirrors } from './zx-mirror.js';
 import { finishZxMaterials } from './zx-materials.js';
 
 const KMH = 1 / 3.6;
@@ -130,7 +130,7 @@ export function buildZxMesh(THREE, spec = ZX_SPEC) {
     get soundReady() { return !!state.sound?.ready && state.sound.out.gain.value > 0.05; },
     muteSound() { state.sound?.mute(); },
     // live rear-view mirror, called just before the main render while driving in first person
-    renderMirror(renderer, scene) { return state.mirror ? state.mirror.render(renderer, scene, g) : false; },
+    renderMirror(renderer, scene, enabled = true) { return state.mirror ? state.mirror.render(renderer, scene, g, state.mirrorParts, enabled) : false; },
     setDaylight: day => state.setDaylight?.(day),
     setDoor(tag, open) { state.doors[tag].target = open ? 1 : 0; },
     doorOpen: tag => state.doors[tag].open,
@@ -201,7 +201,6 @@ export function buildZxMesh(THREE, spec = ZX_SPEC) {
       o.material.map = o.material.emissiveMap = state.console.texture;
     });
     state.console?.draw({ roof: state.roof, roofOn: state.roofOn, trip: 0, daylight: 1, rpm: 0 });
-    model.traverse(o => { if (o.isMesh && o.material.name === 'ZX_mirror') state.mirror ??= createZxMirror(THREE, o); });
     for (const name of ['rpm', 'speed']) state.needles[name] = model.getObjectByName('ZX_needle_' + name);
     model.traverse(o => {
       if (!o.isMesh || o.material.name !== 'ZX_screen_pass') return;
@@ -239,6 +238,12 @@ export function buildZxMesh(THREE, spec = ZX_SPEC) {
       d.node = byName('ZX_door_' + tag);
       if (d.node) { d.base = d.node.quaternion.clone(); poseDoor(d); }
     }
+    // the side glasses move with their doors
+    const glasses = {};
+    model.traverse(o => { const m = o.isMesh && /^ZX_mirror(?:_([LR]))?$/.exec(o.material.name); if (m) glasses[m[1] || 'C'] = o; });
+    for (const tag of ['L', 'R']) if (glasses[tag] && state.doors[tag].node) state.doors[tag].node.attach(glasses[tag]);
+    state.mirrorParts = { body: byName('ZX_body'), L: state.doors.L.node, R: state.doors.R.node };
+    state.mirror = createZxMirrors(THREE, glasses);
     model.traverse(o => { if (/^ZX_roof_/.test(o.name) || o.name === 'ZX_tonneau') state.roofParts.push(o); });
     // roof rig: one pivot per moving part, in the model (glTF) frame
     const rigFor = (names, pivotAt) => {
