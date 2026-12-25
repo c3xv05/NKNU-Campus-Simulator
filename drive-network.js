@@ -38,6 +38,15 @@ export const ACCEL_LANES = {
   '155021908-275625586': { route: 'highway-north', tip: [-4498.5, 8012.2], solid: [-4502.5, 7948.3], end: [-4514.1, 7805.6],
     wall: [[-31, 5.6], [0, 5.3], [64, 4.6], [107, 4.0], [152, 3.5], [207, 3.0]] },
 };
+// Deceleration lanes of the 仁武 exits, read the same way (user 2026-12-25): start = where the dashes begin,
+// solid = where they turn into the solid line, tip = start of the chevrons. wall = [m along from solid, m
+// from the freeway's edge line to the parapet].
+export const DECEL_LANES = {
+  '155021905-1674673219': { route: 'highway', start: [-4535, 7831.6], solid: [-4526.2, 7949.9], tip: [-4525.4, 7962.8],
+    wall: [[-119, 3.0], [-77, 4.4], [-47, 4.9], [-17, 5.7], [13, 6.3], [43, 6.8]] },
+  '155021904-1674673207': { route: 'highway-north', start: [-4744.4, 9848.2], solid: [-4712.2, 9680.8], tip: [-4709.5, 9666],
+    wall: [[-170, 3.0], [-110, 3.0], [-80, 3.5], [-50, 4.5], [-10, 5.0], [30, 5.7], [120, 6.8]] },
+};
 const ACCEL_OUT = 64;   // m from the end of the dashes to the middle of the freeway's outer lane
 
 // Where a ramp of our own route joins the freeway (user 2026-12-23, 鼎金 first): lanes and lengths read on
@@ -55,10 +64,34 @@ const HOST_LANES = {
   '28526273-313349652': [[60, -3.6, 3.6, 2, -5.2], [140, -7.2, 3.6, 3, -8.8], [1050, -7.2, 3.6, 3, -8.8], [1350, -9, 1.8, 3, -10.6], [1622, -9, 1.8, 3, -10.6]],
   // northbound 國1 past the exit to 國10: three lanes go on beside the ramp's two
   '625705856-493930831': [[380, -7.2, 3.6, 3, -8.8], [900, -7.2, 3.6, 3, -8.8], [980, -7.2, 7.2, 4, -8.8]],
+  // 國10 and 國1 past the exits our route takes (LANE_EXITS rows below): the lanes that go on
+  '740876920-1674673202': [[3108, -5.4, 5.4, 3, -7], [3112, -5.4, 1.8, 2, -7], [3236, -5.4, 1.8, 2, -7]],
+  '625705853-1090437686': [[0, -5.4, 1.8, 2, -7], [430, -5.4, 1.8, 2, -7], [500, -5.4, 5.4, 3, -7]],
+  '532763833-2222785428': [[680, -7.2, 7.2, 4, -8.8], [684, -7.2, 3.6, 3, -8.8], [820, -7.2, 3.6, 3, -8.8]],
+  '625705850-2222785396': [[0, -7.2, 3.6, 3, -8.8], [120, -3.6, 7.2, 3, -5.2], [1690, -3.6, 7.2, 3, -5.2], [1752, -7.2, 7.2, 4, -8.8]],
   '625705854-453417943': [[60, -5.4, 5.4, 3, -7], [120, -2.3, 4.9, 2, -7], [180, -2.3, 4.9, 2, -7], [322, -5.4, 1.8, 2, -7]],
 };
 // Two ramps that run on side by side (same orthophoto): `strip` becomes the right-hand lane of the route's ramp.
 const RAMP_PAIRS = [{ route: 'highway', strip: '40667632-453417955', solidTo: [-7696.2, 12618.5] }];
+
+// Exits whose lane is a lane of the freeway itself (same orthophoto, user 2026-12-25). 高雄交流道: the fifth
+// lane of 國1 goes on as the left lane of the two-lane ramp, whose right lane opens between `open` and `full`.
+// 燕巢交流道: our own route leaves 國10 (drawn by `host`) in a fourth lane that opens there. solid = end of
+// the dashes: from there the lanes are apart. dash = end of the dashes between the ramp's two lanes.
+export const LANE_EXITS = {
+  kaohsiung: { route: 'highway', ramp: '532763832-2222785428', lanes: 5, open: [-6924.2, 15320.1], full: [-6920.4, 15357.7], solid: [-6919.2, 15370.6], dash: [-6917.2, 15392.4] },
+  yanchao: { route: 'highway-north', host: '277513832-1674673293', open: [-3867.8, 3237.8], full: [-3836.6, 3201.9], solid: [-3776.9, 3148.9] },
+};
+
+// The two freeway-to-freeway / city exits of our route (same orthophoto, user 2026-12-25): the right lane of the
+// freeway is the exit's long before it leaves (short dashes from `dash`), a second one opens beside it between
+// `open` and `full`, and from `solid` on the two are the ramp. hosts = the strips that carry the `main` lanes
+// on, from `take`. follow = strips on the same ramp, which take its height past the nose.
+export const TWO_LANE_EXITS = [
+  { route: 'highway', main: 2, hosts: ['740876920-1674673202', '625705853-1090437686'], dash: [-6564.6, 11322.6], open: [-7133.2, 11616.3], full: [-7173.3, 11634.5], solid: [-7266.6, 11670.2],
+    take: [-7133.2, 11616.3], follow: ['93838305-1090437686', '93838299-1090437786', '625705852-1090437786'] },
+  { route: 'highway', main: 3, hosts: ['532763833-2222785428', '625705850-2222785396'], dash: [-6900.9, 15372.8], open: [-6955.4, 16575.5], full: [-6961.0, 16623.2], solid: [-6973.4, 16730.5], take: [-6886.0, 16016.1], follow: [] },
+];
 
 // Road extents at a frame (whole carriageway, both directions).
 const extent = f => [f.left, f.outer];
@@ -189,6 +222,209 @@ function drawLaneMerges(list) {
   }
 }
 
+function applyLaneExits(roads) {
+  const strip = id => roads.find(r => r.id === 'ix:' + id), out = {};
+  { const m = LANE_EXITS.kaohsiung, R = roads.find(r => r.id === m.route), K = strip(m.ramp);
+    if (R && K) {
+      const cs = R.cs, at = xz => R.indexAt(R.project(...xz, null).s), iSolid = at(m.solid), i5 = iSolid - 50, B5 = cs.ownA[i5] + m.lanes * cs.laneW[i5];
+      R.splitOpp();   // (the other direction keeps its lanes)
+      let i0 = iSolid; while (i0 > i5 && Math.round(R.lanes[i0 - 1] * 100) < m.lanes * 100) i0--;
+      const o5 = cs.outer[i0 - 1] - cs.ownB[i0 - 1];
+      for (let i = i0 - 1; i < iSolid; i++) { R.lanes[i] = m.lanes; cs.ownB[i] = B5; cs.outer[i] = B5 + o5; }
+      for (let i = iSolid; R.lanes[i] > m.lanes - 0.99; i++) { R.lanes[i] = m.lanes - 1; cs.ownB[i] = B5 - cs.laneW[i]; }
+      for (let i = iSolid; i < iSolid + 40; i++) cs.outer[i] += (B5 + o5 - cs.outer[i]) * (1 - smooth01((i - iSolid - 12) / 28));   // paved on under the chevrons
+      R.flags.cut[iSolid - 1] = 1;
+      // the ramp's left lane lies on the fifth lane, its right lane opens beside it
+      const at2 = xz => K.project(...xz, null).s, sOpen = at2(m.open), sFull = at2(m.full), sSolid = at2(m.solid), kc = K.cs, w = 2 * RAMP_LANE;
+      const raw = i => { const p = R.project(K.x[i], K.z[i], null); return B5 - R.cs.laneW[iSolid] - p.u; }, line = [];   // the freeway's new edge line in the ramp's u
+      for (let i = 0; i < K.n && K.s[i] < sSolid + 130; i++) {
+        const e = raw(i), A = Math.max(-w / 2, e), g = smooth01((K.s[i] - sOpen) / (sFull - sOpen));
+        line[i] = e;
+        kc.ownA[i] = A; kc.ownB[i] = A + w; kc.left[i] = A - RAMP_SHOULDER; kc.outer[i] = A + RAMP_LANE + 3 * (1 - g) + (RAMP_LANE + RAMP_SHOULDER) * g; kc.laneW[i] = RAMP_LANE; K.lanes[i] = 2;
+        kc.ownB[i] = Math.min(kc.ownB[i], kc.outer[i] - 0.4);
+      }
+      K.noSeam = true;
+      let a = 0; while (a < line.length - 1 && (kc.ownA[a] - line[a] < 0.05 || K.s[a] < sSolid + 32)) a++;   // (chevrons 32 m on)
+      let b = a; while (b < line.length - 1 && kc.ownA[b] - line[b] < 5) b++;
+      (K.goreFills ||= []).push({ i0: a, i1: b, L: i => line[i] + 0.1, R: i => kc.ownA[i] - 0.1 });
+      const sR = xz => R.project(...xz, null).s;
+      (R.accelDashes ||= []).push({ s0: sR(m.open), s1: sR(m.solid), side: 1 });
+      (R.accelDashes ||= []).push({ s0: sR(m.solid), s1: sR(m.dash), side: 1, u: () => B5 + 0.1 });
+      (R.laneExits ||= []).push({ s: (R.s[iSolid - 1] + R.s[iSolid]) / 2, road: K, from: m.lanes - 1, to: 9, uMin: B5 - cs.laneW[iSolid] });
+      out.kaohsiung = { R, K, iSolid };
+    } }
+  { const m = LANE_EXITS.yanchao, R = roads.find(r => r.id === m.route), H = strip(m.host);
+    if (R && H) {
+      const cs = R.cs, f = R.flags, at = xz => R.indexAt(R.project(...xz, null).s), iOpen = at(m.open), iFull = at(m.full), iSolid = at(m.solid);
+      const iA = R.indexAt(R.project(H.x[0], H.z[0], null).s) + 1, base = {}, h = [];
+      for (const k of ['ownA', 'ownB', 'left', 'outer', 'laneW', 'opp']) base[k] = Float32Array.from(cs[k]);
+      const beside = i => { const p = H.project(R.x[i], R.z[i], null), q = H.frame(p.s); return { s: p.s, A: q.ownA - p.u, B: q.ownB - p.u, L: q.left - p.u, O: q.outer - p.u, n: Math.round(q.lanes) }; };
+      let iEnd = iSolid; for (; iEnd < R.n - 2; iEnd++) { h[iEnd] = beside(iEnd); if (h[iEnd].O < -RAMP_LANE / 2 - RAMP_SHOULDER - 4) break; }
+      for (let i = iA; i < iSolid; i++) h[i] = beside(i);
+      const own = [];
+      for (let i = iSolid; i <= iEnd; i++) own[i] = Math.max(-RAMP_LANE / 2, h[i].B);
+      const u0 = 1.6;
+      for (let i = iA; i <= iEnd; i++) {
+        const q = h[i], g = smooth01((i - iA) / 8);
+        if (i < iSolid) {
+          const a = RAMP_LANE * smooth01((i - iOpen) / (iFull - iOpen));
+          cs.ownA[i] = base.ownA[iA - 1] + (q.A - base.ownA[iA - 1]) * g; cs.laneW[i] = base.laneW[iA - 1] + ((q.B - q.A) / q.n - base.laneW[iA - 1]) * g;
+          cs.ownB[i] = cs.ownA[i] + q.n * cs.laneW[i] + a; R.lanes[i] = q.n + (a > 2.2 ? 1 : 0);
+          cs.outer[i] = cs.ownB[i] + RAMP_SHOULDER + (base.outer[iA - 1] - base.ownB[iA - 1] - RAMP_SHOULDER) * (1 - smooth01((i - iA) / (iFull - iA)));
+          f.exitIn[i] = 1; f.noEdgeR[i] = +(i < iOpen + 4);   // (one edge line until the lane opens)
+        } else { cs.ownA[i] = own[i]; cs.ownB[i] = own[i] + RAMP_LANE; cs.laneW[i] = RAMP_LANE; R.lanes[i] = 1; cs.outer[i] = cs.ownB[i] + RAMP_SHOULDER; }
+        if (q.A < u0 - 0.2 || base.opp[i] < 0.98) { cs.opp[i] = 0; cs.median[i] = 0; }
+        // the driving limit closes in from the median side as the ramp leaves
+        if (cs.opp[i] < 0.5) cs.left[i] = i < iSolid ? q.A - RAMP_SHOULDER : q.A + (own[i] - q.A) * smooth01((i - iSolid) / Math.max(1, iEnd - iSolid)) - RAMP_SHOULDER;
+      }
+      for (let i = iOpen - 112; i < iA; i++) f.exitIn[i] = 1;   // our traffic and the autopilot keep right from here
+      f.cut[iSolid - 1] = 1;
+      let iNose = iSolid; while (iNose < iEnd && h[iNose].O > own[iNose] - RAMP_SHOULDER) iNose++;
+      const level = [];
+      for (let i = iA; i < iNose + 30; i++) { const q = h[i] || beside(i); level.push([i, q.s, i < iNose ? 1 : 1 - smooth01((i - iNose) / 30), R.y[i]]); }
+      let a = iSolid; while (a < iNose && own[a] - h[a].B < 0.05) a++;
+      (R.goreFills ||= []).push({ i0: a, i1: iNose, L: i => (h[i] || h[iEnd]).B + 0.1, R: i => own[Math.min(i, iEnd)] - 0.1 });
+      const sH = xz => H.project(...xz, null).s;
+      (H.accelDashes ||= []).push({ s0: sH(m.open), s1: sH(m.solid), side: 1 });
+      (R.laneExits ||= []).push({ s: (R.s[iSolid - 1] + R.s[iSolid]) / 2, road: H, from: 0, to: h[iSolid - 1].n - 1, uMax: own[iSolid], main: h[iSolid - 1].n });
+      for (const g of [...(H.gores || [])]) if (g.ramp === R) H.gores.splice(H.gores.indexOf(g), 1);
+      out.yanchao = { R, H, h, own, level, iA, iSolid, iNose, iEnd };
+    } }
+  // the right lane is the exit's already, a second one opens beside it (鼎金 國10 → 國1, 國1 → 中正一路)
+  out.two = [];
+  for (const m of TWO_LANE_EXITS) {
+    const R = roads.find(r => r.id === m.route), H = m.hosts.map(strip); if (!R || H.some(q => !q)) continue;
+    const cs = R.cs, f = R.flags, at = xz => R.indexAt(R.project(...xz, null).s), iDash = at(m.dash), iOpen = at(m.open), iFull = at(m.full), iSolid = at(m.solid);
+    R.splitOpp();
+    const base = {}, h = [], own = [], nX = m.main + 1;
+    for (const k of ['ownA', 'ownB', 'left', 'outer', 'laneW', 'opp']) base[k] = Float32Array.from(cs[k]);
+    const beside = i => {
+      let Q, p; for (Q of H) { p = Q.project(R.x[i], R.z[i], null); if (p.s <= Q.length) break; }
+      const q = Q.frame(Math.max(0, Math.min(Q.length, p.s))); return { Q, s: p.s, A: q.ownA - p.u, B: q.ownB - p.u, L: q.left - p.u, O: q.outer - p.u };
+    };
+    // where the strips begin to draw the freeway
+    const iA = at(m.take), PRE = 12;
+    const w = 2 * RAMP_LANE, iLand = iSolid + 48, iFade = (() => { let i = iA; while (i > iDash && R.lanes[i - 1] < nX) i--; return i; })(), iRef = Math.min(iA, iOpen, iFade) - PRE;
+    const lw0 = base.laneW[iRef], sh0 = base.outer[iRef] - base.ownB[iRef], A0 = base.ownA[iRef];
+    const open = i => RAMP_LANE * smooth01((i - iOpen) / (iFull - iOpen));
+    let iEnd = iSolid;
+    for (; iEnd < R.n - 2; iEnd++) { h[iEnd] = beside(iEnd); if (iEnd >= iLand && h[iEnd].O < -w / 2 - RAMP_SHOULDER - 4) break; }
+    for (let i = iA - PRE; i < iSolid; i++) h[i] = beside(i);
+    for (let i = iSolid; i <= iEnd; i++) own[i] = Math.max(h[i].B, h[i].B + (-w / 2 - h[i].B) * smooth01((i - iSolid - 6) / 42));
+    for (let i = iRef; i <= iEnd; i++) {
+      if (i < iSolid) {
+        const g = smooth01((i - iA + PRE) / PRE), a = open(i), q = h[i];   // (our own lines close in on the strip's before it takes over)
+        cs.ownA[i] = A0 + (g ? (q.A - A0) * g : 0); cs.laneW[i] = lw0 + (g ? ((q.B - q.A) / m.main - lw0) * g : 0);
+        cs.ownB[i] = cs.ownA[i] + nX * cs.laneW[i] + a; R.lanes[i] = nX + (a > 2.2 ? 1 : 0);
+        cs.outer[i] = cs.ownB[i] + sh0 + (RAMP_SHOULDER - sh0) * smooth01((i - iA) / 25);
+        if (i >= iA) { cs.opp[i] = 0; cs.median[i] = 0; cs.left[i] = q.A - RAMP_SHOULDER; }
+      } else {
+        cs.ownA[i] = own[i]; cs.ownB[i] = own[i] + w; cs.laneW[i] = RAMP_LANE; R.lanes[i] = 2; cs.outer[i] = cs.ownB[i] + RAMP_SHOULDER; cs.left[i] = own[i] - RAMP_SHOULDER; cs.opp[i] = 0; cs.median[i] = 0;
+      }
+    }
+    for (let i = iSolid - 112; i < iSolid; i++) f.exitIn[i] = m.main;   // (the first lane that leaves)
+    for (let i = iSolid; i < iSolid + 25; i++) f.grow[i] = 2;            // (and there the lanes are counted from the right)
+    f.cut[iSolid - 1] = 1;
+    let iNose = iSolid; while (iNose < iEnd && h[iNose].O > own[iNose] - RAMP_SHOULDER) iNose++;
+    // level with the freeway to the nose, then back to its own height
+    const level = [], BACK = 50, drop = h[iNose].Q.frame(Math.min(h[iNose].Q.length, h[iNose].s)).y - R.y[iNose], back = d => 1 - smooth01(d / BACK);
+    for (let i = iA; i < iNose + BACK; i++) level.push(i < iNose ? { i, Q: h[i].Q, s: h[i].s, y: R.y[i] } : { i, y: R.y[i] + drop * back(i - iNose) });
+    const after = m.follow.map(strip).filter(Boolean).map(S => ({ S, y: Float32Array.from(S.y, (y, i) => { const d = (R.project(S.x[0], S.z[0], null).s + S.s[i] - R.s[iNose]) / R.step; return d < 0 ? NaN : y + drop * back(d); }) }));
+    let a = iSolid; while (a < iNose && own[a] - h[a].B < 0.05) a++;
+    (R.goreFills ||= []).push({ i0: a, i1: iNose, L: i => (h[i] || h[iEnd]).B + 0.1, R: i => own[Math.min(i, iEnd)] - 0.1 });
+    H.forEach((Q, k) => { const sH = i => Q.project(R.x[i], R.z[i], null).s; (Q.accelDashes ||= []).push({ s0: k ? 0 : sH(iA - 1), s1: k < H.length - 1 ? Q.length + 1 : sH(iSolid), side: 1 }); });
+    const lineAt = k => i => cs.ownA[i] + k * cs.laneW[i];
+    (R.accelDashes ||= []).push({ s0: R.s[iDash], s1: R.s[iA], side: 1, u: lineAt(m.main) }, { s0: R.s[iOpen], s1: R.s[iSolid], side: 1, u: lineAt(nX) });
+    (R.ownDashes ||= []).push({ k: m.main, s0: R.s[iDash], s1: R.s[iSolid] }, { k: nX, s0: R.s[iOpen], s1: R.s[iSolid] });
+    (R.laneExits ||= []).push({ s: (R.s[iSolid - 1] + R.s[iSolid]) / 2, road: h[iSolid].Q, from: 0, to: m.main - 1, uMax: own[iSolid], main: m.main });
+    for (const Q of H) for (const g of [...(Q.gores || [])]) if (g.ramp === R) Q.gores.splice(Q.gores.indexOf(g), 1);
+    out.two.push({ R, h, own, level, after, iA, iSolid, iNose, iEnd });
+  }
+  return out;
+}
+
+// Two places at 鼎金 where one road hands its paving to the next (user 2026-12-25).
+function closeSeams(roads) {
+  const hw = roads.find(r => r.id === 'highway'), hn = roads.find(r => r.id === 'highway-north'), strip = id => roads.find(r => r.id === 'ix:' + id);
+  const edge = (R, Q, i, side) => { const p = Q.project(R.x[i], R.z[i], null), k = Q.indexAt(Math.max(0, Math.min(Q.length, p.s))), c = Math.sign(Q.tx[k] * R.tx[i] + Q.tz[k] * R.tz[i]) || 1, a = (Q.drawLeft || Q.cs.left)[k] - p.u, b = (Q.drawOuter || Q.cs.outer)[k] - p.u; return side > 0 ? Math.max(a * c, b * c) : Math.min(a * c, b * c); };
+  // 國1 -> 國10: our ramp is unpaved but not covered by another road for ~40 m: only its bare deck showed.
+  // The freeway holds it as far as its paving goes; the ramp paves the rest.
+  if (hw && hn && hn.drawLeft) {
+    const f = hn.flags; let a = hn.indexAt(6000); while (a < hn.n && !(f.skipSurface[a] && !hn.shadow[a])) a++;
+    if (hn.s[a] < 7200) for (let i = a; i < hn.n; i++) {
+      const e = edge(hn, hw, i, 1);
+      if (hn.trimL[i] || e <= hn.cs.left[i] + 0.3) { hn.drawLeft[i - 1] = hn.cs.left[i - 1]; break; }   // (no wedge where the freeway's paving ends)
+      if (hn.cs.outer[i] <= e + 0.12) { f.skipSurface[i] = 1; hn.shadow[i] = 1; hn.shadowBy[i] = hw.idx; hn.drawLeft[i] = e - 0.2; hn.drawOuter[i] = e; continue; }
+      f.skipSurface[i] = 0; f.sec[i] = 1; hn.drawLeft[i] = e - 0.2; hn.drawOuter[i] = hn.cs.outer[i]; hn.trimL[i] = 1; f.noRailL[i] = 1; f.noRailR[i] = 0;
+    }
+  }
+  // the roads there differ by up to 0.8 m: the ground each of them lays must stay below the others' paving
+  const G = [hn, strip('625705856-493930831')];
+  if (hw && G.every(Boolean)) for (const R of G) for (let i = 0; i < R.n; i++) {
+    const at = hn.project(R.x[i], R.z[i], null).s;
+    if (at < 6300 || at > 6900) continue;
+    for (const Q of [hw, ...G]) {
+      const p = Q.project(R.x[i], R.z[i], null), y = Q.frame(Math.max(0, Math.min(Q.length, p.s))).y;
+      if (Math.abs(p.u) < 32 && Math.abs(y - R.y[i]) < 1.5) R.groundY[i] = Math.min(R.groundY[i], y - 0.05);
+    }
+  }
+  // the northbound strip 118106300 ends 4 m before 國1 paves both directions: 國1 begins one sample earlier
+  const N = strip('118106300-1328999858');
+  if (hw && hw.noOppDraw && N) {
+    const k = hw.indexAt(hw.project(N.x[N.n - 1], N.z[N.n - 1], null).s);
+    for (let i = k; i <= k + 1; i++) { hw.noOppDraw[i] = 0; hw.drawLeft[i] = hw.cs.left[i]; if (hw.trimL) hw.trimL[i] = 0; }
+  }
+  // southbound the same: 國1 hands the northbound side over at 21.03 km, one sample late, not one early
+  if (hw && hw.noOppDraw) {
+    let k = hw.indexAt(hw.project(-6885, 16000, null).s) - 4; const end = k + 12; while (k < end && !hw.noOppDraw[k]) k++;
+    if (k < end) for (let i = k; i <= k + 1; i++) { hw.noOppDraw[i] = 0; hw.drawLeft[i] = hw.cs.left[i]; if (hw.trimL) hw.trimL[i] = 0; }
+  }
+  // the ramp 361134897 goes on as the 12 m strip 816123215: no missing first metres
+  const A = strip('361134897-2204725294'), B = strip('816123215-7205175048');
+  if (A && B && B.drawLeft) for (let i = 0; i < 3 && i < B.n; i++) { B.flags.skipSurface[i] = 0; B.drawLeft[i] = B.cs.left[i]; B.drawOuter[i] = B.cs.outer[i]; B.trimL[i] = B.trimR[i] = 0; }
+}
+
+function drawLaneExits({ kaohsiung: a, yanchao: b, two = [] }) {
+  if (a) { const { R, K } = a;   // the ramp's paving beyond the freeway's, and all of it where they part
+    for (let i = 0; i < K.n; i++) {
+      const p = R.project(K.x[i], K.z[i], null), e = R.frame(p.s).outer - p.u, f = K.flags;
+      if (e < K.cs.left[i] - 2) break;
+      if (K.cs.outer[i] <= e + 0.12) { f.skipSurface[i] = 1; K.drawLeft[i] = e - 0.2; K.drawOuter[i] = e; f.noRailL[i] = f.noRailR[i] = 1; continue; }
+      f.skipSurface[i] = 0; K.drawOuter[i] = K.cs.outer[i]; K.trimR[i] = 0; f.noRailR[i] = 0;
+      if (K.cs.left[i] < e + 0.3) { K.drawLeft[i] = e - 0.2; K.trimL[i] = 1; f.noRailL[i] = 1; const k = R.indexAt(p.s); for (let j = k - 2; j <= k + 2; j++) R.flags.noRailR[j] = 1; }
+      else { K.drawLeft[i] = K.cs.left[i]; K.trimL[i] = 0; }
+    } }
+  const paveBeside = ({ R, h, own, iA, iSolid, iEnd }, host) => { const f = R.flags;
+    for (let i = iA; i <= iEnd; i++) { const H = host(i);
+      f.sec[i] = 1;   // (the host has the dashes)
+      const e = h[i].O, o = R.cs.outer[i], left = (i < iSolid ? h[i].B : own[i]) - RAMP_SHOULDER;
+      if (R.noOppDraw) R.noOppDraw[i] = 1;
+      R.shadow[i] = 0; R.shadowBy[i] = -1; R.trimR[i] = 0; f.noRailR[i] = 0;
+      if (o <= e + 0.12) { f.skipSurface[i] = 1; R.trimL[i] = 1; R.drawLeft[i] = e - 0.2; R.drawOuter[i] = e; f.noRailL[i] = f.noRailR[i] = 1; continue; }
+      f.skipSurface[i] = 0; R.drawOuter[i] = o;
+      if (left < e + 0.3) { R.drawLeft[i] = e - 0.2; R.trimL[i] = 1; f.noRailL[i] = 1; const k = H.indexAt(Math.max(0, Math.min(H.length, h[i].s))); for (let j = Math.max(0, k - 2); j <= k + 2; j++) H.flags.noRailR[j] = 1; }
+      else { R.drawLeft[i] = left; R.trimL[i] = 0; }
+    } };
+  for (const e of two) { const { R, h, level, after, iA } = e;
+    for (const q of level) R.y[q.i] = q.Q ? q.Q.frame(Math.max(0, Math.min(q.Q.length, q.s))).y : q.y;
+    for (const { S, y } of after) for (let i = 0; i < S.n; i++) {
+      if (y[i] === y[i]) { S.y[i] = y[i]; continue; }
+      const p = R.project(S.x[i], S.z[i], null); if (Math.abs(p.u) < 6) S.y[i] = R.frame(p.s).y;   // (before the nose, hidden under ours: our height)
+    }
+    for (let i = iA - 1; i < e.iNose; i++) {   // the strips draw the freeway's lanes from here, whole
+      const { Q, s } = h[i], j = Q.indexAt(Math.max(0, Math.min(Q.length, s)));
+      for (const k of i < iA ? [j] : [j, Math.min(Q.n - 1, j + 1)]) { Q.flags.skipSurface[k] = Q.shadow[k] = 0; Q.shadowBy[k] = -1; Q.drawLeft[k] = Q.cs.left[k]; Q.drawOuter[k] = Q.cs.outer[k]; Q.trimL[k] = Q.trimR[k] = 0; Q.flags.noRailR[k] = 1; }
+    }
+    { const { Q, s } = h[iA - 1], j = Q.indexAt(Math.max(0, s)); for (let k = Math.max(0, j - 12); k < j; k++) Q.flags.skipSurface[k] = 1; Q.placed = 1; }   // (and not before)
+    paveBeside(e, i => h[i].Q);
+  }
+  if (b) { const { R, H, level, iA } = b, f = R.flags;
+    for (const [i, s, k, y0] of level) R.y[i] = y0 + (H.frame(Math.max(0, Math.min(H.length, s))).y - y0) * k;
+    paveBeside(b, () => H);
+    f.skipSurface[iA - 1] = 0; f.sec[iA - 1] = f.noEdgeR[iA - 1] = 1; R.drawLeft[iA - 1] = R.drawLeft[iA]; R.drawOuter[iA - 1] = R.cs.outer[iA - 1]; R.trimL[iA - 1] = 1; R.noOppDraw[iA - 1] = 1;   // (no notch where the host begins)
+  }
+}
+
 export function createNetwork({ routes, interchanges = null, terrain = null, singleRoute = false }) {
   const roads = [];
   for (const r of routes) {
@@ -197,7 +433,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
     roads.push(road);
   }
   const allStrips = [];
-  let laneMergeList = [];
+  let laneMergeList = [], laneExitList = {};
   const hwMain = roads.find(r => r.id === 'highway');
   const extendStripHermite = (src, p0, t0, p1, t1, prepend) => {
     const dist = Math.hypot(p1.x - p0.x, p1.z - p0.z);
@@ -267,10 +503,22 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       }
       st = { ...st, x: [...st.x, ...ex.x], z: [...st.z, ...ex.z], y: [...st.y, ...ex.y], groundY: [...st.groundY, ...ex.groundY] };
     }
+    const decel = !singleRoute && DECEL_LANES[st.id], decelRoute = decel && roads.find(r => r.id === decel.route);
+    let pre = 0;
+    if (decelRoute) {   // the ramp starts where its deceleration lane does (placed below)
+      const Q = decelRoute, a = Q.project(st.x[0], st.z[0], null), s0 = Q.project(...decel.start, null).s, ex = { x: [], z: [], y: [], groundY: [] };
+      pre = Math.max(0, Math.ceil((a.s - s0) / 4));
+      for (let k = 0; k < pre; k++) {
+        const f = Q.frame(s0 + (a.s - s0) * k / pre);
+        ex.x.push(f.x - f.tz * a.u); ex.z.push(f.z + f.tx * a.u); ex.y.push(f.y); ex.groundY.push(f.groundY);
+      }
+      st = { ...st, x: [...ex.x, ...st.x], z: [...ex.z, ...st.z], y: [...ex.y, ...st.y], groundY: [...ex.groundY, ...st.groundY] };
+    }
     const road = createRoute(stripRouteData(st, interchanges.step || 4), { terrain, network: true });
     // a bypass carries the route's own traffic (scooters too); interchange strips cars / buses only
     Object.assign(road, { id: 'ix:' + st.id, strip: st, full: false, idx: roads.length, allows: st.kind === 'bypass' ? ['scooter', 'car', 'bus'] : ['car', 'bus'], oneway: true });
     if (accelRoute) { road.accel = accel; road.rawN = rawN; }
+    if (decelRoute) { road.decel = decel; road.pre = pre; road.rawN = rawN; }
     if (st.kind === 'connector' || st.kind === 'bypass') { road.flags.noRailL.fill(1); road.flags.noRailR.fill(1); road.flags.noPier.fill(1); }
     allStrips.push(road);
     if (!singleRoute) roads.push(road);
@@ -677,6 +925,31 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       if (sg > 0) st.cs.ownB[i] = Math.min(st.cs.ownB[i], st.cs.outer[i] - 0.4);
     }
   }
+  // The other way round for an exit: between the freeway's edge line and the parapet from the first dash
+  // to where the ramp's own line has left the freeway's paving.
+  function placeDecelLane(st, Q) {
+    const A = st.decel, j = st.iLeave, p1 = Q.project(st.x[j], st.z[j], null), f1 = Q.frame(p1.s), sOf = xz => Q.project(...xz, null).s;
+    const sStart = sOf(A.start), sSolid = sOf(A.solid), sTip = sOf(A.tip), c1 = p1.u - f1.ownB;
+    const table = (T, v) => { if (v <= T[0][0]) return T[0][1]; for (let k = 1; k < T.length; k++) if (v <= T[k][0]) return T[k - 1][1] + (T[k][1] - T[k - 1][1]) * (v - T[k - 1][0]) / (T[k][0] - T[k - 1][0]); return T[T.length - 1][1]; };
+    const mid = [[sStart, 1.5], [sSolid, 2.3], [p1.s, c1]];
+    st.decelSpan = { sStart, sSolid, sTip };
+    const limit = st.data.samples.limit = new Array(st.n).fill(st.data.names[0].limit);   // slow down in the lane, not before it
+    for (let i = 0; i <= j; i++) {
+      const s = sStart + (p1.s - sStart) * i / j, f = Q.frame(s), c = table(mid, s), u = f.ownB + c, k = Math.min(1, (j - i) / 6);
+      st.x[i] = f.x - f.tz * u; st.z[i] = f.z + f.tx * u; st.y[i] = f.y;
+      if (s < sSolid) limit[i] = Math.max(limit[i], f.limit);
+      st.cs.outer[i] += (table(A.wall, s - sSolid) - c - st.cs.outer[i]) * k;
+      st.cs.ownB[i] = Math.min(st.cs.ownB[i], st.cs.outer[i] - 0.4);
+    }
+    st.s[0] = 0;
+    for (let i = 1; i < st.n; i++) st.s[i] = st.s[i - 1] + Math.hypot(st.x[i] - st.x[i - 1], st.z[i] - st.z[i - 1]);
+    st.length = st.s[st.n - 1];
+    for (let i = 0; i < st.n; i++) {
+      const a = Math.max(0, i - 1), b = Math.min(st.n - 1, i + 1), dx = st.x[b] - st.x[a], dz = st.z[b] - st.z[a], l = Math.hypot(dx, dz) || 1;
+      st.tx[i] = dx / l; st.tz[i] = dz / l;
+    }
+    indexRoad(st);
+  }
   // 1. Align switchable highway <-> surface ramps (仁武交流道 4 ramps) with smooth cubic elevation,
   //    strictly on the INNER (left) side of 澄觀路 (surface-n10) and clear of the 國10 deck edge.
   const hitsMainU = (x, z, y, tx, tz) => {
@@ -712,15 +985,15 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
 
     const fromQ = st.fromRoute, toQ = st.targetRoute;
     let iLeave = 0, hintF = fromHits[0].s;
-    const maxLeave = Math.floor((st.rawN || st.n) * 0.42);
+    const maxLeave = (st.pre || 0) + Math.floor((st.rawN || st.n) * 0.42);
     for (let i = 0; i <= maxLeave; i++) {
       const p = fromQ.project(st.x[i], st.z[i], hintF); hintF = p.s;
       const fq = fromQ.frame(Math.max(0, Math.min(fromQ.length, p.s)));
       if (onPaved(fq, p.u, 0.5)) iLeave = i;
-      else if (i > 4) break;
+      else if (i > 4 + (st.pre || 0)) break;
     }
     let iJoin = st.n - 1, hintT = toHits[0].s;
-    const minJoin = Math.ceil((st.rawN || st.n) * 0.58);
+    const minJoin = (st.pre || 0) + Math.ceil((st.rawN || st.n) * 0.58);
     for (let i = st.n - 1; i >= minJoin; i--) {
       const p = toQ.project(st.x[i], st.z[i], hintT); hintT = p.s;
       const fq = toQ.frame(Math.max(0, Math.min(toQ.length, p.s)));
@@ -744,6 +1017,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       const t = (i - iLeave) / span, sm = t * t * (3 - 2 * t);
       st.y[i] = Math.max(st.groundY[i], yA + (yB - yA) * sm);
     }
+    if (st.decel) placeDecelLane(st, fromQ);
     if (yB - yA > 1.5) {
       const mergeSpan = Math.min(20, Math.max(10, st.n - 1 - iJoin));
       const shiftEnd = Math.min(st.n - 1, iJoin + mergeSpan);
@@ -1257,6 +1531,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
     };
 
     laneMergeList = applyLaneMerges(roads);
+    laneExitList = applyLaneExits(roads);
 
     // 1. Renwu switchable ramps: un-skip 18 samples (72 m) along the freeway deck to form a real
     //    parallel acceleration/deceleration taper (0 -> 3.4 m), and place physical gore noses cleanly.
@@ -1267,15 +1542,15 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       const hostFrom = st.fromRoute.shadow[st.fromRoute.indexAt(st.fromRoute.project(st.x[st.iLeave], st.z[st.iLeave], null).s)] && hwRef ? hwRef : st.fromRoute;
       const pL0 = hostFrom.project(st.x[st.iLeave], st.z[st.iLeave], null), fL0 = hostFrom.frame(Math.max(0, Math.min(hostFrom.length, pL0.s)));
       if (fL0.island <= 0.6) {
-        const TAP = 18, k0 = Math.max(1, st.iLeave - TAP);
+        const TAP = 18, k0 = st.decelSpan ? 1 : Math.max(1, st.iLeave - TAP);
         for (let i = k0 - 1; i <= Math.min(st.n - 1, st.iLeave + 16); i++) {
-          const p = hostFrom.project(st.x[i], st.z[i], pL0.s), fM = hostFrom.frame(Math.max(0, Math.min(hostFrom.length, p.s)));
+          const p = hostFrom.project(st.x[i], st.z[i], st.decelSpan ? null : pL0.s), fM = hostFrom.frame(Math.max(0, Math.min(hostFrom.length, p.s)));
           if (Math.abs(st.y[i] - fM.y) > 0.85) continue;
           const cosT = st.tx[i] * fM.tx + st.tz[i] * fM.tz;
           if (Math.abs(cosT) < 0.68) continue;
           if (i >= k0 && i <= st.iLeave) st.flags.skipSurface[i] = 0;
           trimSampleAgainst(st, i, hostFrom, fM, p.u, cosT);
-          if (i >= k0 && i <= st.iLeave && !st.flags.skipSurface[i]) {
+          if (!st.decelSpan && i >= k0 && i <= st.iLeave && !st.flags.skipSurface[i]) {
             const t = (i - k0 + 1) / (st.iLeave - k0 + 2), sm = t * t * (3 - 2 * t);
             if (st.trimL[i]) {
               const edgeU = ((p.u >= 0 ? fM.outer : fM.left) - p.u) / cosT;
@@ -1293,6 +1568,12 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
         }
         const iPhys = Math.min(st.n - 1, st.iLeave + 7), pPhys = hostFrom.project(st.x[iPhys], st.z[iPhys], pL0.s);
         for (const g of hostFrom.gores || []) if (g.ramp === st && g.isExit) g.sNose = pPhys.s;
+        if (st.decelSpan) {
+          const at = xz => hostFrom.project(...xz, null).s, s0 = at(st.decel.start), sS = at(st.decel.solid), sT = at(st.decel.tip), side = pL0.u >= 0 ? 1 : -1, fN = hostFrom.frame(pPhys.s);
+          for (const g of hostFrom.gores || []) if (g.ramp === st && g.isExit) { g.len = Math.abs(sT - g.sNose); g.width = Math.max(0.8, Math.abs(pPhys.u) - (side > 0 ? fN.ownB : fN.oppB) - 1.8); g.noDashes = true; }
+          (hostFrom.accelDashes ||= []).push({ s0: Math.min(s0, sS), s1: Math.max(s0, sS), side });
+          for (let i = 1; i <= st.iLeave; i++) { st.shadow[i] = 0; st.shadowBy[i] = -1; }
+        }
       }
       const hostTo = st.targetRoute.shadow[st.targetRoute.indexAt(st.targetRoute.project(st.x[st.iJoin], st.z[st.iJoin], null).s)] && hwRef ? hwRef : st.targetRoute;
       const pJ0 = hostTo.project(st.x[st.iJoin], st.z[st.iJoin], null), fJ0 = hostTo.frame(Math.max(0, Math.min(hostTo.length, pJ0.s)));
@@ -1487,10 +1768,12 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
   // --- the merging ramps of LANE_MERGES beside the freeway they join
   if (!singleRoute) {
     drawLaneMerges(laneMergeList);
+    drawLaneExits(laneExitList);
+    closeSeams(roads);
     for (const id of Object.keys(HOST_LANES)) {   // where such a strip takes over from a route: a little overlap, no gap
       const H = roads.find(r => r.id === 'ix:' + id); if (!H) continue;
       const f = H.flags.skipSurface; let a = 0; while (a < H.n && f[a]) a++;
-      for (let i = Math.max(0, a - 3); a < H.n && i <= a + 1; i++) { f[i] = 0; H.drawLeft[i] = H.cs.left[i]; H.drawOuter[i] = H.cs.outer[i]; H.trimL[i] = H.trimR[i] = 0; }
+      for (let i = Math.max(0, a - (H.placed ? 0 : 3)); a < H.n && i <= a + 1; i++) { f[i] = 0; H.drawLeft[i] = H.cs.left[i]; H.drawOuter[i] = H.cs.outer[i]; H.trimL[i] = H.trimR[i] = 0; }
       // median barrier where the other direction's paving begins (its height can differ by up to a metre)
       H.medianTop = new Float32Array(H.n);
       for (let i = 0; i < H.n; i++) {

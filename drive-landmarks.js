@@ -549,9 +549,10 @@ export function createLandmarkBuilder(THREE, route, mats) {
   }
 
   const culture = route.data?.culture;   // 高雄市文化中心 has its own plan (routes/culture-center.json)
-  return function addLandmarks(chunk, group, ox, oz, rand) {
+  return function* addLandmarks(chunk, group, ox, oz, rand) {   // (in steps: drive-world.js buildSteps)
     const list = byChunk.get(chunk); if (!list) return 0;
     for (const l of list) {
+      yield;
       if (culture?.inside.includes(l.id)) continue;   // a room of the main building
       if (l.view) guideSign(group, l, ox, oz);
       const other = (x, z) => { const h = route.landmarkOnly(x, z, 2, l); return !!h && h.kind !== 'park' && h.area < l.area; };
