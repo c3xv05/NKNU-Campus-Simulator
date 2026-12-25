@@ -99,6 +99,9 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
  if(fin){mats.inner.color.set(fin.wall);mats.inner.emissive.set(fin.wall);mats.inner.emissiveIntensity=.72;mats.innerB1=mats.inner.clone();mats.innerB1.emissiveIntensity=.42;
   // User 2026-12-24: the basement is lit by its own lamps day and night, so its door frames, railings and plant must not fall back on daylight (they went black after dark).
   if(osm===ZHILI_OSM)for(const k of ['frame','steel','trim']){const m=mats[k+'B1']=mats[k].clone();m.emissive.copy(m.color);m.emissiveIntensity=.38;}
+  // User 2026-12-25: the other floors' door / window frames and toilets keep their own colour under the lamps after dark. Day values are unchanged:
+  // the fill (day-night.js nightGlow, dayFill = own colour instead of the warm window glow) only fades in with the night. Set after the B1 clones, which are lit all day.
+  if(osm===ZHILI_OSM)for(const k of ['frame','steel']){const m=mats[k];m.emissive.copy(m.color);m.emissiveIntensity=0;Object.assign(m.userData,{nightGlow:true,dayFill:true,glowStrength:.45});}
   // User 2026-12-23 (1F first, then every floor): the emissive paint plus daylight clipped to pure white. The painted walls of finish.paint floors are
   // unlit like the ceiling panels (outdoor sun never reaches them): a matt off-white with a fine, faint roller texture, no baked light.
   if(fin.paint){const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,256,256);
@@ -254,7 +257,7 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
  const buriedWindows=[BIO_A_OSM,BIO_B_OSM].includes(osm);
  function buriedWindow(w,y,fl){if(!buriedWindows)return false;const [nx,ny]=w.normal,m=[(w.a[0]+w.b[0])/2,(w.a[1]+w.b[1])/2],sg=ringDistance(m[0]+nx*.6,m[1]+ny*.6,fl.outline)>0?1:-1;
   return Math.max(...[w.a,m,w.b].map(p=>{const [wx,wz]=f.toWorld(p[0]+nx*.6*sg,p[1]+ny*.6*sg);return terrain.height(wx,wz);}))>y+w.sill-.05;}
- let shell=null;const toilets=data.floors.some(fl=>fl.toilets)?createToilets(THREE,{group,props,frame:f}):null;
+ let shell=null;const toilets=data.floors.some(fl=>fl.toilets)?createToilets(THREE,{group,props,frame:f,night:osm===ZHILI_OSM?.45:0}):null;
  for(const fl of [...data.floors,...(data.upperFloors||[])]){const y=base+fl.level,fh=fl.height??H;dimWalls=Boolean(mats.innerB1&&osm===ZHILI_OSM&&fl.garageTriangles);paintWalls=Boolean(mats.paintWall&&fin.paint.floors.includes(fl.label));paintFloor=fl.label;wallPieces=fl.walls;skirtCuts=fl.skirtCuts||[];voids=osm===ZHILI_OSM?(fl.slab||[]).flatMap(p=>p.slice(1)):[];openings=[...(fl.windows||[]).filter(w=>!w.inner).map(w=>[Math.min(w.a[0],w.b[0]),Math.min(w.a[1],w.b[1]),Math.max(w.a[0],w.b[0]),Math.max(w.a[1],w.b[1])]),...fl.exits.flatMap(e=>e.rect)];
   const s=fl.slabTriangles.length?slab(fl.slabTriangles,y,y-SLAB,'floor',key+'-floor-'+fl.label+(fl.hall?'-hall':'')):null;shell??=s;
   if(fin&&fl.garageTriangles){surface(fl.garageTriangles,y+.004,surf.garage,4,key+'-garage-'+fl.label);for(const r of fl.stallLines||[])rectBox(r,y+.004,y+.014,'paint');if(fl.laneTriangles?.length)surface(fl.laneTriangles,y+.012,mats.paint,1,key+'-lanes-'+fl.label);
