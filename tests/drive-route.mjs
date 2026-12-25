@@ -549,6 +549,20 @@ for(const [id,s1] of [['ix:155021906-759519562',13070],['ix:155021908-275625586'
   const js=net.byId['surface-n10'].junctions.filter(j=>j.s>13990&&j.s<14150);
   assert(js.length===1&&js[0].legsGeo.length===2&&js[0].slipsGeo.length===4&&js[0].signal,'14.1 km junction '+js.map(j=>j.s));
 }
+// three more wide divided streets that OSRM gave as two streets side by side (user 2026-12-25): one box each;
+// at 11.9 km a divided diagonal street and two right-turn lanes belong to the same box
+{
+  const r=net.byId['surface-n10'];
+  for(const [s0,s1,legs,slips] of [[11760,12020,3,2],[20540,20640,2,0],[23530,23620,2,0]]){
+    const js=r.junctions.filter(j=>j.s>s0&&j.s<s1);
+    assert(js.length===1&&js[0].signal&&js[0].divided&&js[0].legsGeo.length===legs&&js[0].slipsGeo.length===slips,'one junction at '+s0+': '+js.map(j=>j.s));
+    for(const g of js[0].legsGeo)assert(g.crossHalf>=12,'narrow street at '+s0);
+  }
+  // station entrances stand beside the roads, never on one (捷運文化中心站 stood across 中正一路)
+  for(const id of Object.keys(net.byId))for(const l of net.byId[id].landmarks||[])if(l.kind==='station'&&!l.foreign){
+    assert(net.byId[id].clearance(...l.at)>3,id+' '+l.name+' stands on a road');
+  }
+}
 // 國10 stands on columns above 國10下 (user 2026-12-22): on the planted island or beside the road, never on a lane or in a junction
 {
   const hw=net.byId.highway,nr=net.byId['surface-n10'],at=[];
