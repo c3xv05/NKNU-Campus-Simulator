@@ -437,8 +437,9 @@ function topSpeed() { return car.spec.scooter ? SCOOTER_TOP : car.spec.bus ? BUS
 // the lanes inside it serve the ramps and turns.
 const preferredLane = (lanes, f = null) => car.spec && car.spec.scooter ? lanes.length - 1 : f && f.cw ? Math.max(0, lanes.length - 2) : 0;
 // Lane index after the number of lanes changes: at 仁武 lanes open and close on the inner side, and where
-// a ramp joins (f.grow, drive-network.js LANE_MERGES) the freeway's lanes are on the inner side of ours.
-const shiftLane = (lane, from, to, f) => Math.max(0, Math.min(to - 1, f.cw || (f.grow && to > from) ? lane + to - from : lane));
+// a ramp joins (f.grow, drive-network.js LANE_MERGES) the freeway's lanes are on the inner side of ours
+// (f.grow 2: our lanes leave a freeway whose lanes stay on the inner side, TWO_LANE_EXITS).
+const shiftLane = (lane, from, to, f) => Math.max(0, Math.min(to - 1, f.cw || (f.grow && to > from) || f.grow === 2 ? lane + to - from : lane));
 
 // ---------------------------------------------------------------------------------------------
 // Traffic signals (urban junctions; the phase is shared by both directions of our road)
@@ -531,10 +532,11 @@ function trafficOntoExit(t, sBefore, dir) {
   t.gone = true;
   rampTraffic.push({ mesh: t.mesh, road: e.road, s: Math.max(0, q.s), u: q.u, keepU: true, v: t.v, kind: 'through' });
 }
-// The car driven by hand (or its autopilot) in a lane that has become the ramp's goes on along the ramp.
+// The car driven by hand (or its autopilot) in a lane that has become the ramp's goes on
+// along the ramp; in a freeway lane beside our own ramp (uMax) it goes on along the freeway.
 function exitLaneTransfer(sBefore) {
   if (!route.full || !route.laneExits || car.dir < 0 || car.v <= 0) return false;
-  const e = route.laneExits.find(q => q.uMin && sBefore < q.s && car.s >= q.s && car.u > q.uMin && usable(q.road));
+  const e = route.laneExits.find(q => sBefore < q.s && car.s >= q.s && (car.u > (q.uMin ?? Infinity) || car.u < (q.uMax ?? -Infinity)) && usable(q.road));
   if (!e) return false;
   const p = e.road.project(car.x, car.z, null);
   setRoad(e.road, p.s, p.u, 1);
@@ -1343,7 +1345,8 @@ function step(realDt) {
       car.laneCw = f.cw; car.laneN = lanes.length; car.laneRoad = route;
       car.lane = Math.min(car.lane, lanes.length - 1);
       // our route leaves in the lane that opens on the right (燕巢交流道): one lane at a time toward it
-      if (f.exitIn && car.dir > 0 && car.lane < lanes.length - 1 && now() - (car.exitLaneAt || 0) > 500) { car.lane++; car.exitLaneAt = now(); car.overtook = false; }
+      // (鼎金, 中正一路: to the first of the lanes that leave)
+      if (f.exitIn && car.dir > 0 && car.lane < (f.exitIn > 1 ? f.exitIn : lanes.length - 1) && now() - (car.exitLaneAt || 0) > 500) { car.lane++; car.exitLaneAt = now(); car.overtook = false; }
       const rainCap = weather === 'rain' ? 0.88 : 1.0;
       const target = Math.min(f.limit * KMH * rainCap, curveLimit(car.s, 70, car.dir), signalLimit(frontBefore, car.v, car.dir), topSpeed());
       if (st === 0 && !(f.exitIn && car.dir > 0)) tryAutopilotOvertake(f, lanes, target);

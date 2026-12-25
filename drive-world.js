@@ -437,9 +437,9 @@ export function createRoute(data, { terrain = null, network = false } = {}) {
   // Nearest route position (s along, u lateral, + = right) of a free point; `hint` is a nearby s
   // (searched ±100 m), or null for a whole-route search. Beyond either end the end segment is
   // extended, so s can be slightly < 0 or > length near the campus gates.
-  function project(px, pz, hint = null) {
+  function project(px, pz, hint = null, span = 25) {
     let a = 0, b = n - 2;
-    if (hint !== null) { const c = indexAt(hint); a = Math.max(0, c - 25); b = Math.min(n - 2, c + 25); }
+    if (hint !== null) { const c = indexAt(hint); a = Math.max(0, c - span); b = Math.min(n - 2, c + span); }
     let best = Infinity, out = { s: 0, u: 0, i: 0 };
     for (let i = a; i <= b; i++) {
       const dx = x[i + 1] - x[i], dz = z[i + 1] - z[i], L2 = dx * dx + dz * dz || 1;
@@ -808,8 +808,9 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
   for (let k = 1; k < 6; k++) {
     const has = i => Math.round(r.lanes[i]) > k, atSep = i => hasSep(i) && k === cs.fast[i];
     const solid = i => (r.solidLanes || []).some(q => q.k === k && r.s[i] >= q.s0 && r.s[i] < q.s1);
+    const apart = i => (r.ownDashes || []).some(q => q.k === k && r.s[i] >= q.s0 && r.s[i] < q.s1);   // (short dashes: accelDashes)
     if (r.solidLanes) line(B.white, i => laneLine(i, k), false, i => !has(i) || !solid(i) || f.cut[i]);
-    line(B.white, i => laneLine(i, k), true, i => !has(i) || solid(i) || f.cut[i] || zone(i) || inBox(i) || atSep(i) || laneLine(i, k) < dL[i] + 0.7 || laneLine(i, k) > dO[i] - 0.7);
+    line(B.white, i => laneLine(i, k), true, i => !has(i) || solid(i) || apart(i) || f.cut[i] || zone(i) || inBox(i) || atSep(i) || laneLine(i, k) < dL[i] + 0.7 || laneLine(i, k) > dO[i] - 0.7);
     line(B.white, i => -laneLine(i, k), true, i => Math.round(r.lanesOpp[i]) <= k || zone(i) || !twoWay(i) || inBox(i) || atSep(i) || -laneLine(i, k) < dL[i] + 0.7);
   }
   // Switchable ramp markings: directional forward arrows & deceleration transverse stripes (台灣國道匝道標線)
@@ -1819,7 +1820,8 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
     // the Yanchao gate is the campus page's own forecourt and 警衛室 (drive-gate.js, user 2026-12-22)
     const addGate = (sAt, label, dir) => {
       if (label !== '燕巢校區' || !route.data.yanchaoGate) return addCampusGate(sAt, label, dir);
-      const groundAt = (x, z) => { const p = route.project(x, z, sAt), i = route.indexAt(p.s); return z < 1 && route.terrain ? route.terrain.heightAt(x, z) : route.groundAtU(i, p.u); };
+      // (the forest reaches 440 m from the gate: search the road that far, or its trees hang at the gate's height)
+      const groundAt = (x, z) => { const p = route.project(x, z, sAt, 170), i = route.indexAt(p.s); return z < 1 && route.terrain ? route.terrain.heightAt(x, z) : route.groundAtU(i, p.u); };
       addYanchaoGate(THREE, group, route.data.yanchaoGate, { ox, oz, groundAt, clear: route.clearance, sign: textSign(THREE, ['國立高雄師範大學', label], { bg: '#4e6b5c', fg: '#f4f1ea', width: 640 }), route, fromEnd: dir > 0 });
     };
     if (i0 === 0 && !sh[0]) addGate(1, startCampus, -1);
