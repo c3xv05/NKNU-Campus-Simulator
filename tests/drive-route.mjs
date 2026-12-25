@@ -567,4 +567,32 @@ for(const [id,s1] of [['ix:155021906-759519562',13070],['ix:155021908-275625586'
   assert(at.length>220,'國10 columns above 國10下: '+at.length);
   for(let k=1;k<at.length;k++)if(at[k]<11300||at[k-1]>12650)assert(at[k]-at[k-1]<110,`國10 without columns ${at[k-1].toFixed(0)}-${at[k].toFixed(0)}`);
 }
+// Ramps of our own routes onto the freeway at 鼎金 and 燕巢 (user 2026-12-23): the ramp lies beside the
+// freeway's lanes, the paving never steps, and the lanes last as long as on the orthophoto.
+{
+  const {createNetwork,ROUTE_ORDER,LANE_MERGES}=await import('../drive-network.js'),{createTerrain}=await import('../drive-terrain.js');
+  const J=p=>JSON.parse(readFileSync(new URL('../'+p,import.meta.url)));
+  const net=createNetwork({routes:ROUTE_ORDER.map(id=>({id,data:J(`routes/${id}/route.json`),info:ROUTES[id]})),interchanges:J('routes/interchanges.json'),terrain:createTerrain(J('routes/terrain.json'))});
+  const strip=id=>net.roads.find(r=>r.id==='ix:'+id);
+  assert(LANE_MERGES.length===3,'three merges');
+  for(const m of LANE_MERGES){
+    const R=net.byId[m.route],H=strip(m.host),D=m.down&&strip(m.down),name=m.route+' '+m.host;
+    const at=xz=>R.indexAt(R.project(...xz,null).s),iSolid=at(m.solid),iTip=at(m.tip),iEnd=m.end?at(m.end):R.indexAt(R.project(H.x[H.n-1],H.z[H.n-1],null).s);
+    // paving edge of what is drawn beyond the freeway, in the route's u
+    const right=i=>{let e=R.flags.skipSurface[i]?-99:R.drawOuter[i];for(const Q of [H,D]){if(!Q)continue;const p=Q.project(R.x[i],R.z[i],null);if(p.s<=0||p.s>=Q.length-0.01||Q.flags.skipSurface[p.i])continue;e=Math.max(e,Q.drawOuter[p.i]-p.u);}return e;};
+    for(let i=iTip-20;i<iEnd+4;i++){
+      assert(Math.abs(right(i+1)-right(i))<1.1,`${name}: paving steps at ${R.s[i].toFixed(0)} ${right(i).toFixed(1)} -> ${right(i+1).toFixed(1)}`);
+      const Q=D&&H.project(R.x[i],R.z[i],null).s>=H.length-0.01?D:H,p=Q.project(R.x[i],R.z[i],null),f=Q.frame(p.s);
+      if(i>=iTip&&i<iSolid){
+        assert(Math.round(R.lanes[i])===m.ramp&&R.cs.ownA[i]>f.ownB-p.u-0.05,`${name}: the ramp's lanes on the freeway's at ${R.s[i].toFixed(0)}`);
+        assert(Math.abs(f.y-R.y[i])<0.05,`${name}: ramp and freeway not level at ${R.s[i].toFixed(0)}`);
+      }
+    }
+    // a car keeps its place: the outermost lane before and after the lanes are counted together
+    const o=s=>{const f=R.frame(s);return laneOffsets(f).at(-1);};
+    assert(Math.abs(o(R.s[iSolid])-o(R.s[iSolid-1]))<0.8,name+': the lane jumps where the solid line ends');
+    if(m.end){const w=i=>{const Q=D||H,p=Q.project(R.x[i],R.z[i],null);return R.cs.outer[i]-(Q.frame(p.s).outer-p.u);},iT=at(m.taper);
+      assert(w(iT)>3.3,name+': acceleration lane too narrow where its taper begins');assert(w(iEnd-6)>0.05&&w(iEnd+7)<(D?0.3:2.2),name+': acceleration lane ends elsewhere than on the photo');}
+  }
+}
 console.log('drive-route: ok highway',Math.round(route.length),'m; highway-north',Math.round(nr.length),'m; surface',Math.round(sr.length),'m',sr.signals.length,'signals; surface-n10',Math.round(n10.length),'m',n10.signals.length,'signals');
