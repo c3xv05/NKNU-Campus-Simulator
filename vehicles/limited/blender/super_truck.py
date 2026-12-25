@@ -12,7 +12,8 @@ STEEL = material('paint', 'b4b7b8', .34, .8); STEEL2 = material('seam_bright', '
 GLASS = material('glass', '10171c', .05, .1, 0., alpha=.55); LENS = material('lens', '15181c', .08, .3, 1.); TRIM = material('trim', '1a1c1e', .72)
 BRIGHT = material('bright', 'c4c7ca', .22, 1.); RIM = material('rim', '2c2f33', .4, .6); TIRE = material('tire', '141416', .85); DISC = material('disc', '6f7277', .35, 1.); CAL = material('caliper', '55595e', .4)
 LED = material('led', 'ffffff', .1, emit='f8f5ec', estr=4); TAIL = material('tail', '7a0f0c', .2, emit='e01c12', estr=2.2); PLATE = material('plate', 'e8e8e2', .5)
-SEAT = material('seat', '55565a', .85); CABIN = material('cabin', '26282b', .9)
+SEAT = material('seat', 'b4b2ac', .85); SHELF = material('shelf', '8f8e8a', .85);   # as in the first-person cabin (vehicles/cabin/limited-cabin.js)
+CABIN = material('cabin', '26282b', .9)
 
 # x, sill z, belt z, top z, half widths at sill / belt / top
 SEC = [(HL, .50, 1.00, 1.012, .885, .945, .87), (HL - .20, .40, 1.035, 1.075, .925, .985, .90), (HL - .92, .34, 1.09, 1.25, .960, 1.0, .86), (HL - 2.38, .34, 1.14, 1.79, .965, 1.0, .64),
@@ -63,7 +64,7 @@ def seat(x, y, w):
     parts.append(plate([(x - .37, 1.34), (x - .38, 1.47), (x - .45, 1.46), (x - .44, 1.33)], 'y', y - .12, y + .12, SEAT, .02, 'headrest'))
 for s in (1, -1): seat(.62, s * .42, .26)
 seat(-.30, 0, .70)
-parts.append(plate([(x0 - .10, .74), (x0 - .10, 1.09), (x0 - .52, 1.13), (x0 - .56, 1.07), (x0 - .52, .80)], 'y', -.86, .86, CABIN, .012, 'dash'))
+parts.append(plate([(x0 - .10, .74), (x0 - .10, 1.09), (x0 - .52, 1.13), (x0 - .56, 1.07), (x0 - .52, .80)], 'y', -.86, .86, SHELF, .012, 'dash'))
 parts.append(plate([(x0 - .565, 1.06), (x0 - .55, 1.25), (x0 - .54, 1.25), (x0 - .555, 1.06)], 'y', -.19, .19, LENS, .004, 'screen'))
 o = beam((x0 - .68, .26, 1.14), (x0 - .68, .60, 1.14), .26, .03, CABIN); parts.append(o)
 boolean(body, prism([(1.5, -.88), (1.5, .88), (-.60, .88), (-.60, -.88)], 'z', .60, 1.0, CABIN))
