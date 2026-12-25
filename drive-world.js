@@ -473,7 +473,7 @@ export function createRoute(data, { terrain = null, network = false } = {}) {
     }
     return h + (y[j.i] - groundY[j.i]);
   }
-  const splitOpp = () => { if (lanesOpp === lanes) out.lanesOpp = lanesOpp = Float32Array.from(lanes); };
+  const splitOpp = () => { if (cs.oppB === cs.ownB) cs.oppB = Float32Array.from(cs.ownB); if (lanesOpp === lanes) out.lanesOpp = lanesOpp = Float32Array.from(lanes); };
   const out = { splitOpp, legHeight, cw, lanesOpp, rampLanes, rampLaneAt, data, n, step, shadow, hash, length: s[n - 1], x, z, y, groundY, s, tx, tz, curv, kind, lanes, cs, env: S.env, flags: fl, junctions, signals, ghosts, scooterPaths, overhead, underDeck, underRamp, scooterAt, heightAt, clearance, indexAt, point, groundAtU, terrain, clampU, frame, project };
   // Landmarks (OSM footprints / points; drive-landmarks.js): procedural scenery keeps out of them.
   const lm = indexLandmarks(out);
