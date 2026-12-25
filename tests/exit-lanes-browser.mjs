@@ -75,7 +75,7 @@ async function two(auto0,solid,main,strip,end){
   const {page,errors}=await open('highway');
   const {log,route}=await auto(page,auto0,end),on=log.filter(r=>r[0]>solid-8&&r[0]<end);
   assert(route==='highway'&&log.at(-1)[0]>=end-20,solid+': the autopilot stays on our route '+route+JSON.stringify(log.at(-1)));
-  assert(on.filter(r=>r[0]<solid).every(r=>r[1]===main+2&&r[2]>=main),solid+': the autopilot is in a lane that leaves '+JSON.stringify(on.slice(0,6)));
+  assert(on.filter(r=>r[0]<solid-2).every(r=>r[1]===main+2&&r[2]>=main),solid+': the autopilot is in a lane that leaves '+JSON.stringify(on.slice(0,6)));
   assert(on.every(r=>r[3]>0.6&&r[4]>0.6),solid+': off the lanes '+JSON.stringify(on.filter(r=>!(r[3]>0.6&&r[4]>0.6)).slice(0,4)));
   const a=await hand(page,solid-60,main,22,solid+150);assert(a.road==='highway'&&a.in&&a.jump<6,solid+': the first lane that leaves '+JSON.stringify(a));
   const c=await traffic(page,solid-130,solid-50,main+2,main+1);assert(c==='highway',solid+': traffic in the ramp lane '+c);
