@@ -31,6 +31,7 @@
 ## 2026-12-24（科技大樓抬高、前庭與外觀）
 
 - 使用者以照片指出遊戲中的科技大樓太低，並補上西側、北側照片。1F 抬高 3.4 m（25.73 → 29.13），道路不動；新增紅磚前庭與台階、有頂坡道、B1 高度的玻璃梯塔庭院與車道、開放式圓形坡道塔、綠色遮陽棚、藍色鐵捲門。
+- 2026-12-25 使用者：「周遭地形高程怪怪的。尤其是西邊那條路，然後入口被欄杆擋住了」。道路 293423736 改為約 2% 緩坡升到 1F 後齊平（原本高出 1F 最多 4.8 m）；移除坡口欄杆與兩段台階底部的收邊，補上坡道頂端細縫。測試新增 `technology-interior.mjs entrance`。
 - 步行傳送點改到正門前庭。`index.html` 的 `walkHeight` 多查一次 `technologyGround`。
 - 細節、重建順序、推定值見 `buildings/technology/README.md` 最後一節。
 - 測試：`relocation-window.mjs` 加入科技大樓範圍、`teaching-quarter.mjs` 認得新高度；`jiyuan-interior`、`photo-buildings` 仍與 main 同處失敗。
