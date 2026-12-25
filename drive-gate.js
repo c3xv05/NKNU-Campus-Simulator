@@ -117,6 +117,9 @@ export function addYanchaoGate(THREE, group, gate, { ox, oz, groundAt, clear, si
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); up(g); root.add(new THREE.Mesh(g, M.hatch));
   }
 
+  // 面埔前溪 under the bridge
+  if (gate.stream) strip(gate.stream.line, -gate.stream.width / 2, gate.stream.width / 2, 0.12, new THREE.MeshLambertMaterial({ color: 0x7f9a9c, side: THREE.DoubleSide }));
+
   // the bamboo and broadleaf forest on both sides (seeded, no trees on any pavement)
   let seed = 20261222; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const T = [[], []];
@@ -127,7 +130,11 @@ export function addYanchaoGate(THREE, group, gate, { ox, oz, groundAt, clear, si
     // grass bank between the two roads, open lawn inside the campus north of the gate
     if (pz > 25 && pz < 125 && px > -12 && px < 14) continue;
     if (pz < -52 && px > -5) continue;
-    T[k].push([px, groundAt(px, pz), pz, sc, rnd() * 6]);
+    if (gate.stream && lineDistance(gate.stream.line, px, pz) < 5) continue;
+    // on the lowest ground around the trunk (steep valley banks); none on the bridge's abutments
+    const near = [[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]].map(([dx, dz]) => groundAt(px + dx, pz + dz)), low = Math.min(...near);
+    if (Math.max(...near) - low > 3) continue;
+    T[k].push([px, low, pz, sc, rnd() * 6]);
   }
   const trunk = new THREE.CylinderGeometry(0.16, 0.24, 1, 5), crown = new THREE.IcosahedronGeometry(1, 0), all = [...T[0], ...T[1]];
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0);

@@ -872,7 +872,7 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
       if (noIsland(i) || noIsland(i + 1)) continue;
       const mid = (near(i) + half(i)) / 2;
       if (inst.shrubs && r.s[i] % 7 < r.step) { const [px, pz] = r.point(i, mid); inst.shrubs.push([px - ox, Y[i] + 0.2, pz - oz, r.s[i], 0.8, 0.55, 0.8]); }
-      if (inst.islandTrees && !r.underDeck[i] && r.s[i] % 21 < r.step) { const [px, pz] = r.point(i, mid); inst.islandTrees.push([px - ox, Y[i] + 0.2, pz - oz]); }
+      if (inst.islandTrees && !r.underDeck[i] && !elevated(i) && r.s[i] % 21 < r.step) { const [px, pz] = r.point(i, mid); inst.islandTrees.push([px - ox, Y[i] + 0.2, pz - oz]); }
     }
   }
   // median barrier
@@ -1287,16 +1287,26 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
 
     // --- sloping terrain ribbon following route.groundY (prevents flat ground plane slicing hillsides)
     const ENV_TERRAIN = [[0.27, 0.33, 0.18], [0.30, 0.32, 0.22], [0.33, 0.32, 0.28]];
-    const tOut = [8, 18, 35, 65, 110, 180, 280];
+    // (closer rows beside the stream valley at the Yanchao gate; the row shared with a plain chunk lies on that chunk's lines)
+    const nearValley = i => !!route.data.yanchaoGate?.stream && Math.hypot(route.x[i], route.z[i]) < 900;
+    const wide = [8, 18, 35, 65, 110, 180, 280];
+    const valley = nearValley(i0) && nearValley(i1), tOut = valley ? [8, 13, 18, 24, 30, 35, 42, 50, 57, 65, 75, 86, 98, 110, 126, 143, 160, 180, 280] : wide;
+    const joinsPlain = i => valley && ((i === i0 && i0 > 0 && !nearValley(i0 - CHUNK_SAMPLES)) || (i === i1 && i1 < route.n - 1 && !nearValley(Math.min(route.n - 1, i1 + CHUNK_SAMPLES))));
     let prevRow = null;
     for (let i = i0; i <= i1 && !roadOnly; i = i < i1 ? Math.min(i1, i + 2) : i1 + 1) {
       if (sh[i]) { prevRow = null; continue; }
       const col = ENV_TERRAIN[route.env[i]] || ENV_TERRAIN[0];
       const a = cs.left[i] - cs.sidewalk[i] - 3, b = cs.outer[i] + cs.sidewalk[i] + 3;
       const us = [...tOut.map(d => Math.min(-d, a - d)).reverse(), a, b, ...tOut.map(d => Math.max(d, b + d))];
-      const row = us.map(u => {
-        const [px, pz] = route.point(i, u);
-        return B.terrain.vertex(px - ox, route.groundAtU(i, u) - 0.16, pz - oz, 0, 1, 0, 0, 0, col);
+      const flat = joinsPlain(i) && wide.map(d => [Math.min(-d, a - d), Math.max(d, b + d)]);
+      const row = us.map((u, k) => {
+        let [px, pz] = route.point(i, u), h = route.groundAtU(i, u);
+        const d = flat && (k < tOut.length ? tOut[tOut.length - 1 - k] : k > tOut.length + 1 ? tOut[k - tOut.length - 2] : 0);
+        if (d && !wide.includes(d)) {     // between two points of the plain chunk's row
+          const j = wide.findIndex(w => w > d), sd = k < tOut.length ? 0 : 1, uA = j ? flat[j - 1][sd] : (sd ? b : a), uB = flat[j][sd], f = (u - uA) / (uB - uA || 1);
+          h = route.groundAtU(i, uA) + (route.groundAtU(i, uB) - route.groundAtU(i, uA)) * f;
+        }
+        return B.terrain.vertex(px - ox, h - 0.16, pz - oz, 0, 1, 0, 0, 0, col);
       });
       if (prevRow) {
         for (let k = 0; k < row.length - 1; k++) {
@@ -1585,6 +1595,12 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
             const [hx, hz] = route.point(i, sg * 2.2);
             inst.heads.push([hx - ox, yy + 10.9, hz - oz, Math.atan2(-route.tz[i], route.tx[i]), 1, 1, 1]);
           }
+        }
+      } else if (cs.island[i] > 0.6 && yy - route.groundY[i] > 0.8 && route.kind[i] === 0 && LINK_NAMES.has(route.frame(sv).name.name)) {   // on the island of the bridge before 深中路
+        if (sv % 32 < route.step) {
+          const [px, pz] = route.point(i, 0);
+          inst.poles.push([px - ox, yy + 0.2, pz - oz, 0, 1.3, 8.5, 1.3]);
+          for (const sg of [1, -1]) { const [hx, hz] = route.point(i, sg * 1.9); inst.heads.push([hx - ox, yy + 8.6, hz - oz, Math.atan2(-route.tz[i], route.tx[i]), 1, 1, 1]); }
         }
       } else if (cs.sidewalk[i] > 2 && sv % 36 < route.step && !route.flags.box[i]) {
         for (const sg of [1, -1]) {

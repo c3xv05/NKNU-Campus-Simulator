@@ -9,7 +9,7 @@ now take ONE centre line, the middle of the two OSM ways (routes/source/yanchao-
 
 `python scripts/drive_gate_link.py` writes routes/yanchao-gate.json, what is seen around the gate
 (drive-gate.js): forecourt, 警衛室, barriers and teardrop bed of data/campus.json moved into the drive
-frame, and the old 深中路 beside it from OSM. Widths, forest and heights are model approximations.
+frame, and the old 深中路 beside it from OSM; and the bridge before 深中路 into the four route.json files. Widths, forest and heights are model approximations.
 """
 import json, math
 from pathlib import Path
@@ -98,6 +98,76 @@ def mirror(route_id, points, attrs, length=430.0):
 
 
 
+# --- the bridge over 面埔前溪 before 深中路 (user 2026-12-25: 現實路先過一個橋才右轉) ----------------
+# OSM: both ways are bridge=yes for ~165 m; NLSC orthophoto: one straight deck from the campus side to the
+# junction. The deck keeps the road's own heights at both ends with one even ~2.5 % fall between them. The
+# stream line and the shape of its banks follow the NLSC 1/5000 map (B5000, 5 m contours); the depth
+# (~12 m under the deck) is read from the contours, the rest is a model approximation.
+BRIDGE = (296.0, 476.0)                  # m from the gate
+DECK_A, DECK_B, DECK_C, DECK_D = 268.0, 340.0, 460.0, 496.0   # vertical curves A-B and C-D, straight between
+STREAM = [(260, 290), (230, 323), (194, 345.5), (155, 362), (122, 381.5), (89, 387.5), (47, 399.5), (20, 411.5), (-1, 434), (-17.5, 452), (-17.5, 491), (-11.5, 530)]
+STREAM_BED = 46.0
+BANK = [(0, 0), (3, 0), (10, 1.3), (40, 4.0), (55, 6.5), (70, 10.5), (85, 13.5), (100, 15.5), (140, 26.0)]   # m from the stream: rise above it
+STREAM_FAR = (115.0, 0.12)               # beyond this distance from the bridge the bed rises (the valley is only needed here)
+
+
+def bank(x, z):
+    """Ground of the valley at (x, z): the terrain is cut down to it (drive-terrain.js carve, same formula)."""
+    d = min(math.hypot(q[0] - x, q[1] - z) for q in [_nearest(STREAM, x, z)])
+    k = next((i for i in range(1, len(BANK)) if d <= BANK[i][0]), len(BANK) - 1)
+    (a, ya), (b, yb) = BANK[k - 1], BANK[k]
+    mid = STREAM[4]
+    return STREAM_BED + ya + (yb - ya) * (d - a) / (b - a) + max(0.0, math.hypot(x - mid[0], z - mid[1]) - STREAM_FAR[0]) * STREAM_FAR[1]
+
+
+def bridge(route_id, x, z, y, ground):
+    """Deck and valley heights for a route's samples (lists changed in place); idempotent."""
+    n = len(x)
+    order = range(n - 1, -1, -1) if route_id == 'highway-north' else range(n)
+    s, seq = 0.0, []
+    for k, i in enumerate(order):
+        if k:
+            j = seq[-1][1]
+            s += math.hypot(x[i] - x[j], z[i] - z[j])
+        if s > DECK_D + 12:
+            break
+        seq.append((s, i))
+    at = lambda v: min(range(1, len(seq) - 1), key=lambda k: abs(seq[k][0] - v))
+    a, d = at(DECK_A), at(DECK_D)
+    ya, yd = y[seq[a][1]], y[seq[d][1]]
+    ga = (y[seq[a][1]] - y[seq[a - 1][1]]) / (seq[a][0] - seq[a - 1][0])
+    gd = (y[seq[d + 1][1]] - y[seq[d][1]]) / (seq[d + 1][0] - seq[d][0])
+    sa, sd = seq[a][0], seq[d][0]
+    g = 0.025                            # the even fall; it meets the end at DECK_C through the second curve
+    yc = yd + g * 0.5 * (sd - DECK_C) - gd * 0.5 * (sd - DECK_C)
+    yb = yc + g * (DECK_C - DECK_B)
+    def herm(t, h, p0, m0, p1, m1):
+        return (2*t**3 - 3*t**2 + 1) * p0 + (t**3 - 2*t**2 + t) * h * m0 + (-2*t**3 + 3*t**2) * p1 + (t**3 - t**2) * h * m1
+    for v, i in seq[a + 1:d]:
+        if v < DECK_B:
+            h = DECK_B - sa; yy = herm((v - sa) / h, h, ya, ga, yb, -g)
+        elif v <= DECK_C:
+            yy = yc + g * (DECK_C - v)
+        else:
+            h = sd - DECK_C; yy = herm((v - DECK_C) / h, h, yc, -g, yd, gd)
+        y[i] = round(yy, 3)
+        # the ground: the road's own bank outside the bridge, the valley under it
+        ground[i] = round(min(yy, bank(x[i], z[i])), 3) if BRIDGE[0] <= v <= BRIDGE[1] else y[i]
+    return y, ground
+
+
+def splice_bridge():
+    """Write the bridge into the four routes (only the samples of the bridge change)."""
+    for f in sorted((ROOT / 'routes').glob('*/route.json')):
+        d = json.loads(f.read_text())
+        S = d['samples']
+        before = (list(S['y']), list(S['groundY']))
+        bridge(d['id'], S['x'], S['z'], S['y'], S['groundY'])
+        if before != (S['y'], S['groundY']):
+            f.write_text(json.dumps(d, ensure_ascii=False, separators=(',', ':')) + '\n')
+        print(d['id'], sum(p != q for p, q in zip(before[0], S['y'])), 'deck samples changed')
+
+
 def restore_junctions(old, out, s, fresh):
     if not old:
         return fresh
@@ -144,6 +214,8 @@ def scene():
         'sideRoad': {'name': '深中路', 'width': 8.0, 'line': [[round(v, 2) for v in p] for p in L['side'] if p[1] > 30]},
         # forecourt outside the gate, west of the route's own surface: [z, west edge x] (NLSC 2023 orthophoto)
         'forecourt': [[0.6, -3.4], [8, -3.0], [16, -2.4], [24, -1.6], [31, -0.8], [36, -1.4], [41, -2.2]],
+        'stream': {'name': '面埔前溪', 'line': STREAM, 'bed': STREAM_BED, 'bank': BANK, 'centre': STREAM[4], 'far': STREAM_FAR, 'width': 5.0},
+        'bridge': list(BRIDGE),
         'hatch': [44.0, 78.0],            # m from the gate: painted chevrons before the planted median
     }
     p = ROOT / 'routes/yanchao-gate.json'
@@ -153,3 +225,4 @@ def scene():
 
 if __name__ == '__main__':
     scene()
+    splice_bridge()

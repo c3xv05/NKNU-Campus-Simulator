@@ -123,6 +123,7 @@ if (hepingRes.ok) {
 }
 const culture = cultureRes.ok ? await cultureRes.json() : null;   // 高雄市文化中心 across from the Heping gate (drive-culture.js)
 const yanchaoGate = gateRes.ok ? await gateRes.json() : null;   // what is seen around the Yanchao gate (drive_gate_link.py)
+if (yanchaoGate?.stream) terrain?.carve(yanchaoGate.stream);   // the valley under the bridge before 深中路
 for (const d of routeDataList) { addCampusLandmarks(d, campuses); d.yanchaoGate = yanchaoGate; d.culture = culture; }
 // base map of the 2D maps: Kaohsiung roads, rail, water, districts (fetch-drive-basemap.py, Overture/OSM)
 const basemap = basemapRes.ok ? createBasemap(await basemapRes.json()) : null;
