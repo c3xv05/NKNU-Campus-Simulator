@@ -476,7 +476,30 @@ for s, tag in ((1, 'L'), (-1, 'R')):
         (0.86, [(-.075, -.045), (.085, -.04), (.08, .045), (-.075, .04)]),
         (0.74, [(-.085, -.05), (.095, -.045), (.09, .05), (-.085, .045)]),
         (0.70, [(-.07, -.04), (.08, -.035), (.075, .04), (-.07, .035)])]], [BLACK], sub=2)
-    mglass = prim('plane', 'mglass', CHROME, loc=(0.695, s * (W*1.07), .845), rot=(0, -math.pi/2, 0), scale=(.04, .075, 1))
+    # live side mirror (2026-12-25): the housing ends in a rim turned to the driver; the glass is its own object
+    MS = Vector((.678, s * (W * 1.05 + .025), .845)); RS = Matrix.Rotation(s * .22, 3, 'Z') @ Matrix.Rotation(-.03, 3, 'Y')
+    def rim(w, h, c, x, n=6):
+        out = []
+        for sy, sz, a0 in ((1, 1, 0), (-1, 1, 1), (-1, -1, 2), (1, -1, 3)):
+            for q in range(n + 1):
+                a = (a0 + q / n) * math.pi / 2; out.append((x, sy * (w - c) + c * math.cos(a), sz * (h - c) + c * math.sin(a)))
+        return out
+    bm = bmesh.new()
+    rings = [[bm.verts.new(p) for p in ps] for ps in (
+        [Vector((.722, MS.y + y, MS.z + z)) for _, y, z in rim(.080, .044, .026, 0)],
+        [MS + RS @ Vector(p) for p in rim(.092, .053, .026, .003)], [MS + RS @ Vector(p) for p in rim(.092, .053, .026, -.004)],
+        [MS + RS @ Vector(p) for p in rim(.088, .049, .022, -.006)], [MS + RS @ Vector(p) for p in rim(.0865, .0475, .0205, -.0035)])]
+    for a_, b_ in zip(rings, rings[1:]):
+        for q in range(len(a_)): bm.faces.new((a_[q], a_[(q + 1) % len(a_)], b_[(q + 1) % len(b_)], b_[q]))
+    bm.faces.new(rings[0]); bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    mglass = bm_to_obj('mrim', bm, [BLACK])
+    bm = bmesh.new(); uv = bm.loops.layers.uv.new(); pts = rim(.0865, .0475, .0205, -.0042)
+    f = bm.faces.new([bm.verts.new(MS + RS @ Vector(p)) for p in reversed(pts)])
+    for loop, (_, y, z) in zip(f.loops, reversed(pts)): loop[uv].uv = (.5 - y / .173, .5 + z / .095)
+    bm.normal_update()
+    if f.normal.x > 0: f.normal_flip()
+    bm_to_obj(f'ZX_mirror_glass_{tag}', bm, [principled(f'ZX_mirror_{tag}', '8f999e', .08, 1.0)])
     glow = prim('cube', 'dglow', AMBIENT, loc=(0.2, s * (TUB_W - .040), .706), scale=(.62, .003, .003))
     # inner door details (2026-12-22): pull handle, speaker, window switches, map pocket, stitching
     ys_ = yi - s * .031                                  # face of the leather panel, cabin side
