@@ -574,13 +574,16 @@ for(const [id,s1] of [['ix:155021906-759519562',13070],['ix:155021908-275625586'
     if(cols.length)at.push(p.s);
     for(const u of cols){
       const [x,z]=hw.point(i,u),q=nr.project(x,z,p.s),f=nr.frame(q.s),half=(q.u>=0?f.island:f.islandOpp)/2;
-      const onIsland=Math.abs(q.u)<half-1&&!f.box,beside=q.u>f.outer+1||q.u<f.left-1;
+      const onIsland=Math.abs(q.u)<half-1&&(!f.box||f.rampBox),beside=q.u>f.outer+1||q.u<f.left-1;
       assert(onIsland||beside,`國10 column on 國10下 at ${q.s.toFixed(0)} u ${q.u.toFixed(1)}`);
+      // beside a 仁武 ramp opening the island goes on: clear of the ramp's own lanes (user 2026-12-25)
+      for(const r of net.roads)if(!r.full&&r.kind!=='mainline')for(let k=0;k<r.n;k++)if(r.y[k]<hw.y[i]-1&&Math.hypot(r.x[k]-x,r.z[k]-z)<Math.max(-r.cs.left[k],r.cs.outer[k])+1.5)
+        throw new Error(`國10 column on ramp ${r.id} at ${q.s.toFixed(0)}`);
     }
   }
   at.sort((a,b)=>a-b);
   assert(at.length>220,'國10 columns above 國10下: '+at.length);
-  for(let k=1;k<at.length;k++)if(at[k]<11300||at[k-1]>12650)assert(at[k]-at[k-1]<110,`國10 without columns ${at[k-1].toFixed(0)}-${at[k].toFixed(0)}`);
+  for(let k=1;k<at.length;k++)assert(at[k]-at[k-1]<110,`國10 without columns ${at[k-1].toFixed(0)}-${at[k].toFixed(0)}`);
 }
 // Ramps of our own routes onto the freeway at 鼎金 and 燕巢 (user 2026-12-23): the ramp lies beside the
 // freeway's lanes, the paving never steps, and the lanes last as long as on the orthophoto.

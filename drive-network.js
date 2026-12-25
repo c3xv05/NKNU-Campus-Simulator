@@ -557,9 +557,16 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
     const p = r.project(x, z, r.s[i]);
     return { s: p.s, u: p.u, f: r.frame(Math.max(0, Math.min(r.length, p.s))) };
   }
-  // room for a viaduct column (1.5 m) on a road's planted island, clear of its kerb, junctions and ramp openings
+  // room for a viaduct column (1.5 m) on a road's planted island, clear of its kerb and of junctions; at a
+  // ramp opening the island goes on beside the ramp, whose own strip keeps the column off its lanes (user 2026-12-25)
   const onIsland = (r, f, u) => f.island > 0.6 && Math.abs(u) < islandHalf(f, u) - 1.2 &&
-    [-2, -1, 0, 1, 2].every(k => !r.flags.box[Math.max(0, Math.min(r.n - 1, f.i + k))]);
+    [-2, -1, 0, 1, 2].every(k => { const q = Math.max(0, Math.min(r.n - 1, f.i + k)); return !r.flags.box[q] || r.flags.rampBox[q]; });
+  // at a ramp opening the planted island goes on up to the ramp's inner edge (user 2026-12-25: the 國10
+  // columns stand on grass there, not in the middle of asphalt); drive-world.js draws it from these
+  function cutIsland(r, i, u, half) {
+    if (!r.islandCut) r.islandCut = [new Float32Array(r.n).fill(Infinity), new Float32Array(r.n).fill(Infinity)];
+    const M = r.islandCut[u >= 0 ? 0 : 1]; M[i] = Math.min(M[i], Math.max(0, Math.abs(u) - half - 0.6));
+  }
   const isHighwayId = id => id === 'highway' || id === 'highway-north';
 
   // --- singleRoute mode (Plan B, user 2026-12-12): render only one main route at a time ------
@@ -763,7 +770,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
               for (let k = Math.max(0, qi - 4); k <= Math.min(Q.n - 1, qi + 4); k++) Q.flags.noRailL[k] = 1;
             }
             if (f.island > 0.6 && Math.abs(u) < islandHalf(f, u) + stripHalf + 0.8 && Math.abs(u) > islandHalf(f, u) - 4.5) {
-              for (let k = Math.max(0, qi - 3); k <= Math.min(Q.n - 1, qi + 3); k++) { if (!Q.flags.box[k]) Q.flags.rampBox[k] = 1; Q.flags.box[k] = 1; }
+              for (let k = Math.max(0, qi - 3); k <= Math.min(Q.n - 1, qi + 3); k++) { if (!Q.flags.box[k]) Q.flags.rampBox[k] = 1; Q.flags.box[k] = 1; cutIsland(Q, k, u, stripHalf); }
             }
           }
         }
@@ -1404,7 +1411,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
               for (let m = Math.max(0, qiF - 4); m <= Math.min(Q.n - 1, qiF + 4); m++) Q.flags.noRailL[m] = 1;
             }
             if (f.island > 0.6 && Math.abs(u) < islandHalf(f, u) + stripHalf + 0.8 && Math.abs(u) > islandHalf(f, u) - 4.5) {
-              for (let m = Math.max(0, qiF - 3); m <= Math.min(Q.n - 1, qiF + 3); m++) { if (!Q.flags.box[m]) Q.flags.rampBox[m] = 1; Q.flags.box[m] = 1; }
+              for (let m = Math.max(0, qiF - 3); m <= Math.min(Q.n - 1, qiF + 3); m++) { if (!Q.flags.box[m]) Q.flags.rampBox[m] = 1; Q.flags.box[m] = 1; cutIsland(Q, m, u, stripHalf); }
             }
           }
         } else {

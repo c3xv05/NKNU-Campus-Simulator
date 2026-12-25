@@ -861,10 +861,12 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
   line(B.yellow, () => -0.12, false, i => !twoWay(i) || isFreeway(i) || inBox(i));
 
   // planted median island (divided arterials): raised kerbed strip, open across junctions and bridge ramp mouths
-  const noIsland = i => !hasIsland(i) || f.box[i] || (f.noIsland && f.noIsland[i]) || skipSurf(i) || !!(r.underRamp && r.underRamp[i]);
+  const cutAt = (i, k) => r.islandCut && f.rampBox[i] ? r.islandCut[k][i] : Infinity;   // beside a ramp (drive-network.js cutIsland)
+  const closed = i => f.box[i] && !(f.rampBox[i] && r.islandCut && Math.min(cs.island[i] / 2, cutAt(i, 0)) + Math.min(cs.islandOpp[i] / 2, cutAt(i, 1)) > 3);
+  const noIsland = i => !hasIsland(i) || closed(i) || (f.noIsland && f.noIsland[i]) || skipSurf(i) || !!(r.underRamp && r.underRamp[i]);
   if (cs.island) {
     // (where a one-way stretch begins the far kerb cuts the island: it starts at that kerb)
-    const half = i => cs.island[i] / 2, halfOpp = i => cs.islandOpp[i] / 2, near = i => Math.max(-halfOpp(i), cs.left[i]);
+    const half = i => Math.min(cs.island[i] / 2, cutAt(i, 0)), halfOpp = i => Math.min(cs.islandOpp[i] / 2, cutAt(i, 1)), near = i => Math.max(-halfOpp(i), cs.left[i]);
     ribbon(B.island, r, i0, i1, near, half, 0.2, ox, oz, noIsland);
     wall(B.curb, r, i0, i1, half, i => Y[i], i => Y[i] + 0.2, ox, oz, 1, noIsland);
     wall(B.curb, r, i0, i1, near, i => Y[i], i => Y[i] + 0.2, ox, oz, -1, i => noIsland(i) || cs.left[i] > -halfOpp(i));
