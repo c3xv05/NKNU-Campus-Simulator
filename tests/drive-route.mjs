@@ -54,7 +54,8 @@ assert(Math.abs(Y[0]-GY[0])<0.01&&Math.abs(Y[route.n-1]-GY[route.n-1])<0.01,'end
 assert(GY[0]>85&&GY[0]<96&&GY[route.n-1]>4&&GY[route.n-1]<15,'DEM groundY '+GY[0]+' -> '+GY[route.n-1]);
 assert(GY[0]-route.frame(508).groundY>25,'校區聯絡道 downhill drop '+(GY[0]-route.frame(508).groundY));
 for(let i=0;i<route.n;i++)if(route.kind[i]===0&&route.cs.sidewalk[i]>3.4)assert(Y[i]-GY[i]<0.01,'urban sample elevated at '+i);
-let peakClr=0,peakIdx=0;for(let i=0;i<route.n;i++)if(Y[i]-GY[i]>peakClr){peakClr=Y[i]-GY[i];peakIdx=i;}
+// (the bridge over 面埔前溪 on the link road is guarded by tests/gate-bridge-browser.mjs)
+let peakClr=0,peakIdx=0;for(let i=0;i<route.n;i++)if(route.s[i]>600&&Y[i]-GY[i]>peakClr){peakClr=Y[i]-GY[i];peakIdx=i;}
 const peakName=route.frame(route.s[peakIdx]).name.name;
 assert(peakClr>=5&&peakName==='鼎金系統交流道','flyover peak '+peakClr+' '+peakName);
 // 鼎金 (user 2026-12-21: the ramp from 國10 was drawn twice): the route's ramp takes the heights of the
@@ -128,7 +129,7 @@ assert(sdata.names.every(n=>n.kind==='urban'),'surface route must not use a free
 // Surface bridges (德民新橋) arch smoothly above groundY while all signalized junctions stay at ground level.
 let sMaxGrade=0,sPeakClr=0,sPeakIdx=0;
 for(let i=1;i<sr.n;i++)sMaxGrade=Math.max(sMaxGrade,Math.abs(sr.y[i]-sr.y[i-1])/(sr.s[i]-sr.s[i-1]));
-for(let i=0;i<sr.n;i++)if(sr.y[i]-sr.groundY[i]>sPeakClr){sPeakClr=sr.y[i]-sr.groundY[i];sPeakIdx=i;}
+for(let i=0;i<sr.n;i++)if(sr.s[i]>600&&sr.y[i]-sr.groundY[i]>sPeakClr){sPeakClr=sr.y[i]-sr.groundY[i];sPeakIdx=i;}
 assert(sMaxGrade<=0.13,'surface grade '+sMaxGrade);
 assert(!sr.junctions.some(j=>j.s<500),'surface spurious junction before 深中路');
 // bridge peaks: 德民新橋 (named peak) and the 高楠公路 rail overpass at 楠梓 (OSM bridge layer 1, 528 m; user 2026-12-10)
@@ -162,7 +163,7 @@ assert(ndat.names.every(n=>n.kind==='urban'),'surface-n10 must not use a freeway
 // on the ground except 大中一路 westbound over 鼎金 (OSM layer-2 bridge, user 2026-12-21), which lies
 // inside the one-way stretch (eastbound drives its own bypass strip)
 {const ow=ndat.samples.oneway;assert(ow&&ow.some(v=>v),'surface-n10 one-way stretch');let peak=0;
-  for(let i=0;i<n10.n;i++){const h=n10.y[i]-n10.groundY[i];if(!ow[i])assert(Math.abs(h)<0.01,'surface-n10 raised at '+n10.s[i]);else{peak=Math.max(peak,h);assert(['澄觀路','大中一路'].includes(n10.frame(n10.s[i]).name.name),'surface-n10 one-way off 大中一路 at '+n10.s[i]);}}
+  for(let i=0;i<n10.n;i++){const h=n10.y[i]-n10.groundY[i];if(n10.s[i]<480)continue;/* the link's bridge */if(!ow[i])assert(Math.abs(h)<0.01,'surface-n10 raised at '+n10.s[i]);else{peak=Math.max(peak,h);assert(['澄觀路','大中一路'].includes(n10.frame(n10.s[i]).name.name),'surface-n10 one-way off 大中一路 at '+n10.s[i]);}}
   assert(peak>12&&peak<15,'大中一路 viaduct height '+peak);}
 assert(n10.groundY[0]>85&&n10.groundY[n10.n-1]>4&&n10.groundY[n10.n-1]<15,'surface-n10 DEM '+n10.groundY[0]+' -> '+n10.groundY[n10.n-1]);
 assert(!n10.junctions.some(j=>j.s<500),'surface-n10 spurious junction before 深中路');
