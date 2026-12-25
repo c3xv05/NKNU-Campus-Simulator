@@ -1708,6 +1708,7 @@ def build(route_id):
     samples['y'] = [round(ground_y[i] + elev[i], 3) for i in range(n)]
     twin_heights(route_id, out, out_attr, samples)
     strip_heights(route_id, out, out_attr, samples)
+    gate_link.bridge(route_id, [p[0] for p in out], [p[1] for p in out], samples['y'], samples['groundY'])   # over 面埔前溪
 
     # --- junctions from OSRM intersections (real locations and leg bearings) --------------
     def bearing_at(i, span=2):
