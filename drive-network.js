@@ -286,7 +286,7 @@ function applyLaneExits(roads) {
       (R.goreFills ||= []).push({ i0: a, i1: iNose, L: i => (h[i] || h[iEnd]).B + 0.1, R: i => own[Math.min(i, iEnd)] - 0.1 });
       const sH = xz => H.project(...xz, null).s;
       (H.accelDashes ||= []).push({ s0: sH(m.open), s1: sH(m.solid), side: 1 });
-      (R.laneExits ||= []).push({ s: (R.s[iSolid - 1] + R.s[iSolid]) / 2, road: H, from: 0, to: h[iSolid - 1].n - 1, uMax: own[iSolid] });
+      (R.laneExits ||= []).push({ s: (R.s[iSolid - 1] + R.s[iSolid]) / 2, road: H, from: 0, to: h[iSolid - 1].n - 1, uMax: own[iSolid], main: h[iSolid - 1].n });
       for (const g of [...(H.gores || [])]) if (g.ramp === R) H.gores.splice(H.gores.indexOf(g), 1);
       out.yanchao = { R, H, h, own, level, iA, iSolid, iNose, iEnd };
     } }
@@ -336,7 +336,7 @@ function applyLaneExits(roads) {
     const lineAt = k => i => cs.ownA[i] + k * cs.laneW[i];
     (R.accelDashes ||= []).push({ s0: R.s[iDash], s1: R.s[iA], side: 1, u: lineAt(m.main) }, { s0: R.s[iOpen], s1: R.s[iSolid], side: 1, u: lineAt(nX) });
     (R.ownDashes ||= []).push({ k: m.main, s0: R.s[iDash], s1: R.s[iSolid] }, { k: nX, s0: R.s[iOpen], s1: R.s[iSolid] });
-    (R.laneExits ||= []).push({ s: (R.s[iSolid - 1] + R.s[iSolid]) / 2, road: h[iSolid].Q, from: 0, to: m.main - 1, uMax: own[iSolid] });
+    (R.laneExits ||= []).push({ s: (R.s[iSolid - 1] + R.s[iSolid]) / 2, road: h[iSolid].Q, from: 0, to: m.main - 1, uMax: own[iSolid], main: m.main });
     for (const Q of H) for (const g of [...(Q.gores || [])]) if (g.ramp === R) Q.gores.splice(Q.gores.indexOf(g), 1);
     out.two.push({ R, h, own, level, after, iA, iSolid, iNose, iEnd });
   }

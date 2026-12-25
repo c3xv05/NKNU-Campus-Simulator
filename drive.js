@@ -824,6 +824,11 @@ function findTransfer(x, z, y, off, fi, margin = off ? -0.8 : 1.5, side = 0) {
     // (two routes both drawn here by a third one are twins too, e.g. every route at the Yanchao gate)
     if (off && ((c.road.full && (c.road.shadowBy[c.f.i] === route.idx || (route.shadowBy[fi] >= 0 && c.road.shadowBy[c.f.i] === route.shadowBy[fi]))) || (route.shadowBy[fi] === c.road.idx && (route.full || car.s < route.length * 0.5)))) continue;   // (a strip's far half does run on into the route drawing it: 仁武 exit onto 澄觀路)
     if (!off && c.road.idx !== route.shadowBy[fi]) continue;
+    // never over an edge onto a hidden OSM twin of a route's own carriageway (a mainline strip the route draws)
+    if (off && !c.road.full && c.road.strip.kind === 'mainline' && car.s < route.length - 0.5) {
+      const by = net.roads[c.road.shadowBy[c.f.i]];
+      if (by && by.full && usable(by) && (!route.full || by === route || route.shadowBy[fi] === by.idx)) continue;
+    }
     // on a ramp's first half (still beside the road it leaves) back onto that road only by holding the wheel
     if (off && !route.full && c.road.full && car.s < route.length * 0.5 && car.dir * (Math.sign(car.v) || 1) > 0
       && !(car.steerSide && now() - (car.steerSince || 0) >= RAMP_HOLD_MS)) continue;
@@ -891,6 +896,34 @@ function rampAhead(x, z, p, f, steer = 0) {
     if (Math.abs(c.u) < 3.0) return { ...c, dir: 1 };
   }
   return null;
+}
+// On a freeway, a car past the outer edge line and on the lane of a ramp that leaves there is on the ramp:
+// from then on it follows the ramp, however briefly the wheel was turned (user 2026-12-25: 車身明明在匝道
+// 上，卻被強制回主幹道 — lane keeping pulled it back into the freeway's outer lane). Back over the dashes
+// of a deceleration lane it is on the freeway again.
+const EDGE = 0.35;
+function edgeTransfer() {
+  if (car.v < 2 || car.dir < 0 || !['car', 'bus'].includes(vehicleKind())) return false;
+  const s = clampS(car.s), f = route.frame(s), y = route.heightAt(s, car.u);
+  if (!route.full) {
+    const d = route.decelSpan;
+    if (!d || car.u > f.ownA - EDGE || car.s > route.length * 0.5) return false;
+    for (const c of net.roadsAt(car.x, car.z, y, { exclude: route, dy: 0.8 })) {
+      if (!c.road.full || c.s > d.sSolid || !usable(c.road) || c.f.tx * f.tx + c.f.tz * f.tz < 0.9 || c.u > c.f.ownB - EDGE || c.u < c.f.ownA) continue;
+      setRoad(c.road, c.s, c.u, 1, true); return true;
+    }
+    return false;
+  }
+  if (route.kind[f.i] !== 2 || car.u < f.ownB + EDGE) return false;
+  for (const c of net.roadsAt(car.x, car.z, y, { exclude: route, dy: 0.8 })) {
+    if (c.road.full || !usable(c.road) || c.f.tx * f.tx + c.f.tz * f.tz < 0.9 || c.u < c.f.ownA || c.u > c.f.ownB) continue;
+    // one that leaves the freeway here (not one that joins it)
+    const g = c.road.frame(Math.min(c.road.length, c.s + 90)), q = route.project(g.x, g.z, Math.min(route.length, s + 90));
+    const here = route.project(c.f.x, c.f.z, s);
+    if (c.road.decelSpan ? c.s > c.road.length * 0.5 : c.road.length < c.s + 30 || q.u - here.u < 1) continue;
+    setRoad(c.road, c.s, c.u, 1); return true;
+  }
+  return false;
 }
 // After turning back on a route, follow the route that runs this way here, if there is one
 // (e.g. 國道 → 國道北上), so the autopilot takes that direction's own ramps.
@@ -1210,6 +1243,7 @@ function roadBounds(f, u, s = null) {
     return [lo, hi];
   }
   let [lo, hi] = roadBoundsPlain(f, u, m);
+  if (s !== null && !route.full && route.decelSpan && s < route.length * 0.5) lo = Math.min(lo, f.ownA - 1.2);   // (edgeTransfer takes it onto the freeway)
   // Relax the road edge / median boundary on the side of an active switchable ramp or cross-route
   // junction (switchZone) so the driver can steer smoothly onto another route without fighting a kerb wall.
   if (s !== null && !car.autopilot && route.full) {
@@ -1442,7 +1476,7 @@ function step(realDt) {
   }
   const uc = route.clampU(f.i, u);
   car.s = p.s; car.u = u; car.x = f.x - f.tz * uc; car.z = f.z + f.tx * uc;
-  if (exitLaneTransfer(sBefore) || bypassTransfer(sBefore)) { p = { s: car.s, u: car.u }; f = route.frame(clampS(car.s)); }
+  if (exitLaneTransfer(sBefore) || bypassTransfer(sBefore) || edgeTransfer()) { p = { s: car.s, u: car.u }; f = route.frame(clampS(car.s)); }
   car.distance += Math.hypot(car.x - xBefore, car.z - zBefore);
   car.maxKmh = Math.max(car.maxKmh, Math.abs(car.v) * 3.6);
   // travel direction follows the motion along a true two-way road (never flip on one-way ramps or sharp interchange bends)
@@ -1518,16 +1552,17 @@ function keepLane(dt) {
   // aim at the same lane where it is L ahead (lanes shift where the road widens or narrows)
   const L = Math.max(8, car.v * 1.1), sL = clampS(car.s + car.dir * L);
   // (a lane that is the exit ramp's from there on: along the ramp)
-  const exit = car.dir > 0 && (route.laneExits || []).find(e => e.uMin && car.s < e.s && sL >= e.s && k >= e.from && usable(e.road));
+  // (and beside our own ramp, uMax: a lane that stays the freeway's, along the freeway)
+  const exit = car.dir > 0 && (route.laneExits || []).find(e => car.s < e.s && sL >= e.s && (e.uMax === undefined ? e.uMin && k >= e.from : k < e.main) && usable(e.road));
   if (exit) {
-    const p = exit.road.project(car.x, car.z, null), h = exit.road.frame(Math.min(exit.road.length, p.s + L)), uu = laneCentres(h, 1)[0];
+    const p = exit.road.project(car.x, car.z, null), h = exit.road.frame(Math.min(exit.road.length, p.s + L)), cc = laneCentres(h, 1), uu = cc[exit.uMax === undefined ? 0 : Math.min(k, cc.length - 1)];
     const w = Math.atan2(-(h.x - h.tz * uu - car.x), -(h.z + h.tx * uu - car.z));
     car.heading += Math.atan2(Math.sin(w - car.heading), Math.cos(w - car.heading)) * Math.min(1, dt * 2.6);
     return;
   }
   const g = route.frame(sL), ahead = lanesAt(g, sL);
   // the same lane there: counted from the outer edge where lanes open on the inner side
-  const kA = g.cw && f.cw ? Math.max(0, k + ahead.length - lanes.length) : Math.min(k, ahead.length - 1);
+  const kA = (g.cw && f.cw) || g.grow === 2 ? Math.max(0, k + ahead.length - lanes.length) : Math.min(k, ahead.length - 1);
   const uc = route.clampU(g.i, ahead[kA]);
   const px = g.x - g.tz * uc, pz = g.z + g.tx * uc;
   const want = Math.atan2(-(px - car.x), -(pz - car.z));

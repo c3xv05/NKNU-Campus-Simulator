@@ -70,7 +70,40 @@ async function renwu(){
     assert(!errors.length,errors.join('\n'));await page.close();
   }
 }
-const only=process.argv[2];   // (one part: yanchao, kaohsiung or renwu)
-await Promise.all([['yanchao',yanchao],['kaohsiung',kaohsiung],['renwu',renwu]].filter(([n])=>!only||n===only).map(([,run])=>run()));
+// 鼎金 (國10 to 國1) and 國1 to 中正一路 (user 2026-12-25): two lanes leave, 2 and 3 go on.
+async function two(auto0,solid,main,strip,end){
+  const {page,errors}=await open('highway');
+  const {log,route}=await auto(page,auto0,end),on=log.filter(r=>r[0]>solid-8&&r[0]<end);
+  assert(route==='highway'&&log.at(-1)[0]>=end-20,solid+': the autopilot stays on our route '+route+JSON.stringify(log.at(-1)));
+  assert(on.filter(r=>r[0]<solid).every(r=>r[1]===main+2&&r[2]>=main),solid+': the autopilot is in a lane that leaves '+JSON.stringify(on.slice(0,6)));
+  assert(on.every(r=>r[3]>0.6&&r[4]>0.6),solid+': off the lanes '+JSON.stringify(on.filter(r=>!(r[3]>0.6&&r[4]>0.6)).slice(0,4)));
+  const a=await hand(page,solid-60,main,22,solid+150);assert(a.road==='highway'&&a.in&&a.jump<6,solid+': the first lane that leaves '+JSON.stringify(a));
+  const c=await traffic(page,solid-130,solid-50,main+2,main+1);assert(c==='highway',solid+': traffic in the ramp lane '+c);
+  await page.close();
+  const {page:p2,errors:e2}=await open('highway');
+  const b=await hand(p2,solid-60,main-1,22,solid+150);assert(b.road===strip&&b.in&&b.jump<6,solid+': the last main lane goes on along the freeway '+JSON.stringify(b));
+  assert(!errors.length&&!e2.length,errors.concat(e2).join('\n'));await p2.close();
+}
+// On the lane of a ramp beside the freeway's edge line, hands off the wheel: the car stays on the ramp
+// (user 2026-12-25); steered back over the dashes it is on the freeway again.
+async function beside(){
+  for(const [route,s,id,back] of [['highway',11060,'ix:155021905-1674673219',1],['highway-north',11560,'ix:155021904-1674673207',1],['highway-north',8869,'ix:564730370-453417937',0]]){
+    const {page,errors}=await open(route);
+    const r=await page.evaluate(async([s,id,back])=>{
+      const d=driveDebug,c=d.car,H=d.route,r=d.net.byId[id],wait=async(ms,f)=>{const t=performance.now();while(performance.now()-t<ms&&!(f&&f())){c.v=20;await new Promise(r=>requestAnimationFrame(r));}};
+      const put=()=>{d.setRoad(H,s,0,1,true);d.jumpTo(s);d.setAutopilot(false,true);c.laneKeep=true;const f=H.frame(s),q=r.project(f.x-f.tz*(f.ownB+1.6),f.z+f.tx*(f.ownB+1.6),null),g=r.frame(Math.max(1,q.s)),h=H.project(g.x,g.z,s);
+        c.x=g.x;c.z=g.z;c.s=h.s;c.u=h.u;c.heading=Math.atan2(-g.tx,-g.tz);c.v=20;c.lastSteerAt=-1e9;for(const t of d.traffic)if(Math.abs(t.s-s)<400)t.s+=900;};
+      const key=t=>window.dispatchEvent(new KeyboardEvent(t,{code:'KeyA',key:'a',bubbles:true}));
+      put();await wait(3500);const out=[d.route.id];if(!back)return out;
+      put();await wait(300);out.push(d.route.id+'');key('keydown');await wait(1500,()=>d.route.full);key('keyup');await wait(1500);const f=d.route.frame(c.s);out.push(d.route.id,c.u<f.ownB);return out;
+    },[s,id,back]);
+    assert(r[0]===id&&(!back||(r[1]===id&&r[2]===route&&r[3])),'on the ramp beside '+route+' '+s+': '+JSON.stringify(r));
+    assert(!errors.length,errors.join('\n'));await page.close();
+  }
+}
+const only=process.argv[2];   // (one part: yanchao, kaohsiung, renwu, dingjin, zhongzheng or beside)
+const parts=[['yanchao',yanchao],['kaohsiung',kaohsiung],['renwu',renwu],['dingjin',()=>two(15450,16262,2,'ix:625705853-1090437686',16480)],
+  ['zhongzheng',()=>two(21300,21755,3,'ix:625705850-2222785396',22000)],['beside',beside]].filter(([n])=>!only||n===only);
+for(let i=0;i<parts.length;i+=3)await Promise.all(parts.slice(i,i+3).map(([,run])=>run()));
 await browser.close();
 console.log('exit-lanes-browser: ok');
