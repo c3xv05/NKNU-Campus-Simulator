@@ -88,7 +88,7 @@ python3.13 -m venv venv && ./venv/bin/pip install -r vehicles/zx/blender/require
 
 - `vehicles/zx/ZX.glb`：由 `blender/zx_car.py -- <輸出資料夾> glb` 匯出（約 14 萬三角形、3.5 MB），放進此資料夾
 - `vehicles/zx/zx-car.js`：`ZX_SPEC` 與 `buildZxMesh()`。以動態 import 載入 three 的 GLTFLoader（`index.html` 的 importmap 對應 `three`），載入前先顯示半透明方塊；車輪包成轉向／滾動節點，方向盤跟著轉向，玻璃改成即時半透明材質
-- 目前是**開發者限定車**（開發者選單「🚚 限定車種」→ ZX），`campusOnly`：還不能開出校門（使用者尚未決定）
+- 目前是**開發者限定車**（開發者選單「🚚 限定車種」→ ZX），只有站長能開（`ownerOnly`），可以開出校門（使用者 2026-12-23）
 - 第一人稱（V）直接看 ZX 自己的車廂，不使用 `drive-cockpit.js`；眼睛位置是 `ZX_SPEC.eye`
 - 測試：`tests/zx-car-browser.mjs`
 
@@ -124,7 +124,11 @@ python3.13 -m venv venv && ./venv/bin/pip install -r vehicles/zx/blender/require
 
 使用者選 V8 雙渦輪。`zx-sound.js` 全部即時產生，沒有聲音檔：每個轉速點先算出八缸兩排的排氣脈衝迴圈（油門開／關各一），播放時依轉速混合；另加渦輪哨音、收油洩壓、升檔斷油與收油放炮。油門由車速變化推算（`createZxEngine` 的 `load`、`shifts`）。車內關頂時聲音較悶，敞篷或車外較亮。
 
-三種調校在 `TUNES`：`street` 低沉街道、`track` 賽道平面曲軸（預設）、`wild` 狂野直排。試聽頁 `sound-test.html` 選的調校存在該裝置瀏覽器（`nknu-zx-tune`），遊戲會用同一種。Claude 聽不到聲音，只檢查過波形與頻譜；最後調校由使用者試聽決定，定案後把 `DEFAULT_TUNE` 改成該款。
+使用者 2026-12-23 選定「賽道平面曲軸」（平面曲軸 V8）並要求放炮少一點：全油門後收油只放 1–2 聲，換檔是悶聲。另兩種調校與試聽頁已移除（git 8b4e37e 可查）。
+
+## 校外（2026-12-23）
+
+使用者要 ZX 在校外的極速比照現實跑車，因此可以開出校門。校內仍為 100 km/h；校外 `roadTop` 332 km/h（中置雙渦輪 V8 市售超跑的水準），`roadAccel` 依抓地力、馬力與風阻計算（0–200 約 6.3 秒、0–300 約 20 秒）。校外改用 7 速長齒比與 0–360 時速表。`zx-cabin.js` 把 ZX 接到 `drive.html` 與 `heping.html`（自己的座艙、螢幕地圖、聲浪、敞篷、後照鏡）；敞篷狀態存在 sessionStorage，過校門不變。自動駕駛仍照速限。
 
 遮陽板貼著車頂內襯（使用者：原本垂下的會擋視線），不要再改回垂下。
 
@@ -132,7 +136,7 @@ python3.13 -m venv venv && ./venv/bin/pip install -r vehicles/zx/blender/require
 
 
 - 方向盤約 4.2 萬三角形可再減；尚無遠距簡化模型；外後照鏡還不是即時畫面
-- 尚未決定：誰能開、停放地點、能否開出校門
+- 只有站長能開（ownerOnly）、可開出校門；停放地點尚未決定
 
 施工順序（使用者同意）：外觀 → 內裝 → 車門與上下車動畫 → 聲浪 → 接進遊戲；每階段先出圖給使用者確認再前進。
 

@@ -128,6 +128,7 @@ if gaussInt:
  _crack=_zhili1F.union(_g12).buffer(.08,join_style=2).intersection(lowerShape.buffer(.08,join_style=2)).difference(_zhili1F).difference(_g12).intersection(box(-136,-236,-104,-220))
  lowerShape=lowerShape.union(_crack).buffer(0)
 lower=lowerShape.difference(unary_union([Polygon(st['ring']) for st in c['levelLink']['stairs'] if st.get('topLevel','zhili-ground')=='zhili-ground']));lower=lower.buffer(0)
+lower=lower.difference(zw(box(16.0,62.4,26.4,67.0))).buffer(0)   # no plaza strip above the steps or along the front of the planters (user 2026-12-24)
 # Exposed rims of the extension get a solid base (drop side) or retaining wall (uphill side) at runtime.
 extensionRegions=[];extensionEdges=[];extensionBase=[]
 if not extension.is_empty:
@@ -171,6 +172,9 @@ gaussPodium=gauss1F.difference(gaussDeck).difference(zw(gplan['court1F']['ring']
 if (root/'buildings/gauss/interior.json').exists():gaussPodium=Polygon()
 court['gaussPodium']=[coords(a.exterior) for a in polygons(gaussPodium) if a.area>.5]
 c['levelLink']['insideGauss']=bool((root/'buildings/gauss/interior.json').exists())
+# The solid base below the plaza keeps clear of Huanyu's sunken lecture hall 101 (user 2026-12-23).
+_hy=json.loads((root/'buildings/huanyu/interior.json').read_text())['site'].get('cuts',[])
+if _hy:extensionBase=regions(unary_union([Polygon(r[0],r[1:])for r in extensionBase]).difference(unary_union([Polygon(r)for r in _hy]).buffer(.02,join_style=2)))
 court.update(name=layout['name'],ring=newring,floors=2,floorHeight=layout['floorHeight'],floorRegions={'lower':regions(lower),'lowerLawn':regions(lower.intersection(lawn).buffer(0)),'upper':regions(upper),'gaussCourt':regions(gaussCourt),'gaussGarden':regions(gaussGarden)},floorTriangles={'lower':triangles(lower),'lowerTile':triangles(lower.difference(lawn).buffer(0)),'lowerLawn':triangles(lower.intersection(lawn).buffer(0)),'upper':triangles(upper),'gaussCourt':triangles(gaussCourt),'gaussGarden':triangles(gaussGarden)},footprints=triangles(unary_union([lowerShape.difference(downStairs),gaussCourt,gaussGarden,planterShape,zw([[0.8,62.4],[1.85,62.4],[1.85,63.9],[0.8,63.9]])])),pillars=[p for p in layout['pillars']if upper.contains(Point(p))and not podium.buffer(.5).contains(Point(p))],upperShape='L',huanyuWalkWidth=layout['upperPlan']['huanyuWalkWidth'],accessRampRing=coords(ramp.exterior),rampTargetFloor=1,exteriorAccess=True,interiorFillReverted=True,desc=layout['reference'],alignment={'origin':origin,'along':t,'outward':n,'innerCorner':at(inner_u,front_v),'storeEdge':[at(store_u,uv(rawring[5])[1]),at(store_u,front_v)],'huanyuCornerEdge':[at(corner_u,corner_v),huanyu['ring'][14]],'frontLine':[at(inner_u,front_v),at(store_u,front_v)]},edgeRepairs={'regions':regions(shape.symmetric_difference(original))},zhiliExtension={'regions':extensionRegions,'baseRegions':extensionBase,'edges':extensionEdges,'reference':layout.get('zhiliExtension',{}).get('reference','')})
 (root/'data/campus.json').write_text(json.dumps(c,ensure_ascii=False,separators=(',',':'))+'\n')
 subprocess.run([sys.executable,str(root/'scripts/build-campus-corridors.py')],check=True)

@@ -9,22 +9,34 @@ const FONT = '"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif';
 export const REDLINE = 8000, MAX_RPM = 9000, SPEED_MAX = 120;
 const GEAR_TOP = [24, 42, 62, 82, 112];   // km/h at the redline in each gear (campus speeds, limit 100)
 
-/** Simple gearbox: gear and rpm from the road speed. The later engine sound can read the same values. */
+// Off campus (user 2026-12-23: a real sports car's top speed) the seven gears are long and the dial reads to 360.
+const ROAD_TOP = [78, 118, 163, 212, 262, 315, 380], ROAD_SPEED_MAX = 360;
+export const speedMax = road => (road ? ROAD_SPEED_MAX : SPEED_MAX);
+
+/** Gearbox: gear and rpm from the road speed; the sound reads the same values. throttle (-1..1) is optional. */
 export function createZxEngine() {
-  const e = { gear: 1, rpm: 900, label: 'P', load: 0, shifts: 0 };
-  let last = 0, pull = 0;
-  e.step = (kmh, dt) => {
-    const v = Math.abs(kmh), was = e.gear;
+  const e = { gear: 1, rpm: 900, label: 'P', load: 0, shifts: 0, road: false };
+  let last = 0, pull = 0, eager = 0, sinceShift = 1;
+  e.step = (kmh, dt, throttle) => {
+    const v = Math.abs(kmh), was = e.gear, top = e.road ? ROAD_TOP : GEAR_TOP;
     if (dt > 0) pull += ((v - last) / dt - pull) * (1 - Math.exp(-dt * 14));   // km/h per second
-    last = v;
-    // throttle is not an input here, so it is read from how the car moves: pulling, cruising or slowing down
-    const goalLoad = pull > 2 ? Math.min(1, 0.45 + pull / 25) : pull < -2 ? 0 : v < 0.5 ? 0.08 : 0.35;
+    last = v; sinceShift += dt;
+    // without a throttle value it is read from how the car moves: pulling, cruising or slowing down
+    let goalLoad = pull > 2 ? Math.min(1, 0.45 + pull / 25) : pull < -2 ? 0 : v < 0.5 ? 0.08 : 0.35;
+    if (throttle > 0.05) goalLoad = Math.max(goalLoad, 0.9 * throttle + 0.1);
     e.load += (goalLoad - e.load) * (1 - Math.exp(-dt * 16));
-    while (e.gear < GEAR_TOP.length && v > GEAR_TOP[e.gear - 1] * 0.92) e.gear++;
-    while (e.gear > 1 && v < GEAR_TOP[e.gear - 2] * 0.70) e.gear--;
+    // on the road it changes up early when cruising and holds the gears when pushed
+    eager += (e.load - eager) * (1 - Math.exp(-dt * (e.load > eager ? 6 : 0.7)));
+    const up = e.road ? 0.40 + 0.55 * Math.min(1, Math.max(0, (eager - 0.3) / 0.5)) : 0.92, down = up * 0.76;
+    e.gear = Math.min(e.gear, top.length);
+    if (!e.road || sinceShift > 0.28) {
+      while (e.gear < top.length && v > top[e.gear - 1] * up) { e.gear++; if (e.road) break; }
+      if (e.gear === was) while (e.gear > 1 && v < top[e.gear - 2] * down) e.gear--;
+    }
+    if (e.gear !== was) sinceShift = 0;
     if (e.gear > was) e.shifts++;
     const reverse = kmh < -0.4, stopped = v < 0.2;
-    const goal = Math.max(900, REDLINE * v / GEAR_TOP[reverse ? 0 : e.gear - 1]);
+    const goal = Math.max(900, REDLINE * v / top[reverse ? 0 : e.gear - 1]);
     e.rpm += (Math.min(goal, MAX_RPM) - e.rpm) * (1 - Math.exp(-dt * 9));
     e.label = reverse ? 'R' : stopped ? 'P' : String(e.gear);
     return e;
@@ -57,9 +69,9 @@ export function createZxScreen(THREE) {
   }
   function cluster(s) {
     dial(552, 50, MAX_RPM / 1000, 1, 0.2, 7.5, '×1000 rpm', 9.5);
-    dial(253, 30.5, SPEED_MAX, 40, 10, SPEED_MAX + 1, '', 7.4);
+    s.road ? dial(253, 30.5, 360, 60, 20, 361, '', 6.2) : dial(253, 30.5, SPEED_MAX, 40, 10, SPEED_MAX + 1, '', 7.4);
     text(s.gear, 552, 342, 118, s.rpm > REDLINE * 0.94 ? RED : FG, 'center', 700);   // gear below the needle hub
-    text('km/h', 253, 282, 30, DIM, 'center');
+    if (!s.road) text('km/h', 253, 282, 30, DIM, 'center');   // the 0–360 dial has no room for it
     text(String(Math.round(Math.abs(s.kmh))), 866, 236, 150, FG, 'center', 700);
     text('km/h', 866, 298, 42, DIM, 'center');
   }
@@ -76,11 +88,14 @@ export function createZxScreen(THREE) {
   }
 
   function map(s) {
-    const x0 = 1720, y0 = 92, w = 868, h = 300, k = 1.05, cx = x0 + w / 2, cy = y0 + h * 0.66;
+    const x0 = 1720, y0 = 92, w = 868, h = 300, k = s.road ? 0.55 : 1.05, cx = x0 + w / 2, cy = y0 + h * 0.66;
     g.save(); g.beginPath(); g.roundRect(x0, y0, w, h, 18); g.clip();
     g.fillStyle = '#23282b'; g.fillRect(x0, y0, w, h);
     g.translate(cx, cy); g.rotate(s.heading); g.scale(k, k); g.translate(-s.x, -s.z);   // heading up
     g.lineCap = g.lineJoin = 'round';
+    for (const [color, w, pts] of s.lines || []) {   // off campus: ready polylines in the same frame
+      g.strokeStyle = color; g.lineWidth = w; g.beginPath(); pts.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.stroke();
+    }
     for (const road of s.roads || []) {
       g.strokeStyle = road.osm === s.roadId ? '#a9c4b0' : '#69757a'; g.lineWidth = Math.max(8, road.width || 6);
       g.beginPath(); road.line.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.stroke();
@@ -89,8 +104,11 @@ export function createZxScreen(THREE) {
     g.fillStyle = ACC; g.strokeStyle = BG; g.lineWidth = 5;
     g.beginPath(); g.moveTo(cx, cy - 28); g.lineTo(cx + 20, cy + 20); g.lineTo(cx, cy + 9); g.lineTo(cx - 20, cy + 20); g.closePath(); g.stroke(); g.fill();
     if (s.gateDistance != null) {
-      g.fillStyle = 'rgba(16,18,20,.8)'; g.beginPath(); g.roundRect(x0 + 14, y0 + h - 70, 282, 58, 12); g.fill();
-      text(`校門 ${s.gateDistance < 1000 ? Math.round(s.gateDistance / 10) * 10 + ' m' : (s.gateDistance / 1000).toFixed(1) + ' km'}`, x0 + 32, y0 + h - 27, 42, FG);
+      const label = `${s.goal || '校門'} ${s.gateDistance < 1000 ? Math.round(s.gateDistance / 10) * 10 + ' m' : (s.gateDistance / 1000).toFixed(1) + ' km'}`;
+      g.font = `600 42px ${FONT}`;
+      const w0 = Math.max(282, g.measureText(label).width + 36);
+      g.fillStyle = 'rgba(16,18,20,.8)'; g.beginPath(); g.roundRect(x0 + 14, y0 + h - 70, w0, 58, 12); g.fill();
+      text(label, x0 + 32, y0 + h - 27, 42, FG);
     }
     const dirs = ['北', '東北', '東', '東南', '南', '西南', '西', '西北'];   // yaw 0 faces -Z (north), left turns are positive
     const dir = dirs[((Math.round(-s.heading / (Math.PI / 4)) % 8) + 8) % 8];

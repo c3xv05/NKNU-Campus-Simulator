@@ -3,21 +3,13 @@
 // fixed pipe resonances) at a few engine speeds, on and off throttle; playback blends and stretches them.
 // Turbo whistle, blow-off valve, gear-change cut and overrun pops are added live.
 
-// bank order over one 720 degree cycle: a flat-plane crank alternates sides, a cross-plane one does not (burble)
-const FLAT = [0, 1, 0, 1, 0, 1, 0, 1], CROSS = [0, 1, 0, 0, 1, 0, 1, 1];
-export const TUNES = {
-  street: { name: '低沉街道', note: '厚實的隆隆聲，怠速有節奏，渦輪收斂', banks: CROSS, uneven: 0.20, rasp: 0.55, drive: 1.5, pops: 0.35, turbo: 0.6, loud: 0.92,
-    body: [[78, 1.1, 1.5], [165, 1.6, 1.0], [370, 2.0, 0.55], [820, 2.0, 0.26], [1900, 1.4, 0.10]] },
-  track: { name: '賽道平面曲軸', note: '低音仍厚，轉速拉高會變得緊實銳利', banks: FLAT, uneven: 0.13, rasp: 0.9, drive: 1.9, pops: 0.6, turbo: 0.9, loud: 1,
-    body: [[92, 1.1, 1.25], [215, 1.8, 1.0], [480, 2.2, 0.75], [1050, 2.0, 0.42], [2300, 1.4, 0.18]] },
-  wild: { name: '狂野直排', note: '最大聲、最粗糙，放炮和洩壓最明顯', banks: CROSS, uneven: 0.26, rasp: 1.5, drive: 2.8, pops: 1, turbo: 1.25, loud: 1.25,
-    body: [[86, 1.2, 1.3], [240, 1.6, 1.1], [560, 1.8, 0.95], [1250, 1.8, 0.62], [2700, 1.2, 0.30]] },
-};
-export const DEFAULT_TUNE = 'track';
+// bank order over one 720 degree cycle: a flat-plane crank alternates sides
+const FLAT = [0, 1, 0, 1, 0, 1, 0, 1];
+// The user chose this tune (2026-12-23, "賽道平面曲軸") of three, with fewer pops than the sample.
+export const TUNE = { banks: FLAT, uneven: 0.13, rasp: 0.9, drive: 1.9, turbo: 0.9,
+  body: [[92, 1.1, 1.25], [215, 1.8, 1.0], [480, 2.2, 0.75], [1050, 2.0, 0.42], [2300, 1.4, 0.18]] };
 export const ANCHORS = [900, 1700, 2900, 4400, 6200, 8200];
-const LOOP_RATE = 32000, TUNE_KEY = 'nknu-zx-tune';
-export function savedTune() { try { const t = localStorage.getItem(TUNE_KEY); return TUNES[t] ? t : DEFAULT_TUNE; } catch { return DEFAULT_TUNE; } }
-export function saveTune(id) { try { localStorage.setItem(TUNE_KEY, id); } catch { /* private window */ } }
+const LOOP_RATE = 32000;
 
 function bandpass(input, freq, q, rate) {   // run round the loop twice, so the ring-out wraps and the seam is silent
   const w = 2 * Math.PI * Math.min(freq, rate * 0.45) / rate, a = Math.sin(w) / (2 * q), k = 1 / (1 + a), c = 2 * Math.cos(w);
@@ -65,8 +57,9 @@ export function engineLoop(tune, rpm, load, rate = LOOP_RATE) {
   return out;
 }
 
-export function createZxSound(ctx, dest, tuneId = savedTune()) {
-  let tune = TUNES[tuneId], voices = [], queue = [], boost = 0, wasLoad = 0, nextPop = 0, wasShift = null;
+export function createZxSound(ctx, dest) {
+  const tune = TUNE, voices = [], queue = ANCHORS.flatMap((rpm, i) => [[rpm, 1, i], [rpm, 0, i]]);
+  let boost = 0, wasLoad = 0, wasShift = null, charged = 0, popsLeft = 0, nextPop = 0;
   const out = ctx.createGain(), squash = ctx.createDynamicsCompressor(), tone = ctx.createBiquadFilter(), engine = ctx.createGain(), cut = ctx.createGain();
   out.gain.value = 0; squash.threshold.value = -14; squash.ratio.value = 5; squash.attack.value = 0.004; squash.release.value = 0.12;
   tone.type = 'lowpass'; tone.frequency.value = 9000; tone.Q.value = 0.4;
@@ -90,11 +83,6 @@ export function createZxSound(ctx, dest, tuneId = savedTune()) {
     burst(at, 0.38, 0.5 * k, 'bandpass', 4600, 1500, 1.1);
     for (let i = 0; i < 4; i++) burst(at + 0.05 + i * 0.055, 0.045, 0.32 * k * (1 - i * 0.2), 'bandpass', 2600 - i * 260, 1500, 2.2);
   };
-  function load(id) {
-    tune = TUNES[id] || TUNES[DEFAULT_TUNE];
-    for (const v of voices) { to(v.g.gain, 0, 0.05); v.src.stop(ctx.currentTime + 0.4); }
-    voices = []; queue = ANCHORS.flatMap((rpm, i) => [[rpm, 1, i], [rpm, 0, i]]);
-  }
   function makeOne() {   // one loop per call, so entering the car never stalls a frame for long
     const [rpm, on, i] = queue.shift(), data = engineLoop(tune, rpm, on), buffer = ctx.createBuffer(1, data.length, LOOP_RATE);
     buffer.copyToChannel(data, 0);
@@ -102,10 +90,8 @@ export function createZxSound(ctx, dest, tuneId = savedTune()) {
     src.connect(g).connect(engine); voices.push({ src, g, rpm, on, i });
     if (!queue.length) for (const v of voices) v.src.start(ctx.currentTime + 0.02);
   }
-  load(tuneId);
   return {
-    get ready() { return !queue.length; }, get boost() { return boost; }, get tune() { return tune; }, out,
-    setTune: load,
+    get ready() { return !queue.length; }, get boost() { return boost; }, get pops() { return popsLeft; }, out,
     /** e: { rpm, load 0..1, shifts (count) }; inside: driver's view, open: roof folded away */
     update(e, dt, { inside = false, open = false } = {}) {
       if (queue.length) { makeOne(); return; }
@@ -126,15 +112,15 @@ export function createZxSound(ctx, dest, tuneId = savedTune()) {
       if (wasLoad > 0.6 && e.load <= 0.6 && boost > 0.35) blowOff(now, tune.turbo * boost);
       if (wasShift != null && e.shifts !== wasShift && e.load > 0.3) {   // ignition cut for a full-throttle change
         cut.gain.cancelScheduledValues(now); cut.gain.setTargetAtTime(0.25, now, 0.008); cut.gain.setTargetAtTime(1, now + 0.055, 0.015);
-        pop(now + 0.05, 0.35 + 0.45 * tune.pops);
+        burst(now + 0.05, 0.05, 1.4, 'lowpass', 700, 160, 1.2);   // a soft thump, not a bang
       }
+      // overrun: one or two pops just after lifting off from a hard pull, then quiet (user: not so many)
+      if (e.load > 0.8 && rpm > 4500) charged = Math.min(1, charged + dt / 1.2);
+      if (wasLoad > 0.2 && e.load <= 0.2) { popsLeft = charged > 0.5 ? 1 + (Math.random() < 0.5 ? 1 : 0) : 0; charged = 0; nextPop = now + 0.12 + Math.random() * 0.15; }
+      if (popsLeft && now > nextPop) { popsLeft--; if (rpm > 3000 && e.load < 0.2) pop(now + 0.01, 0.3 + 0.3 * Math.random()); nextPop = now + 0.18 + Math.random() * 0.3; }
       wasShift = e.shifts; wasLoad = e.load;
-      if (e.load < 0.12 && rpm > 3200 && now > nextPop) {
-        if (Math.random() < tune.pops) pop(now + 0.01, (0.25 + 0.5 * Math.random()) * (0.5 + 0.5 * tune.pops) * rev);
-        nextPop = now + 0.07 + Math.random() * 0.22;
-      }
       to(tone.frequency, inside && !open ? 1900 + 1600 * rev : inside ? 5200 : 9500, 0.12);
-      to(out.gain, (inside && !open ? 0.42 : 0.55) * tune.loud, 0.12);
+      to(out.gain, (inside && !open ? 0.42 : 0.55), 0.12);
     },
     mute() { to(out.gain, 0, 0.12); wasShift = null; wasLoad = 0; },
   };

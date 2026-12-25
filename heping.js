@@ -25,6 +25,7 @@ import {mountViewControls,loadFollow,easeAngle} from './view-controls.js';
 import {ringDistance,prepareRingContains} from './planar.js';
 import {buildVehicleMesh,SCHOOL_BUS} from './vehicles/garage-cars.js';
 import {createCockpit} from './drive-cockpit.js';
+import {createZxCabin,tickZx,toggleZxRoof} from './vehicles/zx/zx-cabin.js';
 import {mountDriveSettings,mountSteeringWheel} from './drive-controls.js';
 import {CAMPUS_ARRIVAL,ROUTES,HEPING_SHUTTLE_STOP,SHUTTLE_READER_RADIUS,routeAllows,gateSide,withinGate,departCampus,readFresh,saveTimePref,readTimePref,saveAudioPref,readAudioPref,formatTripSummary} from './campus-link.js';
 import {mountShuttleUI} from './shuttle-ui.js';
@@ -189,7 +190,7 @@ async function start(){
  dockDeveloperTool($('developerCoordinates'));
  // Plan A thumb-arc action pad, the same controls as Yanchao (action-pad.js); ride/speed live in it on touch screens.
  let runToggle=false;
- const actionPad=mountActionPad($('touchright'),{jump:()=>jump(),run:()=>{if(!active||aerial)return;runToggle=!runToggle;actionPad.setRun(runToggle);},act:()=>interact(),ride:()=>{if(active)toggleRide();}});actionPad.setMode('walk');
+ const actionPad=mountActionPad($('touchright'),{jump:()=>jump(),run:()=>{if(!active||aerial)return;runToggle=!runToggle;actionPad.setRun(runToggle);},act:()=>interact(),ride:()=>{if(active)toggleRide();},roof:()=>toggleRoof()});actionPad.setMode('walk');
  mountMobileHud({tools:$('tools'),touchRight:$('touchright'),mobileControls:[],sheetItems:[$('top').querySelector('.campus-switcher')],travelMenu:$('travelMenu')});
  window.addEventListener('campus-developer-dialog',()=>stop());
 
@@ -267,6 +268,7 @@ async function start(){
   built.mesh.position.set(x,0,z);built.mesh.rotation.y=heading;scene.add(built.mesh);return vcar;
  }
  function saveCar(){try{if(vcar)sessionStorage.setItem(PARK_KEY,JSON.stringify({vehicle:vcar.spec.id,color:vcar.color,x:vcar.x,z:vcar.z,yaw:vcar.yaw}));else sessionStorage.removeItem(PARK_KEY);}catch{}}
+ const zxLines=[...data.road,...data.paths].map((ring,i)=>[i<data.road.length?'#8d979a':'#59636a',3,[...ring,ring[0]]]);   // outlines on ZX's wide screen
  // Surroundings on the RMP4's centre display: heading up, the car in the middle.
  function drawCarMap(g,w,h){
   const x=player.position.x,z=player.position.z,s=1.9,near=ring=>ring.some(p=>Math.abs(p[0]-x)<190&&Math.abs(p[1]-z)<190);
@@ -279,12 +281,12 @@ async function start(){
   disposeCarCockpit();
   vcar.steerSmooth=0;
   driving=true;carMotion.speed=0;carMotion.heading=vcar.yaw;player.position.set(vcar.x,0,vcar.z);yaw=vcar.yaw;
-  carCockpit=createCockpit(THREE,vcar.spec,vcar.color??vcar.spec.paint??vcar.spec.colors?.[0]??0x5c6f78,{drawMap:vcar.spec.eye?drawCarMap:undefined});
+  carCockpit=vcar.spec.ownCockpit?createZxCabin(THREE,vcar.mesh):createCockpit(THREE,vcar.spec,vcar.color??vcar.spec.paint??vcar.spec.colors?.[0]??0x5c6f78,{drawMap:vcar.spec.eye?drawCarMap:undefined});
   scene.add(carCockpit.group);
   steeringWheel.setVisible(useCampusWheel());
   stop();
   $('ride').textContent='🚗 下車步行';$('ride').setAttribute('aria-pressed','true');
-  showToast(`已上車駕駛：${vcar.spec.label}（V 切換車內視角 · 左上「⚙ 設定」可切方向盤 · E 下車）`,3200);
+  showToast(`已上車駕駛：${vcar.spec.label}（V 切換車內視角${vcar.mesh.userData.setRoof?' · T 切換敞篷':''} · 左上「⚙ 設定」可切方向盤 · E 下車）`,3200);
  }
  function exitCar(){
   if(!driving)return;driving=false;carMotion.speed=0;gate.open=false;
@@ -296,7 +298,9 @@ async function start(){
   }
   $('ride').textContent='🛵 騎機車';$('ride').setAttribute('aria-pressed','false');saveCar();showInfo('已下車 · 靠近車輛按 E 上車');
  }
+ function toggleRoof(){if(driving&&vcar?.mesh.userData.setRoof)showToast(toggleZxRoof(vcar.mesh),1500);}
  function stepCar(dt,throttle,steerIn){
+  carMotion.throttle=throttle;
   const spec=vcar.spec,onRoad=world.groundKind(player.position.x,player.position.z,player.position.y)==='road';
   const maxF=onRoad?spec.topSpeed:Math.min(13.5,spec.topSpeed*.72),m=carMotion;   // same handling as the Yanchao garage cars
   if(throttle>.05)m.speed=Math.min(maxF,m.speed+spec.accel*throttle*dt);
@@ -413,7 +417,7 @@ async function start(){
   const sum=formatTripSummary(arrival.trip);
   if(arrival.passenger){const drop=shuttleStop.alighting;player.position.set(drop.x,0,drop.z);orbit.set(drop.x,0,drop.z);yaw=drop.heading;player.rotation.y=yaw;makeCar(SCHOOL_BUS.id,SCHOOL_BUS.colors[0],-122,-10,1.933);showToast('🚌 校車已抵達和平校區（校門圓環右半邊下車）'+(sum?' · '+sum:''),sum?5500:3000);}
   else if(arrival.vehicle==='scooter'){const [x,z]=arrival.pos;player.position.set(x,0,z);orbit.set(x,0,z);if(!riding)toggleRide();yaw=arrival.heading;player.rotation.y=yaw;speed=Math.min(10,Math.max(0,arrival.speed||0));showToast('已騎入和平校區'+(sum?' · '+sum:''),sum?5200:2600);}
-  else if(makeCar(arrival.vehicle,arrival.color,arrival.pos[0],arrival.pos[1],arrival.heading)){enterCar();carMotion.speed=Math.max(0,arrival.speed||0);saveCar();showToast('已駛入和平校區：'+vcar.spec.label+(sum?' · '+sum:''),sum?5200:2600);}
+  else if(makeCar(arrival.vehicle,arrival.color,arrival.pos[0],arrival.pos[1],arrival.heading)){enterCar();carMotion.speed=Math.min(vcar.spec.topSpeed,Math.max(0,arrival.speed||0));saveCar();showToast('已駛入和平校區：'+vcar.spec.label+(sum?' · '+sum:''),sum?5200:2600);}
  }else{
   let pk=null;try{pk=JSON.parse(sessionStorage.getItem(PARK_KEY)||'null');}catch{}
   if(pk)makeCar(pk.vehicle,pk.color,pk.x,pk.z,pk.yaw);
@@ -454,6 +458,7 @@ async function start(){
   if(event.code==='KeyR'){toggleRide();return;}
   if(event.code==='KeyE'){interact();return;}
   if(event.code==='KeyV'){toggleView();return;}
+  if(event.code==='KeyT'){toggleRoof();return;}
   if(event.code==='KeyC'&&!event.repeat&&active&&!aerial){setFollowView(!view.follow);return;}
   if(event.code==='Space'){jump();}
   keys.add(event.code);
@@ -516,7 +521,7 @@ async function start(){
     speed=0;avatar.update?.(dt,walkSpeed);
    }
    updateIndoorView();updateGate();
-   actionPad.setMode(aerial?'aerial':driving?'drive':riding?'ride':'walk');actionPad.setSpeed((driving?carMotion.speed:speed)*3.6);actionPad.setAction(!gateVehicle()&&nearShuttleReader()?'刷卡搭車':nearCar()?'上車':null);
+   actionPad.setMode(aerial?'aerial':driving?'drive':riding?'ride':'walk');actionPad.setRoof(!aerial&&driving&&!!vcar.mesh.userData.setRoof,!!vcar&&vcar.mesh.userData.zx?.roofOn===false);actionPad.setSpeed((driving?carMotion.speed:speed)*3.6);actionPad.setAction(!gateVehicle()&&nearShuttleReader()?'刷卡搭車':nearCar()?'上車':null);
    steeringWheel.setVisible(!aerial&&driving&&useCampusWheel());
    if(!aerial){
     const near=data.buildings.find(b=>ringDistance(player.position.x,player.position.z,b.ring)<12);
@@ -548,7 +553,7 @@ async function start(){
   }
   viewControls.setPersonLocked(aerial||riding);
   avatar.group.visible=!firstPerson()&&!driving;scooter.visible=riding&&!firstPerson();
-  if(vcar)vcar.mesh.visible=!inCarCockpit;
+  if(vcar)vcar.mesh.visible=!inCarCockpit||!!vcar.spec.ownCockpit;
   if(aerial){
    if(carCockpit)carCockpit.group.visible=false;
    target.set(orbit.x,0,orbit.z);
@@ -586,12 +591,13 @@ async function start(){
 
   const viewCenter=aerial?orbit:player.position;
   dayNight.update(viewCenter,0);
-  if(active)audio.update({dt,daylight:dayNight.state.daylight,indoor:view.indoor,height:aerial?aerialHeight:0,nearWater:null,walkSpeed,ground:view.indoor?'tile':world.groundKind(player.position.x,player.position.z,player.position.y),vehicle:driving?'car':riding?'scooter':null,speed});
+  if(active)audio.update({dt,daylight:dayNight.state.daylight,indoor:view.indoor,height:aerial?aerialHeight:0,nearWater:null,walkSpeed,ground:view.indoor?'tile':world.groundKind(player.position.x,player.position.z,player.position.y),vehicle:driving?(vcar.spec.ownCockpit?null:'car'):riding?'scooter':null,speed});
+  if(vcar?.spec.ownCockpit)tickZx(vcar.mesh,{kmh:driving?carMotion.speed*3.6:0,throttle:driving&&carMotion.throttle||undefined,daylight:dayNight.state.daylight,hour:dayNight.hour(),x:vcar.x,z:vcar.z,heading:vcar.yaw,lines:zxLines,roadName:'和平校區',firstPerson:inCarCockpit,silent:!driving||aerial},dt,audio);
   if(dayNight.state.mode==='real'&&now>clockAt){clockAt=now+15000;$('timeNow').textContent='目前校園時間 '+formatHour(dayNight.hour())+'（依你的裝置時鐘）';}
   $('speed').textContent=aerial?`飛行 ${Math.round(aerialHeight)} m`:driving||riding?`${Math.abs(speed*3.6).toFixed(0)} km/h`:firstPerson()?'第一人稱':'步行';
   // Aerial depth precision (see index.html): move the near plane out only once the camera is clear of the tallest roofs (~40 m on the shared flat baseline).
   {const wantNear=THREE.MathUtils.clamp((camera.position.y-45)*.1,.1,8);if(Math.abs(camera.near-wantNear)>.02){camera.near=wantNear;camera.updateProjectionMatrix();}}
-  coordinates.update(now);drawMaps();renderer.render(scene,camera);perfStats();quality.tick(now);
+  coordinates.update(now);drawMaps();if(inCarCockpit&&carCockpit?.own)carCockpit.renderMirrors(renderer,scene,{enabled:renderer.getPixelRatio()>.76});renderer.render(scene,camera);perfStats();quality.tick(now);
   campusLife.update(now,dayNight.hour(),player.position);storyEvents.update(now);
  }
  // 2026-12-17 校園事件卡（和平）：從燕巢抵達時可出現 YC_12；空中觀察與對話框開啟時暫停。

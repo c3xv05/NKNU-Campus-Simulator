@@ -25,6 +25,7 @@ import { createBasemap } from './drive-basemap.js';
 import { createDayNight } from './day-night.js';
 import { createAmbientAudio } from './ambient-audio.js';
 import { createCockpit, driverEyeHeight } from './drive-cockpit.js';
+import { createZxCabin, tickZx, toggleZxRoof } from './vehicles/zx/zx-cabin.js';
 import { mountDriveSettings, mountSteeringWheel } from './drive-controls.js';
 import { mountStats } from './dev-stats.js';
 import { mountAdaptiveQuality, pixelRatioRange } from './adaptive-quality.js';
@@ -430,7 +431,7 @@ function laneCentres(f, dir = 1) {
 // 快慢車道分隔: the separator island between the fast and slow lanes (|u| range), or null.
 const separator = f => f.sep > 0.6 && f.fast > 0 ? [f.ownA + f.fast * f.laneW, f.ownA + f.fast * f.laneW + f.sep] : null;
 const headingFor = (f, dir) => Math.atan2(-f.tx * dir, -f.tz * dir);
-function topSpeed() { return car.spec.scooter ? SCOOTER_TOP : car.spec.bus ? BUS_TOP : Math.max(car.spec.topSpeed, car.spec.limited ? 130 * KMH : ROUTE_TOP); }
+function topSpeed() { return car.spec.scooter ? SCOOTER_TOP : car.spec.bus ? BUS_TOP : car.spec.roadTop ? car.spec.roadTop : Math.max(car.spec.topSpeed, car.spec.limited ? 130 * KMH : ROUTE_TOP); }
 // Scooters keep to the outermost lane (機慢車道 side) on the autopilot.
 // Cars take the inner lane; under 國10 at 仁武 (f.cw, user 2026-12-22) the middle, mixed one, because
 // the lanes inside it serve the ramps and turns.
@@ -696,6 +697,7 @@ function start(h, developerTest = false) {
   started = true;
   car.spec = built.spec; car.mesh = built.mesh; car.color = h.color; car.lean = 0; scene.add(car.mesh);
   buildCockpit();
+  if ($('roofButton')) $('roofButton').hidden = !car.spec.ownCockpit;
   car.developerTest = developerTest;
   car.passenger = !!(h.passenger || params.get('passenger') === '1');
   car.from = h.from === 'heping' ? 'heping' : 'yanchao';
@@ -996,11 +998,12 @@ function toggleLaneKeep() {
 // Driver's-seat cockpit (drive-cockpit.js): trim per vehicle class; scooters use the retro cockpit.
 function buildCockpit() {
   if (car.cockpit) { scene.remove(car.cockpit.group); car.cockpit.dispose(); }
-  car.cockpit = createCockpit(THREE, car.spec, car.color ?? (car.spec.colors?.[0] || 0x5c6f78), {
+  car.cockpit = car.spec.ownCockpit ? createZxCabin(THREE, car.mesh) : createCockpit(THREE, car.spec, car.color ?? (car.spec.colors?.[0] || 0x5c6f78), {
     drawMap: (g, w, h) => drawNearbyTo(g, w, h, false), eyeY: driverEyeHeight(car.spec),
   });
   scene.add(car.cockpit.group);
 }
+function toggleRoof() { if (car.spec?.ownCockpit) toast(toggleZxRoof(car.mesh), 1500); }
 function toggleView() {
   const order = car.spec && car.spec.bus ? ['window', 'windowL', 'chase', 'driver'] : ['chase', 'driver'];
   car.view = order[(order.indexOf(car.view) + 1) % order.length];
@@ -1103,6 +1106,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyB' && !car.passenger) turnBack();
   if (e.code === 'KeyV') toggleView();
   if (e.code === 'KeyL') toggleLaneKeep();
+  if (e.code === 'KeyT') toggleRoof();
   if (e.code === 'KeyM') toggleMinimapMode();
   if (!car.passenger && car.autopilot && (e.code === 'KeyA' || e.code === 'ArrowLeft' || e.code === 'KeyD' || e.code === 'ArrowRight')) {
     const f = route.frame(clampS(car.s)), lanes = laneCentres(f, car.dir);
@@ -1126,6 +1130,7 @@ if ($('viewButton')) $('viewButton').onclick = toggleView;
 if ($('timeButton')) $('timeButton').onclick = cycleTime;
 if ($('weatherButton')) $('weatherButton').onclick = cycleWeather;
 if ($('audioButton')) $('audioButton').onclick = toggleAudio;
+if ($('roofButton')) $('roofButton').onclick = toggleRoof;
 if ($('laneButton')) $('laneButton').onclick = () => { if (started && !car.passenger) toggleLaneKeep(); };
 try { if (sessionStorage.getItem('nknu-drive-lanekeep') === '0') car.laneKeep = false; } catch {}
 if ($('exitButton')) $('exitButton').onclick = exitToCampus;
@@ -1151,7 +1156,11 @@ const now = () => performance.now();
 function loop(t) {
   const realDt = Math.min(0.05, (t - last) / 1000); last = t;
   if (aerial.on) stepAerial(realDt);
-  else if (!car.done) step(realDt);
+  else if (!car.done) {
+    // above ~160 km/h by hand (ZX): split the frame so one step never jumps past a car, kerb or ramp
+    const n = car.autopilot ? 1 : Math.max(1, Math.ceil(Math.abs(car.v) * realDt / 2.2));
+    for (let i = 0; i < n && !car.done; i++) step(realDt / n);
+  }
   render(realDt);
   if (!car.done) requestAnimationFrame(loop);
 }
@@ -1287,6 +1296,7 @@ function step(realDt) {
   const wheelMode = useHighwayWheel();
   steeringWheel.setVisible(wheelMode);
   const gas = !car.passenger && (keys.KeyW || keys.ArrowUp || touch.gas), brake = !car.passenger && (keys.KeyS || keys.ArrowDown || touch.brake);
+  car.gas = gas && !brake ? 1 : 0;
   const keySteer = car.passenger ? 0 : ((keys.KeyD || keys.ArrowRight || touch.right ? 1 : 0) - (keys.KeyA || keys.ArrowLeft || touch.left ? 1 : 0));
   const steer = wheelMode ? steeringWheel.step(realDt, keySteer).steer : keySteer;
   const mult = car.autopilot ? car.mult : 1, totalDt = realDt * mult;
@@ -1346,9 +1356,9 @@ function step(realDt) {
   const sBefore = car.s, frontBefore = car.s + car.dir * car.spec.len / 2;
   const jAhead = nextSignal(frontBefore, car.dir);
   const throttle = (gas ? 1 : 0) - (brake ? 1 : 0), cap = topSpeed();
-  if (throttle > 0.05) car.v = Math.min(cap, car.v + car.spec.accel * throttle * realDt);
+  if (throttle > 0.05) car.v = Math.min(cap, car.v + (car.spec.roadAccel && car.v > 0 ? car.spec.roadAccel(car.v) : car.spec.accel) * throttle * realDt);
   else if (throttle < -0.05) car.v = car.v > 0.4 ? Math.max(0, car.v + 18 * throttle * realDt) : Math.max(-5.5, car.v + 7.5 * throttle * realDt);
-  else car.v -= Math.sign(car.v) * Math.min(Math.abs(car.v), (Math.abs(car.v) > 8 ? 1.2 : 5.5) * realDt);
+  else car.v -= Math.sign(car.v) * Math.min(Math.abs(car.v), ((Math.abs(car.v) > 8 ? 1.2 : 5.5) + (car.spec.roadDrag?.(car.v) ?? 0)) * realDt);
   const absV = Math.abs(car.v);
   const nearEx = route.full ? nearbyExitRamp(route, car.s, car.dir) : null;
   if (Math.abs(steer) >= 0.01) car.lastSteerAt = now();
@@ -1540,6 +1550,21 @@ function placeMesh(mesh, s, u, heading, dir) {
   return f;
 }
 
+// Roads around the car for ZX's wide screen (its map draws in route coordinates, heading up).
+const zxMap = { at: null, lines: [] };
+function zxMapLines() {
+  if (zxMap.at && zxMap.at[2] === route && Math.hypot(car.x - zxMap.at[0], car.z - zxMap.at[1]) < 120) return zxMap.lines;
+  zxMap.at = [car.x, car.z, route];
+  const line = (r, k, color) => {
+    const pts = [];
+    for (let i = Math.max(0, k - 120); i <= Math.min(r.n - 1, k + 120); i += 3) if (Math.hypot(r.x[i] - car.x, r.z[i] - car.z) < 1100) pts.push([r.x[i], r.z[i]]);
+    return [color, r === route ? 22 : 13, pts];
+  };
+  zxMap.lines = [...net.nearSamples(car.x, car.z, 900)].filter(([ri]) => net.roads[ri] !== route).map(([ri, [k]]) => line(net.roads[ri], k, '#69757a'));
+  zxMap.lines.push(line(route, route.frame(clampS(car.s)).i, '#a9c4b0'));
+  return zxMap.lines;
+}
+
 function render(realDt) {
   const f = placeMesh(car.mesh, car.s, car.u, car.heading, car.dir * Math.sign(car.v || 1));
   const viewX = aerial.on ? aerial.x : car.x, viewZ = aerial.on ? aerial.z : car.z;
@@ -1594,7 +1619,13 @@ function render(realDt) {
     rainSystem.mesh.geometry.attributes.position.needsUpdate = true;
     rainSystem.mesh.position.set(focus.x, aerial.on ? focus.y : f.y, focus.z);
   }
-  audio.update({ dt: realDt, daylight: dayNight.state.daylight, indoor: false, height: f.y, nearWater: null, rain: weather === 'rain' ? 1 : 0, walkSpeed: 0, ground: 'road', vehicle: car.spec.scooter ? 'scooter' : 'car', speed: aerial.on ? 0 : car.v });
+  audio.update({ dt: realDt, daylight: dayNight.state.daylight, indoor: false, height: f.y, nearWater: null, rain: weather === 'rain' ? 1 : 0, walkSpeed: 0, ground: 'road', vehicle: car.spec.ownCockpit ? null : car.spec.scooter ? 'scooter' : 'car', speed: aerial.on ? 0 : car.v });
+
+  if (car.spec.ownCockpit) {
+    const nv = navView(), left = nv.dir > 0 ? nav.length - nv.s : nv.s;
+    tickZx(car.mesh, { road: true, kmh: car.v * 3.6, throttle: car.autopilot ? undefined : car.gas, daylight: dayNight.state.daylight, hour: dayNight.hour(), x: car.x, z: car.z, heading: car.heading,
+      lines: zxMapLines(), roadName: f.name?.name || '', gateDistance: left, goal: CAMPUSES[destFor(nv.dir)].label, firstPerson: car.view === 'driver', silent: aerial.on }, realDt, audio);
+  }
 
   groundMat.color.lerp(groundColours[f.env], Math.min(1, realDt * 0.6));
   // Far backdrop plane stays well below per-chunk sloping terrain so it never slices hillside roads.
@@ -1621,11 +1652,12 @@ function render(realDt) {
     camera.position.copy(camPos); camLook.copy(focus);
     car.mesh.visible = !aerial.only;
   } else if ((car.view === 'window' || car.view === 'windowL') && car.spec.bus) {
-    // Panoramic bus passenger window view (right or left side) with free-look
+    // Passenger's view from a window seat inside the bus (right or left side) with free-look
     const side = car.view === 'windowL' ? -1 : 1;
-    const baseHeading = car.heading - side * 0.57 + look.yaw;
+    const baseHeading = car.heading - side * 0.95 + look.yaw;
     const lookDir = new THREE.Vector3(-Math.sin(baseHeading), Math.sin(look.pitch) - 0.025, -Math.cos(baseHeading));
-    camPos.copy(car.mesh.position).addScaledVector(fwd, 0.8).addScaledVector(right, 1.38 * side).add(new THREE.Vector3(0, 2.25, 0));
+    const [ex, ey, ez] = car.mesh.userData.seatEye; car.mesh.updateMatrixWorld(true);
+    camPos.set(ex * side, ey, ez).applyMatrix4(car.mesh.matrixWorld);   // stays in the seat on a slope
     camera.position.copy(camPos);
     camLook.copy(camPos).addScaledVector(lookDir, 18);
     car.mesh.visible = true;
@@ -1634,11 +1666,12 @@ function render(realDt) {
     const eyeY = driverEyeHeight(car.spec);
     camPos.copy(car.mesh.position).addScaledVector(fwd, eyeFwd).add(new THREE.Vector3(0, eyeY, 0));
     camPos.addScaledVector(right, car.spec.eye ? car.spec.eye[0] : car.spec.scooter ? 0 : car.spec.bus ? -0.65 : -0.35);
+    if (car.spec.ownCockpit) { car.mesh.updateMatrixWorld(true); camPos.set(...car.spec.eye).applyMatrix4(car.mesh.matrixWorld); }   // stays in the seat on a slope
     camera.position.copy(camPos);
     const hLook = car.heading + look.yaw;
     const lookFwd = new THREE.Vector3(-Math.sin(hLook), 0, -Math.cos(hLook));
     camLook.copy(camPos).addScaledVector(lookFwd, 20).add(new THREE.Vector3(0, (f.grade * car.dir + Math.sin(look.pitch)) * 20, 0));
-    car.mesh.visible = false;
+    car.mesh.visible = !!car.spec.ownCockpit;   // ZX: looking out of its own modelled cabin
   } else {
     car.mesh.visible = true;
     const chaseBack = car.spec.scooter ? 6 : car.spec.bus ? 14.5 : 9.5;
@@ -1653,7 +1686,9 @@ function render(realDt) {
     camera.position.copy(camPos);
     camLook.copy(car.mesh.position).addScaledVector(fwd, look.yaw ? 1.5 : 6).add(new THREE.Vector3(0, car.spec.bus ? 2.0 : 1.2, 0));
   }
-  const wantNear = showCockpit ? 0.05 : aerial.on ? 1.5 : 0.5, wantFar = aerial.on ? 9000 : 4000;
+  const inSeat = !aerial.on && !hasDebugCam && !!car.spec.bus && (car.view === 'window' || car.view === 'windowL');
+  car.mesh.userData.setInside?.(inSeat);
+  const wantNear = showCockpit || inSeat ? 0.05 : aerial.on ? 1.5 : 0.5, wantFar = aerial.on ? 9000 : 4000;
   if (camera.far !== wantFar) { camera.far = wantFar; camera.updateProjectionMatrix(); }
   // Driver's seat: a slightly wider view so the cluster and the top of the wheel both show.
   const wantFov = showCockpit && !car.spec.scooter ? 68 : 60;

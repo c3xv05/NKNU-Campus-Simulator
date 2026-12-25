@@ -3,10 +3,10 @@
 // and wires it to the campus driving code. It does not use drive-cockpit.js: the first-person view looks
 // through ZX's own modelled cabin. Units are metres, front is -Z, ground is Y = 0.
 //
-// Its V8 sound is in zx-sound.js. Still undecided (see vehicles/zx/README.md): who may drive it, where it parks and whether it may leave the campus gate. Until those are decided it
-// is a developer-limited car that stays on campus (campusOnly).
+// Its V8 sound is in zx-sound.js. It is the owner's car (ownerOnly) and may leave the campus gates (user 2026-12-23);
+// zx-cabin.js connects it to drive.html and heping.html. Where it parks is still undecided.
 
-import { createZxScreen, createZxEngine, createZxConsole, createZxPassenger, MAX_RPM, SPEED_MAX } from './zx-screens.js';
+import { createZxScreen, createZxEngine, createZxConsole, createZxPassenger, MAX_RPM, speedMax } from './zx-screens.js';
 import { createZxSound } from './zx-sound.js';
 import { createZxMirror } from './zx-mirror.js';
 import { finishZxMaterials } from './zx-materials.js';
@@ -15,8 +15,11 @@ const KMH = 1 / 3.6;
 const GLB_URL = new URL('./ZX.glb', import.meta.url).href;
 
 export const ZX_SPEC = {
-  id: 'zx', label: 'ZX', style: 'limited', limited: true, ownerOnly: true, campusOnly: true, ownCockpit: true,
+  id: 'zx', label: 'ZX', style: 'limited', limited: true, ownerOnly: true, ownCockpit: true,
   len: 4.40, wid: 2.02, h: 1.22, maxKmh: 100, topSpeed: 100 * KMH, accel: 18.5,
+  // off campus (user 2026-12-23): like a real twin-turbo V8 mid-engine car, 332 km/h. Full-throttle acceleration in
+  // m/s² is grip, then power / speed, minus air drag (0–200 km/h in 6.3 s, 0–300 in 20 s); on campus it stays at 100.
+  roadTop: 332 * KMH, roadDrag: v => 0.000372 * v * v, roadAccel: v => Math.min(18.5, 291 / Math.max(1, v)) - 0.000372 * v * v,
   colors: [0x6fa8c8], paint: 0x6fa8c8,
   // driver's eye in the car frame (left seat), used by the first-person view
   eye: [-0.40, 1.03, 0.30],
@@ -34,6 +37,7 @@ const WHEEL_RATIO = 5.2;   // steering-wheel turns per front-wheel angle
 // scissor doors: Blender opens them with Euler YXZ (x = -s*9 deg, y = 80 deg) about the hinge; in the glTF
 // frame that is Rx(x) * Rz(-y). Opening takes 1.2 s (user 2026-12-13).
 const DOOR_OPEN = { lift: 80 * Math.PI / 180, splay: 9 * Math.PI / 180 };
+const ROOF_KEY = 'nknu-zx-open', savedOpen = () => { try { return sessionStorage.getItem(ROOF_KEY) === '1'; } catch { return false; } };
 export const DOOR_SECONDS = 1.2;
 // folding targa (user 2026-12-15, option A): the black roof bar behind the seats lifts as a stowage lid,
 // the rear half of the panel slides back under it, the front half folds over on top, the lid closes.
@@ -70,7 +74,7 @@ export function buildZxMesh(THREE, spec = ZX_SPEC) {
   // headlight material placeholder until the model arrives (the driving code sets its emissive intensity)
   const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf6f4ee, emissiveIntensity: 0.4 });
   const frontPivots = [], spinMeshes = [];
-  const state = { engine: createZxEngine(), screen: null, screenAge: 1, console: null, lever: null, mirror: null, pass: null, sound: null, needles: {}, trip: 0, setDaylight: null, roofOn: true, roof: 0, roofRig: null, roofParts: [], steeringWheel: null, axis: new THREE.Vector3(...COLUMN_AXIS).normalize(),
+  const state = { engine: createZxEngine(), screen: null, screenAge: 1, console: null, lever: null, mirror: null, pass: null, sound: null, needles: {}, trip: 0, setDaylight: null, roofOn: !savedOpen(), roof: savedOpen() ? 1 : 0, roofRig: null, roofParts: [], steeringWheel: null, axis: new THREE.Vector3(...COLUMN_AXIS).normalize(),
     doors: { L: { node: null, open: 0, target: 0, side: 1 }, R: { node: null, open: 0, target: 0, side: -1 } } };
   const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
   const dialAxis = new THREE.Vector3(...DIAL_AXIS).normalize(), needleAt = { rpm: 0, speed: 0 };
@@ -101,9 +105,9 @@ export function buildZxMesh(THREE, spec = ZX_SPEC) {
     },
     // live wide screen; the driving loop calls this every frame with what the car is doing
     updateScreen(s, dt) {
-      state.engine.step(s.kmh, dt);
+      state.engine.step(s.kmh, dt, s.throttle);
       state.trip += Math.abs(s.kmh) * KMH * dt;
-      turnNeedle('rpm', state.engine.rpm / MAX_RPM, dt); turnNeedle('speed', Math.abs(s.kmh) / SPEED_MAX, dt);
+      turnNeedle('rpm', state.engine.rpm / MAX_RPM, dt); turnNeedle('speed', Math.abs(s.kmh) / speedMax(s.road), dt);
       if (state.lever) {   // the shift lever follows the gear: R forward, P/N upright, D back
         const goal = state.engine.label === 'R' ? -LEVER_TILT : state.engine.label === 'P' ? 0 : LEVER_TILT;
         state.lever.rotation.z += (goal - state.lever.rotation.z) * (1 - Math.exp(-dt * 10));
@@ -144,7 +148,9 @@ export function buildZxMesh(THREE, spec = ZX_SPEC) {
       }
     },
     setRoof(on) {
-      state.roofOn = on;   // the fold animation runs in tickDoors
+      state.roofOn = on;
+      try { sessionStorage.setItem(ROOF_KEY, on ? '0' : '1'); } catch { /* private window */ }   // kept through the gates
+      // the fold animation runs in tickDoors
       return on;
     },
   };
@@ -194,7 +200,7 @@ export function buildZxMesh(THREE, spec = ZX_SPEC) {
       state.console ??= createZxConsole(THREE, o.material.map.image);
       o.material.map = o.material.emissiveMap = state.console.texture;
     });
-    state.console?.draw({ roof: 0, roofOn: true, trip: 0, daylight: 1, rpm: 0 });
+    state.console?.draw({ roof: state.roof, roofOn: state.roofOn, trip: 0, daylight: 1, rpm: 0 });
     model.traverse(o => { if (o.isMesh && o.material.name === 'ZX_mirror') state.mirror ??= createZxMirror(THREE, o); });
     for (const name of ['rpm', 'speed']) state.needles[name] = model.getObjectByName('ZX_needle_' + name);
     model.traverse(o => {

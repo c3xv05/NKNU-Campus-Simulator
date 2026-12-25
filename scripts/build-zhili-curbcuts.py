@@ -18,14 +18,8 @@ cc['platforms']=[{'id':q['id'],'rel':q['rel'],'ring':ring(__import__('shapely.ge
 cc['lwall']={'east':[[round(v,7) for v in q] for q in zc.world(t,[[7.4,62.55],[8.13,62.55],[8.13,66.6],[7.4,66.6]])],
  'fascia':[[round(v,7) for v in q] for q in zc.world(t,[[-4.1,62.15],[8.13,62.15],[8.13,62.55],[-4.1,62.55]])],'top':1.3,'fasciaBottom':-0.3}
 cc['driveway']['interiorRamp']=bool(lay['driveway'].get('interiorRamp'))
-# 2F corner void details (user photo 2026-11-22): brick panels on the void's back walls, concrete beams under the 3F slab, and
-# balustrade along the exposed edges of the upper plaza.
-from shapely.geometry import Polygon as _P,box as _box,LineString as _L
-from shapely.ops import unary_union as _U
-W=lambda poly:[[round(x,7),round(z,7)] for x,z in zc.world(t,list(poly.exterior.coords)[:-1])]
-cc['corner']={'brick':[W(_box(21.0,58.2,21.25,66.46)),W(_box(16.5,58.0,21.2,58.2))],
- 'beams':[{'ring':W(_box(16.5,58.2,16.95,66.6)),'drop':.7},{'ring':W(_box(16.5,66.15,21.3,66.6)),'drop':.7},{'ring':W(_box(18.9,58.2,19.25,66.6)),'drop':.5},{'ring':W(_box(16.5,62.2,21.2,62.55)),'drop':.5}]}
-# User 2026-12-04: hold off on adding 2F upper-plaza railings until plaza adjustments are finished.
-cc['railings']={'height':1.0,'lines':[]}
+# The 2F 挑空 beams, soffit and second pier are drawn by buildings/zhili/facade.js (street photo 2026-12-24).
+# The upper-plaza edge railings are built by scripts/build-plaza-upper.py (user photo 2026-12-24); no simple steel lines here.
+cc['railings']={'height':1,'lines':[]}
 c['zhiliCurbCuts']=cc
 (root/'data/campus.json').write_text(json.dumps(c,ensure_ascii=False,separators=(',',':'))+'\n');print('zhiliCurbCuts written')

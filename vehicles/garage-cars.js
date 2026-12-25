@@ -5,6 +5,7 @@
 
 import { LIMITED_MODELS, buildLimitedCarMesh } from './limited-cars.js';
 import { withGlbModel } from './glb-car.js';
+import { buildSchoolBus } from './school-bus.js';
 import { ZX_SPEC, buildZxMesh } from './zx/zx-car.js';
 
 const KMH = 1 / 3.6;
@@ -20,7 +21,7 @@ const POPULAR_MODELS = [
 // named 「超級卡車」, top speed 95 km/h. Only spawned from the developer orb menu; no brand marks.
 export const SUPER_TRUCK = { id: 'super-truck', label: '超級卡車', style: 'super-truck', len: 5.68, wid: 2.03, h: 1.79, maxKmh: 95, topSpeed: 95 * KMH, accel: 15.8, colors: [0xb8bdc1], limited: true };
 // NKNU inter-campus shuttle bus (高師大校車): allowed on both highway and surface routes,
-// parked near each campus gate so visitors at either campus can drive it out through the gate.
+// parked at the Gauss Building stop (Yanchao, user 2026-12-23) and inside the Heping gate; visitors can drive it.
 export const SCHOOL_BUS = { id: 'school-bus', label: '高師大校車', style: 'bus', bus: true, len: 10.6, wid: 2.48, h: 3.25, maxKmh: 65, topSpeed: 65 * KMH, accel: 5.4, colors: [0xf2f0ea] };
 
 const SPORTS_MODELS = [
@@ -530,7 +531,12 @@ export function createGarageCars(THREE, parent, campus, terrain) {
     for (const c of cars) {
       if (c === exclude) continue;
       if (Math.abs(y - c.y) > 2.0) continue;
-      const d = Math.hypot(x - c.x, z - c.z);
+      let dx = x - c.x, dz = z - c.z;
+      if (c.spec.bus) {   // reachable along its whole length, not only from the middle
+        const sx = Math.sin(c.yaw), sz = Math.cos(c.yaw), reach = (c.spec.len - c.spec.wid) / 2, t = Math.max(-reach, Math.min(reach, dx * sx + dz * sz));
+        dx -= sx * t; dz -= sz * t;
+      }
+      const d = Math.hypot(dx, dz);
       if (d < bestD) { best = c; bestD = d; }
     }
     return best;
@@ -541,7 +547,7 @@ export function createGarageCars(THREE, parent, campus, terrain) {
       if (c === exclude) continue;
       if (Math.abs(y - c.y) > 1.8) continue;
       const dx = x - c.x, dz = z - c.z;
-      if (dx * dx + dz * dz > 16) continue;
+      if (dx * dx + dz * dz > (c.spec.len / 2 + 2) ** 2) continue;
       const cos = Math.cos(c.yaw), sin = Math.sin(c.yaw);
       const lx = dx * cos - dz * sin;
       const lz = dx * sin + dz * cos;
@@ -625,11 +631,11 @@ export function createGarageCars(THREE, parent, campus, terrain) {
     cars.push(car);
     return car;
   }
-  // Campus shuttle bus parked near the main gate (walk up and press E to drive out through the gate).
-  function spawnCampusBus(x, y, z, yaw) {
+  // Campus shuttle bus waiting at its stop (walk up and press E to drive it).
+  function spawnCampusBus(x, y, z, yaw, pitch = 0) {
     if (cars.some(c => c.id === 'campus-bus')) return cars.find(c => c.id === 'campus-bus');
     const mesh = buildSchoolBusMesh(THREE, SCHOOL_BUS);
-    mesh.position.set(x, y, z); mesh.rotation.y = yaw;
+    mesh.position.set(x, y, z); mesh.rotation.set(pitch, yaw, 0, 'YXZ');
     group.add(mesh);
     const bus = { id: 'campus-bus', label: `${SCHOOL_BUS.label}（極速 ${SCHOOL_BUS.maxKmh} km/h）`, spec: SCHOOL_BUS, color: SCHOOL_BUS.colors[0], mesh, x, y, z, yaw, steer: 0 };
     cars.push(bus);
@@ -658,86 +664,17 @@ export function createGarageCars(THREE, parent, campus, terrain) {
   return { group, cars, nearest, blocked, stepCar, spawnLimited, spawnVisitor, spawnCampusBus, removeLimited, updateVisibility, spawnSuperTruck, removeSuperTruck: removeLimited, limitedModels: [ZX_SPEC, SUPER_TRUCK, ...LIMITED_MODELS] };
 }
 
-export function buildSchoolBusMesh(THREE, spec = SCHOOL_BUS) {
-  const g = new THREE.Group();
-  const L = spec.len, W = spec.wid, H = spec.h, hL = L / 2;
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xf2f0ea, metalness: 0.25, roughness: 0.35 });
-  const stripeMat = new THREE.MeshStandardMaterial({ color: 0x4e6b5c, metalness: 0.2, roughness: 0.45 });
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xc9a96e, metalness: 0.35, roughness: 0.35 });
-  const darkTrim = new THREE.MeshStandardMaterial({ color: 0x1e2328, roughness: 0.72 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0x182733, metalness: 0.35, roughness: 0.1, transparent: true, opacity: 0.86 });
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x17181b, roughness: 0.9 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0xd0d6dc, metalness: 0.8, roughness: 0.25 });
-  const headMat = new THREE.MeshStandardMaterial({ color: 0xfff8ea, emissive: 0xfff4d4, emissiveIntensity: 0.5, roughness: 0.15 });
-  const tailMat = new THREE.MeshStandardMaterial({ color: 0xd92626, emissive: 0xd91e1e, emissiveIntensity: 0.55, roughness: 0.2 });
-
-  const addBox = (w, h, d, mat, x, y, z) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-    m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; g.add(m); return m;
-  };
-  // Main coach body + rounded roof cap + AC unit
-  addBox(W, H - 0.52, L, bodyMat, 0, 0.48 + (H - 0.52) / 2, 0);
-  addBox(W - 0.18, 0.14, L - 0.35, bodyMat, 0, H + 0.02, 0);
-  addBox(1.55, 0.26, 3.6, new THREE.MeshStandardMaterial({ color: 0xd8dcd9, roughness: 0.5 }), 0, H + 0.18, -0.3);
-  // NKNU Morandi sage + gold livery bands
-  addBox(W + 0.03, 0.36, L + 0.02, stripeMat, 0, 1.12, 0);
-  addBox(W + 0.04, 0.09, L + 0.03, goldMat, 0, 1.35, 0);
-  // Front & rear bumpers
-  addBox(W + 0.06, 0.36, 0.24, darkTrim, 0, 0.54, -hL - 0.06);
-  addBox(W + 0.06, 0.36, 0.22, darkTrim, 0, 0.54, hL + 0.05);
-  // Panoramic side windows, front windshield & rear window
-  addBox(W + 0.03, 1.12, L - 1.1, glassMat, 0, 2.26, 0.1);
-  addBox(W - 0.18, 1.48, 0.08, glassMat, 0, 2.15, -hL - 0.01);
-  addBox(W - 0.32, 0.96, 0.08, glassMat, 0, 2.32, hL + 0.01);
-  // Window pillars
-  for (let z = -hL + 1.4; z <= hL - 1.2; z += 1.65) addBox(W + 0.05, 1.14, 0.11, darkTrim, 0, 2.26, z);
-  // Side mirrors
-  for (const sgn of [-1, 1]) {
-    addBox(0.28, 0.06, 0.06, darkTrim, sgn * (W / 2 + 0.14), 2.38, -hL + 0.12);
-    addBox(0.08, 0.38, 0.18, darkTrim, sgn * (W / 2 + 0.28), 2.22, -hL + 0.05);
-  }
-  // LED destination board (front)
-  if (typeof document !== 'undefined') {
-    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 96;
-    const ctx = cv.getContext('2d');
-    ctx.fillStyle = '#14171a'; ctx.fillRect(0, 0, 512, 96);
-    ctx.fillStyle = '#ffbe4f'; ctx.font = 'bold 46px "PingFang TC","Noto Sans TC",sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('高師大校車  燕巢 ⇄ 和平', 256, 50);
-    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    const ledMat = new THREE.MeshBasicMaterial({ map: tex });
-    const led = new THREE.Mesh(new THREE.PlaneGeometry(1.78, 0.34), ledMat);
-    led.position.set(0, 2.98, -hL - 0.03); led.rotation.y = Math.PI; g.add(led);
-  }
-  // Headlights & taillights
-  for (const sgn of [-1, 1]) {
-    addBox(0.42, 0.2, 0.08, headMat, sgn * (W / 2 - 0.34), 0.92, -hL - 0.03);
-    addBox(0.36, 0.34, 0.08, tailMat, sgn * (W / 2 - 0.28), 1.04, hL + 0.03);
-  }
-  // Wheels (front steerable, rear dual-width)
-  const wheelR = 0.50, spinMeshes = [], frontPivots = [];
-  const wheelPositions = [[-W / 2 + 0.14, -hL + 1.95, true], [W / 2 - 0.14, -hL + 1.95, true], [-W / 2 + 0.16, hL - 2.35, false], [W / 2 - 0.16, hL - 2.35, false]];
-  for (const [wx, wz, isFront] of wheelPositions) {
-    const pivot = new THREE.Group(); pivot.position.set(wx, wheelR, wz);
-    const spin = new THREE.Group();
-    const w = isFront ? 0.30 : 0.42;
-    const tire = new THREE.Mesh(new THREE.CylinderGeometry(wheelR, wheelR, w, 20), tireMat); tire.rotation.z = Math.PI / 2;
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(wheelR * 0.58, wheelR * 0.58, w + 0.02, 16), rimMat); rim.rotation.z = Math.PI / 2;
-    spin.add(tire, rim); pivot.add(spin); g.add(pivot);
-    spinMeshes.push(spin); if (isFront) frontPivots.push(pivot);
-  }
-  g.userData = { spinMeshes, frontPivots, headMat, tailMat, wheelR };
-  return g;
-}
+export function buildSchoolBusMesh(THREE, spec = SCHOOL_BUS) { return buildSchoolBus(THREE, spec); }
 
 // Drive-route scene (drive.html): every garage model, the NKNU school bus, plus developer-only
 // limited models, so any vehicle driven out of a campus gate keeps its model and colour on the road.
-export const DRIVE_MODELS = [...POPULAR_MODELS, ...SPORTS_MODELS, SCHOOL_BUS, SUPER_TRUCK, ...LIMITED_MODELS];
+export const DRIVE_MODELS = [...POPULAR_MODELS, ...SPORTS_MODELS, SCHOOL_BUS, SUPER_TRUCK, ZX_SPEC, ...LIMITED_MODELS];
 export function buildVehicleMesh(THREE, id, color) {
   const spec = DRIVE_MODELS.find(m => m.id === id);
   if (!spec) return null;
   const mesh = spec === SCHOOL_BUS ? buildSchoolBusMesh(THREE, spec)
     : spec === SUPER_TRUCK ? buildSuperTruckMesh(THREE, spec)
+    : spec === ZX_SPEC ? buildZxMesh(THREE, spec)
     : spec.limited ? buildLimitedCarMesh(THREE, spec)
     : buildCarMesh(THREE, spec, color ?? spec.colors[0]);
   return { spec, mesh };

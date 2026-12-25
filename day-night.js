@@ -51,7 +51,7 @@ export function createDayNight(THREE,{scene,hemi,sun,camera,skyClarity=1}){
  const stars=createStarField(THREE,skyClarity);scene.add(stars);
  const state={mode:'real',hour:14.5,daylight:1,night:0};
  function collectGlow(root){
-  root.traverse(o=>{const ms=Array.isArray(o.material)?o.material:[o.material];for(const m of ms)if(m?.userData?.nightGlow&&!glows.includes(m)){glows.push(m);if(m.emissive)m.emissive.copy(glowColor);m.userData.baseEmissive=m.emissiveIntensity??0;}});
+  root.traverse(o=>{const ms=Array.isArray(o.material)?o.material:[o.material];for(const m of ms)if(m?.userData?.nightGlow&&!glows.includes(m)){glows.push(m);if(m.emissive&&!m.userData.dayFill)m.emissive.copy(glowColor);/* dayFill: own daytime fill colour, fades out at night */m.userData.baseEmissive=m.emissiveIntensity??0;}});
  }
  function hour(){if(state.mode==='real'){const d=new Date();return d.getHours()+d.getMinutes()/60+d.getSeconds()/3600;}return state.hour;}
  function update(center,groundY){

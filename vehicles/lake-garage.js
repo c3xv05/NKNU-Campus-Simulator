@@ -334,7 +334,7 @@ export function createLakeGarage(THREE, scene, { walkHeight, garageCars, isDevel
   const laser = slab(PASS.x0 + .2, PASS.x1 - .2, 0, .02, -70.07, -70.03, M.red, inside, { shadow: false });
 
   // ======================= cars =======================
-  const limited = DRIVE_MODELS.filter(m => m.limited), regular = DRIVE_MODELS.filter(m => !m.limited);
+  const limited = DRIVE_MODELS.filter(m => m.limited), regular = DRIVE_MODELS.filter(m => !m.limited && !m.bus);   // the school bus waits at its stop and does not fit a car bay
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const bays = [];
   for (let i = 0; i < NORTH_ROW.n; i++) bays.push({ x: NORTH_ROW.x0 + (i + .5) * BAY_W, z: NORTH_ROW.z, yaw: Math.PI, row: 'n', i });

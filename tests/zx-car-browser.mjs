@@ -1,7 +1,7 @@
 import {requireBrowser} from './browser-skip.mjs';
 // ZX custom car (vehicles/zx): a developer summons it, the Blender-made ZX.glb loads and replaces the
 // placeholder, the wheels and the steering wheel follow the driving, V looks through its own modelled
-// cabin (no drive-cockpit.js overlay), T (or the phone 敞篷 button) folds the roof away and the car may not leave the gate yet.
+// cabin (no drive-cockpit.js overlay), T (or the phone 敞篷 button) folds the roof away, and the gate accepts the car.
 // Needs a static server on 127.0.0.1:8000 and THREE_DIR pointing at an installed three@0.160.1 package.
 // Screenshots go to SHOT_DIR when it is set.
 import {createRequire} from 'node:module';
@@ -16,7 +16,7 @@ await context.route('https://cdn.jsdelivr.net/npm/three@0.160.1/**',r=>{
   return existsSync(file)?r.fulfill({path:file,contentType:'text/javascript'}):r.abort();
 });
 await context.route('https://api.github.com/**',r=>r.fulfill({json:[]}));
-const hook="window.__zx={door:()=>{const c=garageCars.cars.find(c=>c.spec.id==='zx');return c?{open:c.mesh.userData.doorOpen('L'),loaded:!!c.mesh.getObjectByName('ZX_body')}:null;},busy:()=>zxBoard.busy(),seated:()=>avatar.isSeated(),avatarVisible:()=>avatar.group.visible,s:()=>{const c=drivingCar,u=c?.mesh.userData;return{rpm:u?.zx?.engine?.rpm,gear:u?.zx?.engine?.label,screen:!!u?.zx?.screen,lit:u?.zx?.console?.lit??null,lever:u?.zx?.lever?.rotation.z??null,trip:u?.zx?.trip??0,mirror:u?.zx?.mirror?.count??-1,needle:u?.zx?.needles?.rpm?.quaternion.w??1,pass:!!u?.zx?.pass,snd:!!u?.soundReady,shifts:u?.zx?.engine?.shifts??0,load:u?.zx?.engine?.load??0,ownSnd:!!ownEngine,drv:c?.id??null,loaded:!!c?.mesh.getObjectByName('ZX_body'),cockpit:!!carCockpit,visible:!!c?.mesh.visible,roof:u?.zx?.roofOn,roofP:u?.zx?.roof??-1,rig:!!u?.zx?.roofRig,front:u?.zx?.roofRig?.front.pivot.position.toArray()??null,roofBtn:!document.getElementById('padRoof').hidden,roofParts:u?.zx?.roofParts.length??0,pivots:u?.frontPivots.length??0,spin:u?.spinMeshes.map(m=>m.rotation.x)??[],steer:c?.steer??0,wheel:u?.zx?.steeringWheel?.quaternion.toArray()??null,speed:motion.speed,gate:gateVehicle(),cam:cam.position.toArray(),pos:player.position.toArray()};},mirrorNow:()=>{for(let i=0;i<4;i++)if(drivingCar.mesh.userData.renderMirror(renderer,scene))return drivingCar.mesh.visible&&renderer.shadowMap.autoUpdate&&renderer.getRenderTarget()===null;return false;},spawn:id=>spawnLimitedCar(id),pose:(x,z,h)=>{player.position.set(x,walkHeight(x,z),z);yaw=h;motion.heading=h;player.rotation.y=h;},view:()=>toggleView()};let previous=performance.now();";
+const hook="window.__zx={door:()=>{const c=garageCars.cars.find(c=>c.spec.id==='zx'&&!c.secret);return c?{open:c.mesh.userData.doorOpen('L'),loaded:!!c.mesh.getObjectByName('ZX_body')}:null;},busy:()=>zxBoard.busy(),seated:()=>avatar.isSeated(),avatarVisible:()=>avatar.group.visible,s:()=>{const c=drivingCar,u=c?.mesh.userData;return{rpm:u?.zx?.engine?.rpm,gear:u?.zx?.engine?.label,screen:!!u?.zx?.screen,lit:u?.zx?.console?.lit??null,lever:u?.zx?.lever?.rotation.z??null,trip:u?.zx?.trip??0,mirror:u?.zx?.mirror?.count??-1,needle:u?.zx?.needles?.rpm?.quaternion.w??1,pass:!!u?.zx?.pass,snd:!!u?.soundReady,shifts:u?.zx?.engine?.shifts??0,load:u?.zx?.engine?.load??0,ownSnd:!!ownEngine,drv:c?.id??null,loaded:!!c?.mesh.getObjectByName('ZX_body'),cockpit:!!carCockpit,visible:!!c?.mesh.visible,roof:u?.zx?.roofOn,roofP:u?.zx?.roof??-1,rig:!!u?.zx?.roofRig,front:u?.zx?.roofRig?.front.pivot.position.toArray()??null,roofBtn:!document.getElementById('padRoof').hidden,roofParts:u?.zx?.roofParts.length??0,pivots:u?.frontPivots.length??0,spin:u?.spinMeshes.map(m=>m.rotation.x)??[],steer:c?.steer??0,wheel:u?.zx?.steeringWheel?.quaternion.toArray()??null,speed:motion.speed,gate:gateVehicle(),cam:cam.position.toArray(),pos:player.position.toArray()};},mirrorNow:()=>{for(let i=0;i<4;i++)if(drivingCar.mesh.userData.renderMirror(renderer,scene))return drivingCar.mesh.visible&&renderer.shadowMap.autoUpdate&&renderer.getRenderTarget()===null;return false;},spawn:id=>spawnLimitedCar(id),pose:(x,z,h)=>{player.position.set(x,walkHeight(x,z),z);yaw=h;motion.heading=h;player.rotation.y=h;},view:()=>toggleView()};let previous=performance.now();";
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8').replace('let previous=performance.now();',hook);
 await context.route(u=>u.pathname==='/'||u.pathname==='/index.html',r=>r.fulfill({body:html,contentType:'text/html'}));
 const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
@@ -40,7 +40,7 @@ let v=await until(x=>x.drv==='zx'&&x.loaded);
 assert(!v.cockpit,'ZX must not use the shared drive-cockpit overlay');
 assert(v.pivots===2&&v.spin.length===4,'wheels should be wired '+JSON.stringify(v));
 assert(v.roof===true&&v.roofParts>=2,'roof panel should be present '+JSON.stringify(v));
-assert(v.gate===null,'ZX may not leave the campus gate yet');
+assert(v.gate==='zx','ZX may leave the campus gate (user 2026-12-23) '+v.gate);
 await page.waitForTimeout(800);
 if(shots)await page.screenshot({path:shots+'/zx-game-chase.png'});
 // drive forward and steer: wheels spin, steering wheel turns
