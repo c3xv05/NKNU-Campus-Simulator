@@ -383,6 +383,7 @@ THREE_MODULE_PATH=<three@0.160.1/build/three.module.js> NODE_PATH=$(npm root -g)
 - `REVIEWED_JUNCTIONS`（`scripts/build-drive-route.py`）：依正射影像排的路口，取代附近 OSRM 給的路口。`divided` 是橫向道路有分隔島，`slips` 是右轉車道（起點、控制點、終點的二次曲線）。
 - `ACCEL_LANES`（`drive-network.js`）：仁武上國10的兩條加速車道。長度以正射影像為準，不要縮回固定 72 m 的漸變。
 - `LANE_MERGES`／`HOST_LANES`／`RAMP_PAIRS`（`drive-network.js`，2026-12-23）：鼎金與燕巢由路線本身的匝道匯入國道處。匝道排在主線外側，車道數與長度讀自正射影像；新增匯入點時在這裡加一筆，不要再讓匝道收尖插進主線。
+- `DECEL_LANES`／`LANE_EXITS`（`drive-network.js`，2026-12-25）：出口。前者是仁武的減速車道（虛線起點、實線起點、槽化線尖端與護欄距離），後者是主線車道直接成為匝道的出口（高雄交流道第 5 線、燕巢第 4 線）；座標都讀自正射影像。`flags.exitIn` 讓自動駕駛提早靠右，`route.laneExits` 決定車在分流點之後屬於哪條路。`closeSeams` 補鼎金兩處路面交接。
 
 ### 國10下其他路段（2026-12-22）
 

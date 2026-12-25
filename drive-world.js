@@ -48,7 +48,7 @@ function movingAverage(values, window) {
 
 function flags(n) {
   return { noRailL: new Uint8Array(n), noRailR: new Uint8Array(n), noWalkL: new Uint8Array(n), noWalkR: new Uint8Array(n), box: new Uint8Array(n), rampBox: new Uint8Array(n), skipSurface: new Uint8Array(n), noMedian: new Uint8Array(n), noPier: new Uint8Array(n),
-    sec: new Uint8Array(n), cut: new Uint8Array(n), grow: new Uint8Array(n) };   // lane merges (drive-network.js LANE_MERGES)
+    sec: new Uint8Array(n), cut: new Uint8Array(n), grow: new Uint8Array(n), exitIn: new Uint8Array(n), noEdgeR: new Uint8Array(n) };   // lane merges (drive-network.js LANE_MERGES)
 }
 
 // Rotate the forward vector clockwise (towards +u) by `deg` degrees.
@@ -427,7 +427,7 @@ export function createRoute(data, { terrain = null, network = false } = {}) {
       i, t, x: x[i] + (x[i + 1] - x[i]) * t, z: z[i] + (z[i + 1] - z[i]) * t, y: lerp(y), groundY: lerp(groundY), tx: fx / l, tz: fz / l,
       grade: (y[i + 1] - y[i]) / ((s[i + 1] - s[i]) || 1),
       curv: lerp(curv), ownA: lerpC(cs.ownA), ownB: lerpC(cs.ownB), outer: lerpC(cs.outer), left: lerpC(cs.left),
-      opp: lerp(cs.opp), median: lerp(cs.median), rail: lerp(cs.rail), sidewalk: lerp(cs.sidewalk), laneW: lerpC(cs.laneW), sec: fl.sec[i], grow: fl.grow[t < 0.5 ? i : i + 1], lanes: lanes[t < 0.5 ? i : i + 1],
+      opp: lerp(cs.opp), median: lerp(cs.median), rail: lerp(cs.rail), sidewalk: lerp(cs.sidewalk), laneW: lerpC(cs.laneW), sec: fl.sec[i], grow: fl.grow[t < 0.5 ? i : i + 1], exitIn: fl.exitIn[i], lanes: lanes[t < 0.5 ? i : i + 1],
       oppA: lerp(cs.oppA), oppB: lerp(cs.oppB), islandOpp: lerp(cs.islandOpp), lanesOpp: lanesOpp[t < 0.5 ? i : i + 1], cw: cw ? cw[t < 0.5 ? i : i + 1] : 0,
       island: lerp(cs.island), box: fl.box[t < 0.5 ? i : i + 1], rampBox: fl.rampBox ? fl.rampBox[t < 0.5 ? i : i + 1] : 0, sep: lerp(cs.sep), fast: cs.fast[t < 0.5 ? i : i + 1],
       name: data.names[S.name[t < 0.5 ? i : i + 1]], env: S.env[i],
@@ -473,7 +473,8 @@ export function createRoute(data, { terrain = null, network = false } = {}) {
     }
     return h + (y[j.i] - groundY[j.i]);
   }
-  const out = { legHeight, cw, lanesOpp, rampLanes, rampLaneAt, data, n, step, shadow, hash, length: s[n - 1], x, z, y, groundY, s, tx, tz, curv, kind, lanes, cs, env: S.env, flags: fl, junctions, signals, ghosts, scooterPaths, overhead, underDeck, underRamp, scooterAt, heightAt, clearance, indexAt, point, groundAtU, terrain, clampU, frame, project };
+  const splitOpp = () => { if (cs.oppB === cs.ownB) cs.oppB = Float32Array.from(cs.ownB); if (lanesOpp === lanes) out.lanesOpp = lanesOpp = Float32Array.from(lanes); };
+  const out = { splitOpp, legHeight, cw, lanesOpp, rampLanes, rampLaneAt, data, n, step, shadow, hash, length: s[n - 1], x, z, y, groundY, s, tx, tz, curv, kind, lanes, cs, env: S.env, flags: fl, junctions, signals, ghosts, scooterPaths, overhead, underDeck, underRamp, scooterAt, heightAt, clearance, indexAt, point, groundAtU, terrain, clampU, frame, project };
   // Landmarks (OSM footprints / points; drive-landmarks.js): procedural scenery keeps out of them.
   const lm = indexLandmarks(out);
   out.landmarks = lm.list; out.landmarkHit = (x, z, pad = 0, except = null) => lm.hit(x, z, pad, except) || (except === null && lm.viewHit(x, z, pad)) || null;
@@ -746,11 +747,11 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
     const u = side > 0 ? cs.ownB[i] + 0.1 : -cs.oppB[i] - 0.1;
     roadQuad(B.white, r, r.s[i], r.s[i] + 2, u - 0.15, u + 0.15, 0.055, ox, oz);
   }
-  line(B.white, i => Math.min(cs.ownB[i] + 0.1, dO[i] - 0.35), false, i => atBox(i) || (trimR && trimR[i]) || narrowWedge(i) || atAccel(i, 1) || f.cut[i]);
+  line(B.white, i => Math.min(cs.ownB[i] + 0.1, dO[i] - 0.35), false, i => atBox(i) || (trimR && trimR[i]) || narrowWedge(i) || atAccel(i, 1) || f.cut[i] || f.noEdgeR[i]);
   line(B.white, i => Math.max(cs.ownA[i] - 0.1, dL[i] + 0.35), false, i => (twoWay(i) && !isFreeway(i)) || innerBox(i, 1) || (trimL && trimL[i]) || narrowWedge(i) || f.cut[i]);
   for (const g of r.goreFills || []) buildGoreFill(B, r, g, i0, i1, ox, oz);
   // Thick white dotted acceleration/deceleration guide line (台灣國道加減速車道寬白穿越虛線) along trimmed merge seam
-  if ((trimL || trimR) && !r.accelSpan && !r.noSeam) {   // (an ACCEL_LANES ramp: the dashes are on the freeway's edge line)
+  if ((trimL || trimR) && !r.accelSpan && !r.decelSpan && !r.noSeam) {   // (an ACCEL_LANES ramp: the dashes are on the freeway's edge line)
     for (let i = i0; i < i1; i++) {
       if (skipSurf(i) || f.sec[i] || dO[i] - dL[i] < 0.75) continue;
       if (trimL && trimL[i]) {
@@ -809,7 +810,7 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
     const solid = i => (r.solidLanes || []).some(q => q.k === k && r.s[i] >= q.s0 && r.s[i] < q.s1);
     if (r.solidLanes) line(B.white, i => laneLine(i, k), false, i => !has(i) || !solid(i) || f.cut[i]);
     line(B.white, i => laneLine(i, k), true, i => !has(i) || solid(i) || f.cut[i] || zone(i) || inBox(i) || atSep(i) || laneLine(i, k) < dL[i] + 0.7 || laneLine(i, k) > dO[i] - 0.7);
-    line(B.white, i => -laneLine(i, k), true, i => !has(i) || zone(i) || !twoWay(i) || inBox(i) || atSep(i) || -laneLine(i, k) < dL[i] + 0.7);
+    line(B.white, i => -laneLine(i, k), true, i => Math.round(r.lanesOpp[i]) <= k || zone(i) || !twoWay(i) || inBox(i) || atSep(i) || -laneLine(i, k) < dL[i] + 0.7);
   }
   // Switchable ramp markings: directional forward arrows & deceleration transverse stripes (台灣國道匝道標線)
   if (isSwitchRamp) {
