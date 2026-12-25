@@ -595,4 +595,34 @@ for(const [id,s1] of [['ix:155021906-759519562',13070],['ix:155021908-275625586'
       assert(w(iT)>3.3,name+': acceleration lane too narrow where its taper begins');assert(w(iEnd-6)>0.05&&w(iEnd+7)<(D?0.3:2.2),name+': acceleration lane ends elsewhere than on the photo');}
   }
 }
+// Exits as on the NLSC 2024 orthophoto (user 2026-12-25): deceleration lanes and exit lanes start and end
+// where the photo shows them, every lane is paved and level, and nothing covers the paving at 鼎金.
+{
+  const {DECEL_LANES,LANE_EXITS}=await import('../drive-network.js'),hw=net.byId.highway,hn=net.byId['highway-north'],ixr=id=>net.roads.find(r=>r.id==='ix:'+id);
+  const paved=(R,s,u)=>{const f=R.frame(s),x=f.x-f.tz*u,z=f.z+f.tx*u;return net.roads.some(r=>{const p=r.project(x,z,null);if(p.s<-2||p.s>r.length+2)return false;const i=Math.min(r.n-2,r.indexAt(Math.max(0,Math.min(r.length,p.s)))),t=Math.max(0,Math.min(1,(p.s-r.s[i])/(r.s[i+1]-r.s[i])));if(r.flags.skipSurface[i])return false;
+    const L=r.drawLeft||r.cs.left,O=r.drawOuter||r.cs.outer;return Math.abs(r.frame(Math.max(0,Math.min(r.length,p.s))).y-f.y)<0.25&&p.u>=L[i]+(L[i+1]-L[i])*t-0.1&&p.u<=O[i]+(O[i+1]-O[i])*t+0.1;});};
+  for(const [id,m] of Object.entries(DECEL_LANES)){
+    const R=ixr(id),Q=net.byId[m.route],at=xz=>Q.project(...xz,null).s,s0=at(m.start),sS=at(m.solid),s1=Q.project(R.x[R.iLeave],R.z[R.iLeave],null).s;
+    assert(sS-s0>100&&Math.abs(Q.project(R.x[0],R.z[0],null).s-s0)<3,id+': deceleration lane starts elsewhere than on the photo');
+    for(let s=s0+6;s<s1;s+=4){const f=Q.frame(s),p=R.project(f.x-f.tz*(f.ownB+1.5),f.z+f.tx*(f.ownB+1.5),null),g=R.frame(p.s);
+      assert(paved(Q,s,f.ownB+0.5)&&paved(Q,s,f.outer+(s-s0>100?0.6:-0.2)),id+': gap in the paving at '+Math.round(s));
+      assert(Math.abs(g.y-f.y)<0.12,id+': step at '+Math.round(s));}
+    assert([hw,hn].some(r=>(r.accelDashes||[]).some(d=>Math.abs(d.s1-d.s0-(sS-s0))<4)),id+': dashes missing');
+  }
+  { const m=LANE_EXITS.kaohsiung,K=ixr(m.ramp),at=xz=>hw.project(...xz,null).s,sS=at(m.solid);
+    assert(Math.round(hw.frame(sS-8).lanes)===5&&Math.round(hw.frame(sS+8).lanes)===4,'高雄: five lanes to the split, four behind it');
+    assert(Math.abs(hw.frame(sS-8).ownA-hw.frame(sS+8).ownA)<0.1,'高雄: the lanes that go on must not shift');
+    for(let s=20250;s<20480;s+=4){const f=hw.frame(s),i=hw.indexAt(s);for(let u=f.ownA;u<=f.outer;u+=1.5)assert(paved(hw,s,u),'高雄: unpaved at '+s+' '+u);}
+    for(let s=60;s<200;s+=4){const f=K.frame(s);assert(paved(K,s,f.ownA+0.5)&&paved(K,s,Math.min(f.ownB,f.outer)-0.4),'高雄 ramp unpaved at '+s);}
+    assert(hw.laneExits.length===1&&hw.laneExits[0].road===K,'高雄: lane 5 leads to the ramp'); }
+  { const m=LANE_EXITS.yanchao,at=xz=>hn.project(...xz,null).s,sO=at(m.open),sF=at(m.full),sS=at(m.solid);
+    assert(Math.round(hn.frame(sO-20).lanes)===3&&Math.round(hn.frame(sF+4).lanes)===4&&Math.round(hn.frame(sS-6).lanes)===4&&Math.round(hn.frame(sS+6).lanes)===1,'燕巢: the exit lane opens and leaves as on the photo');
+    assert(Math.abs(hn.frame(sS-6).ownB-hn.frame(sS+6).ownB)<1.2,'燕巢: the exit lane must go straight on into the ramp');
+    for(let s=sO-40;s<sS+140;s+=4){const f=hn.frame(s);for(let u=f.ownA+0.2;u<=f.outer-0.1;u+=1.2)assert(paved(hn,s,u),'燕巢: unpaved at '+Math.round(s)+' '+u.toFixed(1));}
+    assert(Array.from(hn.s).every((s,i)=>s<sO-460||s>sS-4||s<sO-440||hn.flags.exitIn[i]),'燕巢: keep right ahead of the exit'); }
+  // 鼎金: 國1 -> 國10 paved without a gap, and no road's ground above another's paving
+  for(let s=6244;s<6900;s+=4){const f=hn.frame(s);for(let u=f.ownA+0.2;u<=f.outer-0.1;u+=1.2)assert(paved(hn,s,u),'鼎金: unpaved at '+s+' '+u.toFixed(1));}
+  for(let i=hn.indexAt(6400);i<hn.indexAt(6860);i++){const p=hw.project(hn.x[i],hn.z[i],null),y=hw.frame(p.s).y;if(Math.abs(y-hn.y[i])<1)assert(hn.groundY[i]<y,'鼎金: ground above the paving at '+Math.round(hn.s[i]));}
+  assert(!ixr('816123215-7205175048').flags.skipSurface[0],'鼎金: the ramp end is paved');
+}
 console.log('drive-route: ok highway',Math.round(route.length),'m; highway-north',Math.round(nr.length),'m; surface',Math.round(sr.length),'m',sr.signals.length,'signals; surface-n10',Math.round(n10.length),'m',n10.signals.length,'signals');
