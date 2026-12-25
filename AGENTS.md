@@ -148,3 +148,7 @@ facilities/stadium (scripts/build-stadium.py → site.json) draws the track, tur
 ## Ball courts (2026-12-24)
 
 User: basketball has THREE full courts (supersedes the four of 2026-11-13), tennis four, volleyball four under one roof; the tennis works are finished, so never copy the broken floor in the 2023 orthophoto. The basketball hall runs 10.8 m further north (south edge fixed), and the garden and tennis courts moved north with it. Plans, roofs, columns and solar panels live in facilities/sports-courts/layout.json; run build-sports-courts.py then build-court-access.py (the garage entrance is kept while the south edge stays), then build-stadium.py. Roof heights, the tennis roof and the volleyball arrangement are estimates. Read the README there; tests/sports-halls.mjs and tests/sports-browser.mjs guard it.
+
+## Zhili B05 lecture hall (2026-12-24)
+
+B05 follows the B1 and 1F sheets: 13 risers, 14 seat rows (10 + 13 + 10, the last row on 1F), half steps in all four aisles, one open void over seating, stage and corner stairs. This supersedes the 11- and 12-tier rakes. Edit scripts/zhili_hall.py and run it (an idempotent splice of B1 and 1F); never rebuild the whole of Zhili for it, or B1 drifts. The top two treads hang over the car park (underside 2.76 m, an estimate). tests/zhili-hall.mjs guards it.
