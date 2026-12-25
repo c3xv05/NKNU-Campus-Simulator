@@ -273,6 +273,13 @@ for(const s of ix.strips){
 // 鼎金 clears 大中一路 (it crossed it at grade before) and the 大中路 on-ramp 25303532 climbs over it
 // (~11.7% since its merge is held level with the mainline; not on any route; pending, docs/next-chat.md)
 assert(ixGrade<0.12,"interchange grade "+ixGrade);
+// user 2026-12-25 (the freeway breaks up before the 高雄 exit): a strip that follows a route had every other
+// sample lifted a few cm, and the route's exit lanes beside it fought it in steps; no height zigzag
+for(const s of ix.strips){
+  let zig=0;
+  for(let i=2;i<s.y.length-1;i++){const c1=s.y[i]-(s.y[i-1]+s.y[i+1])/2,c0=s.y[i-1]-(s.y[i-2]+s.y[i])/2;if(c1*c0<0&&Math.abs(c1)>0.01&&Math.abs(c0)>0.01)zig++;}
+  assert(zig<3,'strip height zigzag '+s.id+' '+zig);
+}
 // both freeway routes agree on the mainline deck (one map)
 for(let i=0;i<route.n;i+=5){
   if(route.kind[i]!==2)continue;

@@ -714,7 +714,8 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
   const elevated = i => clr(i) > (isSwitchRamp ? 0.15 : 0.8);
   const skipSurf = i => !!f.skipSurface[i];
   // surface (bridgeSkip closes 1-sample seam gaps under host roads)
-  ribbon(opt.under ? B.under : (r.kind[i0] === 2 || isSwitchRamp ? B.roadFreeway : B.road), r, i0, i1, i => dL[i], i => dO[i], 0.02 + (isSwitchRamp ? -0.003 : (r.roadOffset || 0)), ox, oz, skipSurf, false, true);
+  // (an OSM freeway carriageway strip has the freeway's asphalt: beside our route at an exit it shows next to ours)
+  ribbon(opt.under ? B.under : (r.kind[i0] === 2 || isSwitchRamp || r.strip?.kind === 'mainline' ? B.roadFreeway : B.road), r, i0, i1, i => dL[i], i => dO[i], 0.02 + (isSwitchRamp ? -0.003 : (r.roadOffset || 0)), ox, oz, skipSurf, false, true);
   // sidewalks & curbs
   const noWalkR = i => cs.sidewalk[i] < 0.6 || f.noWalkR[i] || (trimR && trimR[i]) || elevated(i) || skipSurf(i);
   const noWalkL = i => cs.sidewalk[i] < 0.6 || f.noWalkL[i] || (trimL && trimL[i]) || elevated(i) || skipSurf(i);

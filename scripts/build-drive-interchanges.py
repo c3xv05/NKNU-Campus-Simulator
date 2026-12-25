@@ -790,7 +790,9 @@ def build():
         # never below the ground grid away from the routes; eased in over FLOOR_EASE m from a
         # sample that follows a route (whose smoothed road ground may lie below the grid)
         at = [t for t, k in sv if k in anchored or k in beside_route]
-        far = np.array([min([abs(tt - a) for a in at] + [1e9]) for tt in T])
+        # (a sample between two such solve points, SOLVE_STEP apart, still follows the route: measured
+        # from the run, not the nearest point, or every other sample is lifted a few cm, user 2026-12-25)
+        far = np.array([max(0.0, min([abs(tt - a) for a in at] + [1e9]) - SOLVE_STEP) for tt in T])
         f = np.clip(far / FLOOR_EASE, 0, 1)
         Y = Y + f * np.maximum(0, np.array(G) + AT_GRADE - 0.1 - Y)
         if len(T) > 1:
