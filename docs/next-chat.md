@@ -25,7 +25,7 @@
 - **內側車道**：國道車流平常走中間與外側，內側只有少數較快的車或超車的車，超完切回。
 - **出口**（`TWO_LANE_EXITS`）：鼎金 國10→國1、國1→中正一路的虛線、展開、實線位置依正射影像。
 - 測試：新增 `tests/gate-bridge-browser.mjs`、`tests/drive-smooth-browser.mjs`；`tests/exit-lanes-browser.mjs` 加 `dingjin`、`zhongzheng`、`beside`。
-- 可再問使用者：自動駕駛在國道仍走內側車道，是否也改走中間。
+- **自動駕駛**（使用者同意）：國道上平常走內側算起第 2 線（`preferredLane`），前車慢時從左側超車，前方 60 m 淨空再切回；上國道後自動移到該車道，玩家用 A／D 選的車道會保留。上一批為 PR #296，已合併。
 
 ## 2026-12-25（仁武、燕巢、高雄的出口減速車道）
 
