@@ -9,6 +9,8 @@ import json
 import math
 from pathlib import Path
 
+from heping_outer import outer_specs
+
 ROOT = Path(__file__).resolve().parents[1]
 BLDG_DIR = ROOT / "campuses/heping/buildings"
 PLAN_PAGE = "https://c.nknu.edu.tw/affair/Page.aspx?PN=117&SN=16&Kind=maintain"
@@ -30,14 +32,9 @@ def rect(u0, v0, u1, v1):
     return [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
 
 
-def circle_arc(cu, cv, r, deg0, deg1, steps=8):
-    return [
-        (
-            cu + r * math.cos(math.radians(deg0 + (deg1 - deg0) * i / steps)),
-            cv + r * math.sin(math.radians(deg0 + (deg1 - deg0) * i / steps)),
-        )
-        for i in range(steps + 1)
-    ]
+def dump(data):
+    """One key per line; long geometry lists stay on one line each."""
+    return "{\n" + ",\n".join(f'  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}' for k, v in data.items()) + "\n}\n"
 
 
 def update_building(bid, spec):
@@ -52,9 +49,11 @@ def update_building(bid, spec):
 
     for k, v in spec.items():
         data[k] = v
+    for k in ("facade", "groundRings"):
+        if k not in spec: data.pop(k, None)
     if "tiers" not in spec and "tiers" in data:
         del data["tiers"]
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+    path.write_text(dump(data))
     return data
 
 
@@ -114,263 +113,7 @@ def build_specs():
 
     specs.update(ring_specs())
 
-    # 4. 文學大樓 (179221946): 5F (5 * 3.6 = 18.0m)
-    # Exact CAD dims: 101.4m (E-W) with octagonal wings at east/west ends and south angled projections.
-    lit_cx, lit_cz, lit_deg = -95.8, -116.8, -20.6
-    lit_local = [
-        (-50.7, -3.2),
-        (-46.5, -7.8),
-        (-39.5, -7.8),
-        (-35.5, -6.5),
-        (35.5, -6.5),
-        (39.5, -7.8),
-        (46.5, -7.8),
-        (50.7, -3.2),
-        (50.7, 7.8),
-        (46.5, 12.2),
-        (39.5, 12.2),
-        (35.5, 7.0),
-        (25.0, 7.0),
-        (19.5, 13.5),
-        (7.5, 13.5),
-        (7.5, 7.0),
-        (-7.5, 7.0),
-        (-7.5, 13.5),
-        (-19.5, 13.5),
-        (-25.0, 7.0),
-        (-35.5, 7.0),
-        (-39.5, 12.2),
-        (-46.5, 12.2),
-        (-50.7, 7.8),
-    ]
-    specs["179221946"] = {
-        "name": "文學大樓",
-        "levels": 5,
-        "height": 18.0,
-        "ring": to_world(lit_local, lit_cx, lit_cz, lit_deg),
-        "confidence": "依校方文學大樓 1F–5F 平面圖外框（101.4m 含兩側八角翼與南側凸出）與 2024 正射影像定位；層高 3.6m 及外觀為模型近似",
-        "planSource": PLAN_PAGE,
-    }
-
-    # 5. 愛閱館 (179221841) & 特教大樓 (179221837): 4F each (4 * 3.6 = 14.4m)
-    comp_cx, comp_cz, comp_deg = -53.8, 42.2, -21.0
-    specs["179221841"] = {
-        "name": "愛閱館",
-        "levels": 4,
-        "height": 14.4,
-        "ring": to_world(rect(-19.2, -9.5, 19.2, 0.0), comp_cx, comp_cz, comp_deg),
-        "confidence": "依校方綜合館（電算中心及特教大樓）1F–4F 平面圖（37×18m）與 2024 正射影像定位，保留愛閱館名稱；層高 3.6m 及外觀為模型近似",
-        "planSource": PLAN_PAGE,
-    }
-    specs["179221837"] = {
-        "name": "特教大樓",
-        "levels": 4,
-        "height": 14.4,
-        "ring": to_world(rect(-19.2, 0.0, 19.2, 9.5), comp_cx, comp_cz, comp_deg),
-        "confidence": "依校方綜合館（電算中心及特教大樓）1F–4F 平面圖（37×18m）與 2024 正射影像定位；層高 3.6m 及外觀為模型近似",
-        "planSource": PLAN_PAGE,
-    }
-
-    # 6. 綜合大樓 / 理學大樓 (340553026): 4F stepped (4 * 3.6 = 14.4m)
-    sci_cx, sci_cz, sci_deg = 96.5, -198.0, -20.5
-    sci_u_local = [
-        (-21.0, -47.0),
-        (23.5, -47.0),
-        (23.5, 47.0),
-        (-21.0, 47.0),
-        (-21.0, 31.0),
-        (-7.5, 31.0),
-        (-7.5, 22.0),
-        (-2.5, 17.0),
-        (10.0, 17.0),
-        (10.0, -17.0),
-        (-2.5, -17.0),
-        (-7.5, -22.0),
-        (-7.5, -31.0),
-        (-21.0, -31.0),
-    ]
-    sci_12_local = [
-        (-21.0, -47.0),
-        (23.5, -47.0),
-        (23.5, 47.0),
-        (-21.0, 47.0),
-        (-21.0, 31.0),
-        (-7.5, 31.0),
-        (-7.5, 22.0),
-        (-2.5, 17.0),
-        (-15.5, 17.0),
-        (-28.0, 0.0),
-        (-15.5, -17.0),
-        (-2.5, -17.0),
-        (-7.5, -22.0),
-        (-7.5, -31.0),
-        (-21.0, -31.0),
-    ]
-    sci_hole_n = rect(-6.0, -34.0, 10.5, -19.5)
-    sci_hole_s = rect(-6.0, 19.5, 10.5, 34.0)
-    specs["340553026"] = {
-        "name": "綜合大樓",
-        "levels": 4,
-        "height": 14.4,
-        "ring": to_world(sci_12_local, sci_cx, sci_cz, sci_deg),
-        "tiers": [
-            {
-                "y0": 0.0,
-                "y1": 7.2,
-                "ring": to_world(sci_12_local, sci_cx, sci_cz, sci_deg),
-                "holes": [
-                    to_world(sci_hole_n, sci_cx, sci_cz, sci_deg),
-                    to_world(sci_hole_s, sci_cx, sci_cz, sci_deg),
-                ],
-                "floorYs": [3.6],
-            },
-            {
-                "y0": 7.2,
-                "y1": 14.4,
-                "ring": to_world(sci_u_local, sci_cx, sci_cz, sci_deg),
-                "holes": [
-                    to_world(sci_hole_n, sci_cx, sci_cz, sci_deg),
-                    to_world(sci_hole_s, sci_cx, sci_cz, sci_deg),
-                ],
-                "floorYs": [10.8],
-            },
-        ],
-        "confidence": "依校方理學（綜合）大樓 1F/2F/4F 平面圖（1–2F 含宏遠廳菱形區塊，3–4F 為 U 形退縮）與 2024 正射影像定位；層高 3.6m 及外觀為模型近似",
-        "planSource": PLAN_PAGE,
-    }
-
-    # 7. 藝術大樓 (art-building, NEW): 4F stepped (4 * 3.6 = 14.4m)
-    # 1F–3F (0..10.8m): 48m (E-W) x 56m (N-S) courtyard ring with open central courtyard hole.
-    # 4F (10.8..14.4m): West wing only (~12m x 52m along 和平一路).
-    art_cx, art_cz, art_deg = -40.2, 187.5, -20.5
-    art_outer = rect(-23.5, -28.0, 23.5, 28.0)
-    art_hole = rect(-11.5, -16.0, 12.5, 16.0)
-    art_4f = rect(-23.5, -26.0, -11.5, 26.0)
-    specs["art-building"] = {
-        "name": "藝術大樓",
-        "levels": 4,
-        "height": 14.4,
-        "ring": to_world(art_outer, art_cx, art_cz, art_deg),
-        "tiers": [
-            {
-                "y0": 0.0,
-                "y1": 10.8,
-                "ring": to_world(art_outer, art_cx, art_cz, art_deg),
-                "holes": [to_world(art_hole, art_cx, art_cz, art_deg)],
-                "floorYs": [3.6, 7.2],
-            },
-            {
-                "y0": 10.8,
-                "y1": 14.4,
-                "ring": to_world(art_4f, art_cx, art_cz, art_deg),
-                "floorYs": [],
-            },
-        ],
-        "confidence": "OSM 缺失建物；依校方藝術大樓（工教大樓）1F–4F 平面圖（1–3F 回字中庭、4F 西翼）與 2024 正射影像補建；層高 3.6m 及外觀為模型近似",
-        "source": PLAN_PAGE,
-        "planSource": PLAN_PAGE,
-    }
-
-    # 8. 活動中心 (179221838): 9F stepped (total 35.9m)
-    act_cx, act_cz, act_deg = -60.8, 113.2, -21.0
-    act_t1 = [
-        (-25.5, -36.5),
-        (24.0, -36.5),
-        (24.0, 36.0),
-        (14.5, 36.0),
-        (14.5, 31.5),
-        (-13.5, 31.5),
-        (-13.5, 36.5),
-        (-24.5, 36.5),
-        (-24.5, -14.0),
-        (-27.5, -18.0),
-        (-27.5, -32.0),
-    ]
-    act_t2 = [
-        (-24.5, -35.5),
-        (22.5, -35.5),
-        (22.5, 25.5),
-        (-21.0, 25.5),
-        (-21.0, -12.0),
-        (-24.5, -16.0),
-    ]
-    act_t3 = [
-        (-24.0, -35.5),
-        (21.5, -35.5),
-        (21.5, 8.0),
-        (5.5, 8.0),
-        (5.5, -21.0),
-        (-24.0, -21.0),
-    ]
-    act_t4 = (
-        circle_arc(-17.8, -28.8, 7.2, 90, 270, steps=10)
-        + [(21.5, -36.0), (21.5, -22.5), (-17.8, -21.6)]
-    )
-    specs["179221838"] = {
-        "name": "活動中心",
-        "levels": 9,
-        "height": 35.9,
-        "ring": to_world(act_t1, act_cx, act_cz, act_deg),
-        "tiers": [
-            {
-                "y0": 0.0,
-                "y1": 13.5,
-                "ring": to_world(act_t1, act_cx, act_cz, act_deg),
-                "floorYs": [4.5, 9.0],
-            },
-            {
-                "y0": 13.5,
-                "y1": 21.5,
-                "ring": to_world(act_t2, act_cx, act_cz, act_deg),
-                "floorYs": [17.5],
-            },
-            {
-                "y0": 21.5,
-                "y1": 28.7,
-                "ring": to_world(act_t3, act_cx, act_cz, act_deg),
-                "floorYs": [25.1],
-            },
-            {
-                "y0": 28.7,
-                "y1": 35.9,
-                "ring": to_world(act_t4, act_cx, act_cz, act_deg),
-                "floorYs": [32.3],
-            },
-        ],
-        "confidence": "依校方活動中心 1F–9F 平面圖分層退縮量體（1–3F 基座 4.5m/層、4–5F 4.0m/層、6–9F 3.6m/層含西北圓形塔樓）與 2024 正射影像定位；層高及外觀為模型近似",
-        "planSource": PLAN_PAGE,
-    }
-
-    # 9. 體育館 (179163373): 3F tall arena (3 * 5.0 = 15.0m)
-    gym_cx, gym_cz, gym_deg = 100.8, 29.2, -19.6
-    r_tw = 4.6
-    gym_local = (
-        circle_arc(-28.0, -23.0, r_tw, 135, 315, steps=6)
-        + circle_arc(28.0, -23.0, r_tw, 225, 405, steps=6)
-        + circle_arc(28.0, 23.0, r_tw, 315, 495, steps=6)
-        + circle_arc(-28.0, 23.0, r_tw, 45, 225, steps=6)
-    )
-    specs["179163373"] = {
-        "name": "體育館",
-        "levels": 3,
-        "height": 15.0,
-        "ring": to_world(gym_local, gym_cx, gym_cz, gym_deg),
-        "confidence": "依校方體育館 1F–3F 平面圖外框（59.6×47.6m 含四角圓形梯塔）與 2024 正射影像定位；挑高層高 5.0m 及外觀為模型近似",
-        "planSource": PLAN_PAGE,
-    }
-
-    # 10. 游泳池更衣室 (swimming-pool-house, NEW): 1F (4.0m)
-    # Fits on the beige changing-room strip east of the pool (179163710) and west of dorm (179221687).
-    pool_cx, pool_cz, pool_deg = 125.6, 114.6, -19.2
-    specs["swimming-pool-house"] = {
-        "name": "游泳池更衣室",
-        "levels": 1,
-        "height": 4.0,
-        "ring": to_world(rect(-4.6, -24.8, 4.6, 24.8), pool_cx, pool_cz, pool_deg),
-        "confidence": "OSM 缺失建物；依校方游泳池 1F 平面圖（更衣室棟約 9.5×50m）與 2024 正射影像補建於泳池東側；高度 4.0m 及外觀為模型近似",
-        "source": PLAN_PAGE,
-        "planSource": PLAN_PAGE,
-    }
+    specs.update(outer_specs())                                 # outer buildings (user 2026-12-25), scripts/heping_outer.py
 
     # 11. 給水池 (179222427): rename from OSM mislabel "研究生宿舍" per 和平配置圖.pdf (S)
     specs["179222427"] = {

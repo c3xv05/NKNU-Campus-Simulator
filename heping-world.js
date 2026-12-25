@@ -30,7 +30,7 @@ export function createHepingWorld(data,planSurfaces=[],opts={}){
    if(trees.some(t=>Math.hypot(x-t.x,z-t.z)<r+.28))return true;
    if(data.courts.some(c=>c.sport==='swimming'&&ringDistance(x,z,c.ring)<r))return true;
   }
-  if(solidBuildings.some(b=>ringDistance(x,z,b.ring)<r))return true;
+  if(solidBuildings.some(b=>(b.groundRings||[b.ring]).some(g=>ringDistance(x,z,g)<r)))return true;   // groundRings: overhangs stay open below
   if(planSurfaces.some(s=>s.blocked(x,z,r,y,riding)))return true;
   return false;
  }

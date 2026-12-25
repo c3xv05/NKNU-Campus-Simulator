@@ -13,11 +13,12 @@ def xy(n):
 def ring(w): return [xy(n) for n in w['nodes']][:-1]
 boundary=Polygon(ring(ways[113740778])); school=Polygon(ring(ways[179137001])); area=boundary.difference(school)
 def inside(w):return area.covers(Polygon(ring(w)).representative_point())
+from heping_outer import REMOVED
 profiles=[]
 seen_ids=set()
 for w in ways.values():
  t=w.get('tags',{})
- if not t.get('building') or w['nodes'][0]!=w['nodes'][-1] or not inside(w):continue
+ if not t.get('building') or w['nodes'][0]!=w['nodes'][-1] or not inside(w) or w['id'] in REMOVED:continue
  path=base/'buildings'/str(w['id'])/'building.json';path.parent.mkdir(exist_ok=True)
  if not path.exists():
   levels=int(t.get('building:levels',3));d=dict(id=str(w['id']),osm=w['id'],name=t.get('name','未命名附屬建物'),ring=ring(w),height=levels*3.6,levels=levels,color='#d7c6b0',confidence='OSM輪廓與名稱；未標層數時暫用三層，層高3.6m及外觀為模型近似',source=f"https://www.openstreetmap.org/way/{w['id']}")
@@ -26,7 +27,7 @@ for w in ways.values():
  profiles.append(json.loads(path.read_text()))
 for path in sorted((base/'buildings').glob('*/building.json')):
  bid=path.parent.name
- if bid in seen_ids:continue
+ if bid in seen_ids or bid in map(str,REMOVED):continue
  profiles.append(json.loads(path.read_text()))
 obstacles=unary_union([Polygon(g) for b in profiles for g in b.get('groundRings',[b['ring']])]);roads=[];paths=[];greens=[];courts=[];roadLines=[]
 # Roundabout, main entrance, the west / east / south campus roads and the walks to the three buildings (user 2026-12-25: 重新審視圓環周遭).

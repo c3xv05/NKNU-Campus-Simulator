@@ -31,6 +31,7 @@ import {createZxCabin,tickZx,toggleZxRoof} from './vehicles/zx/zx-cabin.js';
 import {mountDriveSettings,mountSteeringWheel} from './drive-controls.js';
 import {CAMPUS_ARRIVAL,ROUTES,HEPING_SHUTTLE_STOP,SHUTTLE_READER_RADIUS,routeAllows,gateSide,withinGate,departCampus,readFresh,saveTimePref,readTimePref,saveAudioPref,readAudioPref,formatTripSummary} from './campus-link.js';
 import {mountShuttleUI} from './shuttle-ui.js';
+import {addHepingBuilding} from './heping-facades.js';
 import {addHepingShuttleStop} from './heping-shuttle-stop.js';
 
 const $=id=>document.getElementById(id);
@@ -132,14 +133,9 @@ async function start(){
   if(!hasInterior.has(String(b.osm??b.id))){
    const edgeMaterial=new THREE.LineBasicMaterial({color:'#8b9797'});
    const tiers=b.tiers?.length?b.tiers:[{y0:0,y1:b.height,ring:b.ring,floorYs:Array.from({length:Math.max(0,(b.levels||1)-1)},(_,i)=>(i+1)*(b.height/(b.levels||1)))}];
-   for(let ti=0;ti<tiers.length;ti++){
-    const t=tiers[ti],s=shape(t.ring);
-    if(t.holes?.length)for(const hole of t.holes){const hp=new THREE.Path();hole.forEach(([x,z],i)=>i?hp.lineTo(x,-z):hp.moveTo(x,-z));hp.closePath();s.holes.push(hp);if(t.y0===0)polygon(hole,t.holeColor||'#97b887',0);}
-    const g=new THREE.ExtrudeGeometry(s,{depth:t.y1-t.y0,bevelEnabled:false});g.rotateX(-Math.PI/2);
-    const bm=material(t.color||b.color);bm.side=THREE.DoubleSide;const mesh=new THREE.Mesh(g,bm);mesh.position.y=t.y0;mesh.name=`heping-building-${b.id}${ti?'-t'+ti:''}`;scene.add(mesh);obstacles.push(mesh);box.expandByObject(mesh);
-    const floorYs=t.floorYs||[];
-    for(const fy of floorYs){const pts=t.ring.map(([x,z])=>new THREE.Vector3(x,fy,z));pts.push(pts[0]);scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),edgeMaterial));}
-   }
+   for(const t of tiers)if(t.y0===0)for(const hole of t.holes||[])polygon(hole,t.holeColor||'#97b887',0);
+   for(const mesh of addHepingBuilding(THREE,scene,{...b,tiers},{material})){obstacles.push(mesh);box.expandByObject(mesh);}
+   for(const t of tiers)for(const fy of t.floorYs||[]){const pts=t.ring.map(([x,z])=>new THREE.Vector3(x,fy,z));pts.push(pts[0]);scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),edgeMaterial));}
   }else{
    for(const [x,z] of b.ring)box.expandByPoint(new THREE.Vector3(x,0,z));
    box.expandByPoint(new THREE.Vector3(box.min.x,b.height,box.min.z));

@@ -4,6 +4,7 @@
 // school grounds with a track and classroom blocks, temples with a red hall and orange roof,
 // churches, hospitals, malls, named high-rises, parks, stations, a flag and monuments. Each gets a
 // name sign facing the road; procedural roadside buildings keep out of landmark footprints.
+import { addHepingBuilding } from './heping-facades.js';
 import { addSheds } from './heping-sheds.js';
 import { addCultureCenter } from './drive-culture.js';
 
@@ -87,6 +88,7 @@ export function hepingCampus(data, offset) {
     buildings: data.buildings.map((b, k) => ({
       id: b.osm || k, osm: b.osm, name: b.name, levels: b.levels || 1, height: b.height, color: b.color, poly: ring(b.ring),
       tiers: (b.tiers?.length ? b.tiers : [{ y0: 0, y1: b.height, ring: b.ring }]).map(t => ({ y0: t.y0, y1: t.y1, color: t.color, poly: ring(t.ring), holes: rings(t.holes) })),
+      facade: b.facade ? { b, offset } : null,   // the campus page's own walls and windows (heping-facades.js)
     })),
   };
 }
@@ -294,8 +296,11 @@ export function createLandmarkBuilder(THREE, route, mats) {
     sheet(g.ground, '#97b887', 0); sheet(g.track, '#b36a56', 0); sheet(g.road, '#62696a', 0); sheet(g.paths, '#ded8c7', 0);
     for (const c of g.courts) flatPolygon(c.poly, 0.03, groundMat(c.sport === 'swimming' ? '#4cabc4' : c.sport === 'soccer' ? '#649d6d' : '#b58169'), ox, oz, group);
   }
+  const hepingMats = new Map();
+  const hepingMat = c => hepingMats.get(c) || hepingMats.set(c, new THREE.MeshLambertMaterial({ color: c })).get(c);
   function tieredBuilding(group, l, b, ox, oz) {
-    for (const t of b.tiers) {
+    if (b.facade) addHepingBuilding(THREE, group, b.facade.b, { material: hepingMat, offset: [b.facade.offset[0] + ox, b.facade.offset[1] + oz] });
+    else for (const t of b.tiers) {
       const c = new THREE.Color(t.color || b.color);
       extrude(t.poly, t.y0, t.y1 - t.y0, [c.r, c.g, c.b], ox, oz, group, t.holes);
     }
