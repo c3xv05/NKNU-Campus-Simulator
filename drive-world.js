@@ -1268,7 +1268,9 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
     }
   }
 
-  return function buildChunk(c) {
+  // A chunk is built in steps, so the page can spread one over several frames (user 2026-12-25: 國道行駛中
+  // 的頓挫); called as a function it is built at once.
+  function* buildSteps(c) {
     const i0 = c * CHUNK_SAMPLES, i1 = Math.min(route.n - 1, i0 + CHUNK_SAMPLES);
     if (i0 >= route.n - 1) return null;
     const ox = route.x[i0], oz = route.z[i0];
@@ -1324,9 +1326,11 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
       return false;
     };
 
+    yield;
     // --- our road --------------------------------------------------------------------------
     buildRoadBody(B, route, i0, i1, ox, oz, inst, { avoidPier: avoidMainPier });
 
+    yield;
     // --- interchange gore markings (台灣高速公路出入口白色楔形槽化線＋穿越虛線＋鼻端防撞桶)
     for (const g of route.gores || []) {
       const iNose = route.indexAt(g.sNose);
@@ -1376,10 +1380,11 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
       }
     }
 
-    if (roadOnly) { addOverheadGantries(); return assemble(); }   // interchange ramps: road + gores + overhead ramp gantry
+    if (roadOnly) { addOverheadGantries(); return yield* assemble(); }   // interchange ramps: road + gores + overhead ramp gantry
     for (const sp of route.scooterPaths) buildScooterPath(B, route, sp, i0, i1, ox, oz, inst);
     for (const o of route.overhead) buildOverhead(B, route, o, i0, i1, ox, oz, inst);
 
+    yield;
     // --- ghost mainlines anchored in this chunk -------------------------------------------
     for (const g of route.ghosts) {
       if (g.s < route.s[i0] || g.s >= route.s[i1]) continue;
@@ -1398,6 +1403,7 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
       }
     }
 
+    yield;
     // --- junctions ---------------------------------------------------------------------------
     for (const j of route.junctions) {
       if (j.s < route.s[i0] || j.s >= route.s[i1] || sh[j.i]) continue;   // shadowed: the other road draws it
@@ -1556,6 +1562,7 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
       (rand() < 0.5 ? crownsIsland : crownsIslandDark).push([px, py + 2.4 * sc + 1.4 * sc, pz, rand() * 6, 1.9 * sc, 1.7 * sc, 1.9 * sc]);
     }
 
+    yield;
     // --- noise barriers (freeway through built-up areas, seeded stretches) ------------------
     if (route.kind[i0] === 2 && route.env[i0] > 0 && rand() < 0.65) {
       for (const sgn of [1, -1]) {
@@ -1590,6 +1597,7 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
       }
     }
 
+    yield;
     // --- roadside: buildings, fields, trees -------------------------------------------------
     const placeTree = (px, pz, scale, gy = 0) => {
       trunks.push([px - ox, gy - 0.6, pz - oz, 0, scale, 2.2 * scale + 0.6, scale]);
@@ -1598,6 +1606,7 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
     for (const side of [1, -1]) {
       let i = i0 + Math.floor(rand() * 3);
       while (i < i1) {
+        yield;
         if (sh[i]) { i += 2; continue; }
         const urban = cs.sidewalk[i] > 2.5 && route.kind[i] === 0;
         const env = route.env[i];
@@ -1660,8 +1669,9 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
       }
     }
 
+    yield;
     // --- landmarks (schools, temples, hospitals, … from OSM) --------------------------------
-    addLandmarks(c, group, ox, oz, rand);
+    yield* addLandmarks(c, group, ox, oz, rand);
 
     // --- realistic steel truss overhead gantries (仁武交流道預告門架、LED CMS、平面入口門架、匝道上方提示板)
     function addTrussFrame(sgn, f, a, b, yaw, topY = 7.6) {
@@ -1734,6 +1744,7 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
       }
     }
 
+    yield;
     // --- signs (southbound + northbound) ----------------------------------------------------
     function addSignList(list, dir) {
       for (const sg of list || []) {
@@ -1827,16 +1838,18 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
     if (i0 === 0 && !sh[0]) addGate(1, startCampus, -1);
     if (i1 === route.n - 1 && !sh[route.n - 1]) addGate(route.length - 1, endCampus, 1);
 
-    return assemble();
+    yield;
+    return yield* assemble();
 
     // --- assemble ---------------------------------------------------------------------------
-    function assemble() {
+    function* assemble() {
     add(B.terrain.build(THREE), mats.terrain, 'terrain');
     add(B.road.build(THREE), mats.asphalt, 'road');
     add(B.roadFreeway.build(THREE), mats.asphaltFreeway, 'road');
     add(B.under.build(THREE), mats.asphaltUnder, 'road-branches');
     add(B.walk.build(THREE), mats.sidewalk, 'sidewalk');
     add(B.curb.build(THREE), mats.curb, 'curb');
+    yield;
     add(B.white.build(THREE), mats.white, 'markings');
     add(B.yellow.build(THREE), mats.yellow, 'centre-line');
     add(B.concrete.build(THREE), mats.concrete, 'barriers');
@@ -1844,6 +1857,7 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
     add(B.deck.build(THREE), mats.deck, 'viaduct-fascia');
     add(B.deckUnder.build(THREE), mats.deckUnder, 'viaduct-underside');
     add(B.island.build(THREE), mats.island, 'median-island');
+    yield;
     add(noise.build(THREE), mats.noise, 'noise-barrier');
     add(noiseTop.build(THREE), mats.noiseTop, 'noise-barrier-glass');
     add(bld.build(THREE), mats.building, 'buildings');
@@ -1859,7 +1873,8 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
     }
     return group;
     }
-  };
+  }
+  return Object.assign(c => { const it = buildSteps(c); let r; do r = it.next(); while (!r.done); return r.value; }, { steps: buildSteps });
 }
 
 // Light the lamps of every signal in a chunk for simulated time t.

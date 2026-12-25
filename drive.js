@@ -233,6 +233,8 @@ const chunkCentres = net.roads.map(r => {
   for (let c = 0; c * CHUNK_SAMPLES < r.n - 1; c++) { const i = Math.min(r.n - 1, c * CHUNK_SAMPLES + CHUNK_SAMPLES / 2); list.push([r.x[i], r.z[i]]); }
   return list;
 });
+const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camWant = new THREE.Vector3();
+let camReady = false;
 const chunks = new Map();   // `${road idx}:${chunk}` → group
 const world = { ox: 0, oz: 0 };
 
@@ -261,6 +263,27 @@ const cloudyTint = new THREE.Color(0x8e9699), rainTint = new THREE.Color(0x525c6
 
 function placeChunk(g) { g.position.set(g.userData.ox - world.ox, 0, g.userData.oz - world.oz); g.updateMatrixWorld(true); }
 // Stream only the active main route and its switchable interchange ramps (Plan B: single-route rendering).
+// Every kind of material met on the way is compiled before setting off: a sign or landmark of a new kind
+// used to stop the picture for up to 0.2 s in mid-drive (user 2026-12-25). The samples stay in memory, so
+// the graphics programs are not thrown away when the last sign of a kind goes out of sight.
+let warmed = null;
+function warmMaterials() {
+  if (warmed) return;
+  warmed = new THREE.Group();
+  const tex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); tex.colorSpace = THREE.SRGBColorSpace; tex.needsUpdate = true;
+  const plain = new THREE.BoxGeometry(1, 1, 1), tinted = plain.clone();
+  tinted.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(plain.attributes.position.count * 3).fill(1), 3));
+  const list = Object.values(mats).filter(m => m?.isMaterial);
+  for (const side of [THREE.FrontSide, THREE.DoubleSide]) for (const transparent of [false, true]) list.push(
+    new THREE.MeshBasicMaterial({ map: tex, side, transparent }), new THREE.MeshBasicMaterial({ side, transparent }),
+    new THREE.MeshLambertMaterial({ map: tex, side, transparent }), new THREE.MeshLambertMaterial({ side, transparent }));
+  for (const m of list) {
+    warmed.add(new THREE.Mesh(m.vertexColors ? tinted : plain, m));
+    if (!m.map && !m.vertexColors) warmed.add(new THREE.InstancedMesh(plain, m, 1));
+  }
+  renderer.compile(warmed, camera, scene);
+}
+let building = null;   // the chunk being built: { k, it (its steps), g }
 function updateChunks() {
   const hx = -Math.sin(car.heading) * (car.v < 0 ? -1 : 1), hz = -Math.cos(car.heading) * (car.v < 0 ? -1 : 1);
   const want = new Map();
@@ -271,20 +294,32 @@ function updateChunks() {
     if (d < (aerial.on ? aerialR : dx * hx + dz * hz > 0 ? 1500 : 700)) want.set(r.idx + ':' + c, [d, r, c]);
   });
   for (const [k, g] of chunks) if (!want.has(k)) { scene.remove(g); unbatch(k); disposeGroup(g); chunks.delete(k); }
-  const maxBuild = aerial.on ? 3 : car.autopilot && car.mult >= 5 ? 5 : 2;
-  let built = 0;
+  // Far chunks are built a few milliseconds per frame, in steps (a chunk built in one go was a frame
+  // dropped on the freeway, user 2026-12-25); one that is already near is finished at once.
+  if (building && !want.has(building.k)) building = null;
+  const t0 = performance.now(), budget = aerial.on ? 24 : car.autopilot && car.mult >= 5 ? 10 : 3.5;
   for (const [k, [d, r, c]] of [...want].sort((a, b) => a[1][0] - b[1][0])) {
     if (chunks.has(k)) continue;
-    if (built >= maxBuild && d > 450) break;
-    const g = builderFor(r)(c); if (!g) continue;
+    const near = d < 450, spent = () => !near && performance.now() - t0 > budget;
+    if (spent()) break;
+    const job = building?.k === k ? building : { k, it: builderFor(r).steps(c), g: null, stage: 0 };
+    if (!near) building = job;
+    if (!job.stage) { let q; do q = job.it.next(); while (!q.done && !spent()); if (!q.done) break; job.g = q.value; job.stage = 1; }
+    if (job === building) building = null;
+    const g = job.g; if (!g) continue;
+    if (job.stage === 1 && spent()) { job.stage = 2; building = job; break; }   // (merging and showing it: next frame)
     if (!r.full) batchStrip(k, g, chunkCentres[r.idx][c]);
     flattenChunk(g);
-    placeChunk(g); if (g.children.length) scene.add(g); chunks.set(k, g); built++;
+    placeChunk(g); if (g.children.length) scene.add(g); chunks.set(k, g);
   }
   flushBatches();
 }
 function rebase(x, z) {
+  const dx = world.ox - Math.round(x), dz = world.oz - Math.round(z);
   world.ox = Math.round(x); world.oz = Math.round(z);
+  // everything that keeps its place in the scene moves along: the camera flew off and back every 800 m
+  camPos.x += dx; camPos.z += dz; camWant.x += dx; camWant.z += dz;
+  for (const t of rampTraffic) { t.mesh.position.x += dx; t.mesh.position.z += dz; }
   for (const g of chunks.values()) placeChunk(g);
   for (const b of batches.values()) placeBatch(b);
 }
@@ -492,12 +527,30 @@ function trafficMesh(rand, scooter = false) {
   g.userData.len = len; g.userData.brake = brake;
   scene.add(g); return g;
 }
+const freewayAt = f => route.full && route.kind[f.i] === 2;
+// A car of the traffic changes lanes: over in about two seconds (t.shift: how far it still is from its lane).
+function trafficLane(t, to, f) {
+  const c = laneOffsets(f, t.dir); if (c[to] === undefined) return;
+  t.shift = (t.shift || 0) + c[effLane(t, c.length)] - c[to]; t.lane = to; t.laneT = 3 + Math.random() * 3;
+}
+// On the freeway: past a slower car by the inner lane, and back to the right once past it.
+function passing(t, k, list, f, nLanes, dt) {
+  t.laneT = (t.laneT ?? Math.random() * 3) - dt;
+  if (t.laneT > 0 || t.scooter || nLanes < 2 || f.exitIn || !freewayAt(f)) return;
+  t.laneT = 0.6;
+  const free = (lane, back, ahead) => !list.some(o => o !== t && !o.gone && effLane(o, nLanes) === lane && (o.s - t.s) * t.dir > -back && (o.s - t.s) * t.dir < ahead)
+    && !(t.dir === car.dir && Math.abs((car.s - t.s) * t.dir - (ahead - back) / 2) < (ahead + back) / 2 && Math.abs(Math.abs(car.u) - Math.abs(laneCentres(f, t.dir)[lane])) < 2.6);
+  if (t.lane === 0) { if (free(1, 14, 38)) trafficLane(t, 1, f); return; }
+  if (t.lane === 1 && list.slice(k + 1).some(o => effLane(o, nLanes) === 1 && (o.s - t.s) * t.dir < 28 && o.want < t.want - 0.05) && free(0, 40, 30)) trafficLane(t, 0, f);
+}
 function spawnTraffic(s, dir) {
   if (s < 10 || s > route.length - 30) return null;
   const f = route.frame(s);
   if (dir < 0 && f.opp < 0.5) return null;
   const lanes = laneOffsets(f, dir).length, scooter = Math.random() < scooterShare();
-  const t = { s, dir, scooter, lanes, lane: scooter ? lanes - 1 : Math.floor(Math.random() * (f.cw ? lanes - 1 : lanes)), v: f.limit * KMH * 0.85, want: 0.8 + Math.random() * 0.2, mesh: trafficMesh(Math.random(), scooter) };
+  // the freeway's inner lane is for passing (user 2026-12-25): few cars, and faster ones
+  const passing = freewayAt(f) && lanes > 1, fast = passing && Math.random() < 0.05;
+  const t = { s, dir, scooter, lanes, lane: scooter ? lanes - 1 : passing ? (fast ? 0 : 1 + Math.floor(Math.random() * (lanes - 1))) : Math.floor(Math.random() * (f.cw ? lanes - 1 : lanes)), v: f.limit * KMH * (fast ? 1 : 0.85), want: fast ? 1.02 + Math.random() * 0.08 : 0.8 + Math.random() * 0.2, mesh: trafficMesh(Math.random(), scooter) };
   traffic.push(t); return t;
 }
 function clearTraffic() { for (const t of traffic) scene.remove(t.mesh); traffic.length = 0; for (const t of rampTraffic) scene.remove(t.mesh); rampTraffic.length = 0; }
@@ -505,6 +558,34 @@ function seedTraffic() {
   clearTraffic();
   for (const dir of [1, -1]) for (let d = -150; d < 1000; d += (dir === car.dir ? 45 : 70) + Math.random() * 70) spawnTraffic(car.s + car.dir * d, dir);
   for (const t of traffic) if (Math.abs(t.s - car.s) < 25 && t.dir === car.dir) t.s += car.dir * 40;
+}
+// The car moves onto another road: the cars around it drive on where they are (they used to vanish and
+// new ones appeared, user 2026-12-25). Those on the new road's lanes become its traffic, the others go
+// on along the road they were on; new cars only join far off.
+function carryTraffic(from, fromDir) {
+  if (from === route || !traffic.length && !rampTraffic.length) { seedTraffic(); return; }
+  const all = [];
+  for (const t of traffic) {
+    const f = from.frame(Math.max(0, Math.min(from.length, t.s))), sp = t.scooter ? from.scooterAt(t.s, t.dir) : null;
+    if (t.gone || t.dir < 0 && f.opp < 0.5) { scene.remove(t.mesh); continue; }
+    const c = laneOffsets(f, t.dir), u = t.dir * (sp ? Math.abs(sp.u) : c[effLane(t, c.length)] + (t.scooter ? (t.side ?? 0.9) : (t.shift || 0)));
+    all.push({ t, road: from, s: t.s, u, dir: t.dir, f });
+  }
+  for (const t of rampTraffic) all.push({ t, road: t.road, s: t.s, u: t.u, dir: t.dir || 1, f: t.road.frame(t.s), ramp: true });
+  traffic.length = 0; rampTraffic.length = 0;
+  for (const o of all) {
+    const { t, f } = o, x = f.x - f.tz * o.u, z = f.z + f.tx * o.u, q = route.project(x, z, car.s, 330), g = route.frame(clampS(q.s));
+    const dir = (f.tx * g.tx + f.tz * g.tz) * o.dir >= 0 ? 1 : -1, c = laneOffsets(g, dir);
+    const k = c.reduce((b, v, i) => Math.abs(v - dir * q.u) < Math.abs(c[b] - dir * q.u) ? i : b, 0);
+    const on = q.s > 5 && q.s < route.length - 5 && Math.abs(g.y - f.y) < 1.2 && Math.abs(f.tx * g.tx + f.tz * g.tz) > 0.9 && !(dir < 0 && g.opp < 0.5)
+      && c.length && Math.abs(c[k] - dir * q.u) < g.laneW * 0.75;
+    if (on) traffic.push({ s: q.s, dir, scooter: !!t.scooter, side: t.side, lanes: c.length, lane: k, shift: t.scooter ? 0 : dir * q.u - c[k], v: t.v, want: t.want || 0.85, mesh: t.mesh });
+    else if (!t.scooter && Math.hypot(x - car.x, z - car.z) < 900 && all.length < 160) rampTraffic.push({ mesh: t.mesh, road: o.road, s: o.s, u: o.u, dir: o.dir, keepU: true, v: t.v, want: t.want, kind: o.ramp ? t.kind : 'through' });
+    else scene.remove(t.mesh);
+  }
+  for (const dir of [1, -1]) for (let d = 320; d < 1000; d += (dir === car.dir ? 45 : 70) + Math.random() * 70) {
+    const s = car.s + car.dir * d; if (!traffic.some(t => t.dir === dir && Math.abs(t.s - s) < 30)) spawnTraffic(s, dir);
+  }
 }
 // Traffic on the 仁武 ramps (user 2026-12-22): a car in the lane that serves an entrance drives up
 // it; cars also come down the exits. Seen while the player is on the surface road (changing roads
@@ -554,9 +635,10 @@ function stepRampTraffic(dt) {
   for (let k = rampTraffic.length - 1; k >= 0; k--) {
     const t = rampTraffic[k], r = t.road;
     let v = t.kind === 'through' ? r.frame(t.s).limit * KMH * 0.85 : 14;
-    for (const o of rampTraffic) if (o !== t && o.road === r && o.s > t.s && o.s - t.s < 14) v = Math.min(v, o.v * 0.8);
+    const dir = t.dir || 1; for (const o of rampTraffic) if (o !== t && o.road === r && (o.dir || 1) === dir && Math.abs(o.u - t.u) < 1.8 && (o.s - t.s) * dir > 0 && (o.s - t.s) * dir < 14) v = Math.min(v, o.v * 0.8);
     t.v = Math.max(0, t.v + Math.max(-7, Math.min(2.5, v - t.v)) * Math.min(1, dt));
-    t.s += t.v * dt; if (!t.keepU) t.u *= Math.max(0, 1 - dt * 0.8);
+    t.s += dir * t.v * dt; if (!t.keepU) t.u *= Math.max(0, 1 - dt * 0.8);
+    if (t.kind === 'through' && (t.s < 2 || Math.hypot(t.mesh.position.x + world.ox - car.x, t.mesh.position.z + world.oz - car.z) > 1100)) { rampTraffic.splice(k, 1); scene.remove(t.mesh); continue; }
     if (t.s >= r.length - 2) {
       rampTraffic.splice(k, 1);
       // an exit's end lies in the inner lane of the surface road: go on there as ordinary traffic
@@ -569,7 +651,7 @@ function stepRampTraffic(dt) {
     }
     const f = r.frame(t.s);
     t.mesh.position.set(f.x - f.tz * t.u - world.ox, f.y + 0.03, f.z + f.tx * t.u - world.oz);
-    t.mesh.rotation.order = 'YXZ'; t.mesh.rotation.set(Math.atan(f.grade), headingFor(f, 1), 0);
+    t.mesh.rotation.order = 'YXZ'; t.mesh.rotation.set(Math.atan(f.grade) * dir, headingFor(f, dir), 0);
     t.mesh.visible = true;
     if (t.mesh.userData.brake) t.mesh.userData.brake.material = tBrakeDim;
   }
@@ -578,8 +660,8 @@ const effLane = (t, lanesCount) => t.scooter ? lanesCount - 1 : Math.min(t.lane,
 function laneU(t, f) {
   const sp = t.scooter ? route.scooterAt(t.s, t.dir) : null;
   if (sp) return sp.u;                          // 機車專用道 (signed in the route frame)
-  const lanes = laneCentres(f), k = effLane(t, lanes.length);
-  const u = lanes[k] + (t.scooter ? (t.side ?? 0.9) : 0);
+  const lanes = laneOffsets(f, t.dir), k = effLane(t, lanes.length);
+  const u = lanes[k] + (t.scooter ? (t.side ?? 0.9) : (t.shift || 0));
   return t.dir > 0 ? u : -u;
 }
 function stepTraffic(dt) {
@@ -595,8 +677,11 @@ function stepTraffic(dt) {
         if (!(f.cw && nLanes > t.lanes && t.lane === 0 && !t.scooter && Math.random() < 0.45)) t.lane = shiftLane(t.lane, t.lanes, nLanes, f);
         if (f.exitIn && dir > 0 && nLanes > t.lanes && t.lane === t.lanes - 1 && !t.scooter && Math.random() < 0.6) t.lane = nLanes - 1;   // into the exit lane that opens
         t.lanes = nLanes;
+        // (from where it was, not in one hop)
+        if (t.uAt !== undefined && !t.scooter) { t.shift = 0; const hop = t.uAt - Math.abs(laneU(t, f)); if (Math.abs(hop) < 6) t.shift = hop; }
       }
-      const myLane = effLane(t, nLanes);
+      if (t.shift) t.shift -= Math.sign(t.shift) * Math.min(Math.abs(t.shift), 1.9 * dt);
+      passing(t, k, list, f, nLanes, dt);
       if (trafficOntoRamp(t, f, dir)) continue;
       let v = f.limit * KMH * t.want;
       v = Math.min(v, curveLimit(t.s, 40, dir));
@@ -604,7 +689,7 @@ function stepTraffic(dt) {
       v = Math.min(v, lim);
       const lead = list.slice(k + 1).find(o => !o.gone && Math.abs(laneU(o, route.frame(clampS(o.s))) - laneU(t, f)) < 1.7);
       const gapLead = lead ? (lead.s - t.s) * dir : Infinity;
-      if (gapLead < 30) v = Math.min(v, lead.v * (gapLead < 12 ? 0.7 : 1));
+      if (lead && gapLead < 90) v = Math.min(v, lead.v * (gapLead < 12 ? 0.85 : 1) + Math.sqrt(2 * 2.5 * Math.max(0, gapLead - 14)));
       // the player in this lane: follow it, or stop for it when it comes the wrong way
       const du = Math.abs(car.u - laneU(t, f)), gapCar = (car.s - t.s) * dir;
       if (du < 2 && gapCar > 0 && gapCar < 40) v = car.dir === dir ? Math.min(v, Math.abs(car.v)) : 0;
@@ -613,9 +698,10 @@ function stepTraffic(dt) {
       t.v = Math.max(0, t.v);
       t.s += dir * t.v * dt;
       if (lim < 0.5) { const j = nextSignal(front, dir); if (j && (t.s + dir * half - stopLine(j, dir)) * dir > 0) { t.s = stopLine(j, dir) - dir * half; t.v = 0; } }
-      if (lead) { const need = (lead.mesh.userData.len + t.mesh.userData.len) / 2 + 1.5; if ((lead.s - t.s) * dir < need) { t.s = lead.s - dir * need; t.v = Math.min(t.v, lead.v); } }
+      if (lead) { const need = (lead.mesh.userData.len + t.mesh.userData.len) / 2 + 1.5; const over = need - (lead.s - t.s) * dir; if (over > 0) { t.s -= dir * Math.min(over, (over > 6 ? 40 : 4) * dt + Math.max(0, t.v - lead.v) * dt); t.v = Math.min(t.v, Math.max(lead.v, t.v - 9 * dt)); } }
       const needCar = (car.spec.len + t.mesh.userData.len) / 2 + 1.5;
-      if (du < 2 && (car.s - t.s) * dir < needCar && (car.s - t.s) * dir > -needCar * 0.5) { t.s = car.s - dir * needCar; t.v = Math.min(t.v, Math.abs(car.v)); }
+      if (du < 2 && (car.s - t.s) * dir < needCar && (car.s - t.s) * dir > -needCar * 0.5) { t.s -= dir * Math.min(needCar - (car.s - t.s) * dir, 6 * dt + Math.max(0, t.v - Math.abs(car.v) * (car.dir === dir ? 1 : 0)) * dt); t.v = Math.min(t.v, Math.max(car.dir === dir ? Math.abs(car.v) : 0, t.v - 9 * dt)); }
+      t.uAt = Math.abs(laneU(t, route.frame(clampS(t.s))));
       trafficOntoExit(t, sPrev, dir);
       if (t.mesh.userData.brake) t.mesh.userData.brake.material = (t.v < prevV - 0.05 || (t.v < 0.3 && lim < 1)) ? tBrakeBright : tBrakeDim;
     }
@@ -743,6 +829,7 @@ function start(h, developerTest = false) {
   car.lane = preferredLane(laneCentres(route.frame(clampS(car.s)), car.dir), route.frame(clampS(car.s)));
   rebase(car.x, car.z);
   updateChunks(); updateChunks();
+  warmMaterials();
   seedTraffic();
   $('start').hidden = true; $('hud').hidden = false; $('minimapBox').hidden = false;
   $('hint').hidden = car.passenger || matchMedia('(pointer:coarse)').matches;
@@ -779,6 +866,7 @@ function setNav(r) {
 // Put the car on road r at (s, u) travelling dir (+1 = along r).
 function setRoad(r, s, u, dir, quiet = false) {
   if (route.full) car.navDir = car.dir;
+  const from = route, fromDir = car.dir;
   const changedNav = r.full && r !== nav;
   route = r; data = r.data;
   if (r.full) setNav(r);
@@ -786,7 +874,7 @@ function setRoad(r, s, u, dir, quiet = false) {
   const lanes = laneCentres(route.frame(clampS(s)), dir);
   car.lane = lanes.reduce((best, uu, k) => Math.abs(uu - u) < Math.abs(lanes[best] - u) ? k : best, 0);
   lastSign = -1; signToastAt = now() + 1500;   // no toast for the signs already passed on the new route
-  seedTraffic();
+  carryTraffic(from, fromDir);
   if (r.full && dir < 0) { preferNatural(); if (route !== r) return; }
   if (quiet) return;
   if (changedNav) toast(`改走${routeInfo.short} · 前往${CAMPUSES[destFor(dir)].label}`, 2400);
@@ -1205,16 +1293,15 @@ addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; cam
 function jumpTo(s) { if (route !== nav) { car.dir = navDir(); route = nav; data = nav.data; } placeAt(s); car.v = Math.min(car.v, 60 * KMH); rebase(car.x, car.z); seedTraffic(); lastSign = -1; }
 
 let last = performance.now(), lastSaveAt = 0;
-const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
-let camReady = false, lastSign = -1, lastBump = 0;
+let lastSign = -1, lastBump = 0;
 const now = () => performance.now();
 
 function loop(t) {
-  const realDt = Math.min(0.05, (t - last) / 1000); last = t;
+  const realDt = Math.min(0.1, (t - last) / 1000); last = t;
   if (aerial.on) stepAerial(realDt);
   else if (!car.done) {
     // above ~160 km/h by hand (ZX): split the frame so one step never jumps past a car, kerb or ramp
-    const n = car.autopilot ? 1 : Math.max(1, Math.ceil(Math.abs(car.v) * realDt / 2.2));
+    const n = car.autopilot ? 1 : Math.max(1, Math.ceil(Math.abs(car.v) * realDt / 2.2), Math.ceil(realDt / 0.05));
     for (let i = 0; i < n && !car.done; i++) step(realDt / n);
   }
   render(realDt);
@@ -1393,10 +1480,19 @@ function step(realDt) {
       car.maxKmh = Math.max(car.maxKmh, Math.abs(car.v) * 3.6);
       const sp = car.spec.scooter ? route.scooterAt(clampS(car.s), car.dir) : null;
       const want = sp ? sp.u : lanes[car.lane] + (car.spec.scooter && car.lane === lanes.length - 1 ? car.dir * 0.8 : 0);
-      car.u += (want - car.u) * Math.min(1, subReal * 2.4);
       const g = route.frame(clampS(car.s));
       if (f.sec && g.sec && Math.round(f.lanes) === Math.round(g.lanes) && Math.abs(g.ownA - f.ownA) < 1) car.u += g.ownA - f.ownA;   // beside a merging ramp likewise
       if (f.cw && g.cw) car.u += car.dir * (car.dir > 0 ? g.ownB - f.ownB : g.oppB - f.oppB);   // the lanes shift sideways there: move with them
+      // into the lane like a driver: the sideways speed builds up and dies away (it used to start at full speed);
+      // small corrections, where the lanes themselves shift, follow as before
+      const off = want - car.u, vWant = off * 2.4, vMax = 2.6;
+      car.uv = Math.abs(off) < 0.9 && Math.abs(car.uv || 0) < 0.3 ? 0 : (car.uv || 0);
+      if (Math.abs(off) < 0.9 && !car.uv) car.u += off * Math.min(1, subReal * 2.4);
+      else {
+        const target = Math.max(-vMax, Math.min(vMax, vWant));
+        car.uv += Math.max(-6 * subReal, Math.min(6 * subReal, target - car.uv));
+        car.u += car.uv * subReal;
+      }
       const uc = route.clampU(g.i, car.u);
       car.x = g.x - g.tz * uc; car.z = g.z + g.tx * uc; car.heading = headingFor(g, car.dir);
       if (exitLaneTransfer(sBefore)) continue;
@@ -1570,16 +1666,23 @@ function keepLane(dt) {
 }
 
 // Stay behind the vehicle ahead in the player's lane.
+// Cars ahead in our lane: the brakes come on in time and gently (at most BLOCK_DECEL), not the speed of the
+// car ahead all at once (user 2026-12-25: 切換車道時的頓挫). One we have come alongside of in changing lanes
+// makes room by keeping our pace while we slow down.
+const BLOCK_DECEL = 8;
 function blockByTraffic(dt) {
-  const moveDir = car.autopilot ? car.dir : car.dir * Math.sign(car.v || 1);
+  const moveDir = car.autopilot ? car.dir : car.dir * Math.sign(car.v || 1), v0 = Math.abs(car.v);
   for (const t of traffic) {
     if (t.gone) continue;
-    const f = route.frame(clampS(t.s));
-    const gap = (t.s - car.s) * moveDir, du = Math.abs(laneU(t, f) - car.u), need = (t.mesh.userData.len + car.spec.len) / 2 + 0.6;
-    if (du < 1.9 && gap > 0 && gap < need + Math.abs(car.v) * dt) {
-      car.v = t.dir === moveDir ? Math.min(Math.abs(car.v), t.v) * Math.sign(car.v || 1) : 0;
-      if (!car.autopilot && Math.abs(car.v) > 2 && gap < need + 0.5 && now() - lastBump > 1500) { toast('注意車距'); lastBump = now(); }
-    }
+    const gap = (t.s - car.s) * moveDir, need = (t.mesh.userData.len + car.spec.len) / 2 + 0.6;
+    if (gap <= 0 || gap > need + v0 * v0 / BLOCK_DECEL + 2) continue;
+    const f = route.frame(clampS(t.s)), du = Math.abs(laneU(t, f) - car.u);
+    if (du >= 1.9) continue;
+    const same = t.dir === moveDir, vt = same ? t.v : 0, room = gap - need;
+    let v = vt + Math.sqrt(2 * BLOCK_DECEL * 0.8 * Math.max(0, room));
+    if (room < 0 && same && vt > 3) { v = Math.max(vt, v0 - BLOCK_DECEL * 1.5 * dt); t.v = Math.max(t.v, Math.min(v0, t.v + 12 * dt)); }
+    if (v < v0) car.v = Math.min(Math.abs(car.v), v) * Math.sign(car.v || 1);
+    if (!car.autopilot && Math.abs(car.v) > 2 && gap < need + 0.5 && now() - lastBump > 1500) { toast('注意車距'); lastBump = now(); }
   }
 }
 
@@ -1752,8 +1855,13 @@ function render(realDt) {
     const up = Math.max(1.2, chaseUp + Math.sin(look.pitch) * chaseBack * 0.65);
     const back = chaseBack * Math.cos(Math.max(0, look.pitch) * 0.7);
     const want = car.mesh.position.clone().addScaledVector(orbitFwd, -back).add(new THREE.Vector3(0, up, 0));
-    if (!camReady || look.dragging) { camPos.copy(want); camReady = true; }
-    else camPos.lerp(want, 1 - Math.exp(-realDt * THREE.MathUtils.lerp(5, 8, Math.min(1, Math.abs(car.v) / 28))));
+    if (!camReady || look.dragging || camWant.distanceTo(want) > 60) { camPos.copy(want); camReady = true; }
+    else if (realDt > 0) {
+      // the exact answer for a target that moved evenly during the frame: a long frame does not change the distance
+      const w = THREE.MathUtils.lerp(5, 8, Math.min(1, Math.abs(car.v) / 28)), q = Math.exp(-realDt * w), lag = (1 - q) / (w * realDt);
+      for (const a of ['x', 'y', 'z']) camPos[a] = want[a] + (camPos[a] - camWant[a]) * q - (want[a] - camWant[a]) * lag;
+    }
+    camWant.copy(want);
     camera.position.copy(camPos);
     camLook.copy(car.mesh.position).addScaledVector(fwd, look.yaw ? 1.5 : 6).add(new THREE.Vector3(0, car.spec.bus ? 2.0 : 1.2, 0));
   }

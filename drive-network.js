@@ -407,7 +407,10 @@ function drawLaneExits({ kaohsiung: a, yanchao: b, two = [] }) {
     } };
   for (const e of two) { const { R, h, level, after, iA } = e;
     for (const q of level) R.y[q.i] = q.Q ? q.Q.frame(Math.max(0, Math.min(q.Q.length, q.s))).y : q.y;
-    for (const { S, y } of after) for (let i = 0; i < S.n; i++) if (y[i] === y[i]) S.y[i] = y[i];
+    for (const { S, y } of after) for (let i = 0; i < S.n; i++) {
+      if (y[i] === y[i]) { S.y[i] = y[i]; continue; }
+      const p = R.project(S.x[i], S.z[i], null); if (Math.abs(p.u) < 6) S.y[i] = R.frame(p.s).y;   // (before the nose, hidden under ours: our height)
+    }
     for (let i = iA - 1; i < e.iNose; i++) {   // the strips draw the freeway's lanes from here, whole
       const { Q, s } = h[i], j = Q.indexAt(Math.max(0, Math.min(Q.length, s)));
       for (const k of i < iA ? [j] : [j, Math.min(Q.n - 1, j + 1)]) { Q.flags.skipSurface[k] = Q.shadow[k] = 0; Q.shadowBy[k] = -1; Q.drawLeft[k] = Q.cs.left[k]; Q.drawOuter[k] = Q.cs.outer[k]; Q.trimL[k] = Q.trimR[k] = 0; Q.flags.noRailR[k] = 1; }

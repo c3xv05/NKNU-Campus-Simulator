@@ -614,7 +614,17 @@ for(const [id,s1] of [['ix:155021906-759519562',13070],['ix:155021908-275625586'
     assert(Math.abs(hw.frame(sS-8).ownA-hw.frame(sS+8).ownA)<0.1,'高雄: the lanes that go on must not shift');
     for(let s=20250;s<20480;s+=4){const f=hw.frame(s),i=hw.indexAt(s);for(let u=f.ownA;u<=f.outer;u+=1.5)assert(paved(hw,s,u),'高雄: unpaved at '+s+' '+u);}
     for(let s=60;s<200;s+=4){const f=K.frame(s);assert(paved(K,s,f.ownA+0.5)&&paved(K,s,Math.min(f.ownB,f.outer)-0.4),'高雄 ramp unpaved at '+s);}
-    assert(hw.laneExits.length===1&&hw.laneExits[0].road===K,'高雄: lane 5 leads to the ramp'); }
+    assert(hw.laneExits.some(e=>e.road===K&&e.uMin),'高雄: lane 5 leads to the ramp'); }
+  // two lanes leave (user 2026-12-25): 鼎金 國10 to 國1 (2 go on), 國1 to 中正一路 (3 go on)
+  { const {TWO_LANE_EXITS}=await import('../drive-network.js');
+    for(const m of TWO_LANE_EXITS){
+      const at=xz=>hw.project(...xz,null).s,sO=at(m.open),sF=at(m.full),sS=at(m.solid),name=m.main===2?'鼎金':'中正一路';
+      const e=hw.laneExits.find(q=>Math.abs(q.s-sS)<5);assert(e&&e.main===m.main&&e.uMax!==undefined,name+': the freeway lanes go on');
+      assert(Math.round(hw.frame(sO-30).lanes)===m.main+1&&Math.round(hw.frame(sF+10).lanes)===m.main+2&&Math.round(hw.frame(sS-8).lanes)===m.main+2&&Math.round(hw.frame(sS+8).lanes)===2,name+': lane counts '+[sO-30,sF+10,sS-8,sS+8].map(s=>hw.frame(s).lanes));
+      for(let s=at(m.take)-40;s<sS+60;s+=4){const f=hw.frame(s),a=s<sS?f.ownA:f.ownA;for(let u=a;u<=f.outer-0.2;u+=1.2)assert(paved(hw,s,u),name+': unpaved at '+Math.round(s)+' '+u.toFixed(1));}
+      for(let s=sS;s<sS+30;s+=4){const f=hw.frame(s),p=e.road.project(f.x,f.z,null),g=e.road.frame(p.s);assert(Math.abs(g.y-f.y)<0.15,name+': the freeway beside the ramp is not level at '+Math.round(s));}
+      for(let s=at(m.take)-60;s<sS+200;s+=4){const a=hw.frame(s),b=hw.frame(s+4);if(s<sS-6||s>sS+2)assert(Math.abs(a.ownA-b.ownA)<1,name+': the lanes jump at '+Math.round(s)+' '+(b.ownA-a.ownA).toFixed(2));}
+    } }
   { const m=LANE_EXITS.yanchao,at=xz=>hn.project(...xz,null).s,sO=at(m.open),sF=at(m.full),sS=at(m.solid);
     assert(Math.round(hn.frame(sO-20).lanes)===3&&Math.round(hn.frame(sF+4).lanes)===4&&Math.round(hn.frame(sS-6).lanes)===4&&Math.round(hn.frame(sS+6).lanes)===1,'燕巢: the exit lane opens and leaves as on the photo');
     assert(Math.abs(hn.frame(sS-6).ownB-hn.frame(sS+6).ownB)<1.2,'燕巢: the exit lane must go straight on into the ramp');
