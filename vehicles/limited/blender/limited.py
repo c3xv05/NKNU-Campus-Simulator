@@ -168,6 +168,11 @@ MODELS = {
 }
 if __name__ == '__main__':
     hook, M = MODELS[ID]; M = dict(M, doors=2, sport=True, mid=ID in ('weimeng-long', 'old-mac', 'ma-jin'))
+    # Cabin colours match the first-person cabins (vehicles/cabin/limited-cabin.js): dash top, lower dash and doors, seat centre, bolsters, trim insert, roof lining.
+    M['inside'] = {'benben-gt': ('2f2f30', 'a59784', 'b3a591', '38383a', '2a2b2d', '3c3c3d'), 'baobao-ma': ('33363a', '868d92', '8f979c', '383c41', '1b1d20', '4a4e52'),
+                   'weimeng-long': ('2b3440', '4c6885', '547392', '2f3b48', 'a3a9ad', '333c47'), 'old-mac': ('3a3b3c', 'a39a8d', 'aca294', '414243', '1b1d20', '454647'),
+                   'bao-jie': ('2c2c2d', '3e3e40', '8b8882', '2d2d2e', '7d8183', '353536'), 'ma-jin': ('302d2d', '743b3b', '7e4342', '2e2b2b', '1b1d20', '3a3636')}[ID]
+    M['wheel_segs'] = 20
     M.setdefault('grille', 'none'); M.setdefault('lamp', 'blade'); M.setdefault('tail', 'slim')
     # the subdivided loft pulls the last rows inward: keep the tail closed low down and the roof at its full height
     b = [list(r) for r in M['body']]; b[-1][2] = .235; b[-2][2] = min(b[-2][2], .185); b[-3][2] = min(b[-3][2], .15); M['body'] = b
