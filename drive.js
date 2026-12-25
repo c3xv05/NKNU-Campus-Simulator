@@ -471,7 +471,7 @@ function topSpeed() { return car.spec.scooter ? SCOOTER_TOP : car.spec.bus ? BUS
 // Scooters keep to the outermost lane (機慢車道 side) on the autopilot.
 // Cars take the inner lane; under 國10 at 仁武 (f.cw, user 2026-12-22) the middle, mixed one, because
 // the lanes inside it serve the ramps and turns.
-const preferredLane = (lanes, f = null) => car.spec && car.spec.scooter ? lanes.length - 1 : f && f.cw ? Math.max(0, lanes.length - 2) : 0;
+const preferredLane = (lanes, f = null) => car.spec && car.spec.scooter ? lanes.length - 1 : f && f.cw ? Math.max(0, lanes.length - 2) : f && freewayAt(f) ? Math.min(1, lanes.length - 1) : 0;   // freeway: beside the passing lane (user 2026-12-25)
 // Lane index after the number of lanes changes: at 仁武 lanes open and close on the inner side, and where
 // a ramp joins (f.grow, drive-network.js LANE_MERGES) the freeway's lanes are on the inner side of ours
 // (f.grow 2: our lanes leave a freeway whose lanes stay on the inner side, TWO_LANE_EXITS).
@@ -789,7 +789,7 @@ function updateCrossTraffic(simDt) {
     if (cc.d > 58) { cc.d = -58; cc.v = greenForCross ? cc.maxV * 0.7 : 4; }
     const leg = j.legsGeo[0], jy = route.y[j.i];
     const [cx, cz] = leg.x0 !== undefined ? [leg.x0, leg.z0] : [route.x[j.i], route.z[j.i]];
-    const lat = 2.0 * side;
+    const lat = (j.divided ? 3.1 : 2.0) * side;   // beside the cross street's planted median
     const px = cx + leg.dx * cc.d * side - leg.dz * lat;
     const pz = cz + leg.dz * cc.d * side + leg.dx * lat;
     const yaw = Math.atan2(-leg.dx * side, -leg.dz * side);
@@ -1242,6 +1242,7 @@ function setAutopilot(on, quiet = false) {
     const lanes = laneCentres(f, car.dir);
     car.lane = lanes.reduce((best, u, k) => Math.abs(u - car.u) < Math.abs(lanes[best] - car.u) ? k : best, 0);
     if (car.mult === 1) car.mult = 5;
+    car.laneFw = false;
   }
   car.autopilot = on;
   refreshMultipliers();
@@ -1411,11 +1412,13 @@ function roadBoundsBase(f, u, m) {
 
 function tryAutopilotOvertake(f, lanes, target) {
   if (car.spec.scooter || lanes.length < 2 || now() - car.overtakeAt < 2800) return;
-  // 仁武: after passing, back to the middle lane when it is free (the lanes inside it lead to the ramps)
-  if (f.cw && car.overtook) {
+  // 仁武 and the freeway: after passing, back to the middle lane when it is free (the lanes inside it lead
+  // to the ramps, or are for passing)
+  const fw = freewayAt(f), ahead = fw ? 60 : 45;
+  if ((f.cw || fw) && car.overtook) {
     const home = preferredLane(lanes, f), step = car.lane + Math.sign(home - car.lane);
     if (car.lane === home) car.overtook = false;
-    else if (traffic.every(t => t.dir !== car.dir || t.gone || (t.s - car.s) * car.dir < -15 || (t.s - car.s) * car.dir > 45 || Math.abs(laneU(t, route.frame(clampS(t.s))) - lanes[step]) > 2.2)) {
+    else if (traffic.every(t => t.dir !== car.dir || t.gone || (t.s - car.s) * car.dir < -15 || (t.s - car.s) * car.dir > ahead || Math.abs(laneU(t, route.frame(clampS(t.s))) - lanes[step]) > 2.2)) {
       car.lane = step; car.overtakeAt = now(); return;
     }
   }
@@ -1430,7 +1433,7 @@ function tryAutopilotOvertake(f, lanes, target) {
     if (Math.abs(laneU(t, tf) - car.u) < 1.9 && t.v < target - 2.2) { blocker = t; break; }
   }
   if (!blocker) return;
-  for (const delta of [-1, 1]) {
+  for (const delta of fw && car.lane > 0 ? [-1] : [-1, 1]) {   // (on the freeway only on the left)
     const nl = car.lane + delta;
     if (nl < 0 || nl >= lanes.length) continue;
     if (nl === 0 && route.rampLaneAt && route.rampLaneAt(clampS(car.s), car.dir)) continue;   // not into the ramp lane
@@ -1488,6 +1491,7 @@ function step(realDt) {
       // entering / leaving the 仁武 stretch: its through lane; inside it keep the same lane as others open or close
       if (!!f.cw !== !!car.laneCw || car.laneRoad !== route) { if (!!f.cw !== !!car.laneCw && car.laneRoad === route) car.lane = preferredLane(lanes, f); }
       else if (car.laneN && car.laneN !== lanes.length) car.lane = shiftLane(car.lane, car.laneN, lanes.length, f);
+      { const fw = freewayAt(f); if (fw && !car.laneFw) car.overtook = true; car.laneFw = fw; }   // onto the freeway: over to its middle lane
       car.laneCw = f.cw; car.laneN = lanes.length; car.laneRoad = route;
       car.lane = Math.min(car.lane, lanes.length - 1);
       // our route leaves in the lane that opens on the right (燕巢交流道): one lane at a time toward it

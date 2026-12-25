@@ -263,7 +263,7 @@ export function createRoute(data, { terrain = null, network = false } = {}) {
       const e = lateral(j.i, g.x + g.dx * t0, g.z + g.dz * t0), side = e.u > 0 ? 1 : -1;
       const sn = Math.max(0.42, Math.abs(g.dx * -tz[e.i] + g.dz * tx[e.i])), cn = g.dx * tx[e.i] + g.dz * tz[e.i];
       if (!g.start) boxHalf = Math.max(boxHalf, Math.abs(s[e.i] - raw.s) + g.half / sn + 0.5);
-      j.legsGeo.push({ corner: g.corner, rel: raw.legs[raw.legSpec.indexOf(g)], side, dx: g.dx, dz: g.dz, x0: g.x, z0: g.z, t0, sn, cn, len: g.len, crossHalf: g.half, oneway: g.oneway || 0 });
+      j.legsGeo.push({ corner: g.corner, rel: raw.legs[raw.legSpec.indexOf(g)], side, dx: g.dx, dz: g.dz, x0: g.x, z0: g.z, t0, sn, cn, len: g.len, crossHalf: g.half, mouth: g.mouth || 0, oneway: g.oneway || 0 });
       for (let k = Math.max(0, j.i - 40); k <= Math.min(n - 1, j.i + 40); k++) for (const sd of [1, -1]) {
         const u = sd > 0 ? cs.outer[k] + 1.75 : cs.left[k] - 1.75, px = x[k] - tz[k] * u, pz = z[k] + tx[k] * u;
         const al = (px - g.x) * g.dx + (pz - g.z) * g.dz, la = Math.abs((px - g.x) * -g.dz + (pz - g.z) * g.dx);
@@ -1444,7 +1444,7 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
         const spec = leg.x0 !== undefined, bx = spec ? leg.x0 : route.x[j.i], bz = spec ? leg.z0 : route.z[j.i];
         const t0 = Math.max(0, leg.t0 - ch * Math.abs(leg.cn / leg.sn) - 1.5);
         const strip = makeStraight({ x0: bx + leg.dx * t0, z0: bz + leg.dz * t0, dx: leg.dx, dz: leg.dz, length: len, kindName: 'urban', lanes: spec ? Math.max(1, Math.floor((ch - 0.6) / (leg.oneway || ch < 5 ? 1.65 : 3.3) / (leg.oneway ? 1 : ch < 5 ? 2 : 1))) : 2, height: spec ? t => route.legHeight(j, leg, t0 + t) : () => jy, groundHeight: spec ? t => route.legHeight(j, leg, t0 + t) : () => jgy, roadOffset: -0.004, oneway: !!j.oneway || !!leg.oneway });
-        const markFrom = leg.t0 - t0 + (spec && !j.signal ? 0 : 1.5), walkFrom = spec ? 0 : markFrom + CROSS_WALK / leg.sn;
+        const markFrom = leg.t0 - t0 + (spec && !j.signal ? 0 : 1.5) + (leg.mouth || 0), walkFrom = spec ? 0 : markFrom + CROSS_WALK / leg.sn;
         if (spec) {   // own width; its sidewalks stop at our road, at the other streets here and at other routes
           strip.cs.outer.fill(ch); strip.cs.left.fill(-ch);
           if (j.divided) {   // planted median, lanes shared out between it and the kerb

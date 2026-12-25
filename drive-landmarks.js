@@ -93,6 +93,7 @@ export function hepingCampus(data, offset) {
 
 export function indexLandmarks(route) {
   const list = (route.data.landmarks || []).map(l => {
+    if (l.kind === 'station' && l.at && route.clearance) l = { ...l, at: stationSpot(route, l) };
     const pts = l.poly || [l.at], pad = l.poly ? 0 : 16;
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const [x, z] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
@@ -171,6 +172,18 @@ function flagTexture(THREE) {
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }); m.userData.ownMap = true;
   return m;
+}
+
+// A station's map point is often the middle of an underground station, on a road or in a cross street:
+// its entrance stands beside our road at the nearest corner clear of both (model approximation).
+export function stationSpot(route, l) {
+  const [px, pz] = l.at, p = route.project(px, pz, l.s);
+  for (let k = 0; k <= 80; k++) {
+    const f = route.frame(p.s + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 2), side = Math.abs(p.u) < 1 ? l.side : Math.sign(p.u);
+    const u = side > 0 ? Math.max(p.u, f.outer + 8) : Math.min(p.u, f.left - 8), x = f.x - f.tz * u, z = f.z + f.tx * u;
+    if ([-4.5, 0, 4.5].every(w => route.clearance(x + f.tx * w, z + f.tz * w) > 3)) return [x, z];
+  }
+  return [px, pz];
 }
 
 export function createLandmarkBuilder(THREE, route, mats) {
@@ -478,7 +491,7 @@ export function createLandmarkBuilder(THREE, route, mats) {
     return pre + l.name + (l.name.endsWith('站') ? '' : '站');
   }
   function station(group, l, ox, oz) {
-    let [x, z] = l.at || l.centre; [x, z] = clearOf(l, x, z, 3);
+    const [x, z] = l.at || l.centre;
     const dir = toRoad(l, x, z), g = new THREE.Group(); g.position.set(x - ox, 0, z - oz); g.rotation.y = yawFacing(dir); group.add(g);
     mesh(unit, M.stone, 0, 0, 0, 9, 0.2, 5, g);
     mesh(unit, M.glass, 0, 0.2, 0.4, 7, 2.8, 3.4, g);
@@ -516,6 +529,7 @@ export function createLandmarkBuilder(THREE, route, mats) {
   }
 
   function addSignatureAccent(g, l, ox, oz) {
+    if (l.kind === 'station') return;   // 捷運文化中心站 is not the cultural centre: it stood across 中正路
     const [cx, cz] = l.centre, dir = toRoad(l, cx, cz), yaw = yawFacing(dir);
     const acc = new THREE.Group(); acc.position.set(cx - ox, 0, cz - oz); acc.rotation.y = yaw;
     if (l.name.includes('文藻')) {
