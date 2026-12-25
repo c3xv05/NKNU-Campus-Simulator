@@ -34,7 +34,7 @@
   - 車道、分隔島寬度、建築為**模型近似**。
   - 兩條路線起終點相同，`campusLinks` 位移一致，`campus-link.js` 一組位移兩線共用（測試檢查）。
 - 校區銜接：`route.json` `campusLinks` 為兩端校區座標與路線座標的位移（校區 = 路線 + offset）；`campus-link.js` 定義兩校大門線（燕巢：警衛室兩側車道閘門連線橫跨門前廣場；和平：和平一路側入口的 OSM 校界）、交接與抵達的 `sessionStorage`（`nknu-drive-handoff`／`nknu-campus-arrival`），`tests/drive-route.mjs` 檢查兩者一致、路線端點落在大門線上。
-- 高程（國道細節，2026-12-04）：國10 高架 6 m、國1 高架 8 m，鼎金系統交流道為 16 m 跨越高架匝道；匝道依前後高度內插，再以最大坡度 4.5% 前後兩次拉平。市區路段與兩端都在地面。高度均為**模型近似**。
+- 高程（國道細節，2026-12-04）：國10 高架 6 m、國1 高架 8 m，鼎金系統交流道原為 16 m 跨越高架匝道（2026-12-21 起改取 OSM 交流道匝道高度，見下方「鼎金匝道只畫一次」）；匝道依前後高度內插，再以最大坡度 4.5% 前後兩次拉平。市區路段與兩端都在地面。高度均為**模型近似**。
 - 路口：取 OSRM 每一步的 intersections（位置與各分支方位），3 叉以上且在 25 m 內貼合取樣點者保留。市區路口（14 m 內合併）畫橫向道路（雙向 2+2 車道、人行道 3 m），與本路夾角小於約 25° 的分支不畫；4 叉以上或有轉向的路口（間距 ≥120 m）設紅綠燈：兩側斑馬線、停止線、懸臂號誌。週期 70 s（綠 38／黃 3／紅 29，依路口位置錯開），燈號為模型近似，非實際時制。國道上的其他交流道畫一段單車道匝道（下坡 4.5%）。
 - 主線延續：國10 進入點、鼎金分流、國1 匯入、高雄出口這 4 處，各畫 700 m 直線主線（`ghosts`，在分流前／匯入後延續），匝道與主線間的護欄在 300 m 槽化區斷開。
 - `drive-world.js`：以 400 m 為一段串流產生（目前段前 1 段、後 4 段），每段以種子固定外觀。路面、人行道與路緣、標線、中央護欄、護欄、隔音牆（國道經過郊區／市區時隨機段落）、路燈、市區街屋（含騎樓暗色底層）、工廠、田地、行道樹、門架與路名牌。急彎內側的偏移量限制在曲率半徑以內，避免路緣反折。高架段：混凝土護欄、橋面側板與底板、每 30 m 一組橋墩與帽梁；主線、匝道、延續主線與橫向道路共用同一套「道路帶」產生器。浮動原點每 800 m 重設一次。
@@ -194,6 +194,7 @@
   - 展開地圖可拖曳、滾輪／雙指／按鈕縮放；「📍」以車為中心跟隨，「全程」回到整條路線，並有比例尺與資料標示。
   - 「附近」小地圖也畫底圖；行政區名稱改用行政區界判斷（`districtAt`）。
   - 資料衍生自 OpenStreetMap（ODbL 1.0），標示「© OpenStreetMap contributors · Overture Maps」。
+  - 河川只留主要的（使用者 2026-12-19：河川太多太雜）：OSM 分類為 river、長度超過 300 m 的段落，加上同名合計至少 8 km 的水道（`keep_rivers`、`RIVER_MIN_NAMED`，如曹公圳、大遼排水）；小溪與排水溝不畫，406 → 129 條。線條改細、顏色改淡。
 - **校門回彈**：車輛要先離開某校門線 1.5 m 以上，之後才會從該校門駛回校園（`checkGates` 的 `gateClear`）。斜著駛出校門時，不會在半秒內被彈回校園；剛出門就折返仍可回去。
 
 ## 國10下臨時改上國道、兩條國道共用路面（2026-12-12）
@@ -294,6 +295,7 @@ python scripts/fetch-drive-landmarks.py highway surface --add surface-n10   # �
 python scripts/fetch-drive-interchanges.py --cache /tmp/ix-tiles.json   # 只在要更新交流道 OSM 來源時
 python scripts/build-drive-route.py highway highway-north surface surface-n10   # highway 要在 highway-north 之前（twin_snap）
 python scripts/build-drive-interchanges.py       # 路線重建後再跑（匝道高度接路線）
+python scripts/build-drive-route.py highway highway-north   # 再跑一次：鼎金匝道取剛算好的 OSM 匝道高度（STRIP_RAMPS）
 node tests/drive-route.mjs
 THREE_MODULE_PATH=<three@0.160.1/build/three.module.js> NODE_PATH=$(npm root -g) node tests/drive-route-browser.mjs   # 檔案由 tests/serve-repo.mjs 直接供應，不需靜態伺服器
 ```
@@ -303,3 +305,90 @@ THREE_MODULE_PATH=<three@0.160.1/build/three.module.js> NODE_PATH=$(npm root -g)
   - 兩條路線交會的號誌路口合併成一個（`j.mergedWith`，共用號誌時鐘；十字交會 `CROSS_SPLIT` 32/3/35 秒，綠燈互斥）。支道短段與斑馬線在另一條路線的路面上不重畫（`drive-world.js` `onOther`）；同一路線遮蔽的 40 m 內短暫中斷補齊。
   - 效能：匝道小區塊依 800 m 格網、材質合併（`drive.js` `batchStrip`），區塊內巢狀靜態物件依材質合併（`flattenChunk`）。鼎金繪製呼叫 1133 → 405。
 - **仁武匝道要「選擇」才會上（2026-12-14）**：使用者回報在國10下經過仁武，會被強迫上國道。仁武匝道的起點疊在車道上，所以現在必須朝匝道那一側持續打方向約 0.6 秒（`drive.js` `RAMP_HOLD_MS`）才會上去；輕點換車道、往另一側打、或只是靠近匝道都不會。匝道前段要回原路，同樣要持續打方向。
+- **連絡道路與可疑處修正（2026-12-20）**：匝道終點接到路線沒走的街道時，`build-drive-interchanges.py` 沿 OSM 街道產生單向 `connector` strip 接回最近路線（900 m 內；汽車／公車；無護欄；模型近似）。匝道在主線 strip 內同高、連絡道路在其他 strip 上時只畫一次；同高轉換匝道兩端收進地面道路車行範圍（`tuckEnds`）。
+- **中正一路／五福一路共用中線（2026-12-22）**：`highway` 與 `highway-north` 在這兩條路上不用 OSRM 線形，改用 `scripts/drive_city_line.py` 由 OSM 兩側車道（`routes/source/zhongzheng-wufu-osm.json`，© OpenStreetMap contributors，ODbL 1.0）算出的同一條中線。路口是人工核對清單，輸出為 `junctions[].legSpec`（接點、方位、半寬、長度、單向、`start`），`drive-world.js` `specJunction` 依此繪製；`skipStub` 表示支路由匝道或另一條路線繪製，`minor` 表示分隔島不開口，`corner` 表示補上轉角人行道。和平校門的彎道也由兩條路線共用（`gate_bend`）。其他路口沿用已提交的 route.json（`keep_junctions`）。`drive-inspect.js` 的 `twin`／`unpaved` 檢查防止再次畫成兩條或缺路面。重跑 `build-drive-interchanges.py` 會抬高高雄交流道主線，提交前要比對。
+- **路線總覽與空中觀察（開發用，2026-12-19）**：使用者想在開發時俯視整個路線狀況（不畫實景），也能在空中看實景。
+  - `drive-overview.html`／`drive-overview.js`／`drive-overview.css`：用和開車頁相同的路網（`createNetwork`）畫 2D 俯視圖。
+    - 每條路依實際路面寬分色；高架另放一層半透明疊上，壓在下面的路仍看得到。
+    - 另標出：被其他道路接手繪製的段落（虛線）、可換道區段、號誌路口、里程、匝道方向。
+    - 點道路看路線代號、里程、高度、坡度、彎道半徑、路面寬、車道、速限與狀態；「複製位置」可貼給開發者定位；「空中實景」開啟下面的空中觀察。
+    - 網址 `#x,z,比例` 記住畫面。
+  - `drive-inspect.js` 自動檢查，結果列在總覽右側，點一下就跳過去：
+    - 取樣斷開、匝道端點未接上其他道路、兩條路面重疊且都有畫、坡度過陡、急彎。
+    - 校門出入口坡度、主線延伸段資料邊界、接到未建模地面道路的端點，列為可忽略。
+    - 門檻是檢查提示，不是道路規則。
+  - 空中觀察（`drive.js` `aerial`）：
+    - 開車時按 O 或「🛰 空中」，車子暫停，鏡頭自由飛行；再按 O 回到車上原處。
+    - 操作：WASD／方向鍵移動，Shift 加速，Q E 轉向，R F 或滾輪調高度（20–650 m），拖曳轉視角，右鍵或 Shift 拖曳平移。
+    - 路段依鏡頭下方的位置載入，包含所有道路，半徑隨高度增加，上限 2.3 km。600 m 高看鼎金約 390 次繪製呼叫。
+    - 從總覽開啟的 `drive.html?fly=x,z,heading&road=id` 只有鏡頭，沒有可開的車（仍然不能召喚車輛），離開時回到總覽。
+  - 開發者選單有「🗺 路線總覽／空中觀察」。測試：`tests/drive-inspect.mjs`、`tests/drive-overview-browser.mjs`。
+- **民族陸橋與民族建國路口整理（2026-12-20）**：使用者指出民族路平面道路大致正常，但少了民族路橋且民族建國路口非常混亂。
+  - **民族陸橋**：以 OSM 民族陸橋主橋雙向線形（`routes/source/minzu-overpass.json`，九如路口南側跨凱旋一路與建國一路至八德一路，© OpenStreetMap contributors，ODbL 1.0）建立 `overhead` 高架橋（`scripts/build-drive-route.py` `minzu_overpass`，`surface` 與 `surface-n10` 皆含，統一世界由未遮蔽路線繪製一次）。橋面寬 14 m、主跨離地 7.0 m、兩端各 115 m 平緩引道與擋土牆基座皆為模型近似；民族一路九如至建國段中央分隔島平滑拓寬至 16 m，讓雙向平面側車道自橋體兩側通過、橋墩立於中央不壓車道也不落在路口內。`drive-world.js` `buildOverhead` 支援逐點高度、斜坡引道擋土側牆、橋面瀝青與標線，並對 `o.ramp` 淨空路側程序化建物。
+  - **民族建國路口**：原先 OSM 在此分岔路口有相距 44 m 的兩處 6 叉節點，且多條分支指向本路來向／去向（對向側車道與陸橋引道），造成 8 條短支道與扭曲斑馬線重疊。`build-drive-route.py` 新增市區路口分支過濾（排除與本路來向／去向夾角 < 26° 及彼此近平行之分支）並合併急彎處分裂的雙向路口節點，將民族建國路口整理為單一 4 叉號誌路口（僅留西向建國二路與南向民族二路，民族陸橋自上方直行跨越）。
+  - **建國一路與建國和平路口**：移除建國一路的 2.0 m 植栽分隔島（改為無分隔島雙黃線 2+2 車道，對齊 OSM 單一雙向 4 線道，並對分隔島寬度變化加 0.50 m／點漸變）；轉向路口（`is_turn`）若因彎中切線與直行續接道路夾角 < 25° 而被濾掉，改沿彎道微調 1–3 個取樣點保留直行延伸段，補回建國和平路口往東南延伸的建國一路與號誌，並將 `clean_urban_legs` 改看前後 16 m 局部切線，修回和平一路剛轉彎處河北一路的西側分支，並依 OSM 將河北一路（往西北 315°）與河南路（往東南 135°）改為窄版無黃線單行道與白色單行箭頭。
+  - **民族陸橋兩端銜接＋空氣牆**：北側引道起點直接貼平九如路口南緣柏油並隱藏引道口草皮分隔島，`drive.js` `roadBoundsBase` 對 `route.underRamp` 加中央空氣牆防止玩家駛上引道；南向民族二路對齊 184.3° 延伸 220 m 承接南側引道落地。
+  - 驗證：`tests/drive-route.mjs` 新增民族陸橋剖面、民族建國單一 4 叉路口、建國和平路口延伸段＋號誌與河北／河南單行道斷言，`tests/drive-inspect.mjs` 與 3D 空中截圖皆通過。
+
+## 鼎金匝道只畫一次（2026-12-21）
+
+使用者：「從國十進入鼎金交流系統的時候路線及道路實景極度混亂」。
+- **原因**：路線自己的鼎金匝道（OSRM 線＋`ELEVATION_PEAK` 16 m 飛越，最高 26 m）和 OSM 交流道匝道（`interchanges.json`）在平面上只差 0.4–2 m，高度卻差 3–16 m。`drive-network.js` 只遮蔽高度差 1.2 m 內的重疊，所以國道南下約 1.4 km、北上約 1.4 km 的匝道都畫了兩層。舊的 16 m 錨點還把國1主線拉到 29.6 m。
+- **做法**：
+  - `build-drive-route.py`：移除鼎金的 `ELEVATION_PEAK`。`STRIP_RAMPS` 中的匝道（目前只有鼎金，兩個方向）改取所在 OSM 匝道的路面高度（`strip_heights`）：每個樣本找 4 m 內同向的 strip，優先選匝道、沿路高度連續（避開上下交錯的跨越橋）；中間缺的內插，±8 m 移動平均，兩端 40 m 漸變回原剖面。平面線形不變。
+  - `build-drive-interchanges.py`：`STRIP_RAMPS` 段的路線樣本標成 `stripRamp`，不當高度錨點也不當交錯障礙，避免路線↔匝道互相牽動。鼎金交流道的 OSM 匝道因此重新求解（其他交流道 ≤ 0.2 m 差異）。
+  - 重建順序：路線 → 交流道 → 再跑一次路線（最後一步讓路線完全貼上 strip）。重複跑時 strip 仍有約 0.3 m 的來回微動，屬求解耦合，可忽略。
+  - 這次只更新樣本高度與 ghost 高度；`junctions` 保留已提交版本（PR #230 的路口過濾沒有重跑國道，直接重建會改到國道路口，另案處理）。
+- **結果**：路線匝道旁 4 m 內同向、高度差 > 1.2 m 的 strip 從約 1.4 km 降到只剩真正的跨越橋（5 個樣本）。`drive-inspect` 原本的鼎金匝道 10%、國1 10.5% 兩項坡度消失。
+- **副作用（待處理）**：國10往左營端的主線現在正確地跨越大中一路（約 16 m；之前以 0.6 m 的高度差平面穿過），大中路上國10的匝道 `ix:25303532` 因此要越過主線，坡度 13.6%（不在任何行駛路線上）。`tests/drive-route.mjs` 的交流道坡度上限由 11% 改為 14%，並註明此匝道。
+
+
+## 大中一路在鼎金：西向高架、東向走自己的路（2026-12-21）
+
+使用者：「機車在那邊的平面道路是錯的，你檢視一下實際路網」→「兩項一起做」。
+- **實際路網（OSM）**：大中一路在鼎金系統交流道是兩條分開的單行道。西向（國10下往民族一路）走 `25303538`／`25303530`／`882216257` 三段 layer 2 橋（約 717 m），跨過國1主線與交流道匝道；東向則往南繞約 230 m，經自己的 layer 1 橋 `25303535`（跨國1）與路堤 `1539057700`，再接回澄觀路。兩條都沒有禁行機車。
+- **原本的模型**：路線只有一條中心線，西向在地面穿過交流道（國1主線被推高 4.9 m 讓路），東向是對稱鏡射的對向車道（中央分隔島量到 48–60 m 寬）。橋梁標記查不到，因為 `osm_values` 從中心線找 15 m 內的 OSM way，而西向車道在中心線右側約 33 m。
+- **西向高架**（`scripts/build-drive-route.py`）：
+  - `osm_values(..., offset=)`：市區道路改從自己車道中心（`own_lane_centre`）找 OSM way。
+  - `OVERPASS_HEIGHT` 改成每層 7 m（與 `build-drive-interchanges.py` 的 `LAYER_CLEARANCE` 相同），layer 2 → 14 m。
+  - `OVERPASS_APPROACH`（`surface-n10`: 前 100 m）：橋前那段地面 way 可先爬坡；西端 170 m 外就是路口，照舊在橋段內下坡。路口在升高段上仍會報錯。
+- **東向獨立道路**：
+  - `ONEWAY_SPANS`（`surface-n10` 16500–17380 m）：路線樣本 `samples.oneway`。`drive-world.js` 在這段只畫我方車道，對側路緣在 48 m 內收到我方車道旁，分隔島從該路緣起畫。
+  - `BYPASSES`：東向沿 OSM way `184383568 → 25303535 → 1539057700 → 1092322827 → 25303523`，兩端各接回對向車道中心（17490 m 進、16340 m 出，24 m 導引段）。`build-drive-interchanges.py` 的 `bypass_chain` 把它當成一條 strip（kind `bypass`、`route: surface-n10`），和交流道匝道一起解高度：橋 layer 1、路堤段離地、兩端在對向車道上貼路線高度；`210397789`（大中一路東向上國1 的入口匝道）與它共用起點節點。
+  - `drive-network.js`：bypass strip 允許機車、汽車、公車，沒有護欄，速限 50；掛在路線的 `bypasses`（`dir: -1`，`sEnter`／`sLeave`）。
+  - `drive.js` `bypassTransfer`：往燕巢方向（dir -1）經過 `sEnter` 時，自動駕駛與手動都換到 bypass；尾段由路線繪製，`stripTransfer` 接回路線。B 折返在單行段內會被擋（「單向」提示）。
+  - 交流道求解器的路線障礙：單行段的路線中心改用我方車道中心、半寬只算我方車道（`load_routes`）。
+- **合流同高**（`build-drive-interchanges.py`，`W_MERGE`／`MERGE_REACH`）：兩條 strip 在同一節點合流時，從節點往回、平面仍重疊（< 0.8 倍兩者半寬和）的部分拉成同一高度，避免路面上下相差約 1 m 而兩層都畫（鼎金 `210397751` 併入高雄支線）。只做合流，不做分流（試過，分流也耦合會把鼎金四層堆疊抬高、讓國10 主線坡度變陡）。有路線錨點的 strip 不參與。
+- **結果**：求解後淨高不足 4.9 m 的路線交錯從 125 處降到約 60 處、strip 之間從 30 處降到約 10 處（剩下的在民族一路端，原本就有）；`drive-inspect` 可疑處 21 → 20；大中路匝道 `ix:25303532` 坡度 13.6% → 11.7%（測試上限改為 12%）。
+- **重建**：與上一節相同（路線 → 交流道 → 路線），國道兩條保留已提交的 `junctions`。這些高度、寬度、車道數仍是**模型近似**。
+
+## 和平校區在通行模式（2026-12-22）
+
+`hepingCampus()`（drive-landmarks.js）把 `campuses/heping/campus.json` 依 campus-link.js 的 offset 平移到行車座標，取代 OSM 地標的通用校園；`terrain.flatten()` 把校區整平到路線終點高程。不要另存一份和平建物資料。外觀仍為模型近似。護欄：只有實際畫在路緣外的主線帶會打開國道護欄（drive-network.js `coversMain`）。
+
+## 燕巢校門與校區聯絡道（2026-12-22）
+
+`scripts/drive_gate_link.py`：四條路線共用一條有分隔島的聯絡道，並產生 `routes/yanchao-gate.json`（`drive-gate.js` 繪製）。重建順序：highway → highway-north → surface → surface-n10，再執行該腳本。樹林、寬度與高度為模型近似。
+
+**面埔前溪的橋**（2026-12-25）：聯絡道在離校門約 300–475 m 處過橋，之後才右轉深中路。同一支腳本的 `bridge()` 把橋面與谷底高度寫入四條路線（重複執行結果不變），`build-drive-route.py` 也會呼叫。溪流線與河岸形狀讀自 NLSC 1/5000 地形圖，存於 `yanchao-gate.json` 的 `stream`，由 `drive-terrain.js` 的 `carve` 挖出；`bank()` 與 `carve` 是同一公式。校門附近的地形列較密，否則窄谷會被跳過。測試：`tests/gate-bridge-browser.mjs`。
+
+## 高雄市文化中心（2026-12-22）
+
+`routes/culture-center.json`（OSM 與 NLSC 2024 正射影像描圖，通行座標系）由 `drive-culture.js` 繪製，掛在路線地標 `w108131874` 上；`inside` 列出的地標屬於主建築，不另外畫。高度與立面為模型近似。園區缺口是同慶路口的西側支線。
+
+## 仁武段車道（2026-12-22）
+
+`surface-n10` 11.03–13.08 km 由 `scripts/build-drive-route.py` 的 `CARRIAGEWAYS` 指定每個方向的外側車道線（離路線中心的公尺數）與車道數，寫入 `route.json` 的 `carriageways`（`own`＝往和平、`opp`＝往燕巢、`ramp`＝匝道專用車道）。依 NLSC 2024 正射影像判讀，屬模型近似。基本三車道：內側（禁行機車）、中間混合、外側機慢車道；遇匝道時內側那條就是匝道的車道（不另外加開），匝道旁剩兩條，過後內側再開回來；只有路口前依空拍超過三條。手動開車時一直待在內側車道會直接上國10；其他車道仍須按住方向約 0.6 秒。車道從外側往內數。延伸到其他路段時加新的區段並同樣檢查匝道斜坡不壓車道。測試：`tests/drive-route.mjs`、`tests/renwu-lanes-browser.mjs`。
+
+### 審閱過的路口與加速車道（2026-12-22）
+
+- `REVIEWED_JUNCTIONS`（`scripts/build-drive-route.py`）：依正射影像排的路口，取代附近 OSRM 給的路口。`divided` 是橫向道路有分隔島，`slips` 是右轉車道（起點、控制點、終點的二次曲線）。
+- `ACCEL_LANES`（`drive-network.js`）：仁武上國10的兩條加速車道。長度以正射影像為準，不要縮回固定 72 m 的漸變。
+- `LANE_MERGES`／`HOST_LANES`／`RAMP_PAIRS`（`drive-network.js`，2026-12-23）：鼎金與燕巢由路線本身的匝道匯入國道處。匝道排在主線外側，車道數與長度讀自正射影像；新增匯入點時在這裡加一筆，不要再讓匝道收尖插進主線。
+- `DECEL_LANES`／`LANE_EXITS`（`drive-network.js`，2026-12-25）：出口。前者是仁武的減速車道（虛線起點、實線起點、槽化線尖端與護欄距離），後者是主線車道直接成為匝道的出口（高雄交流道第 5 線、燕巢第 4 線）；座標都讀自正射影像。`flags.exitIn` 讓自動駕駛提早靠右，`route.laneExits` 決定車在分流點之後屬於哪條路。`closeSeams` 補鼎金兩處路面交接。
+- `TWO_LANE_EXITS`（`drive-network.js`，2026-12-25）：雙線出口（鼎金 國10→國1、國1→中正一路）。右側車道早已屬於出口，第二條在旁邊展開，過實線後兩條成為匝道；座標讀自正射影像。
+- 車流（`drive.js`）：國道內側是超車道，`trafficLane`／`passing` 讓它大多空著；`relane` 處理車道數改變，`oncomingLeaves` 讓對向車在路線換手處接到國道本線，不可直接改 `lane` 造成橫移。測試：`tests/drive-smooth-browser.mjs`。
+
+### 國10下其他路段（2026-12-22）
+
+`CARRIAGEWAYS` 延伸到 6.66–16.49 km；仁武以外（6.66–11.03、13.08–16.49 km）雙向各三車道、沒有匝道。清單裡的 `None` 表示沿用一般外緣（OSM 位置）；相鄰兩個 `None` 之間逐點沿用，分隔島不夠寬時外緣往外移到放得下三車道。橋面遮住的內側車道是依使用者說明，不是空拍判讀。

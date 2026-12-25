@@ -9,3 +9,5 @@
 `renderer.js`共用白磚實際高度供屋頂／柱腳／椅腳／機器及碰撞定位；屋頂完整在人行道上，不伸入馬路或建築，中間可通行。空中觀察時棚頂淡化便於檢視。
 
 驗證：`node tests/gauss-stop.mjs`、`PYTHONPATH=<Shapely目錄> python tests/gauss-stop-geometry.py`、`python tests/gauss-stop-browser.py`（本機網站8127、Chromium及Playwright）。
+
+2026-12-23（使用者）：校車停在候車棚旁的S05路邊，車頭朝南、前門對刷卡機（`gaussBusBay`），不再停大門旁。

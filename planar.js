@@ -1,13 +1,19 @@
 // Shared planar polygon distance without a terrain dependency.
+// Load-time hot path: same result as calling Math.hypot for every edge, but hypot (slow) only runs for edges whose
+// squared distance can still win; the 1e-9 slack keeps rounding from ever skipping the true nearest edge.
 export function ringDistance(x, z, ring) {
-  let inside = false, distance = Infinity;
-  ring.forEach(([ax, az], i) => {
-    const [bx, bz] = ring[(i+1) % ring.length];
+  let inside = false, distance = Infinity, limit = Infinity;
+  const n = ring.length;
+  for (let i = 0; i < n; i++) {
+    const a = ring[i], b = ring[i+1 === n ? 0 : i+1], ax = a[0], az = a[1], bx = b[0], bz = b[1];
     if ((az > z) !== (bz > z) && x < ax + (bx-ax)*(z-az)/(bz-az)) inside = !inside;
     const dx = bx-ax, dz = bz-az, length = dx*dx+dz*dz;
     const t = length ? Math.max(0, Math.min(1, ((x-ax)*dx+(z-az)*dz)/length)) : 0;
-    distance = Math.min(distance, Math.hypot(x-ax-dx*t, z-az-dz*t));
-  });
+    const ex = x-ax-dx*t, ez = z-az-dz*t, square = ex*ex+ez*ez;
+    if (square > limit) continue;
+    distance = Math.min(distance, Math.hypot(ex, ez));
+    limit = distance*distance*(1+1e-9);
+  }
   return inside ? 0 : distance;
 }
 
@@ -36,4 +42,13 @@ export function prepareRingContains(ring) {
     }
     return inside;
   };
+}
+
+// ringDistance(x,z,ring)===0 for rings tested many times: bounding box and edge bands are prepared once per ring array.
+// Only for rings that are not modified afterwards.
+const prepared=new WeakMap();
+export function ringContains(x,z,ring){
+  let contains=prepared.get(ring);
+  if(!contains)prepared.set(ring,contains=prepareRingContains(ring));
+  return contains(x,z);
 }

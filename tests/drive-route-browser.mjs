@@ -33,7 +33,7 @@ assert(await page.locator('#devPicker').isHidden(),'developer picker visible to 
 
 // 2. Yanchao gate: air wall for walkers and scooters; a driver is asked, then drives out.
 await page.goto(base);await page.waitForFunction('window.__drive',null,{timeout:180000});
-await page.getByRole('button',{name:'開始探索',exact:true}).click();
+await page.getByRole('button',{name:'開始探索',exact:true}).click({timeout:120000});
 await drive("window.__drive.teleport('gate')");await page.waitForTimeout(400);
 assert(await drive('window.__drive.gateBlocks(-268,520,-268,530)'),'walker passed the gate air wall');
 assert(await page.locator('#departHeping').isHidden(),'prompt shown while walking');
@@ -62,7 +62,8 @@ assert(await page.locator('#minimapBox').isVisible(),'no minimap');
 // manual driving: campus-style throttle and steering, fixed 1×
 await page.keyboard.press('5');
 assert(await drive('driveDebug.car.mult')===5&&await page.locator('#multipliers button:has-text("5×")').isDisabled(),'multiplier usable while driving manually');
-await page.keyboard.down('KeyW');await page.waitForTimeout(1500);await page.keyboard.up('KeyW');
+// (wait for the result, not a fixed time: software rendering runs the simulation slower than the clock)
+await page.keyboard.down('KeyW');await page.waitForTimeout(1500);await page.waitForFunction(`driveDebug.car.s>${st.s+5}`,null,{timeout:20000}).catch(()=>{});await page.keyboard.up('KeyW');
 const manual=await drive('({s:driveDebug.car.s,v:driveDebug.car.v})');
 assert(manual.s>st.s+5&&manual.v>3,'manual throttle '+JSON.stringify(manual));
 // autopilot: real limits, multiplier allowed
@@ -77,13 +78,15 @@ for(const s of [3000,8000,14000,17000,21000,22500,24000]){
 // real speed limits (OSM maxspeed): 國1 100, 國10 100/80, city 50
 const lim=await drive('[10000,12000,19000,23000].map(s=>driveDebug.route.frame(s).limit)');
 assert(lim.join()==='100,80,100,50','limits '+lim);
-// the car rides on the 鼎金 flyover
-await drive('driveDebug.jumpTo(17000)');await page.waitForTimeout(500);
-const fly=await drive('driveDebug.car.mesh.position.y');assert(fly>14,'not on the flyover: '+fly);
+// the car rides on the 鼎金 ramp, raised above the ground on the OSM ramp's deck
+await drive('driveDebug.jumpTo(16650)');await page.waitForTimeout(500);
+const fly=await drive('(()=>{const c=driveDebug.car,r=driveDebug.route,f=r.frame(c.s);return {y:c.mesh.position.y,road:r.heightAt(c.s,c.u),g:f.groundY,id:r.id,name:f.name.name};})()');
+assert(fly.name==='鼎金系統交流道'&&Math.abs(fly.y-fly.road)<0.2&&fly.road-fly.g>1.5,'not on the 鼎金 ramp: '+JSON.stringify(fly));
 // autopilot stops at a red light; running one by hand warns
 const red=`(()=>{const j=driveDebug.route.signals.find(j=>j.s>2000&&j.s<5000);driveDebug.car.simTime=((42-j.s*0.37)%70+70)%70+70;return j;})()`;
 const sig=await drive(`(()=>{driveDebug.setMultiplier(1);const j=${red};driveDebug.jumpTo(j.stopS-60);for(const t of driveDebug.traffic)t.mesh.parent&&t.mesh.parent.remove(t.mesh);driveDebug.traffic.length=0;driveDebug.car.v=0;return {stopS:j.stopS};})()`);
 await page.waitForTimeout(9000);
+await page.waitForFunction('driveDebug.car.v<0.6',null,{timeout:30000}).catch(()=>{});
 const stopped=await drive('({front:driveDebug.car.s+driveDebug.car.spec.len/2,v:driveDebug.car.v})');
 assert(stopped.front<=sig.stopS+0.2&&stopped.front>sig.stopS-25&&stopped.v<0.6,'autopilot did not stop at red '+JSON.stringify(stopped)+' '+sig.stopS);
 assert((await page.locator('#signalHint').innerText()).includes('紅燈'),'no red-light hint');
@@ -134,7 +137,7 @@ if(!(await drive('window.__drive.state()')).riding)await page.keyboard.press('r'
 await page.waitForTimeout(300);
 await drive('window.__drive.moveTo(-272,515);window.__drive.heading(Math.PI)');await page.waitForTimeout(400);
 assert((await drive('window.__drive.state()')).riding,'not riding at the gate');
-await page.locator('#departSurfaceButton').click();await page.waitForTimeout(200);
+await page.locator('#departSurfaceButton').click({timeout:120000});await page.waitForTimeout(200);
 const gs=await drive('window.__drive.state()');assert(gs.gateOpen&&gs.gateRoute==='surface','surface gate '+JSON.stringify(gs));
 assert(!(await drive('window.__drive.gateBlocks(-272,524,-272,527)')),'opened gate still blocks the scooter');
 await Promise.all([page.waitForURL(/drive\.html\?route=surface/),drive('window.__drive.moveTo(-272,530)')]);
@@ -196,8 +199,19 @@ await Promise.all([page.waitForURL(/drive\.html\?route=surface-n10/),drive('wind
 const n10=await (await page.waitForFunction('window.driveDebug&&driveDebug.car.spec&&({id:driveDebug.car.spec.id,dir:driveDebug.car.dir,s:driveDebug.car.s,len:driveDebug.route.length})',null,{timeout:60000})).jsonValue();
 assert(n10.id==='scooter'&&n10.dir===1&&n10.s<12&&n10.len>23500&&n10.len<24800,'n10 start '+JSON.stringify(n10));
 await drive('driveDebug.jumpTo(13600);driveDebug.setAutopilot(true,true);driveDebug.setMultiplier(1)');await page.waitForTimeout(3000);
-const uv=await drive('(()=>{const c=driveDebug.car,r=driveDebug.route,f=r.frame(c.s);let deck=0;for(const g of driveDebug.chunks.values())g.traverse(o=>{if(o.name==="viaduct-fascia")deck++;});return {name:f.name.name,island:f.island,u:c.u,ownA:f.ownA,outer:f.outer,under:r.underDeck[r.indexAt(c.s)],deck,lane:c.lane,lanes:Math.round(f.lanes)};})()');
+const uv=await drive('(()=>{const c=driveDebug.car,r=driveDebug.route,f=r.frame(c.s);let deck=0;for(const g of driveDebug.chunks.values())g.traverse(o=>{if(o.name==="viaduct-underside")deck++;});return {name:f.name.name,island:f.island,u:c.u,ownA:f.ownA,outer:f.outer,under:r.underDeck[r.indexAt(c.s)],deck,lane:c.lane,lanes:Math.round(f.lanes)};})()');
 assert(uv.name.startsWith('澄觀路')&&uv.island>20&&uv.under===1&&uv.deck>0&&uv.u>uv.ownA&&uv.u<uv.outer&&uv.lane===uv.lanes-1,'under the 國10 viaduct '+JSON.stringify(uv));
+// 大中一路 at 鼎金 (user 2026-12-21): westbound on its layer-2 viaduct over 國1 and the ramps; back the
+// other way the scooter rides eastbound 大中一路's own road (bridge, embankment) and rejoins the route
+await drive('driveDebug.jumpTo(16900)');await page.waitForTimeout(600);
+const dz=await drive('(()=>{const c=driveDebug.car,r=driveDebug.route,f=r.frame(c.s);return {id:r.id,name:f.name.name,h:c.mesh.position.y-f.groundY,opp:f.opp};})()');
+assert(dz.id==='surface-n10'&&dz.name==='大中一路'&&dz.h>12&&dz.opp<0.1,'大中一路 westbound viaduct '+JSON.stringify(dz));
+await drive('driveDebug.jumpTo(17700);driveDebug.turnBack();driveDebug.setMultiplier(5);window.__seq=[driveDebug.route.id];window.__far=0');
+await page.waitForFunction("(()=>{const id=driveDebug.route.id;if(window.__seq.at(-1)!==id)window.__seq.push(id);if(!driveDebug.route.full)window.__far=Math.max(window.__far,-driveDebug.net.byId['surface-n10'].project(driveDebug.car.x,driveDebug.car.z,null).u);return id==='surface-n10'&&driveDebug.car.s<16200;})()",null,{timeout:120000,polling:'raf'});
+const east=await drive('({seq:window.__seq.join(" → "),far:window.__far,dir:driveDebug.car.dir,nav:driveDebug.nav.id})');
+assert(east.seq==='surface-n10 → ix:bp-dazhong-east → surface-n10'&&east.far>200&&east.dir===-1&&east.nav==='surface-n10','大中一路 eastbound bypass '+JSON.stringify(east));
+await drive('driveDebug.turnBack();driveDebug.setMultiplier(1)');
+assert(await drive('driveDebug.car.dir')===1,'turn back to Heping');
 await drive('driveDebug.setAutopilot(true,true);driveDebug.jumpTo(driveDebug.route.length-80)');
 await page.waitForURL(/heping\.html/,{timeout:60000});
 await page.waitForFunction('window.hepingDrive&&window.hepingDrive.riding',null,{timeout:120000});await page.waitForTimeout(600);

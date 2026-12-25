@@ -38,7 +38,11 @@ LAYER_CLEARANCE = 7.0   # m per OSM layer on bridges (model)
 MAINLINE_CLEARANCE = {'高雄支線': 6.0, '中山高速公路': 8.0}   # as build-drive-route.py ELEVATION
 SEPARATION = 5.4        # m road surface to road surface where strips cross (deck + clearance)
 MAX_GRADE = 0.065
+CONNECT_MAX = 900.0     # m: longest surface-street connector from a ramp end to a route (user 2026-12-20)
+CONNECT_OFFSET = 1.9    # m: a one-way connector keeps to its own (right) half of the street
 W_ANCHOR, W_BRIDGE, W_GROUND, W_CURVE, W_GRADE = 400.0, 1.0, 0.08, 100000.0, 0.5
+W_MERGE = 20.0   # overlapping pavement where strips merge: one level (user 2026-12-21)
+MERGE_REACH = 300.0   # m back from the merge node
 
 
 def lanes_of(tags, link):
@@ -63,6 +67,11 @@ def load_routes():
         x, z, y = np.array(S['x']), np.array(S['z']), np.array(S['y'])
         gy = np.array(S['groundY'])
         kinds = np.array([d['names'][k]['kind'] for k in S['name']])
+        # a route ramp drawn from these strips (build-drive-route.py STRIP_RAMPS, e.g. 鼎金) takes
+        # its heights from them: it is neither an anchor nor an obstacle here (no feedback loop)
+        dup = bdr.STRIP_RAMPS.get(rid, set())
+        kinds = np.array(['stripRamp' if d['names'][k]['kind'] == 'ramp' and d['names'][k]['name'] in dup else kd
+                          for k, kd in zip(S['name'], kinds)])
         lanes = np.array(S['lanes'])
         island = np.array(S.get('island') or [0.0] * n)
         sep = np.array(S.get('sep') or [0.0] * n)
@@ -70,7 +79,14 @@ def load_routes():
                         np.where(kinds == 'ramp', lanes * 1.8 + 1.6, island / 2 + 0.35 + lanes * 3.3 + sep + 0.4))
         tx, tz = np.gradient(x), np.gradient(z)
         l = np.hypot(tx, tz) + 1e-9
-        routes[rid] = dict(x=x, z=z, y=y, gy=gy, kind=kinds, half=half, tx=tx / l, tz=tz / l, n=n)
+        tx, tz = tx / l, tz / l
+        # a one-way stretch (samples.oneway) is only our carriageway: centre and half-width on it
+        ow = np.array(S.get('oneway') or [0] * n) > 0
+        if ow.any():
+            off = np.where(ow, island / 2 + 0.35 + lanes * 3.3 / 2, 0.0)
+            x, z = x - tz * off, z + tx * off
+            half = np.where(ow, lanes * 3.3 / 2 + 0.8, half)
+        routes[rid] = dict(x=x, z=z, y=y, gy=gy, kind=kinds, half=half, tx=tx, tz=tz, n=n)
     return routes
 
 
@@ -129,6 +145,202 @@ def resample(P, step):
         f = (t - d[k]) / ((d[k + 1] - d[k]) or 1)
         out.append((P[k][0] + (P[k + 1][0] - P[k][0]) * f, P[k][1] + (P[k + 1][1] - P[k][1]) * f, t))
     return out, L
+
+
+def bypass_chain(rid, bp, W, xy):
+    """Chain (as build() makes them) of a route bypass: the route's opposite-lane centre at
+    bp['enter'], the OSM nodes of bp['ways'] whose route metre lies between enter and leave, and the
+    opposite-lane centre at bp['leave'] (24 m lead-ins along the lanes at both ends)."""
+    d = json.loads((ROOT / f'routes/{rid}/route.json').read_text())
+    S = d['samples']
+    X, Z = np.array(S['x']), np.array(S['z'])
+    tx, tz = np.gradient(X), np.gradient(Z); l = np.hypot(tx, tz) + 1e-9; tx, tz = tx / l, tz / l
+    st = d['step']
+    isl = S.get('island') or [0.0] * len(X)
+    def lane(s):   # opposite carriageway centre at route metre s (point, tags)
+        i = int(round(s / st))
+        u = -((isl[i] / 2 + 0.35 if isl[i] > 0 else 0.2) + S['lanes'][i] * 3.3 / 2)
+        return (float(X[i] - tz[i] * u), float(Z[i] + tx[i] * u)), {}
+    def onroute(px, pz):   # (s, u, i, u of the opposite lane centre there) of the nearest route sample
+        i = int(np.argmin((X - px) ** 2 + (Z - pz) ** 2))
+        uo = -((isl[i] / 2 + 0.35 if isl[i] > 0 else 0.2) + S['lanes'][i] * 3.3 / 2)
+        return i * st, float((px - X[i]) * -tz[i] + (pz - Z[i]) * tx[i]), i, uo
+    enter, leave = bp['enter'], bp['leave']
+    lo, hi = min(enter, leave), max(enter, leave)
+    sgn = 1 if leave > enter else -1
+    pts = [lane(enter - sgn * 24), lane(enter)]
+    last, nodes_at = None, []
+    for w in bp['ways']:
+        tags = W[str(w)]['tags']
+        for nd in W[str(w)]['nodes']:
+            nd = str(nd)
+            if nd == last or nd not in xy:
+                continue
+            last = nd
+            s_ = onroute(*xy[nd])[0]
+            if lo + 8 < s_ < hi - 8:
+                pts.append((xy[nd], tags)); nodes_at.append((len(pts) - 1, nd))
+    pts += [lane(leave), lane(leave + sgn * 24)]
+    P = [p for p, _ in pts]
+    dn = [0.0]
+    for a, b in zip(P[:-1], P[1:]):
+        dn.append(dn[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+    smp, L = resample(chaikin(P), STEP)
+    scale = L / (dn[-1] or 1)
+    def tags_at(t):
+        t /= scale
+        k = max(0, min(len(P) - 2, next((k for k in range(len(dn) - 1) if dn[k + 1] >= t), len(dn) - 2)))
+        return pts[k + 1][1]   # the way of the edge before node k + 1 ({} on the lead-ins)
+    spans = bdr.ONEWAY_SPANS.get(rid, [])
+    c = {'nodes': [f'{rid}@{enter:.0f}', f'{rid}@{leave:.0f}'], 'ways': list(bp['ways']), 'link': False,
+         'name': bp['name'], 'dest': '', 'lanes': bp['lanes'], 'oneway': True, 'L': L, 'smp': smp, 'tags_at': tags_at,
+         'bypass': dict(bp, route=rid), 'inSpan': lambda s: any(a - 30 <= s <= b + 30 for a, b in spans)}
+    c['onroute'] = onroute
+    c['nodeAt'] = [(dn[k] * scale, nd) for k, nd in nodes_at]   # OSM node -> arc along the strip
+    return c
+
+
+def connect_and_prune(src, xy, routes, chains, vid, anchored, y):
+    """Connector strips (one-way, along the OSM street) from ramp ends on streets the routes do not
+    follow to the nearest route, within CONNECT_MAX m. Returns (connector strips, unused set)."""
+    import heapq
+    W = src['ways']
+    fwd, rev = defaultdict(list), defaultdict(list)
+    for wid, w in W.items():
+        hw = w['tags'].get('highway')
+        if hw in ('motorway', 'motorway_link') or hw in NOT_ROADS or hw is None:
+            continue
+        nodes = [str(n) for n in w['nodes']]
+        ow = w['tags'].get('oneway')
+        if ow == '-1':
+            nodes = nodes[::-1]
+        for a, b in zip(nodes[:-1], nodes[1:]):
+            if a not in xy or b not in xy:
+                continue
+            d = math.dist(xy[a], xy[b])
+            fwd[a].append((b, d, wid)); rev[b].append((a, d, wid))
+            if ow not in ('yes', '-1'):
+                fwd[b].append((a, d, wid)); rev[a].append((b, d, wid))
+
+    both = defaultdict(list)
+    for g in (fwd, rev):
+        for a_, lst in g.items():
+            for b_, d_, w_ in lst:
+                both[a_].append((b_, d_, w_))
+
+    def on_route(nd):
+        x, z = xy[nd]
+        best = None
+        for rid, i, dist, u in nearest_route(routes, x, z, kinds=['urban']):
+            if dist < routes[rid]['half'][i] - 0.5 and (best is None or dist < best[2]):
+                best = (rid, i, dist)
+        return best
+
+    def near_route(nd):
+        x, z = xy[nd]
+        return any(dist < routes[rid]['half'][i] + 15 for rid, i, dist, u in nearest_route(routes, x, z, kinds=['urban']))
+
+    def search(nd, graph):
+        best, prev, pq = {nd: 0.0}, {}, [(0.0, nd)]
+        while pq:
+            d, a = heapq.heappop(pq)
+            if d > best.get(a, 1e9):
+                continue
+            r = on_route(a)
+            if r and a != nd:
+                path = [a]
+                while path[-1] != nd:
+                    path.append(prev[path[-1]][0])
+                ways = []
+                for q in path[:-1]:
+                    w_ = prev[q][1]
+                    if not ways or ways[-1] != w_:
+                        ways.append(w_)
+                return d, r, path[::-1], ways[::-1]
+            for b, l, wid in graph[a]:
+                if d + l < CONNECT_MAX and d + l < best.get(b, 1e9):
+                    best[b] = d + l; prev[b] = (a, wid); heapq.heappush(pq, (d + l, b))
+        return None
+
+    def interchange_of(nd):
+        lon, lat = src['nodes'][nd][:2]
+        return next((nm for nm, (w_, s_, e_, n_) in src['interchanges'].items() if w_ <= lon <= e_ and s_ <= lat <= n_), '')
+
+    starts, ends = defaultdict(list), defaultdict(list)
+    for c in chains:
+        starts[c['nodes'][0]].append(c); ends[c['nodes'][-1]].append(c)
+    connectors, made = [], {}
+
+    def connector(nd, at_end, c):
+        """One-way street strip from ramp end nd to a route (at_end) or from a route to ramp start nd."""
+        key = (nd, at_end)
+        if key in made:
+            return made[key]
+        # along the street's legal direction; failing that, along the street either way (a divided
+        # street's other carriageway in OSM is drawn as this connector's own side: model approximation)
+        hit = search(nd, fwd if at_end else rev) or search(nd, both)
+        made[key] = None
+        if not hit:
+            return None
+        d, (rid, i, _), path, ways = hit
+        P = [xy[q] for q in path]          # ramp end -> route
+        if not at_end:
+            P = P[::-1]                     # route -> ramp start
+        smp, L = resample(chaikin(P), STEP)
+        if len(smp) < 2:
+            return None
+        X = np.array([q[0] for q in smp]); Z = np.array([q[1] for q in smp]); T = np.array([q[2] for q in smp])
+        tx, tz = np.gradient(X), np.gradient(Z); l = np.hypot(tx, tz) + 1e-9; tx /= l; tz /= l
+        # keep right of the street centre, easing in from the ramp end (which lies on the centre)
+        ramp_t = 0.0 if at_end else L
+        k = np.clip(np.abs(T - ramp_t) / 24.0, 0, 1); k = k * k * (3 - 2 * k)
+        X = X - tz * CONNECT_OFFSET * k; Z = Z + tx * CONNECT_OFFSET * k
+        G = np.array([terrain_height(px, pz) for px, pz in zip(X, Z)])
+        y_ramp = float(y[vid[nd]])
+        rx, rz = (X[-1], Z[-1]) if at_end else (X[0], Z[0])
+        ri = min(range(routes[rid]['n']), key=lambda q: (routes[rid]['x'][q] - rx) ** 2 + (routes[rid]['z'][q] - rz) ** 2)
+        y_route = route_y(routes[rid], ri, rx, rz)
+        y0, y1 = (y_ramp, y_route) if at_end else (y_route, y_ramp)
+        d0, d1 = y0 - (G[0] + AT_GRADE), y1 - (G[-1] + AT_GRADE)
+        t = T / (L or 1)
+        Y = G + AT_GRADE + d0 * (1 - t) + d1 * t
+        # light smoothing of the ground-following profile (ends kept)
+        Ys = Y.copy()
+        for q in range(1, len(Y) - 1):
+            a, b = max(0, q - 3), min(len(Y), q + 4)
+            Ys[q] = Y[a:b].mean()
+        Y = Ys
+        names = [W[w]['tags'].get('name') for w in ways if W[w]['tags'].get('name')]
+        strip = {
+            'id': f"cn-{path[0]}-{path[-1]}", 'interchange': interchange_of(nd),
+            'kind': 'connector', 'name': names[0] if names else '', 'destination': '', 'lanes': 1, 'oneway': True,
+            'ways': [int(w) for w in ways], 'from': nd if at_end else f'{path[-1]}@route-{nd}', 'to': f'{path[-1]}@route-{nd}' if at_end else nd,
+            'fromSurface': None, 'toSurface': None, 'on': [rid],
+            'x': [round(float(v), 2) for v in X], 'z': [round(float(v), 2) for v in Z],
+            'y': [round(float(v), 3) for v in Y], 'groundY': [round(float(v), 3) for v in G],
+        }
+        made[key] = strip
+        connectors.append(strip)
+        return strip
+
+    motor_at = defaultdict(set)
+    for wid, w in W.items():
+        if w['tags'].get('highway') in ('motorway', 'motorway_link'):
+            for q in w['nodes']:
+                motor_at[str(q)].add(wid)
+    for c in chains:
+        if not c.get('link'):
+            continue
+        for at_end in (True, False):
+            nd = c['nodes'][-1] if at_end else c['nodes'][0]
+            if vid[nd] in anchored or (starts[nd] if at_end else ends[nd]) or near_route(nd):
+                continue
+            if len(motor_at[nd] - set(c['ways'])) or not (fwd[nd] or rev[nd]):
+                continue   # meets an unfetched motorway way / the data edge: a continuation, not a dead end
+            st = connector(nd, at_end, c)
+            if os.environ.get('IX_DEBUG'):
+                print('  end', c['ways'][:2], 'end' if at_end else 'start', nd, [round(v) for v in xy[nd]], '->', st and (st['name'], st['on'], len(st['x']) * STEP))
+    return [st for st in made.values() if st], set()
 
 
 def build():
@@ -233,6 +445,26 @@ def build():
                 k = vertex(smp[q][0], smp[q][1])
             c['solve'].append((t, k))
 
+    # --- bypasses (build-drive-route.py BYPASSES, user 2026-12-21): the other direction of a route
+    # along its own OSM ways where it leaves the route, solved with the interchange strips
+    for rid, bps in bdr.BYPASSES.items():
+        for bp in bps:
+            c = bypass_chain(rid, bp, W, xy)
+            m = max(1, round(c['L'] / SOLVE_STEP))
+            c['solve'] = []
+            for j in range(m + 1):
+                q = min(len(c['smp']) - 1, round(j / m * (len(c['smp']) - 1)))
+                tag = c['nodes'][0] if j == 0 else c['nodes'][-1] if j == m else None
+                c['solve'].append((c['L'] * j / m, vertex(c['smp'][q][0], c['smp'][q][1], tag=tag)))
+            # a ramp starting / ending on the bypass's street (鼎金: the 國1 on-ramp from 大中一路
+            # eastbound) shares its vertex there, so the two are joined, not crossing
+            for ta, nd in c['nodeAt']:
+                if nd in vid:
+                    j = min(range(1, m), key=lambda q: abs(c['solve'][q][0] - ta))
+                    c['solve'][j] = (c['solve'][j][0], vid[nd])
+            chains.append(c)
+    bypass_v = {k: c for c in chains if c.get('bypass') for t, k in c['solve']}
+
     # --- per-vertex terms ------------------------------------------------------------------------
     nV = len(V)
     ground = np.array([terrain_height(v['x'], v['z']) for v in V])
@@ -259,8 +491,15 @@ def build():
             layer[k] = max(layer[k], ly if tg.get('bridge') else 0)
             bridge[k] |= bool(tg.get('bridge'))
             is_link[k] |= c['link']
+    # bypasses: on their route's opposite lanes (outside its one-way stretch) at the route's height
+    for k, c in bypass_v.items():
+        r, (s_, u_, i_, uo) = routes[c['bypass']['route']], c['onroute'](V[k]['x'], V[k]['z'])
+        if not c['inSpan'](s_) and abs(u_ - uo) < 5.0:
+            target[k] = route_y(r, i_, V[k]['x'], V[k]['z']); wt[k] = W_ANCHOR; anchored[k] = c['bypass']['route']
     # anchors: along a freeway route or its own ramp
     for k in range(nV):
+        if k in bypass_v:
+            continue
         for rid, i, dist, u in nearest_route(routes, V[k]['x'], V[k]['z'], kinds=['freeway', 'ramp']):
             r = routes[rid]
             par = abs(tangent[k][0] * r['tx'][i] + tangent[k][1] * r['tz'][i])
@@ -270,7 +509,7 @@ def build():
                 break
     # mainline beside a freeway route (merge / diverge areas): the route's viaduct clearance
     for k in range(nV):
-        if is_link[k] or k in anchored:
+        if is_link[k] or k in anchored or k in bypass_v:
             continue
         for rid, i, dist, u in nearest_route(routes, V[k]['x'], V[k]['z'], kinds=['freeway', 'ramp']):
             r = routes[rid]
@@ -374,6 +613,29 @@ def build():
         w = c['lanes'] * (3.6 if c['link'] else 3.75) / 2 + (1.6 if c['link'] else 1.8)
         for t, k in c['solve']:
             width[k] = max(width[k], w)
+    # merges: where two strips joining at a node still overlap in plan before it (a ramp lane beside
+    # the mainline), their surfaces are one level, not one drawn ~1 m over the other (from the node
+    # back, while they still overlap, within MERGE_REACH m along both)
+    # (merges only: coupling the diverges too lifted the 鼎金 stack, tried 2026-12-21)
+    meet = defaultdict(list)
+    for c in chains:
+        if len(c['solve']) >= 2:
+            meet[c['nodes'][-1]].append(c)
+    for cs_ in meet.values():
+        for a_ in range(len(cs_)):
+            for b_ in range(a_ + 1, len(cs_)):
+                A, B = cs_[a_]['solve'], cs_[b_]['solve']
+                if any(k in anchored for _, k in A + B):
+                    continue   # on a route (its ramp heights follow these strips, 鼎金): left as solved
+                A = [(A[-1][0] - t_, k) for t_, k in A[::-1]]   # arc back from the merge node
+                B = [(B[-1][0] - t_, k) for t_, k in B[::-1]]
+                for ta, ka in A[1:]:
+                    if ta > MERGE_REACH:
+                        break
+                    d2, kb = min(((V[ka]['x'] - V[kb]['x']) ** 2 + (V[ka]['z'] - V[kb]['z']) ** 2, kb) for tb, kb in B if tb <= ta + 40)
+                    if math.sqrt(d2) >= (width[ka] + width[kb]) * 0.8:
+                        break
+                    rows.append(([ka, kb], [1.0, -1.0], 0.0, W_MERGE))
     def seg_x(p0, p1, q0, q1):
         """Intersection (t, u) of segments p0-p1 and q0-q1, or None."""
         rx, rz = p1[0] - p0[0], p1[1] - p0[1]; sx, sz = q1[0] - q0[0], q1[1] - q0[1]
@@ -426,7 +688,7 @@ def build():
     for rid, r in routes.items():
         for i in range(r['n'] - 1):
             px, pz, qx, qz = r['x'][i], r['z'][i], r['x'][i + 1], r['z'][i + 1]
-            if not (x0 < px < x1 and z0 < pz < z1):
+            if not (x0 < px < x1 and z0 < pz < z1) or r['kind'][i] == 'stripRamp' or r['kind'][i + 1] == 'stripRamp':
                 continue
             cand = set()
             for gx in range(int(min(px, qx) // cell), int(max(px, qx) // cell) + 1):
@@ -477,9 +739,20 @@ def build():
         for idx, co, rhs, w in extra:
             if any(math.hypot(V[i]['x'] - qx, V[i]['z'] - qz) < 40 for i in idx):
                 print('extra', [(i, round(V[i]['x']), round(V[i]['z']), round(y[i], 1), round(ground[i], 1), layer[i], anchored.get(i)) for i in idx], co, round(rhs, 1), w)
+        for k, j in pairs:
+            if math.hypot(V[k]['x'] - qx, V[k]['z'] - qz) < 40 or math.hypot(V[j]['x'] - qx, V[j]['z'] - qz) < 40:
+                print('pair', [(q, round(V[q]['x']), round(V[q]['z']), round(y[q], 1), layer[q], 'bp' if q in bypass_v else '') for q in (k, j)])
         for k, rid, i in route_pairs:
             if math.hypot(V[k]['x'] - qx, V[k]['z'] - qz) < 40:
                 print('routepair', k, rid, i, round(routes[rid]['y'][i], 1), round(y[k], 1))
+    if os.environ.get('DEBUG_WAY'):   # developer aid: one chain's vertices and their constraints
+        wq = os.environ['DEBUG_WAY']
+        for c in chains:
+            if wq in [str(w) for w in c['ways']]:
+                for t_, k in c['solve']:
+                    pr = [(j, round(y[j], 1), 'bp' if j in bypass_v else '') for a, j in pairs if a == k] + [(a, round(y[a], 1), 'bp' if a in bypass_v else '') for a, j in pairs if j == k]
+                    rp = [(rid, i, round(routes[rid]['y'][i], 1)) for kk, rid, i in route_pairs if kk == k]
+                    print(round(t_), k, round(V[k]['x']), round(V[k]['z']), 'y', round(y[k], 1), 'g', round(ground[k], 1), 'tgt', round(target[k], 1), wt[k], anchored.get(k), pr[:2], rp[:2])
     if os.environ.get('DEBUG_SEP'):
         bad = sorted([(abs(y[k] - y[j]), k, j) for k, j in pairs if abs(y[k] - y[j]) < SEPARATION - 0.5])
         for dv, k, j in bad[:12]:
@@ -491,6 +764,13 @@ def build():
     # report
     worst_sep = min([abs(y[k] - y[j]) for k, j in pairs] + [abs(y[k] - routes[rid]['y'][i]) for k, rid, i in route_pairs] + [99])
     worst_anchor = max(abs(y[k] - target[k]) for k in anchored)
+
+    # --- ramp ends on surface streets the routes do not follow (user 2026-12-20, route overview:
+    # ramps ended in the open). A ramp end on a street reaches a route along that street within
+    # CONNECT_MAX m: a one-way connector strip follows the OSM street there. A ramp that reaches
+    # no route (its street is not modelled) is left out, with the ramps that only lead to it, so
+    # no drivable road ends in a field. Mainline continuations (data edge) stay.
+    connectors, _ = connect_and_prune(src, xy, routes, chains, vid, anchored, y)
 
     # --- output strips ------------------------------------------------------------------------
     strips, worst_grade = [], 0.0
@@ -515,6 +795,17 @@ def build():
         Y = Y + f * np.maximum(0, np.array(G) + AT_GRADE - 0.1 - Y)
         if len(T) > 1:
             worst_grade = max(worst_grade, float(np.max(np.abs(np.diff(Y) / np.maximum(np.diff(T), 1e-6)))) if not all(k in anchored for t, k in sv) else 0.0)
+        if c.get('bypass'):
+            bp = c['bypass']
+            strips.append({
+                'id': f"bp-{bp['id']}", 'interchange': '', 'kind': 'bypass', 'route': bp['route'],
+                'name': bp['name'], 'destination': '', 'lanes': bp['lanes'], 'oneway': True,
+                'ways': [int(w) for w in bp['ways']], 'from': f"{bp['route']}@{bp['enter']:.0f}", 'to': f"{bp['route']}@{bp['leave']:.0f}",
+                'fromSurface': None, 'toSurface': None, 'on': [bp['route']],
+                'x': [round(v, 2) for v in X], 'z': [round(v, 2) for v in Z],
+                'y': [round(float(v), 3) for v in Y], 'groundY': [round(v, 3) for v in G],
+            })
+            continue
         ic = next((nm for nm, (w_, s_, e_, n_) in src['interchanges'].items()
                    if w_ <= N[c['nodes'][len(c['nodes']) // 2]][0] <= e_ and s_ <= N[c['nodes'][len(c['nodes']) // 2]][1] <= n_), '')
         strips.append({
@@ -529,6 +820,21 @@ def build():
             'x': [round(v, 2) for v in X], 'z': [round(v, 2) for v in Z],
             'y': [round(float(v), 3) for v in Y], 'groundY': [round(v, 3) for v in G],
         })
+    # a connector starts (ends) exactly where its ramp ends (starts), at the ramp's output height
+    for cn in connectors:
+        at_end = '@route' not in cn['from']
+        nd = cn['from'] if at_end else cn['to']
+        ramp = next((s_ for s_ in strips if (s_['to'] if at_end else s_['from']) == nd), None)
+        if not ramp:
+            continue
+        k, kr = (0, -1) if at_end else (-1, 0)
+        cn['x'][k], cn['z'][k] = ramp['x'][kr], ramp['z'][kr]
+        dy = ramp['y'][kr] - cn['y'][k]
+        n_ = len(cn['y'])
+        for q in range(min(n_, 10)):
+            j = q if at_end else n_ - 1 - q
+            cn['y'][j] = round(cn['y'][j] + dy * (1 - q / 10), 3)
+    strips += connectors
     for s_ in strips:
         g = max([abs(s_['y'][i + 1] - s_['y'][i]) / STEP for i in range(len(s_['y']) - 1)] + [0])
         if g > MAX_GRADE:
@@ -544,6 +850,7 @@ def build():
     }
     path = ROOT / 'routes/interchanges.json'
     path.write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')) + '\n')
+    print(f'connectors: {len(connectors)}')
     print(f'{path.relative_to(ROOT)}: {len(strips)} strips ({sum(s["kind"] == "ramp" for s in strips)} ramps), {nV} height vertices, '
           f'{len(pairs)} strip crossings + {len(route_pairs)} route crossings (min separation {worst_sep:.2f} m), '
           f'max anchor error {worst_anchor:.2f} m, max free grade {worst_grade * 100:.1f}%, {path.stat().st_size / 1024:.0f} KB')

@@ -54,6 +54,7 @@ def textured(m, kind, scale, strength=.3, tint=None):
     return m
 
 PAINT = principled('ZX_paint', PAINT_HEX, PAINT_ROUGH, .12, 0. if PAINT_ROUGH > .45 else 1.)  # matte by default
+PAINT_DEEP = principled('ZX_paint_deep', '5786a2', PAINT_ROUGH, .12)   # one step deeper, so the scoop reads on matte paint
 GLASS = principled('ZX_glass', '3a4446', .03, 0., 0., 1.0)
 BLACK = principled('ZX_gloss_black', '121314', .18, 0., .8)
 SATIN = principled('ZX_satin_black', '1a1b1c', .55)
@@ -82,6 +83,8 @@ LEATHER = textured(principled('ZX_leather', INTERIORS[INT][0], .5), 'noise', 260
 ALCANTARA = textured(principled('ZX_alcantara', INTERIORS[INT][1], .95), 'noise', 500, .08)
 ACCENT = principled('ZX_accent', INTERIORS[INT][2], .45)
 # ambient light strips (user 2026-12-13: yes), glacier blue, glow at night
+DARK_LEATHER = principled('ZX_leather_dark', '3d3f44', .5)   # passenger seat, so the driver's side stands out
+HEADLINER = principled('ZX_headliner', '4a4743', .95, emit='8a857d', estr=.45)
 AMBIENT = principled('ZX_ambient', '6fa8c8', .3, emit='6fa8c8', estr=2.5)
 WEBBING = textured(principled('ZX_harness_webbing', '2f3236', .8), 'noise', 1200, .15)
 TRIM = principled('ZX_interior_trim', '2a2b2e', .6)
@@ -313,17 +316,61 @@ elif TL_STYLE == 'dots':
 TUB_X0, TUB_X1, TUB_W = 1.02, -0.62, W * .86
 tub = prism('tub', [(TUB_X0, -TUB_W), (TUB_X0, TUB_W), (TUB_X1, TUB_W), (TUB_X1, -TUB_W)], 'z', .25, 2.0, LEATHER)
 boolean(body, tub, transfer=True)   # cockpit walls in the interior leather, not body paint
+# exterior details: user chose N1 + S1 + B1 on 2026-12-22 (previews/29-exterior-options.jpg; '0' = the older plain shape)
+#   ZX_SIDE  S1 sharp crease with a scoop running into the intake | S2 recessed carbon flank under a rising line
+#   ZX_NOSE  N1 two bonnet air outlets | N2 centre spine with one wide outlet and corner air curtains
+#   ZX_TAILF B1 black centre only, painted corners with vertical outlets | B2 T-shaped black panel
+SIDE, NOSE, TAILF = (os.environ.get(k, v) for k, v in (('ZX_SIDE', 'S1'), ('ZX_NOSE', 'N1'), ('ZX_TAILF', 'B1')))
+def hit_y(x, z, s):
+    ok, p, *_ = body.ray_cast(Vector((x, s * 3, z)), Vector((0, -s, 0))); return p.y if ok else s * W * .9
+def hit_z(x, y):
+    ok, p, *_ = body.ray_cast(Vector((x, y, 3)), Vector((0, 0, -1))); return p.z if ok else .5
+def strip_cut(rows, mat, target=None):
+    """Cut a recess that follows the body: rows of (outer a, outer b, floor b, floor a) points, lofted."""
+    bm = bmesh.new(); vs = [[bm.verts.new(p) for p in row] for row in rows]
+    for a, b in zip(vs, vs[1:]):
+        for i in range(4): bm.faces.new((a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i]))
+    bm.faces.new(vs[0]); bm.faces.new(vs[-1][::-1])
+    bmesh.ops.triangulate(bm, faces=bm.faces); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    boolean(target or body, bm_to_obj('scut', bm, [mat]), transfer=True)
+def flank(s, st, mat):          # st: x, z top, z bottom, depth at top, depth at bottom
+    strip_cut([[(x, s * 1.6, zt), (x, s * 1.6, zb), (x, hit_y(x, zb, s) - s * db, zb), (x, hit_y(x, max(zb, zt - .006), s) - s * dt, zt)] for x, zt, zb, dt, db in st], mat)
+def bonnet(st, mat):            # st: x, y0, y1, depth at y0, depth at y1
+    strip_cut([[(x, y0, 1.4), (x, y1, 1.4), (x, y1, hit_z(x, y1) - d1), (x, y0, hit_z(x, y0) - d0)] for x, y0, y1, d0, d1 in st], mat)
+def lerp_rows(st, n=5):
+    out = []
+    for a, b in zip(st, st[1:]): out += [tuple(p + (q - p) * i / n for p, q in zip(a, b)) for i in range(n)]
+    return out + [st[-1]]
+NOSE_Z = (hit_z(1.52, .33), hit_z(1.68, .2))
+if SIDE == 'S1':
+    for s in (1, -1): flank(s, lerp_rows([(.94, .560, .520, .010, -.003), (.35, .618, .500, .036, -.003), (-.25, .682, .470, .058, -.003), (-.70, .735, .440, .066, .004)]), PAINT_DEEP)
+    for s in (1, -1):                                   # dark shadow gap under the crease, widening toward the intake
+        rows = [(.90, .5635, .5595, .003), (.35, .618, .6080, .005), (-.25, .682, .6640, .006), (-.70, .735, .7090, .006)]
+        flank(s, lerp_rows([(x, a, b, d, d) for x, a, b, d in rows]), SATIN)
+if SIDE == 'S2':
+    for s in (1, -1): flank(s, lerp_rows([(.985, .345, .235, .012, .012), (.30, .395, .235, .014, .012), (-.30, .470, .235, .016, .012), (-.70, .560, .235, .018, .012)]), CARBON)
+if NOSE == 'N1':
+    for s in (1, -1): bonnet(lerp_rows([(1.86, s * .30, s * .36, .001, .001), (1.62, s * .22, s * .43, .022, .014), (1.40, s * .19, s * .47, .052, .036)]), SATIN)
+if NOSE == 'N2':
+    def chevron(yo, x0, x1, xo0, xo1, d0, d1):   # one V-shaped slot across the bonnet, centre tip forward
+        ys = [k / 12 * yo for k in range(-12, 13)]; rows = []
+        for y in ys:
+            t = abs(y) / yo; a, b = x0 + (xo0 - x0) * t, x1 + (xo1 - x1) * t
+            rows.append([(a, y, 1.4), (b, y, 1.4), (b, y, hit_z(b, y) - d1), (a, y, hit_z(a, y) - d0)])
+        strip_cut(rows, SATIN)
+    chevron(.50, 1.86, 1.70, 1.56, 1.50, .003, .046)
+    for s in (1, -1): boolean(body, prism('curtain', [(s * .800, .40), (s * .835, .40), (s * .815, .20), (s * .780, .20)], 'x', 1.96, 2.5, SATIN), transfer=True)
 for s in (1, -1):
     for wx, R in ((WF, RF), (WR, RR)):
         c = prim('cylinder', 'arch', SATIN, loc=(wx, s * W * 1.02, R - .005), rot=(math.pi/2, 0, 0), vertices=64, radius=R + .05, depth=.64)
-        boolean(body, c)
+        boolean(body, c, transfer=True)   # dark wheel wells
     intake = prism('intake', [(-0.66, .40), (-1.00, .43), (-1.02, .72), (-0.64, .80)], 'y',
-                   s * W * .80, s * W * 1.4, MESH)
-    boolean(body, intake)
+                   s * W * .80, s * W * 1.4, SATIN)
+    boolean(body, intake, transfer=True)   # dark duct walls
 # front intake, rear lamp slot, exhaust ports
-boolean(body, prism('fintake', [(2.0, -.56), (2.0, .56), (2.5, .60), (2.5, -.60)], 'z', .17, .31, MESH))
+boolean(body, prism('fintake', [(2.0, -.56), (2.0, .56), (2.5, .60), (2.5, -.60)], 'z', .17, .31, SATIN), transfer=True)
 for pts_, ax_, a0_, a1_ in LAMP_CUTS:
-    boolean(body, prism('lslot', pts_, ax_, a0_, a1_, LAMP_HOUSING))
+    boolean(body, prism('lslot', pts_, ax_, a0_, a1_, LAMP_HOUSING), transfer=True)
 EXH = os.environ.get('ZX_EXH', 'trap')        # user 2026-12-13: E2 trap (twin | trap | quad | hidden)
 DIFF = os.environ.get('ZX_DIFF', 'small')     # user 2026-12-13: D1 small (small | large)
 RFACE = os.environ.get('ZX_RFACE', 'black')   # user 2026-12-13: F2 matte black (plain | black | carbon)
@@ -352,15 +399,23 @@ if EXH == 'hidden':
     inlay('ZX_exhaust_grille', slot, 'z', .315, .36, MESH, (.025, 0, 0))
     boolean(body, prism('exh', slot, 'z', .315, .36, MESH))
 DZ, DW = (.30, .6) if DIFF == 'small' else (.37, .70)
-boolean(body, prism('diffuser', [(-1.95, -DW), (-1.95, DW), (-2.5, DW + .02), (-2.5, -DW - .02)], 'z', 0, DZ, CARBON))
+boolean(body, prism('diffuser', [(-1.95, -DW), (-1.95, DW), (-2.5, DW + .02), (-2.5, -DW - .02)], 'z', 0, DZ, SATIN), transfer=True)
 DIFF_RX = surface_x(0, DZ + .01)
 if RFACE != 'plain':  # lower rear face in a contrasting finish, split along a clean line
     VAL = [(-2.02, -1.3), (-2.02, 1.3), (-2.6, 1.3), (-2.6, -1.3)]
     valance = copy(body, 'ZX_rear_valance')
-    boolean(valance, prism('vcut', VAL, 'z', .25, .63), 'INTERSECT')
+    VMESH = [[(-2.7, y, .598), (-2.7, y, .506), (surface_x(y, .506) + .020, y, .506), (surface_x(y, .598) + .020, y, .598)] for y in [k / 8 * .515 for k in range(-8, 9)]]
+    def vcut():
+        if TAILF == 'B1': return prism('vcut', [(-.60, .63), (.60, .63), (.46, .25), (-.46, .25)], 'x', -2.6, -1.95)
+        if TAILF == 'B2': return prism('vcut', [(-1.3, .635), (1.3, .635), (1.3, .545), (.50, .545), (.38, .25), (-.38, .25), (-.50, .545), (-1.3, .545)], 'x', -2.6, -2.02)
+        return prism('vcut', VAL, 'z', .25, .63)
+    if TAILF == 'B1':                                  # vertical outlets in the painted corners
+        for s in (1, -1): boolean(body, prism('cvent', [(s * .690, .59), (s * .715, .59), (s * .655, .36), (s * .630, .36)], 'x', -2.6, -2.03, SATIN), transfer=True)
+    boolean(valance, vcut(), 'INTERSECT')
     for i_ in range(len(valance.data.materials)):
         if valance.data.materials[i_] == PAINT: valance.data.materials[i_] = SATIN if RFACE == 'black' else CARBON
-    boolean(body, prism('vcut', VAL, 'z', .25, .63))
+    if TAILF == 'B1': strip_cut(VMESH, MESH, valance)     # framed hexagon mesh above the exhausts (2026-12-25)
+    boolean(body, vcut())
 
 # ------------------------------------------------------------------ greenhouse
 def gh_ring(w, base, top):
@@ -372,20 +427,34 @@ GH = [(1.30, .80, .62, .64), (1.05, .88, .64, .81), (0.60, .905, .70, 1.03), (0.
 def greenhouse(name, mats, shrink=0.):
     ob = loft_x(name, [(x, gh_ring(W*f - shrink, b - shrink, t - shrink)) for x, f, b, t in GH], mats, closed=False, caps=False, creases={2: .9, 5: .9, 1: .4, 6: .4})
     return ob
-gh = greenhouse('ZX_greenhouse', [PAINT, ALCANTARA])
+gh = greenhouse('ZX_greenhouse', [PAINT, HEADLINER])
 so = gh.modifiers.new('solid', 'SOLIDIFY'); so.thickness = .022; so.offset = -1; so.material_offset = 1; so.use_rim = True
 bake(gh)
 glass = greenhouse('ZX_glass', [GLASS], shrink=.009)
 so = glass.modifiers.new('solid', 'SOLIDIFY'); so.thickness = .005; so.offset = -1
 bake(glass)
 
+for ob_ in (gh, glass):                 # the hidden feet of the greenhouse must not reach into the wheel wells
+    for s in (1, -1):
+        for wx, R in ((WF, RF), (WR, RR)):
+            boolean(ob_, prim('cylinder', 'warch', SATIN, loc=(wx, s * W * 1.02, R - .005), rot=(math.pi/2, 0, 0), vertices=64, radius=R + .053, depth=.66), transfer=True)
 SIDE_WIN = [(0.94, .80), (0.55, 1.0), (0.12, 1.14), (-0.32, 1.16), (-0.57, 1.07), (-0.64, .885)]
 for s in (1, -1):
     boolean(gh, prism('swin', SIDE_WIN, 'y', s * W * .735, s * W * 1.4))
 boolean(gh, prism('wind', [(1.24, -.70*W), (1.24, .70*W), (0.20, .755*W), (0.20, -.755*W)], 'z', .5, 1.6))
 boolean(gh, prism('rwin', [(-1.02, -.44*W), (-1.02, .44*W), (-1.86, .33*W), (-1.86, -.33*W)], 'z', .7, 1.6))
+# engine deck under the rear window in dark trim, so no body colour shows behind the seats (2026-12-22)
+deck_pts = [(-.615, .82), (-.95, .82), (-1.50, .72), (-1.90, .61)]
+rear_deck = copy(body, 'ZX_rear_deck')
+boolean(rear_deck, prism('deckcut', [(x, -w * W) for x, w in deck_pts] + [(x, w * W) for x, w in deck_pts[::-1]], 'z', .74, 1.3, SATIN), 'INTERSECT')
+for i_ in range(len(rear_deck.data.materials)): rear_deck.data.materials[i_] = SATIN
+rear_deck.location.z += .003
 # two-tone (user 2026-12-13): gloss-black roof, A-pillars and window frames; rear buttresses stay body colour
 gh.data.materials.append(BLACK)
+_bm = bmesh.new(); _bm.from_mesh(gh.data)
+for co, no in (((0, 0, .84), (0, 0, 1)), ((-.98, 0, 0), (1, 0, 0))):   # cut along the colour line, so it is not a saw-tooth
+    bmesh.ops.bisect_plane(_bm, geom=_bm.verts[:] + _bm.edges[:] + _bm.faces[:], plane_co=co, plane_no=no, dist=1e-5)
+_bm.to_mesh(gh.data); _bm.free()
 for p_ in gh.data.polygons:
     if p_.material_index == 0 and p_.center.x > -0.98 and p_.center.z > .84:
         p_.material_index = 2
@@ -413,9 +482,54 @@ for s, tag in ((1, 'L'), (-1, 'R')):
         (0.86, [(-.075, -.045), (.085, -.04), (.08, .045), (-.075, .04)]),
         (0.74, [(-.085, -.05), (.095, -.045), (.09, .05), (-.085, .045)]),
         (0.70, [(-.07, -.04), (.08, -.035), (.075, .04), (-.07, .035)])]], [BLACK], sub=2)
-    mglass = prim('plane', 'mglass', CHROME, loc=(0.695, s * (W*1.07), .845), rot=(0, -math.pi/2, 0), scale=(.04, .075, 1))
+    # live side mirror (2026-12-25): the housing ends in a rim turned to the driver; the glass is its own object
+    MS = Vector((.678, s * (W * 1.05 + .025), .845)); RS = Matrix.Rotation(s * .22, 3, 'Z') @ Matrix.Rotation(-.03, 3, 'Y')
+    def rim(w, h, c, x, n=6):
+        out = []
+        for sy, sz, a0 in ((1, 1, 0), (-1, 1, 1), (-1, -1, 2), (1, -1, 3)):
+            for q in range(n + 1):
+                a = (a0 + q / n) * math.pi / 2; out.append((x, sy * (w - c) + c * math.cos(a), sz * (h - c) + c * math.sin(a)))
+        return out
+    bm = bmesh.new()
+    rings = [[bm.verts.new(p) for p in ps] for ps in (
+        [Vector((.722, MS.y + y, MS.z + z)) for _, y, z in rim(.080, .044, .026, 0)],
+        [MS + RS @ Vector(p) for p in rim(.092, .053, .026, .003)], [MS + RS @ Vector(p) for p in rim(.092, .053, .026, -.004)],
+        [MS + RS @ Vector(p) for p in rim(.088, .049, .022, -.006)], [MS + RS @ Vector(p) for p in rim(.0865, .0475, .0205, -.0035)])]
+    for a_, b_ in zip(rings, rings[1:]):
+        for q in range(len(a_)): bm.faces.new((a_[q], a_[(q + 1) % len(a_)], b_[(q + 1) % len(b_)], b_[q]))
+    bm.faces.new(rings[0]); bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    mglass = bm_to_obj('mrim', bm, [BLACK])
+    bm = bmesh.new(); uv = bm.loops.layers.uv.new(); pts = rim(.0865, .0475, .0205, -.0042)
+    f = bm.faces.new([bm.verts.new(MS + RS @ Vector(p)) for p in reversed(pts)])
+    for loop, (_, y, z) in zip(f.loops, reversed(pts)): loop[uv].uv = (.5 - y / .173, .5 + z / .095)
+    bm.normal_update()
+    if f.normal.x > 0: f.normal_flip()
+    bm_to_obj(f'ZX_mirror_glass_{tag}', bm, [principled(f'ZX_mirror_{tag}', '8f999e', .08, 1.0)])
     glow = prim('cube', 'dglow', AMBIENT, loc=(0.2, s * (TUB_W - .040), .706), scale=(.62, .003, .003))
-    door = join(f'ZX_door_{tag}', parts + [trim, arm, stalk, mirror, mglass, glow])
+    # inner door details (2026-12-22): pull handle, speaker, window switches, map pocket, stitching
+    ys_ = yi - s * .031                                  # face of the leather panel, cabin side
+    def on(d): return ys_ - s * d
+    trims = [prim('cube', 'dpanel', ALCANTARA, loc=(.30, on(.001), .645), scale=(.50, .004, .036), bevel=.004),     # dark insert under the light line
+             prim('cube', 'dhandle_back', SATIN, loc=(.02, on(.007), .645), scale=(.085, .004, .022), bevel=.004)]
+    trims.append(prim('cube', 'dhandle', METAL_TRIM, loc=(.02, on(.026), .645), scale=(.070, .005, .0085), bevel=.004))
+    for dx in (-.060, .060): trims.append(prim('cube', 'dhandle_post', METAL_TRIM, loc=(.02 + dx, on(.016), .645), scale=(.006, .011, .0075), bevel=.002))
+    trims.append(prim('cylinder', 'dspk_ring', METAL_TRIM, loc=(.70, on(.002), .455), rot=(math.pi / 2, 0, 0), vertices=56, radius=.084, depth=.012))
+    trims.append(prim('cylinder', 'dspk', SATIN, loc=(.70, on(.004), .455), rot=(math.pi / 2, 0, 0), vertices=56, radius=.078, depth=.012, smooth_on=False))
+    holes = bmesh.new()                                  # perforated grille: small flat dots in rings
+    for q in range(1, 7):
+        for h in range(q * 6):
+            a = h * math.tau / (q * 6); cx_, cz_ = .70 + math.cos(a) * q * .0112, .455 + math.sin(a) * q * .0112
+            holes.faces.new([holes.verts.new((cx_ + math.cos(b * math.pi / 3) * .0034, on(.0104), cz_ + math.sin(b * math.pi / 3) * .0034)) for b in (range(6) if s > 0 else range(5, -1, -1))])
+    trims.append(bm_to_obj('dspk_holes', holes, [GAP]))
+    trims.append(prim('cube', 'dspk_badge', ACCENT, loc=(.70, on(.0106), .455 - .066), scale=(.012, .0008, .0022)))
+    trims.append(prim('cube', 'dpocket_in', GAP, loc=(.22, on(.004), .415), scale=(.24, .006, .036), bevel=.004))      # map pocket with a leather lip
+    trims.append(prim('cube', 'dpocket', LEATHER, loc=(.22, on(.022), .388), scale=(.25, .008, .042), bevel=.007))
+    trims.append(prim('cube', 'dpocket_glow', AMBIENT, loc=(.22, on(.022), .432), scale=(.235, .0016, .0012)))
+    trims.append(prim('cube', 'dsw_plate', BLACK, loc=(.43, s * (TUB_W - .068), .612), scale=(.070, .024, .003), bevel=.002))   # window / lock switches on the armrest
+    for i_, dx in enumerate((-.042, -.012, .030)): trims.append(prim('cube', 'dsw', METAL_TRIM if i_ < 2 else ACCENT, loc=(.43 + dx, s * (TUB_W - .068), .617), rot=(0, .14, 0), scale=(.011, .014, .003), bevel=.0015))
+    for z_ in (.545, .5405): trims.append(prim('cube', 'dstitch', ACCENT, loc=(.20, on(.0006), z_ - .02), scale=(.66, .0008, .0007)))
+    door = join(f'ZX_door_{tag}', parts + [trim, arm, stalk, mirror, mglass, glow] + trims)
     smooth(door)
     set_origin(door, (DOOR_PIVOT[0], s * W * .97, DOOR_PIVOT[2]))
     door.rotation_mode = 'YXZ'
@@ -464,10 +578,28 @@ else:
 
 # ------------------------------------------------------------------ exterior details
 details = []
+def bevel_later(ob, w, seg=2):
+    b = ob.modifiers.new('bev', 'BEVEL'); b.width = w; b.segments = seg; b.limit_method = 'ANGLE'; b.angle_limit = math.radians(50)
+    return ob
+if NOSE == 'N1':                        # two slats inside each bonnet outlet
+    for s in (1, -1):
+        for x in (1.47, 1.56): details.append(prim('cube', 'ZX_bonnet_slat', CARBON, loc=(x, s * .33, NOSE_Z[0] - .012 - (1.56 - x) * .02), rot=(0, .30, 0), scale=(.022, .115, .003), bevel=.002))
+if SIDE == 'S1':                        # carbon blade standing in the intake mouth
+    for s in (1, -1): details.append(prim('cube', 'ZX_intake_blade', CARBON, loc=(-.80, s * W * .955, .59), rot=(s * -.05, .06, 0), scale=(.075, .006, .165), bevel=.005))
 for s in (1, -1):
     details.append(prim('plane', f'ZX_intake_mesh_{s}', MESH, loc=(-.84, s * W * .82, .58), rot=(math.pi/2, 0, 0), scale=(.2, .2, 1)))
-details.append(prim('plane', 'ZX_front_mesh', MESH, loc=(2.08, 0, .24), rot=(0, math.pi/2, 0), scale=(.08, .58, 1)))
-details.append(prim('cube', 'ZX_splitter', CARBON, loc=(2.06, 0, .125), scale=(.16, .70, .01), bevel=.008))
+details.append(prim('plane', 'ZX_front_mesh', MESH, loc=(2.135, 0, .24), rot=(0, math.pi/2, 0), scale=(.08, .58, 1)))
+details.append(prim('cube', 'ZX_front_blade', CARBON, loc=(2.185, 0, .240), rot=(0, -.12, 0), scale=(.030, .565, .0045), bevel=.003))
+for s in (1, -1): details.append(prim('cube', 'ZX_front_strut', CARBON, loc=(2.178, s * .30, .240), scale=(.034, .005, .070), bevel=.003))
+# splitter that follows the plan of the nose, joined to the body by a dark chin (2026-12-25: it was a loose plank before)
+NOSE_PLAN = [(0, 2.205), (.16, 2.204), (.30, 2.200), (.43, 2.190), (.55, 2.176), (.63, 2.155), (.70, 2.126), (.76, 2.085), (.80, 2.045), (.84, 1.985), (.862, 1.93)]
+def nose_outline(d, back):
+    half = [(x + d, y) for y, x in NOSE_PLAN]
+    return half + [(back, NOSE_PLAN[-1][0]), (back, -NOSE_PLAN[-1][0])] + [(x, -y) for x, y in half[:0:-1]]
+details.append(bevel_later(prism('ZX_splitter', nose_outline(.045, 1.88), 'z', .104, .118, CARBON), .004))
+details.append(prism('ZX_chin', nose_outline(-.022, 1.90), 'z', .112, .19, SATIN))
+for s in (1, -1):                       # end plates
+    details.append(prim('cube', 'ZX_splitter_end', CARBON, loc=(1.955, s * .866, .135), scale=(.070, .004, .026), bevel=.003))
 details.append(prim('cube', 'ZX_side_skirt_L', CARBON, loc=(-.2, W * .935, .175), scale=(1.05, .04, .02), bevel=.01))
 details.append(prim('cube', 'ZX_side_skirt_R', CARBON, loc=(-.2, -W * .935, .175), scale=(1.05, .04, .02), bevel=.01))
 # diffuser plate and fins end flush with the tail (user 2026-12-13: no shelf sticking out behind the body)
@@ -491,14 +623,14 @@ for k, ((kind, cy, cz, r), sx) in enumerate(zip(PORTS, PORT_X)):
     else:
         w, h = r
         frame = prism(f'ZX_exhaust_{k}', trap_pts(cy, cz, w - .004, h - .004), 'x', -2.27 + EDX, -2.13 + EDX, CHROME)
-        boolean(frame, prism('hole', trap_pts(cy, cz, w - .034, h - .034), 'x', -2.4, -2.0))
+        boolean(frame, prism('hole', trap_pts(cy, cz, w - .046, h - .040), 'x', -2.4, -2.0))
         # trim the tip parallel to the leaning tail so it stands ~2 cm proud along its whole height
         zt, zb, xt, xb = PORT_LEAN[k]
         k_ = (xb - xt) / (zb - zt)
         lean = [(xt + k_ * .1, zt + .1), (xb - k_ * .1, zb - .1), (-3.0, zb - .1), (-3.0, zt + .1)]
         boolean(frame, prism('lean', lean, 'y', cy - .3, cy + .3))
         details.append(frame)
-        details.append(prism(f'ZX_exhaust_in_{k}', trap_pts(cy, cz, w - .034, h - .034), 'x', -2.19 + EDX, -2.15 + EDX, GAP))
+        details.append(prism(f'ZX_exhaust_in_{k}', trap_pts(cy, cz, w - .046, h - .040), 'x', -2.165 + EDX, -2.13 + EDX, GAP))
 # engine-cover louvres under the rear glass
 for i in range(6):
     details.append(prim('cube', f'ZX_louvre_{i}', SATIN, loc=(-1.15 - i * .13, 0, .80 + .0), scale=(.035, .30, .01), bevel=.004))
@@ -514,20 +646,27 @@ for s in (1, -1):
 def wheel(name, R, width, rim_r, x, side):
     bm = bmesh.new()
     hw = width / 2
-    prof = [(rim_r - .005, -hw + .02), (R - .05, -hw), (R - .012, -hw + .025), (R, -hw + .06),
-            (R, hw - .06), (R - .012, hw - .025), (R - .05, hw), (rim_r - .005, hw - .02)]
+    # bead, rim guard, bulging sidewall, shoulder, and four grooves round the tread (2026-12-25)
+    half = [(rim_r - .005, hw - .022), (rim_r + .010, hw - .008), (rim_r + .016, hw - .012), (R - .045, hw), (R - .014, hw - .022), (R - .003, hw - .042)]
+    tread = []
+    for g in (.62, .22):
+        yg = (hw - .042) * g; tread += [(R, yg + .0065), (R - .007, yg + .0045), (R - .007, yg - .0045), (R, yg - .0065)]
+    side_ = half + tread
+    prof = [(a, -b) for a, b in side_] + side_[::-1]
     vs = [bm.verts.new((r, y, 0)) for r, y in prof]
     es = [bm.edges.new((vs[i], vs[i+1])) for i in range(len(vs) - 1)]
-    bmesh.ops.spin(bm, geom=vs + es, cent=(0, 0, 0), axis=(0, 1, 0), angle=2 * math.pi, steps=72, use_merge=True)
+    bmesh.ops.spin(bm, geom=vs + es, cent=(0, 0, 0), axis=(0, 1, 0), angle=2 * math.pi, steps=64, use_merge=True)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     tire = smooth(bm_to_obj(name + '_tire', bm, [TIRE]))
     parts = [tire]
     face_y = hw - .035
     barrel = prim('cylinder', 'barrel', RIM, rot=(math.pi/2, 0, 0), vertices=64, radius=rim_r, depth=width - .04, end_fill_type='NOTHING')
-    lip = prim('torus', 'lip', LIP, loc=(0, face_y + .012, 0), rot=(math.pi/2, 0, 0), major_radius=rim_r - .004, minor_radius=.008)
+    lip = prim('torus', 'lip', LIP, loc=(0, face_y + .012, 0), rot=(math.pi/2, 0, 0), major_radius=rim_r - .004, minor_radius=.008, major_segments=56, minor_segments=8)
     hub = prim('cylinder', 'hub', RIM, loc=(0, face_y - .05, 0), rot=(math.pi/2, 0, 0), vertices=32, radius=.075, depth=.05, bevel=.01)
-    cap = prim('cylinder', 'cap', BLACK, loc=(0, face_y - .02, 0), rot=(math.pi/2, 0, 0), vertices=24, radius=.035, depth=.01)
-    parts += [barrel, lip, hub, cap]
+    # centre-lock nut in a bright ring
+    cap = prim('cylinder', 'cap', BLACK, loc=(0, face_y - .018, 0), rot=(math.pi/2, 0, 0), vertices=6, radius=.033, depth=.024, bevel=.003, smooth_on=False)
+    ring = prim('torus', 'capring', LIP, loc=(0, face_y - .025, 0), rot=(math.pi/2, 0, 0), major_radius=.044, minor_radius=.004, major_segments=32, minor_segments=6)
+    parts += [barrel, lip, hub, cap, ring]
     N = 14; L = rim_r - .07; tilt = math.atan2(.035, L)
     for k in range(N):
         a = k * 2 * math.pi / N
@@ -537,12 +676,32 @@ def wheel(name, R, width, rim_r, x, side):
         sp.rotation_euler = M.to_euler()
         sp.location = (math.cos(a) * r_mid, face_y - .03, math.sin(a) * r_mid)
         parts.append(sp)
-    disc = prim('cylinder', 'disc', DISC, loc=(0, -.02, 0), rot=(math.pi/2, 0, 0), vertices=48, radius=rim_r - .04, depth=.03)
-    parts.append(disc)
+    # brake rotor with drilled holes on a dark bell, and a caliper that wraps round its rim (2026-12-25)
+    yd, rd = face_y - .102, rim_r - .038
+    disc = prim('cylinder', 'disc', DISC, loc=(0, yd, 0), rot=(math.pi/2, 0, 0), vertices=56, radius=rd, depth=.028)
+    bell = prim('cylinder', 'bell', SATIN, loc=(0, yd + .010, 0), rot=(math.pi/2, 0, 0), vertices=40, radius=rd * .60, depth=.030, bevel=.004)
+    holes = bmesh.new()
+    for q in range(20):
+        for m_ in range(3):
+            a, rr = (q + m_ * .30) * math.tau / 20, rd * (.69 + m_ * .115)
+            holes.faces.new([holes.verts.new((math.cos(a) * rr + math.cos(b * math.pi / 3) * .0042, yd + .0146, math.sin(a) * rr + math.sin(b * math.pi / 3) * .0042)) for b in range(5, -1, -1)])
+    parts += [disc, bell, bm_to_obj('dholes', holes, [GAP])]
     w = join(name, parts)
-    cal = prim('cube', name + '_caliper', CALIPER, loc=(0, .01, 0), scale=(.05, .035, .11), bevel=.015)
-    cal.location = (math.cos(2.3) * (rim_r - .07), .02, math.sin(2.3) * (rim_r - .07))
-    cal.rotation_euler = (0, -2.3 + math.pi / 2, 0)
+    ca = 2.45 if (x > 0) == (side > 0) else math.pi - 2.45      # behind the front axle, ahead of the rear one (side < 0 is turned round below)
+    def sector(nm, r0, r1, half_deg, y0, y1, mat, n=12, taper=0.):
+        h0, h1 = math.radians(half_deg), math.radians(half_deg - taper)
+        pts = [(math.cos(ca - h0 + 2 * h0 * q / n) * r1, math.sin(ca - h0 + 2 * h0 * q / n) * r1) for q in range(n + 1)]
+        pts += [(math.cos(ca + h1 - 2 * h1 * q / n) * r0, math.sin(ca + h1 - 2 * h1 * q / n) * r0) for q in range(n + 1)]
+        return prism(nm, pts, 'y', y0, y1, mat)
+    shell_ = sector(name + '_caliper', rd - .066, rd + .013, 33, yd - .040, yd + .040, CALIPER, taper=6)
+    bev = shell_.modifiers.new('bev', 'BEVEL'); bev.width = .006; bev.segments = 2; bev.limit_method = 'ANGLE'; bev.angle_limit = math.radians(40)
+    smooth(shell_)
+    bits = [shell_]
+    for h_ in (-19, 0, 19):                                         # piston covers on the outer face
+        a = ca + math.radians(h_)
+        bits.append(prim('cylinder', 'cpiston', CALIPER, loc=(math.cos(a) * (rd - .030), yd + .0405, math.sin(a) * (rd - .030)), rot=(math.pi/2, 0, 0), vertices=20, radius=.0165, depth=.008, bevel=.002, seg=2))
+    bits.append(sector('cline', rd - .001, rd + .003, 27, yd + .034, yd + .0408, GAP))
+    cal = join(name + '_caliper', bits); set_origin(cal, (0, 0, 0))
     if side < 0:
         for o in (w, cal):
             o.data.transform(Matrix.Rotation(math.pi, 4, 'Z'))
@@ -685,7 +844,8 @@ def strap(name, pts, w, t, mat):
 
 def seat(s):
     """Racing bucket seat: carbon shell outside, light leather wings, dark alcantara inserts, accent stitching."""
-    y0, R = s * .40, .30                  # recline from vertical
+    y0, R = s * .40, .30 if s > 0 else .25   # recline from vertical; the passenger's sits further back
+    HIDE = LEATHER if s > 0 else DARK_LEATHER
     base = Vector((-.36, y0, .30))
     up = Vector((-math.sin(R), 0, math.cos(R))); back = Vector((-math.cos(R), 0, -math.sin(R)))
     side = Vector((0, 1, 0))
@@ -704,7 +864,7 @@ def seat(s):
         for i in range(n): bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
     bm.faces.new(rings[0][::-1]); bm.faces.new(rings[-1])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    shell = bm_to_obj('seat_shell', bm, [LEATHER, CARBON])
+    shell = bm_to_obj('seat_shell', bm, [HIDE, CARBON])
     sub = shell.modifiers.new('sub', 'SUBSURF'); sub.levels = sub.render_levels = 2
     bake(shell)
     for p in shell.data.polygons:   # carbon on the outside of the shell (back and outer sides)
@@ -721,15 +881,15 @@ def seat(s):
     cush = []
     for x, w, hb, hc in ((-.38, .25, .39, .34), (-.22, .255, .42, .345), (-.02, .26, .44, .35), (.10, .25, .42, .35), (.14, .23, .37, .33)):
         cush.append((x, [(-w, .27), (-w, hb - .02), (-w + .03, hb), (-w + .065, hb - .01), (-w + .08, hc), (w - .08, hc), (w - .065, hb - .01), (w - .03, hb), (w, hb - .02), (w, .27)]))
-    co = loft_x('seat_cushion', [(x, [(y0 + yy, zz) for yy, zz in r]) for x, r in cush], [LEATHER], sub=2)
+    co = loft_x('seat_cushion', [(x, [(y0 + yy, zz) for yy, zz in r]) for x, r in cush], [HIDE], sub=2)
     obs.append(co)
     # alcantara inserts with accent stitching
     ins = prim('cube', 'back_insert', ALCANTARA, loc=base + up * .33 + back * -.012, rot=(0, -R, 0), scale=(.012, .15, .26), bevel=.01, seg=3)
     obs.append(ins)
-    obs.append(prim('cube', 'cush_insert', ALCANTARA, loc=(-.13, y0, .352), scale=(.21, .15, .006), bevel=.004))
+    obs.append(prim('cube', 'cush_insert', ALCANTARA, loc=(-.13, y0, .358), scale=(.21, .15, .006), bevel=.004))
     for d in (-1, 1):
         obs.append(prim('cube', 'stitch', ACCENT, loc=base + up * .33 + back * -.026 + side * (d * .152), rot=(0, -R, 0), scale=(.002, .003, .25)))
-        obs.append(prim('cube', 'stitchc', ACCENT, loc=(-.13, y0 + d * .152, .359), scale=(.20, .003, .002)))
+        obs.append(prim('cube', 'stitchc', ACCENT, loc=(-.13, y0 + d * .152, .365), scale=(.20, .003, .002)))
     obs.append(prim('cube', 'stripe', ACCENT, loc=base + up * .36 + back * -.026, rot=(0, -R, 0), scale=(.002, .004, .24)))   # centre pinstripe
     # side mount brackets
     for d in (-1, 1):
@@ -747,6 +907,8 @@ def seat(s):
         obs.append(strap('harness_lap', lap, .045, .004, WEBBING))
     obs.append(prim('cylinder', 'buckle', METAL_TRIM, loc=buckle + Vector((0, 0, .01)), vertices=32, radius=.032, depth=.014))
     obs.append(prim('cylinder', 'buckle_cap', ACCENT, loc=buckle + Vector((0, 0, .019)), vertices=32, radius=.02, depth=.006))
+    if s < 0:
+        for o in obs: o.location.x -= .04
     return join(f'ZX_seat_{"L" if s > 0 else "R"}', obs)
 seats = [seat(1), seat(-1)]
 
@@ -755,7 +917,7 @@ seats = [seat(1), seat(-1)]
 #   W1 classic three-spoke flat-bottom, W2 GT racing (flat top and bottom, carbon hub with a small display),
 #   W3 minimal two-spoke with a floating hub, W4 open-top racing yoke with a shift-light bar
 WHEEL = os.environ.get('ZX_WHEEL', 'L1')   # user 2026-12-13: L1 (reference photo) chosen
-def sweep(name, pts, closed, a_fn, b, mat, n=14):
+def sweep(name, pts, closed, a_fn, b, mat, n=14, sub=1):
     """Tube along a polyline in the wheel plane (z = 0); cross-section radial half-size a_fn(i), axial half-size b."""
     bm = bmesh.new(); rings = []; N = len(pts)
     for i, p in enumerate(pts):
@@ -768,7 +930,8 @@ def sweep(name, pts, closed, a_fn, b, mat, n=14):
         for k in range(n): bm.faces.new((r0[k], r0[(k + 1) % n], r1[(k + 1) % n], r1[k]))
     if not closed: bm.faces.new(rings[0][::-1]); bm.faces.new(rings[-1])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    ob = bm_to_obj(name, bm, [mat]); sub = ob.modifiers.new('sub', 'SUBSURF'); sub.levels = sub.render_levels = 1
+    ob = bm_to_obj(name, bm, [mat])
+    if sub: m_ = ob.modifiers.new('sub', 'SUBSURF'); m_.levels = m_.render_levels = sub
     return smooth(ob)
 def rim_path(R, top=None, bottom=None, n=96, sx=1.0, power=2.0, t0=0.0, t1=2 * math.pi):
     """Rim centreline: superellipse of radius R (x scaled by sx); +y is DOWN. top/bottom clamp the y extent (flat sections)."""
@@ -927,21 +1090,21 @@ def steering():
         WLEATHER = principled('ZX_wheel_leather', '34353a', .5)   # user: dark grey
         STITCH = principled('ZX_wheel_stitch', '4f7d93', .65)   # user: quieter stitching
         GUNMETAL = principled('ZX_wheel_gunmetal', '6a6c70', .28, 1.0)
-        P = rim_path(RL, bottom=BOT, power=2.15, sx=1.02, n=120)   # user: round top arc, flat bottom
+        P = rim_path(RL, bottom=BOT, power=2.15, sx=1.02, n=80)   # user: round top arc, flat bottom
         parts.append(sweep('swrim', P, True, grip_a(P, .0175, .0205), .0195, WLEATHER))
         def rim_at(h, inset=0.):   # point on the rim centreline nearest clock hour h
             d = ck(1, h); q = max(P, key=lambda p: p.normalized().dot(d))
             return q - q.normalized() * inset
         for h in (1.25, 10.75, 4.85, 7.15):    # section seams
             q = rim_at(h); t = (rim_at(h + .08) - rim_at(h - .08)).normalized()
-            seam = prim('torus', 'swseam', GAP, loc=q, major_radius=.0192, minor_radius=.0009)
+            seam = prim('torus', 'swseam', GAP, loc=q, major_radius=.0192, minor_radius=.0009, major_segments=28, minor_segments=5)
             seam.rotation_mode = 'QUATERNION'; seam.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(t)
             parts.append(seam)
         parts.append(sweep('swmark', [rim_at(h) for h in (-.10, -.035, .035, .10)], False, lambda i: .0182, .0202, ACCENT))
         # glacier-blue stitching along the inner edge of the rim, both faces
         inner = [p - p.normalized() * .0150 for p in P]
         for z in (.0115, -.0115):
-            parts.append(sweep('swstitch', [p + Vector((0, 0, z)) for p in inner], True, lambda i: .0007, .0007, STITCH, n=6))
+            parts.append(sweep('swstitch', [p + Vector((0, 0, z)) for p in inner], True, lambda i: .0007, .0007, STITCH, n=4, sub=0))
         # gunmetal inserts on the inner side of the side grips (2, 4, 8, 10 o'clock)
         for h0, h1 in ((1.6, 2.55), (3.45, 4.45), (7.55, 8.55), (9.45, 10.4)):
             seg = [rim_at(h0 + (h1 - h0) * k / 10, .014) for k in range(11)]
@@ -972,7 +1135,7 @@ def steering():
         rim_sh = prism('swhubrim', [(x * 1.09, y * 1.09 + .002) for x, y in SH], 'z', -.004, .016, GUNMETAL)   # thin gunmetal frame
         boolean(rim_sh, prism('rimcut', [(x * .99, y * .99) for x, y in SH], 'z', -.1, .1, GAP))
         parts.append(bevel_mod(rim_sh, .002))
-        parts.append(sweep('swhubline', [Vector((x * .78, y * .78 + .004, .0245)) for x, y in SH], True, lambda i: .0006, .0006, STITCH, n=6))
+        parts.append(sweep('swhubline', [Vector((x * .78, y * .78 + .004, .0245)) for x, y in SH], True, lambda i: .0006, .0006, STITCH, n=4, sub=0))
         # lower V spoke with a trapezoid window
         lw = prism('swlow', [(-.050, .040), (.050, .040), (.040, BOT + .004), (-.040, BOT + .004)], 'z', -.006, .012, BLACK)
         boolean(lw, prism('lwhole', [(-.020, .090), (.020, .090), (.026, .128), (-.026, .128)], 'z', -.1, .1, GAP))
@@ -1063,6 +1226,8 @@ def screen_tex(path, kind):
         d.text((680 + ox, 220), '4800', font=Fn(60), fill=SCREEN_FG); d.text((700 + ox, 290), 'rpm', font=Fn(26), fill=SCREEN_DIM)
         d.rectangle([1310, 0, 2600, 400], fill=SCREEN_BG)
         top_bar(d, 1310, 0, 2600); tyres(d, 1350, 90); map_(d, 1700, 80, 2580, 390)
+    elif kind == 'pass':
+        im = Image.new('RGB', (900, 180), (16, 18, 20)); d = ImageDraw.Draw(im); d.text((40, 40), 'ZX', font=Fn(90), fill=SCREEN_FG)
     elif kind == 'gauge':
         im = Image.new('RGB', (600, 600), (5, 5, 5)); d = ImageDraw.Draw(im)
         d.ellipse([0, 0, 600, 600], fill=(20, 23, 26))
@@ -1142,8 +1307,356 @@ elif SCR == 'S3':
 else:
     SC_C = Vector((.585, .17, .80))   # in front of the driver hood so nothing crosses the glass
     centre, bez, SC_N = screen_frame(SC_C, 0, .20, .40, .056, 'wide', .012)
+def own_object(ob, pivot):
+    """Bake the transform and put the origin on the pivot, so the game can turn it from an identity rotation."""
+    bake(ob); bpy.context.view_layer.update(); ob.data.transform(ob.matrix_world); ob.matrix_world = Matrix.Identity(4); set_origin(ob, pivot)
+def gauges():
+    """Two physical dials standing on the strip (user 2026-12-22: real needles plus the screen). Faces and figures are
+    drawn on the live screen (zx-screens.js, same centres and radii); bezel, markers and needles are metal."""
+    pitch = .20; n = SC_N.normalized(); u = Vector((0, -1, 0)); v = tilt(pitch); rot = (0, pitch - math.pi / 2, 0)
+    NEEDLE = principled('ZX_needle', 'e8552f', .4, emit='e8552f', estr=.7)
+    for name, y, R_, marks in (('rpm', .400, .0500, 10), ('speed', .492, .0305, 7)):
+        c = Vector((SC_C.x, y, SC_C.z)); W_ = lambda a, q, h: c + u * math.cos(a) * q + v * math.sin(a) * q + n * h
+        prim('torus', 'ZX_gauge_bezel', LIP, loc=c + n * .012, rot=rot, major_radius=R_ + .0036, minor_radius=.0026, major_segments=72, minor_segments=10)
+        prim('cylinder', 'ZX_gauge_wall', SATIN, loc=c + n * .006, rot=rot, vertices=72, radius=R_ + .0030, depth=.013, end_fill_type='NOTHING')
+        prim('torus', 'ZX_gauge_glow', AMBIENT, loc=c + n * .0026, rot=rot, major_radius=R_ + .0014, minor_radius=.0007, major_segments=72, minor_segments=6)
+        for i in range(marks):                            # applied metal hour markers, 225 deg to -45 deg
+            a = math.radians(225 - 270 * i / (marks - 1)); q = R_ - .0050; d_ = u * math.cos(a) + v * math.sin(a); t_ = n.cross(d_)
+            m_ = Matrix((d_, t_, n)).transposed()
+            prim('cube', 'ZX_gauge_mark', LIP, loc=W_(a, q, .0036), rot=m_.to_euler(), scale=(.0038 * R_ / .05, .0011 * (R_ / .05) ** .5, .0012), bevel=.0004, seg=1)
+        a = math.radians(225); d_ = u * math.cos(a) + v * math.sin(a); t_ = n.cross(d_); L_ = R_ - .006; k = R_ / .05
+        bm = bmesh.new(); outl = [(-.014 * k, -.0016 * k), (-.014 * k, .0016 * k), (0, .0021 * k), (L_, .0005), (L_, -.0005), (0, -.0021 * k)]
+        lo = [bm.verts.new(c + d_ * x + t_ * w + n * .0062) for x, w in outl]; hi = [bm.verts.new(c + d_ * x + t_ * w + n * .0076) for x, w in outl]
+        bm.faces.new(lo); bm.faces.new(hi)
+        for i in range(6): bm.faces.new((lo[i], lo[(i + 1) % 6], hi[(i + 1) % 6], hi[i]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces); arm = bm_to_obj('needle', bm, [NEEDLE])
+        cap = prim('cylinder', 'cap', LIP, loc=c + n * .0080, rot=rot, vertices=32, radius=.0052 * k, depth=.005, bevel=.0008)
+        own_object(join(f'ZX_needle_{name}', [arm, cap]), c)
+def dash_details():
+    for ob in [o for o in col.objects if o.name.startswith('ZX_vent_p')]: bpy.data.objects.remove(ob)
+    # carbon visor over the driver's instruments, clear of the sight line to the top of the strip
+    st = []
+    for y, z, dep in ((.612, .800, .030), (.606, .850, .045), (.585, .874, .060), (.52, .880, .068), (.40, .883, .072), (.28, .880, .066), (.18, .872, .040), (.13, .864, .010)):
+        st.append((y, [(.604, z - .003), (.604, z + .003), (.604 - dep, z + .0045), (.604 - dep, z + .0005)]))
+    loft_y('ZX_visor_hood', st, [CARBON], sub=2)
+    # Y-shaped skeleton across the passenger side, light leather between its arms
+    Y = [(-.245, .764), (-.36, .766), (-.80, .774), (-.80, .757), (-.41, .744), (-.392, .727), (-.41, .716), (-.80, .640), (-.80, .620), (-.36, .698), (-.245, .702)]
+    bevel_mod(prism('ZX_dash_y', Y, 'x', .590, .606, SATIN), .004)
+    bevel_mod(prism('ZX_dash_y_back', [(-.245, .762), (-.80, .771), (-.80, .758), (-.41, .746), (-.36, .70), (-.245, .704)], 'x', .604, .668, SATIN), .002)
+    for a, b in (((-.41, .7415), (-.795, .7545)), ((-.41, .7185), (-.795, .6430))):   # light along the inside of the arms
+        p, q = Vector((.592, *a)), Vector((.592, *b)); d_ = q - p
+        prim('cylinder', 'ZX_dash_y_glow', AMBIENT, loc=(p + q) / 2, rot=d_.to_track_quat('Z', 'Y').to_euler(), vertices=8, radius=.0013, depth=d_.length)
+    prim('cube', 'ZX_dash_y_badge', ACCENT, loc=(.5893, -.30, .733), scale=(.0008, .022, .0022))
+    # small passenger display between the arms
+    pc, pu, pv = Vector((.600, -.640, .7215)), Vector((0, -.088, 0)), tilt(.12) * .0170
+    quad('ZX_pass_screen', pc + Vector((-.0052, 0, 0)), pu, pv, screen_tex(f'{OUT}/tex-pass.png', 'pass'))
+    prim('cube', 'ZX_pass_bezel', BLACK, loc=pc, rot=(0, .12, 0), scale=(.0045, .092, .0205), bevel=.003)
+def headliner():
+    """Seams and light lines on the roof lining; they belong to the folding panels, so they move with them."""
+    for half, (x0, x1) in (('front', (.150, -.205)), ('rear', (-.225, -.585))):
+        ob = bpy.data.objects[f'ZX_roof_{half}']; parts = []
+        def under(x, y):
+            ok, p, *_ = ob.ray_cast(Vector((x, y, .95)), Vector((0, 0, 1))); return p if ok else None
+        for y, mat, w in ((.34, AMBIENT, .0040), (-.34, AMBIENT, .0040), (.12, ACCENT, .0016), (-.12, ACCENT, .0016), (.128, SATIN, .0016), (-.128, SATIN, .0016)):
+            pts = [q for q in (under(x0 + (x1 - x0) * i / 8, y) for i in range(9)) if q]
+            if len(pts) > 1: parts.append(strap('lining', [q + Vector((0, 0, -.0006)) for q in pts], w, .0024, mat))
+        join(f'ZX_roof_{half}', [ob] + parts)
+    roof = bpy.data.objects['ZX_roof_front']             # sun visors: thin carbon shells lying flush under the lining
+    for s in (1, -1):                                    # (user 2026-12-22: the hanging ones blocked the view)
+        g = []
+        for i in range(7):
+            row = []
+            for k in range(9):
+                x, y = .155 - i * .105 / 6, s * .40 + (k / 8 - .5) * .28
+                ok, p, *_ = roof.ray_cast(Vector((x, y, .95)), Vector((0, 0, 1))); row.append(Vector((x, y, (p.z if ok else 1.14) - .0065)))
+            g.append(row)
+        bm = bmesh.new(); vs = [[bm.verts.new(p) for p in row] for row in g]
+        for a, b in zip(vs, vs[1:]):
+            for k in range(8): bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        ob = smooth(bm_to_obj('ZX_sun_visor', bm, [CARBON])); so = ob.modifiers.new('t', 'SOLIDIFY'); so.thickness = .0022; bake(ob)
+        strap('ZX_sun_visor_edge', [p + Vector((0, 0, -.0014)) for p in g[-1]], .0022, .0016, ACCENT)
+gauges(); dash_details(); headliner()
 if SCR != 'S4':
     cluster = quad('ZX_cluster', (.628, .40, .79), (0, -.13, 0), tilt(.20) * .044, screen_tex(f'{OUT}/tex-cluster.png', 'cluster'))
+
+# ------------------------------------------------------------------ centre console options (2026-12-22)
+# user: "sports car plus technology plus a collection of traditional keys", and the space between the seats was
+# still too empty. Both options are full-width consoles standing on the floor (ZX_CONSOLE):
+#   C0 the first narrow bridge, C1 cockpit, C2 dark glass panel (option only, see previews/26-console-options.jpg)
+# User's choice 2026-12-22: C1 with C2's status strip, then "fewer buttons and levers": one shift lever, four
+# keys and four toggles. The game redraws the strip and lights the keys (zx-screens.js createZxConsole), so the
+# atlas is drawn in neutral white; CELLS there must match the cell positions here.
+CONSOLE = os.environ.get('ZX_CONSOLE', 'C1')
+if CONSOLE != 'C0':
+    OLD = ('ZX_tunnel', 'ZX_spine', 'ZX_bridge', 'ZX_start_', 'ZX_guard_hinge', 'ZX_gate', 'ZX_lever_', 'ZX_knob', 'ZX_lower_deck',
+           'ZX_deck_glow', 'ZX_phone', 'ZX_cup', 'ZX_armrest')
+    for ob in [o for o in col.objects if o.name.startswith(OLD)]: bpy.data.objects.remove(ob)
+    GUN = principled('ZX_knob_gunmetal', '6a6c70', .3, 1.0)
+    KEYCAP = principled('ZX_console_key', '26282b', .5)
+    PAD = principled('ZX_pad_leather', '34353a', .5)
+
+    # ---- one atlas for every icon and readout: 8 columns x 4 rows, light on dark, slightly luminous
+    CELLS = {}
+    def console_atlas(path):
+        from PIL import Image, ImageDraw, ImageFont
+        S, C, R = 200, 8, 4
+        im = Image.new('RGB', (S * C, S * R), (5, 5, 6)); d = ImageDraw.Draw(im)
+        F = lambda s: ImageFont.truetype('/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc', s)
+        fg = acc = amb = (226, 224, 216)
+        def ln(p, c, w=9): d.line(p, fill=c, width=w, joint='curve')
+        def icon(k, x, y, c):   # drawn in a 200 x 125 area
+            P = lambda *q: [(x + a, y + b) for a, b in q]
+            if k == 'roof': ln(P((30, 95), (60, 60), (125, 60), (165, 95)), c); ln(P((70, 38), (118, 38)), c); ln(P((118, 24), (138, 38), (118, 52)), c)
+            if k == 'door': ln(P((40, 100), (150, 100)), c); ln(P((60, 96), (95, 25), (125, 30), (100, 96)), c)
+            if k == 'damper': ln(P((100, 18), (100, 40)), c); ln(P((70, 40), (130, 50), (70, 62), (130, 74), (70, 86), (100, 92), (100, 112)), c, 8)
+            if k == 'exhaust': d.ellipse([x + 30, y + 45, x + 80, y + 95], outline=c, width=9); [ln(P((98, b), (125, b - 9), (145, b + 9), (172, b)), c, 8) for b in (50, 72, 94)]
+            if k == 'lift': ln(P((40, 100), (160, 100)), c); ln(P((100, 88), (100, 25)), c); ln(P((74, 50), (100, 22), (126, 50)), c)
+            if k == 'launch': ln(P((40, 30), (75, 68), (40, 106)), c); ln(P((85, 30), (120, 68), (85, 106)), c); ln(P((150, 28), (150, 108)), c)
+            if k == 'trac': d.arc([x + 45, y + 15, x + 155, y + 115], 200, 340, fill=c, width=9); ln(P((60, 105), (75, 80), (95, 105), (115, 80), (135, 105)), c)
+            if k == 'light': d.arc([x + 85, y + 25, x + 155, y + 105], 270, 90, fill=c, width=9); ln(P((120, 25), (120, 105)), c); [ln(P((45, b), (100, b)), c, 8) for b in (42, 65, 88)]
+            if k == 'hazard': ln(P((100, 18), (155, 108), (45, 108), (100, 18), (110, 34)), c)
+            if k == 'wing': ln(P((35, 45), (165, 45)), c, 12); ln(P((70, 48), (70, 95)), c); ln(P((130, 48), (130, 95)), c); ln(P((45, 100), (155, 100)), c)
+            if k == 'fan':
+                for q in range(3): d.pieslice([x + 45, y + 10, x + 155, y + 120], q * 120, q * 120 + 62, fill=c)
+                d.ellipse([x + 84, y + 49, x + 116, y + 81], fill=(5, 5, 6))
+            if k == 'lock': d.rounded_rectangle([x + 60, y + 58, x + 140, y + 112], 8, outline=c, width=9); d.arc([x + 72, y + 18, x + 128, y + 90], 180, 360, fill=c, width=9)
+        items = [('roof', '敞篷', acc), ('door', '車門', fg), ('damper', '避震', fg), ('exhaust', '排氣', acc), ('lift', '升降', fg), ('launch', '彈射', fg),
+                 ('trac', '循跡', fg), ('light', '大燈', acc), ('hazard', '警示', fg), ('wing', '尾翼', fg), ('fan', '風扇', fg), ('lock', '門鎖', fg)]
+        for i, (k, t, c) in enumerate(items):
+            cx, cy = i % C * S, i // C * S
+            icon(k, cx, cy, c); d.text((cx + 100, cy + 160), t, font=F(66), fill=c, anchor='mm'); CELLS[k] = (cx, cy, S, S)
+        for i, (k, big, small, c) in enumerate((('mode', 'S', '模式', acc), ('temp', '22°', '溫度', fg), ('vol', '12', '音量', fg))):   # round knob displays
+            cx, cy = (4 + i) * S, S; d.text((cx + 100, cy + 82), big, font=F(88 if i else 104), fill=c, anchor='mm'); d.text((cx + 100, cy + 150), small, font=F(38), fill=(150, 156, 160), anchor='mm'); CELLS[k] = (cx, cy, S, S)
+        for i, t in enumerate(('點火', '油泵', '冷卻', '音響')):   # toggle labels
+            cx, cy = i * S, 2 * S; d.text((cx + 100, cy + 50), t, font=F(74), fill=fg, anchor='mm'); CELLS['t%d' % i] = (cx, cy, S, 100)
+        for i, t in enumerate('RND'):
+            cx, cy = i * S, 2 * S + 100; d.text((cx + 100, cy + 50), t, font=F(84), fill=acc if t == 'D' else fg, anchor='mm'); CELLS[t] = (cx, cy, S, 100)
+        y = 3 * S; d.rounded_rectangle([4, y + 2, 1336, y + 102], 22, fill=(22, 25, 28))   # status strip
+        for i, (a, b) in enumerate((('車頂', '關閉'), ('車門', '已關'), ('大燈', '日行'), ('本趟', '0.0 km'))):
+            d.text((40 + i * 325, y + 52), a, font=F(46), fill=(140, 146, 150), anchor='lm'); d.text((145 + i * 325, y + 52), b, font=F(62), fill=fg, anchor='lm')
+        CELLS['strip'] = (0, y, 1340, 104)
+        im.save(path)
+        m = bpy.data.materials.new('ZX_console_atlas'); m.use_nodes = True; nt = m.node_tree; b = nt.nodes['Principled BSDF']
+        t = nt.nodes.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(path)
+        nt.links.new(t.outputs['Color'], b.inputs['Base Color']); nt.links.new(t.outputs['Color'], b.inputs['Emission Color'])
+        b.inputs['Emission Strength'].default_value = .9; b.inputs['Roughness'].default_value = .85
+        return m, S * C, S * R
+    ATLAS, AW, AH = console_atlas(f'{OUT}/tex-console.png')
+
+    class Face:
+        """A sloping panel between two (x, z) points on the centre plane; u runs forward/up along it, y is car y."""
+        def __init__(s, rear, front):
+            s.o = Vector((rear[0], 0, rear[1])); d = Vector((front[0] - rear[0], 0, front[1] - rear[1]))
+            s.len = d.length; s.f = d / s.len; s.a = math.atan2(d.z, d.x); s.n = Vector((-s.f.z, 0, s.f.x)); s.rot = (0, -s.a, 0)
+        def at(s, u, y, h=0.): return s.o + s.f * u + Vector((0, y, 0)) + s.n * h
+        def box(s, name, mat, u, y, h, su, sy, sh, bevel=0.): return prim('cube', name, mat, loc=s.at(u, y, h), rot=s.rot, scale=(su, sy, sh), bevel=bevel)
+        def cyl(s, name, mat, u, y, h, r, d, v=40, **k): return prim('cylinder', name, mat, loc=s.at(u, y, h), rot=s.rot, vertices=v, radius=r, depth=d, **k)
+        def decal(s, cell, u, y, h, w, hgt):
+            q = quad('ZX_console_decal', s.at(u, y, h), Vector((0, -w / 2, 0)), s.f * hgt / 2, ATLAS)
+            x, yy, cw, ch = CELLS[cell]; uv = q.data.uv_layers.active.data
+            for l in uv: l.uv = ((x + l.uv.x * cw) / AW, 1 - (yy + (1 - l.uv.y) * ch) / AH)
+            return q
+        def plate(s, name, mat, pts, h0, h1, bevel=.002):
+            """Panel with outline pts [(u, y)] between heights h0 and h1."""
+            bm = bmesh.new(); lo = [bm.verts.new(s.at(u, y, h0)) for u, y in pts]; hi = [bm.verts.new(s.at(u, y, h1)) for u, y in pts]
+            bm.faces.new(lo); bm.faces.new(hi)
+            for i in range(len(pts)): j = (i + 1) % len(pts); bm.faces.new((lo[i], lo[j], hi[j], hi[i]))
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces); return bevel_mod(bm_to_obj(name, bm, [mat]), bevel)
+        def key(s, k, u, y, su=.0145, sy=.0185):
+            s.box('ZX_key_well', GAP, u, y, .0004, su + .0022, sy + .0022, .0008)
+            s.box('ZX_key', KEYCAP, u, y, .004, su, sy, .004, .0022); s.decal(k, u, y, .0083, sy * 1.55, su * 1.75)
+        def toggle(s, u, y, label, on):
+            s.cyl('ZX_toggle_nut', GUN, u, y, .003, .0095, .006, 6, smooth_on=False); s.cyl('ZX_toggle_collar', GUN, u, y, .008, .0062, .006, 20)
+            ax = (s.n * math.cos(.42) + s.f * math.sin(.42 if on else -.42)).normalized()
+            rot = (0, math.atan2(ax.x, ax.z), 0); b = s.at(u, y, .010)
+            prim('cone', 'ZX_toggle_bat', LIP, loc=b + ax * .013, rot=rot, vertices=20, radius1=.0032, radius2=.0050, depth=.026)
+            prim('uv_sphere', 'ZX_toggle_tip', LIP, loc=b + ax * .026, segments=20, ring_count=10, radius=.0050)
+            s.decal(label, u - .029, y, .0006, .030, .015)
+        def levers(s, u, y, k=1.):
+            s.box('ZX_gate', SATIN, u, y, .010, .056 * k, .074 * k, .010, .005); s.box('ZX_gate_trim', KEYCAP, u, y, .0204, .051 * k, .069 * k, .0008)
+            for j, (dy, lab) in enumerate(((.042, 'R'), (0, 'N'), (-.042, 'D'))):
+                dy *= k; s.box('ZX_gate_slot', GAP, u - .006, y + dy, .0213, .032 * k, .0045, .0004); s.decal(lab, u + .040 * k, y + dy, .0216, .022, .011)
+                lean = .34 if lab == 'D' else -.18; ax = (s.n * math.cos(lean) + s.f * math.sin(lean)).normalized(); rot = (0, math.atan2(ax.x, ax.z), 0); b = s.at(u - .006, y + dy, .021)
+                prim('cylinder', 'ZX_lever', GUN, loc=b + ax * .024, rot=rot, vertices=20, radius=.0048, depth=.048)
+                prim('cube', 'ZX_lever_grip', ACCENT if lab == 'D' else SATIN, loc=b + ax * .052, rot=rot, scale=(.010, .0155, .009), bevel=.004)
+        def shifter(s, u, y):
+            """One lever in an R / N / D slot; its own object, origin at the pivot, upright = N."""
+            s.box('ZX_gate', SATIN, u, y, .003, .060, .046, .003, .0025)
+            yc = y + .010
+            def rod(name, mat, p, q, r_, v=16): d_ = q - p; return prim('cylinder', name, mat, loc=(p + q) / 2, rot=d_.to_track_quat('Z', 'Y').to_euler(), vertices=v, radius=r_, depth=d_.length)
+            for sg in (1, -1):                               # milled side plates, drilled for lightness
+                pr = [(-.057, .005), (.057, .005), (.049, .015), (.024, .029), (-.024, .029), (-.049, .015)]; y0 = yc + sg * .0200
+                bm = bmesh.new(); A_ = [bm.verts.new(s.at(u + du, y0 - .002, h)) for du, h in pr]; B_ = [bm.verts.new(s.at(u + du, y0 + .002, h)) for du, h in pr]
+                bm.faces.new(A_); bm.faces.new(B_)
+                for q in range(6): bm.faces.new((A_[q], A_[(q + 1) % 6], B_[(q + 1) % 6], B_[q]))
+                bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bevel_mod(bm_to_obj('ZX_gate_plate', bm, [GUN]), .0008, 2)
+                for du, rr in ((-.033, .0046), (.033, .0046), (-.0165, .0058), (.0165, .0058)): rod('ZX_gate_hole', GAP, s.at(u + du, y0 - .0022, .0135), s.at(u + du, y0 + .0022, .0135), rr, 20)
+            rod('ZX_gate_shaft', LIP, s.at(u, yc - .0250, .0190), s.at(u, yc + .0250, .0190), .0042, 20)
+            for sg in (1, -1): rod('ZX_gate_bolt', GUN, s.at(u, yc + sg * .0220, .0190), s.at(u, yc + sg * .0262, .0190), .0070, 6)
+            for sg in (1, -1):                               # selector rods running into the dash, with centring springs
+                yr = yc + sg * .0100; rod('ZX_gate_rod', LIP, s.at(u - .054, yr, .0115), s.at(u + .062, yr, .0115), .0024)
+                for q in range(9): prim('torus', 'ZX_gate_spring', ACCENT, loc=s.at(u + .016 + q * .0036, yr, .0115), rot=(0, math.pi / 2 - s.a, 0), major_radius=.0047, minor_radius=.0008, major_segments=16, minor_segments=5)
+            s.box('ZX_gate_scale', KEYCAP, u, y - .0275, .0075, .052, .0115, .0035, .0015)
+            for du, lab in ((.032, 'R'), (0, 'N'), (-.032, 'D')): s.decal(lab, u + du, y - .0275, .0114, .030, .015)
+            b = s.at(u, yc, .0190); ax = s.n; rot = s.rot
+            stem = prim('cylinder', 'lever', LIP, loc=b + ax * .028, rot=rot, vertices=24, radius=.0052, depth=.056)
+            boot = prim('uv_sphere', 'ball', GUN, loc=b, segments=24, ring_count=12, radius=.0090)
+            grip = prim('cube', 'grip', PAD, loc=b + ax * .067, rot=rot, scale=(.0165, .0205, .023), bevel=.010)
+            cap = prim('cube', 'cap', ACCENT, loc=b + ax * .0905, rot=rot, scale=(.0075, .012, .0012), bevel=.001)
+            ring = prim('cylinder', 'collar', LIP, loc=b + ax * .046, rot=rot, vertices=32, radius=.0095, depth=.005)
+            lever = join('ZX_shift_lever', [stem, boot, grip, cap, ring]); bpy.context.view_layer.update()
+            lever.data.transform(lever.matrix_world); lever.matrix_world = Matrix.Identity(4); set_origin(lever, b)
+        def knob(s, cell, u, y, r=.0225):
+            s.cyl('ZX_knob_glow', AMBIENT, u, y, .0012, r + .0045, .0016); s.cyl('ZX_knob_base', SATIN, u, y, .003, r + .003, .005)
+            s.cyl('ZX_knob', GUN, u, y, .015, r, .022, 60, smooth_on=False)
+            for q in range(30):   # knurled grip
+                a = q * math.tau / 30; p = s.at(u, y, .014) + s.f * math.cos(a) * r + Vector((0, math.sin(a) * r, 0))
+                prim('cylinder', 'ZX_knob_grip', GUN, loc=p, rot=s.rot, vertices=6, radius=.0012, depth=.016)
+            for h_, q_ in ((.0258, .0011), (.0055, .0008)): prim('torus', 'ZX_knob_ring', LIP, loc=s.at(u, y, h_), rot=s.rot, major_radius=r - .0004, minor_radius=q_, major_segments=48, minor_segments=6)   # turned edges
+            s.cyl('ZX_knob_cap', GAP, u, y, .0262, r - .002, .001, smooth_on=False); s.decal(cell, u, y, .0270, r * 1.3, r * 1.3)
+        def start(s, u, y, guard=True):
+            s.cyl('ZX_start_glow', AMBIENT, u, y, .001, .0285, .002); s.cyl('ZX_start_ring', GUN, u, y, .005, .026, .010); s.cyl('ZX_start_button', TAIL, u, y, .010, .0195, .007)
+            if guard:
+                hg = s.at(u + .028, y, .010); psi = s.a + math.radians(62); v = Vector((math.cos(psi), 0, math.sin(psi)))
+                prim('cube', 'ZX_start_guard', ACCENT, loc=hg + v * .015, rot=(0, -psi, 0), scale=(.015, .023, .002), bevel=.0018)
+                for d in (-1, 1): prim('cylinder', 'ZX_guard_hinge', GUN, loc=hg + Vector((0, d * .022, 0)), rot=(math.pi / 2, 0, 0), vertices=16, radius=.004, depth=.008)
+
+    def console_body(st, mat, top_r, sub=0):
+        """st: [(x, driver half width, passenger half width, top z)]; stands on the floor."""
+        ob = loft_x('ZX_console', [(x, [(l, .265), (l, h - top_r), (l - top_r, h), (-r + top_r, h), (-r, h - top_r), (-r, .265)]) for x, l, r, h in st], [mat], sub=0)
+        for p in ob.data.polygons: p.use_smooth = False
+        return bevel_mod(ob, .006)
+    def side_line(name, mat, pts, r=.0016):   # thin light / stitch line through 3-D points
+        for a, b in zip(pts, pts[1:]):
+            a, b = Vector(a), Vector(b); d = b - a
+            prim('cylinder', name, mat, loc=(a + b) / 2, rot=d.to_track_quat('Z', 'Y').to_euler(), vertices=8, radius=r, depth=d.length + r)
+    def armrest(z, w=.132):
+        loft_x('ZX_armrest', [(x, [(-w, .27), (-w, z - .035), (-w + .012, z), (w - .012, z), (w, z - .035), (w, .27)]) for x in (-.50, -.46, -.10, -.058)], [LEATHER], sub=2)
+        prim('cube', 'ZX_armrest_seam', SATIN, loc=(-.28, 0, z + .001), scale=(.19, .0015, .0012))
+        for d in (-1, 1): prim('cube', 'ZX_armrest_stitch', ACCENT, loc=(-.28, d * (w - .022), z), scale=(.18, .0015, .0012))
+
+    if CONSOLE == 'C1':     # ---- cockpit: upright switch stack under the screen, keys on both sides of the levers
+        # user 2026-12-22: the amount is right, but it looked scattered: everything is drawn in to one centred
+        # group (axis y = CY) on a satin island, with a plain carbon margin on both sides
+        CY = -.012
+        st = [(-.055, .136, .136, .572), (.15, .136, .136, .592), (.27, .144, .160, .604), (.455, .148, .172, .622), (.575, .148, .172, .732), (.625, .148, .172, .732)]
+        console_body(st, ALCANTARA, .010)
+        up_, dk = Face((.455, .622), (.575, .732)), Face((-.055, .572), (.455, .622))
+        up_.plate('ZX_console_face', CARBON, [(.006, .139), (.157, .139), (.157, -.163), (.006, -.163)], -.001, .003)
+        dk.plate('ZX_console_top', CARBON, [(.125, .128), (.20, .128), (.33, .136), (.503, .139), (.503, -.163), (.33, -.153), (.20, -.128), (.125, -.128)], -.001, .003)
+        for F_ in (up_, dk): F_.o += F_.n * .003
+        def island(F_, u0, u1, hw, c=.012):
+            pts = [(u0, CY + hw - c), (u0 + c, CY + hw), (u1 - c, CY + hw), (u1, CY + hw - c), (u1, CY - hw + c), (u1 - c, CY - hw), (u0 + c, CY - hw), (u0, CY - hw + c)]
+            F_.plate('ZX_island_edge', GUN, [(u + (.0016 if u > (u0 + u1) / 2 else -.0016), CY + (y - CY) * (1 + .0016 / hw)) for u, y in pts], -.001, .0012, .0006)
+            F_.plate('ZX_island', SATIN, pts, -.001, .0020, .0010); F_.o += F_.n * .002
+        up_.decal('strip', .1455, CY, .0012, .276, .0214)
+        island(up_, .018, .126, .124); island(dk, .243, .482, .110)
+        for sg, first in ((1, 0), (-1, 2)):   # two toggles on each side of the start button
+            ys = [CY + sg * .098, CY + sg * .057] if sg > 0 else [CY - .057, CY - .098]
+            for i, y in enumerate(ys): up_.toggle(.082, y, 't%d' % (first + i), first + i != 3)
+            for y in (ys[0] + .0195, (ys[0] + ys[1]) / 2, ys[1] - .0195):   # guard hoops
+                for du in (-.014, .014): up_.cyl('ZX_toggle_guard', GUN, .082 + du, y, .013, .0018, .026, 12)
+                prim('cylinder', 'ZX_toggle_guard', GUN, loc=up_.at(.082, y, .026), rot=(0, math.pi / 2 - up_.a, 0), vertices=12, radius=.0018, depth=.030)
+        up_.start(.066, CY)
+        dk.shifter(.418, CY)
+        for k, u, y in (('roof', .441, .079), ('door', .395, .079), ('light', .441, -.079), ('exhaust', .395, -.079)): dk.key(k, u, CY + y, .0185, .0235)
+        for c, y in (('mode', .064), ('temp', 0), ('vol', -.064)): dk.knob(c, .300, CY + y)
+        for y in (.052, -.052):   # two cup holders
+            dk.cyl('ZX_cup_ring', GUN, .195, y, .002, .040, .005, 48); dk.cyl('ZX_cup', GAP, .195, y, .0036, .035, .003, 48, smooth_on=False); dk.cyl('ZX_cup_glow', AMBIENT, .195, y, .0048, .027, .0008, 48, smooth_on=False); dk.cyl('ZX_cup_floor', GAP, .195, y, .0054, .0258, .0008, 48, smooth_on=False)
+        dk.box('ZX_bridge_pad', PAD, .065, 0, .004, .056, .118, .009, .006)
+        for d in (-1, 1): dk.box('ZX_bridge_pad_stitch', ACCENT, .065, d * .106, .0133, .050, .0008, .0004)
+        rail = [dk.at(.21, -.140, -.01), dk.at(.24, -.148, .030), dk.at(.36, -.156, .040), dk.at(.47, -.159, .040), up_.at(.03, -.159, .030), up_.at(.05, -.159, 0)]
+        side_line('ZX_grab_rail', GUN, rail, .0065)
+        sail = [dk.at(.215, 0, -.006), dk.at(.245, 0, .026), dk.at(.36, 0, .037), dk.at(.47, 0, .037), up_.at(.03, 0, .027), up_.at(.05, 0, -.004), up_.at(0, 0, -.008)]
+        bevel_mod(prism('ZX_console_sail', [(p.x, p.z) for p in sail], 'y', -.1545, -.1475, CARBON), .002)   # closes the driver's cockpit off
+        for p in rail[1:-1]: prim('uv_sphere', 'ZX_grab_rail', GUN, loc=p, segments=16, ring_count=8, radius=.0066)
+        armrest(.592)
+        for sg, i in ((1, 1), (-1, 2)):
+            side_line('ZX_console_glow', AMBIENT, [(s_[0], sg * (s_[i] + .001), s_[3] - .030) for s_ in st[:-1]])
+            side_line('ZX_console_glow', AMBIENT, [(s_[0], sg * (s_[i] + .001), .300) for s_ in st[1:-1]])
+        for sg, a_, b_ in ((1, .146, .150), (-1, .161, .173)):   # knee pads
+            pd_ = prim('cube', 'ZX_knee_pad', LEATHER, loc=(.37, sg * (a_ + b_) / 2, .47), rot=(0, -.07, sg * math.atan((b_ - a_) / .17)), scale=(.105, .010, .085), bevel=.009)
+    else:                   # ---- C2: one flowing slope, dark glass panel, lit keys, knobs in a row beside the levers
+        st = [(-.055, .136, .136, .560), (.15, .136, .136, .613), (.26, .158, .175, .641), (.42, .165, .215, .683), (.575, .165, .215, .728), (.625, .165, .215, .728)]
+        console_body(st, LEATHER, .022)
+        dk = Face((-.055, .560), (.575, .728))
+        out = [(.118, .100), (.130, .112), (.215, .114), (.33, .138), (.630, .143), (.642, .131), (.642, -.181), (.630, -.193), (.40, -.183), (.215, -.114), (.130, -.112), (.118, -.100)]
+        dk.plate('ZX_console_frame', GUN, [(u + (.004 if u > .4 else -.004), y * 1.035) for u, y in out], -.002, .002)
+        dk.plate('ZX_console_glass', BLACK, out, .000, .004); dk.o += dk.n * .004
+        dk.decal('strip', .612, -.025, .0006, .300, .0375)
+        for i, k in enumerate(('light', 'hazard', 'trac', 'launch', 'lock', 'fan')): dk.key(k, .562, .110 - i * .054, .0155, .0215)
+        dk.start(.480, -.128, False); dk.levers(.462, .030, 1.08)
+        for c, u in (('mode', .408), ('temp', .345), ('vol', .282)): dk.knob(c, u, -.110 + (.408 - u) * .30)
+        for i, k in enumerate(('roof', 'door', 'exhaust', 'damper', 'lift', 'wing')): dk.key(k, .365 - i // 3 * .042, .092 - i % 3 * .050, .0165, .0215)
+        side_line('ZX_console_glow', AMBIENT, [dk.at(.255, .108, .001), dk.at(.255, -.066, .001)], .0009)
+        dk.box('ZX_phone_glow', AMBIENT, .185, 0, .0004, .046, .084, .0006); dk.box('ZX_phone_pad', ALCANTARA, .185, 0, .001, .044, .082, .0012, .001)
+        armrest(.580)
+        for sg, i in ((1, 1), (-1, 2)):
+            side_line('ZX_console_glow', AMBIENT, [(s_[0], sg * (s_[i] + .001), s_[3] - .062) for s_ in st[:-1]])
+            side_line('ZX_console_stitch', ACCENT, [(s_[0], sg * (s_[i] + .0006), s_[3] - .040) for s_ in st[:-1]], .0008)
+            for x0, w in ((.36, .10),):   # open storage pocket low on each side
+                y_ = .165 if sg > 0 else .200
+                prim('cube', 'ZX_side_pocket', GAP, loc=(x0, sg * (y_ - .004 if sg > 0 else y_ - .002), .41), rot=(0, -.2, 0 if sg > 0 else -.21), scale=(w, .008, .055), bevel=.006)
+
+# ------------------------------------------------------------------ footwells and rear-view mirror (2026-12-22)
+def footwells():
+    RUB = principled('ZX_rubber', '17181a', .85); ALU = principled('ZX_pedal_alu', 'a4a7ab', .42, .35)
+    FL = .272                                            # carpet surface
+    for s, yc in ((1, .475), (-1, -.485)):
+        x0, x1, w = .19, .80, .275
+        c = .05; pts = [(x0, -w + c), (x0 + c, -w), (x1 - c, -w), (x1, -w + c), (x1, w - c), (x1 - c, w), (x0 + c, w), (x0, w - c)]
+        bevel_mod(prism('ZX_mat_edge', [(x, yc + y) for x, y in pts], 'z', FL, FL + .006, ACCENT), .002)
+        k = .985; mx = (x0 + x1) / 2
+        bevel_mod(prism('ZX_mat', [(mx + (x - mx) * k, yc + y * k * .99) for x, y in pts], 'z', FL, FL + .010, ALCANTARA), .003)
+        for i in range(5): prim('cube', 'ZX_mat_seam', SATIN, loc=(.27 + i * .055, yc, FL + .0104), scale=(.0008, w * .86, .0006))
+        # sloped footboard at the front, with grip ribs
+        slope = Vector((.17, 0, .15)); a_ = math.atan2(.15, .17); mid = Vector((.885, yc, FL + .085))
+        prim('cube', 'ZX_footboard', CARPET, loc=mid, rot=(0, -a_, 0), scale=(slope.length / 2 + .01, w + .02, .006), bevel=.003)
+        n_ = Vector((-math.sin(a_), 0, math.cos(a_))); f_ = slope.normalized()
+        if s < 0:                                        # passenger foot rest plate
+            prim('cube', 'ZX_foot_plate', ALU, loc=mid + n_ * .009, rot=(0, -a_, 0), scale=(.075, .16, .003), bevel=.002)
+            for i in range(5): prim('cube', 'ZX_foot_rib', RUB, loc=mid + n_ * .0125 + f_ * (-.052 + i * .026), rot=(0, -a_, 0), scale=(.005, .145, .0022), bevel=.001)
+    # driver: heel plate, floor-hinged accelerator, hanging brake, dead-pedal
+    prim('cube', 'ZX_heel_plate', ALU, loc=(.655, .345, FL + .0115), scale=(.075, .095, .0018), bevel=.001)
+    for i in range(6): prim('cube', 'ZX_heel_rib', RUB, loc=(.600 + i * .022, .345, FL + .0138), scale=(.004, .085, .0012))
+    def pedal(name, y, z, hw, hh, lean, x=.80):
+        f_ = Vector((math.sin(lean), 0, math.cos(lean))); n_ = Vector((-math.cos(lean), 0, math.sin(lean))); c_ = Vector((x, y, z)); rot = (0, lean, 0)
+        prim('cube', name, ALU, loc=c_, rot=rot, scale=(.004, hw, hh), bevel=.003)
+        rows, cols = max(2, round(hh / .016)), max(2, round(hw / .013))
+        for i in range(rows):
+            for j in range(cols):
+                p = c_ + n_ * .005 + f_ * ((i + .5) / rows * 2 - 1) * hh * .86 + Vector((0, ((j + .5) / cols * 2 - 1) * hw * .84, 0))
+                prim('cylinder', name + '_stud', RUB, loc=p, rot=(0, lean + math.pi / 2, 0), vertices=14, radius=.0052, depth=.005)
+        return c_, f_, n_
+    c_, f_, n_ = pedal('ZX_pedal_go', .285, .375, .027, .080, .50)
+    prim('cube', 'ZX_pedal_go_hinge', SATIN, loc=c_ - f_ * .082, rot=(0, .5, 0), scale=(.008, .026, .008), bevel=.003)
+    c_, f_, n_ = pedal('ZX_pedal_brake', .400, .405, .046, .034, .38)
+    prim('cube', 'ZX_pedal_brake_arm', SATIN, loc=c_ + f_ * .085 - n_ * .012, rot=(0, .20, 0), scale=(.006, .010, .095), bevel=.003)
+    pedal('ZX_pedal_rest', .585, .365, .036, .075, .62, .83)
+    prim('cube', 'ZX_pedal_glow', AMBIENT, loc=(.80, .44, .512), scale=(.0016, .23, .0016))
+    # frameless rear-view mirror on the windscreen header; the game renders the live view on ZX_mirror
+    MC = Vector((.300, 0, 1.075)); yaw_, pit = .30, -.06   # turned to the driver, tipped slightly down
+    R_ = Matrix.Rotation(yaw_, 3, 'Z') @ Matrix.Rotation(pit, 3, 'Y'); eul = R_.to_euler()
+    def outline(w, h, c, n=6):                           # rounded rectangle, counter-clockwise seen from the cabin
+        out = []
+        for sy, sz, a0 in ((1, 1, 0), (-1, 1, 1), (-1, -1, 2), (1, -1, 3)):
+            for i in range(n + 1):
+                a = (a0 + i / n) * math.pi / 2; out.append((sy * (w - c) + c * math.cos(a), sz * (h - c) + c * math.sin(a)))
+        return out
+    shell = loft_x('ZX_mirror_shell', [(x, [(y * k, z * k) for y, z in outline(.120, .034, .016)]) for x, k in ((-.004, .985), (-.001, 1), (.008, .99), (.018, .86), (.024, .60))], [BLACK], sub=0)
+    smooth(shell); shell.location = MC; shell.rotation_euler = eul
+    bm = bmesh.new(); uv = bm.loops.layers.uv.new(); pts = outline(.1150, .0290, .0125)
+    f = bm.faces.new([bm.verts.new(MC + R_ @ Vector((-.0052, y, z))) for y, z in reversed(pts)])
+    for loop, (y, z) in zip(f.loops, reversed(pts)): loop[uv].uv = (.5 - y / .230, .5 + z / .058)
+    bm.normal_update()
+    if f.normal.x > 0: f.normal_flip()
+    bm_to_obj('ZX_mirror_glass', bm, [principled('ZX_mirror', '8f999e', .08, 1.0)])
+    prim('cylinder', 'ZX_mirror_ball', SATIN, loc=MC + Vector((.028, 0, .010)), rot=(0, math.pi / 2, 0), vertices=24, radius=.010, depth=.022)
+    a, b = MC + Vector((.036, 0, .012)), Vector((.335, 0, 1.128)); d = b - a
+    prim('cylinder', 'ZX_mirror_stem', SATIN, loc=(a + b) / 2, rot=d.to_track_quat('Z', 'Y').to_euler(), vertices=20, radius=.007, depth=d.length)
+    prim('cube', 'ZX_mirror_foot', BLACK, loc=b, rot=(0, .34, 0), scale=(.030, .022, .006), bevel=.004)
+footwells()
 
 # ------------------------------------------------------------------ studio
 def studio():
@@ -1174,8 +1687,27 @@ def open_doors(deg):
     for tag, s in (('L', 1), ('R', -1)):
         doors[tag].rotation_euler = (math.radians(-s * 9 * deg / 80), math.radians(deg), 0)
 
+# apply bevels and scales, and keep edges above 40 degrees crisp
+for ob in [o for o in col.objects if o.type == 'MESH']:
+    if ob.modifiers: bake(ob)
+    if any(abs(k - 1) > 1e-6 for k in ob.scale):
+        if ob.data.users > 1: ob.data = ob.data.copy()
+        ob.data.transform(Matrix.Diagonal((*ob.scale, 1))); ob.scale = (1, 1, 1)
+    if any(p.use_smooth for p in ob.data.polygons): ob.data.set_sharp_from_angle(angle=math.radians(40))
+# everything that never moves on its own becomes one object: one draw call per material instead of one per part
+import re
+MOVING = re.compile(r'ZX_(body|door_|roof_|tonneau|steering|wheel|rim|tire|caliper|disc|hub|needle_|shift_lever|mirror_glass)')
+static = [o for o in col.objects if o.type == 'MESH' and not MOVING.match(o.name) and o.parent is None and not o.children]
+for o in static:
+    for l_ in o.data.uv_layers[:1]: l_.name = 'UVMap'
+print('STATIC', len(static), sorted({o.name for o in col.objects if o.type == 'MESH'} - {o.name for o in static}))
+join('ZX_static', static)
 # glTF export first (doors closed)
 if 'glb' in SHOTS:
+    # procedural node textures are not exported: give the glb a plain colour (the game draws the weave, zx-materials.js)
+    nt_ = CARBON.node_tree; b_ = nt_.nodes['Principled BSDF']
+    for l_ in list(b_.inputs['Base Color'].links): nt_.links.remove(l_)
+    b_.inputs['Base Color'].default_value = (*srgb('1b1c1e'), 1)
     bpy.ops.export_scene.gltf(filepath=f'{OUT}/ZX.glb', export_apply=True, export_yup=True)
 floor = studio()
 CABIN_LIT = False

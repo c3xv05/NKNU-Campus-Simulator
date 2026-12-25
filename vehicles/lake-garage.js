@@ -3,7 +3,8 @@
 // Inside, a turntable lift lowers you (and your car) 6.2 m while turning 90° to face the hall.
 // Lower level: a modern residence-style car gallery (stone, walnut, LED coves, hologram desk,
 // server racks, robot arm, lake window) with 30 bays. Every limited model is parked here;
-// visitors may drive one randomly chosen limited model, developers may drive them all.
+// visitors may drive one randomly chosen limited model, developers all of them; ownerOnly
+// models (RMP4) are for the owner alone and never the visitors' daily pick.
 import { DRIVE_MODELS, buildVehicleMesh } from './garage-cars.js';
 
 // World layout (metres; X east, Z south). The road reaches the door heading east.
@@ -31,7 +32,7 @@ function textTexture(THREE, w, h, draw) {
   return t;
 }
 
-export function createLakeGarage(THREE, scene, { walkHeight, garageCars, isDeveloper, toast = () => {} }) {
+export function createLakeGarage(THREE, scene, { walkHeight, garageCars, isDeveloper, canUseLimited, toast = () => {} }) {
   const Ys = walkHeight(367.2, -61.4);               // road level at the dead end
   const Yg = Ys - DROP;                               // hall floor
   const outside = new THREE.Group(); outside.name = 'lake-pump-house'; scene.add(outside);
@@ -333,7 +334,7 @@ export function createLakeGarage(THREE, scene, { walkHeight, garageCars, isDevel
   const laser = slab(PASS.x0 + .2, PASS.x1 - .2, 0, .02, -70.07, -70.03, M.red, inside, { shadow: false });
 
   // ======================= cars =======================
-  const limited = DRIVE_MODELS.filter(m => m.limited), regular = DRIVE_MODELS.filter(m => !m.limited);
+  const limited = DRIVE_MODELS.filter(m => m.limited), regular = DRIVE_MODELS.filter(m => !m.limited && !m.bus);   // the school bus waits at its stop and does not fit a car bay
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const bays = [];
   for (let i = 0; i < NORTH_ROW.n; i++) bays.push({ x: NORTH_ROW.x0 + (i + .5) * BAY_W, z: NORTH_ROW.z, yaw: Math.PI, row: 'n', i });
@@ -358,7 +359,7 @@ export function createLakeGarage(THREE, scene, { walkHeight, garageCars, isDevel
     else { const s = pick(regular); park(s, b.x, b.z, b.yaw, pick(s.colors)); }
   }
   const showcase = park(truck, TURNTABLE.x, TURNTABLE.z, 0);
-  const lakeLimited = cars.filter(c => c.spec.limited);
+  const lakeLimited = cars.filter(c => c.spec.limited && !c.spec.ownerOnly);
   const allowed = pick(lakeLimited);
   allowed.label = `${allowed.spec.label}（限定 · 極速 ${allowed.spec.maxKmh} km/h · 今日開放駕駛）`;
   // Highlight the car visitors may drive: a gold floor ring and a floating tag.
@@ -369,7 +370,7 @@ export function createLakeGarage(THREE, scene, { walkHeight, garageCars, isDevel
   });
   const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTex, depthWrite: false })); tag.scale.set(3.2, .8, 1); tag.position.set(allowed.x, Yg + 3.0, allowed.z); inside.add(tag);
 
-  function canDrive(car) { return !car?.secret || isDeveloper() || car === allowed; }
+  function canDrive(car) { return !car?.secret || car === allowed || canUseLimited(car.spec); }
 
   // ======================= access: keypad + hidden clues =======================
   // Developers walk straight in. Visitors need the door code: the school's founding year and

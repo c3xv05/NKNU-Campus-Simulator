@@ -13,21 +13,22 @@ import * as THREE from './vendor/three/build/three.module.js';
 import { createTerrain } from './drive-terrain.js';
 import {registerOffline} from './offline.js';
 registerOffline();   // offline backup: pages opened once keep working without network (sw.js)
-import { createMaterials, createChunkBuilder, disposeGroup, updateSignals, signalPhase, CHUNK_SAMPLES } from './drive-world.js';
+import { createMaterials, createChunkBuilder, disposeGroup, updateSignals, signalPhase, laneOffsets, islandHalf, CHUNK_SAMPLES } from './drive-world.js';
 import { createNetwork, ROUTE_ORDER } from './drive-network.js';
 import { DRIVE_MODELS, buildVehicleMesh } from './vehicles/garage-cars.js';
-import { isDeveloper } from './developer-auth.js';
+import { isDeveloper, canUseLimited } from './developer-auth.js';
 import { CAMPUSES, DRIVE_HANDOFF, DRIVE_PROGRESS, CAMPUS_ARRIVAL, PROGRESS_MAX_AGE, ROUTES, routeAllows, gateSide, toCampus, readFresh, saveTimePref, readTimePref, saveAudioPref, readAudioPref, saveWeatherPref, readWeatherPref } from './campus-link.js';
 import { createScooter, SCOOTER_OUTER_SCALE } from './scooter.js';
 import { createAvatar } from './avatar.js';
-import { MAJOR_KINDS, addCampusLandmarks } from './drive-landmarks.js';
+import { MAJOR_KINDS, addCampusLandmarks, hepingCampus } from './drive-landmarks.js';
 import { createBasemap } from './drive-basemap.js';
 import { createDayNight } from './day-night.js';
 import { createAmbientAudio } from './ambient-audio.js';
 import { createCockpit, driverEyeHeight } from './drive-cockpit.js';
+import { createZxCabin, tickZx, toggleZxRoof } from './vehicles/zx/zx-cabin.js';
 import { mountDriveSettings, mountSteeringWheel } from './drive-controls.js';
 import { mountStats } from './dev-stats.js';
-import { mountAdaptiveQuality } from './adaptive-quality.js';
+import { mountAdaptiveQuality, pixelRatioRange } from './adaptive-quality.js';
 
 const MULTIPLIERS = [1, 2, 5, 10, 20];
 const KMH = 1 / 3.6;
@@ -99,7 +100,7 @@ if (!routeInfo.file) {
 }
 
 setLoadProgress(25, '讀取路線資料…');
-const [routeResList, terrainRes, ixRes, campusRes, basemapRes] = await Promise.all([Promise.all(ROUTE_ORDER.map(id => fetch(ROUTES[id].file))), fetch('./routes/terrain.json'), fetch('./routes/interchanges.json'), fetch('./routes/campuses.json'), fetch('./routes/basemap.json')]);
+const [routeResList, terrainRes, ixRes, campusRes, basemapRes, hepingRes, gateRes, cultureRes] = await Promise.all([Promise.all(ROUTE_ORDER.map(id => fetch(ROUTES[id].file))), fetch('./routes/terrain.json'), fetch('./routes/interchanges.json'), fetch('./routes/campuses.json'), fetch('./routes/basemap.json'), fetch('./campuses/heping/campus.json'), fetch('./routes/yanchao-gate.json'), fetch('./routes/culture-center.json')]);
 if (routeResList.some(r => !r.ok)) {
   $('loadBox')?.classList.add('error');
   setLoadProgress(100, '載入失敗');
@@ -113,7 +114,17 @@ const terrain = terrainRes.ok ? createTerrain(await terrainRes.json()) : null;
 const interchanges = ixRes.ok ? await ixRes.json() : null;   // OSM ramps and mainlines (build-drive-interchanges.py)
 // campuses passed on the way (高科大建工, 樹德科大): OSM building footprints (fetch-drive-campuses.py)
 const campuses = campusRes.ok ? (await campusRes.json()).campuses : [];
-for (const d of routeDataList) addCampusLandmarks(d, campuses);
+// the Heping campus at the end of every route: the data of heping.html, level at its gate
+if (hepingRes.ok) {
+  const heping = hepingCampus(await hepingRes.json(), CAMPUSES.heping.offset);
+  campuses.push(heping);
+  const S = routeDataList[0].samples;
+  terrain?.flatten(heping.outline, S.groundY[S.groundY.length - 1]);
+}
+const culture = cultureRes.ok ? await cultureRes.json() : null;   // 高雄市文化中心 across from the Heping gate (drive-culture.js)
+const yanchaoGate = gateRes.ok ? await gateRes.json() : null;   // what is seen around the Yanchao gate (drive_gate_link.py)
+if (yanchaoGate?.stream) terrain?.carve(yanchaoGate.stream);   // the valley under the bridge before 深中路
+for (const d of routeDataList) { addCampusLandmarks(d, campuses); d.yanchaoGate = yanchaoGate; d.culture = culture; }
 // base map of the 2D maps: Kaohsiung roads, rail, water, districts (fetch-drive-basemap.py, Overture/OSM)
 const basemap = basemapRes.ok ? createBasemap(await basemapRes.json()) : null;
 const net = createNetwork({ routes: ROUTE_ORDER.map((id, k) => ({ id, data: routeDataList[k], info: ROUTES[id] })), interchanges, terrain, singleRoute: false });
@@ -138,7 +149,7 @@ function setupStart() {
     picker.hidden = !isDeveloper();
     if (picker.hidden) return;
     const list = $('devModels'); list.innerHTML = '';
-    const models = [...(routeInfo.allows.includes('scooter') ? [SCOOTER] : []), ...DRIVE_MODELS];
+    const models = [...(routeInfo.allows.includes('scooter') ? [SCOOTER] : []), ...DRIVE_MODELS.filter(m => !m.limited || canUseLimited(m))];
     for (const m of models) {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'secondary';
       b.textContent = m.label + (m.limited ? '（限定）' : '');
@@ -150,6 +161,8 @@ function setupStart() {
       const a = document.createElement('a');
       a.className = 'button secondary'; a.href = './drive.html?route=' + other; a.textContent = '改測' + ROUTES[other].label; list.append(a);
     }
+    const ov = document.createElement('a');
+    ov.className = 'button secondary'; ov.href = './drive-overview.html'; ov.textContent = '🗺 路線總覽／空中觀察'; list.append(ov);
   };
   refreshDev();
   window.addEventListener('campus-developer-auth', refreshDev);
@@ -159,9 +172,8 @@ function setupStart() {
 // Scene
 // ---------------------------------------------------------------------------------------------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 const perfStats = mountStats(renderer);
-const quality = mountAdaptiveQuality(renderer, { maxRatio: Math.min(devicePixelRatio, 1.5) });
+const quality = mountAdaptiveQuality(renderer, pixelRatioRange(1.5));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 $('scene').append(renderer.domElement);
@@ -174,7 +186,7 @@ scene.add(camera);
 const hemi = new THREE.HemisphereLight(0xeef1ee, 0x6d6a5c, 1.15);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff3e2, 1.5); sun.position.set(-0.4, 1, 0.3); scene.add(sun); scene.add(sun.target);
-const dayNight = createDayNight(THREE, { scene, hemi, sun, camera });
+const dayNight = createDayNight(THREE, { scene, hemi, sun, camera, skyClarity: .7 });
 const savedTime = readTimePref();
 if (savedTime) dayNight.setMode(savedTime.mode, savedTime.hour);
 const audio = createAmbientAudio();
@@ -222,6 +234,8 @@ const chunkCentres = net.roads.map(r => {
   for (let c = 0; c * CHUNK_SAMPLES < r.n - 1; c++) { const i = Math.min(r.n - 1, c * CHUNK_SAMPLES + CHUNK_SAMPLES / 2); list.push([r.x[i], r.z[i]]); }
   return list;
 });
+const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camWant = new THREE.Vector3();
+let camReady = false;
 const chunks = new Map();   // `${road idx}:${chunk}` → group
 const world = { ox: 0, oz: 0 };
 
@@ -250,28 +264,63 @@ const cloudyTint = new THREE.Color(0x8e9699), rainTint = new THREE.Color(0x525c6
 
 function placeChunk(g) { g.position.set(g.userData.ox - world.ox, 0, g.userData.oz - world.oz); g.updateMatrixWorld(true); }
 // Stream only the active main route and its switchable interchange ramps (Plan B: single-route rendering).
+// Every kind of material met on the way is compiled before setting off: a sign or landmark of a new kind
+// used to stop the picture for up to 0.2 s in mid-drive (user 2026-12-25). The samples stay in memory, so
+// the graphics programs are not thrown away when the last sign of a kind goes out of sight.
+let warmed = null;
+function warmMaterials() {
+  if (warmed) return;
+  warmed = new THREE.Group();
+  const tex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); tex.colorSpace = THREE.SRGBColorSpace; tex.needsUpdate = true;
+  const plain = new THREE.BoxGeometry(1, 1, 1), tinted = plain.clone();
+  tinted.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(plain.attributes.position.count * 3).fill(1), 3));
+  const list = Object.values(mats).filter(m => m?.isMaterial);
+  for (const side of [THREE.FrontSide, THREE.DoubleSide]) for (const transparent of [false, true]) list.push(
+    new THREE.MeshBasicMaterial({ map: tex, side, transparent }), new THREE.MeshBasicMaterial({ side, transparent }),
+    new THREE.MeshLambertMaterial({ map: tex, side, transparent }), new THREE.MeshLambertMaterial({ side, transparent }));
+  for (const m of list) {
+    warmed.add(new THREE.Mesh(m.vertexColors ? tinted : plain, m));
+    if (!m.map && !m.vertexColors) warmed.add(new THREE.InstancedMesh(plain, m, 1));
+  }
+  renderer.compile(warmed, camera, scene);
+}
+let building = null;   // the chunk being built: { k, it (its steps), g }
 function updateChunks() {
   const hx = -Math.sin(car.heading) * (car.v < 0 ? -1 : 1), hz = -Math.cos(car.heading) * (car.v < 0 ? -1 : 1);
   const want = new Map();
+  // 空中觀察: every road around the point under the camera, farther the higher it flies
+  const ox = aerial.on ? aerial.x : car.x, oz = aerial.on ? aerial.z : car.z, aerialR = aerialRadius();
   for (const r of net.activeRoadsFor(route, nav, car.s)) chunkCentres[r.idx].forEach(([x, z], c) => {
-    const dx = x - car.x, dz = z - car.z, d = Math.hypot(dx, dz);
-    if (d < (dx * hx + dz * hz > 0 ? 1500 : 700)) want.set(r.idx + ':' + c, [d, r, c]);
+    const dx = x - ox, dz = z - oz, d = Math.hypot(dx, dz);
+    if (d < (aerial.on ? aerialR : dx * hx + dz * hz > 0 ? 1500 : 700)) want.set(r.idx + ':' + c, [d, r, c]);
   });
   for (const [k, g] of chunks) if (!want.has(k)) { scene.remove(g); unbatch(k); disposeGroup(g); chunks.delete(k); }
-  const maxBuild = car.autopilot && car.mult >= 5 ? 5 : 2;
-  let built = 0;
+  // Far chunks are built a few milliseconds per frame, in steps (a chunk built in one go was a frame
+  // dropped on the freeway, user 2026-12-25); one that is already near is finished at once.
+  if (building && !want.has(building.k)) building = null;
+  const t0 = performance.now(), budget = aerial.on ? 24 : car.autopilot && car.mult >= 5 ? 10 : 3.5;
   for (const [k, [d, r, c]] of [...want].sort((a, b) => a[1][0] - b[1][0])) {
     if (chunks.has(k)) continue;
-    if (built >= maxBuild && d > 450) break;
-    const g = builderFor(r)(c); if (!g) continue;
+    const near = d < 450, spent = () => !near && performance.now() - t0 > budget;
+    if (spent()) break;
+    const job = building?.k === k ? building : { k, it: builderFor(r).steps(c), g: null, stage: 0 };
+    if (!near) building = job;
+    if (!job.stage) { let q; do q = job.it.next(); while (!q.done && !spent()); if (!q.done) break; job.g = q.value; job.stage = 1; }
+    if (job === building) building = null;
+    const g = job.g; if (!g) continue;
+    if (job.stage === 1 && spent()) { job.stage = 2; building = job; break; }   // (merging and showing it: next frame)
     if (!r.full) batchStrip(k, g, chunkCentres[r.idx][c]);
     flattenChunk(g);
-    placeChunk(g); if (g.children.length) scene.add(g); chunks.set(k, g); built++;
+    placeChunk(g); if (g.children.length) scene.add(g); chunks.set(k, g);
   }
   flushBatches();
 }
 function rebase(x, z) {
+  const dx = world.ox - Math.round(x), dz = world.oz - Math.round(z);
   world.ox = Math.round(x); world.oz = Math.round(z);
+  // everything that keeps its place in the scene moves along: the camera flew off and back every 800 m
+  camPos.x += dx; camPos.z += dz; camWant.x += dx; camWant.z += dz;
+  for (const t of rampTraffic) { t.mesh.position.x += dx; t.mesh.position.z += dz; }
   for (const g of chunks.values()) placeChunk(g);
   for (const b of batches.values()) placeBatch(b);
 }
@@ -413,16 +462,20 @@ function curveLimit(sFrom, ahead, dir = 1) {
   return v;
 }
 function laneCentres(f, dir = 1) {
-  const n = Math.max(1, Math.round(f.lanes)), out = [], sep = f.sep > 0.6 && f.fast > 0 ? f.sep : 0;
-  for (let k = 0; k < n; k++) out.push(dir * (f.ownA + (k + 0.5) * f.laneW + (sep && k >= f.fast ? sep : 0)));
-  return out;
+  return laneOffsets(f, dir).map(u => dir * u);
 }
 // 快慢車道分隔: the separator island between the fast and slow lanes (|u| range), or null.
 const separator = f => f.sep > 0.6 && f.fast > 0 ? [f.ownA + f.fast * f.laneW, f.ownA + f.fast * f.laneW + f.sep] : null;
 const headingFor = (f, dir) => Math.atan2(-f.tx * dir, -f.tz * dir);
-function topSpeed() { return car.spec.scooter ? SCOOTER_TOP : car.spec.bus ? BUS_TOP : Math.max(car.spec.topSpeed, car.spec.limited ? 130 * KMH : ROUTE_TOP); }
+function topSpeed() { return car.spec.scooter ? SCOOTER_TOP : car.spec.bus ? BUS_TOP : car.spec.roadTop ? car.spec.roadTop : Math.max(car.spec.topSpeed, car.spec.limited ? 130 * KMH : ROUTE_TOP); }
 // Scooters keep to the outermost lane (機慢車道 side) on the autopilot.
-const preferredLane = lanes => car.spec && car.spec.scooter ? lanes.length - 1 : 0;
+// Cars take the inner lane; under 國10 at 仁武 (f.cw, user 2026-12-22) the middle, mixed one, because
+// the lanes inside it serve the ramps and turns.
+const preferredLane = (lanes, f = null) => car.spec && car.spec.scooter ? lanes.length - 1 : f && f.cw ? Math.max(0, lanes.length - 2) : 0;
+// Lane index after the number of lanes changes: at 仁武 lanes open and close on the inner side, and where
+// a ramp joins (f.grow, drive-network.js LANE_MERGES) the freeway's lanes are on the inner side of ours
+// (f.grow 2: our lanes leave a freeway whose lanes stay on the inner side, TWO_LANE_EXITS).
+const shiftLane = (lane, from, to, f) => Math.max(0, Math.min(to - 1, f.cw || (f.grow && to > from) || f.grow === 2 ? lane + to - from : lane));
 
 // ---------------------------------------------------------------------------------------------
 // Traffic signals (urban junctions; the phase is shared by both directions of our road)
@@ -475,58 +528,213 @@ function trafficMesh(rand, scooter = false) {
   g.userData.len = len; g.userData.brake = brake;
   scene.add(g); return g;
 }
+const freewayAt = f => route.full && route.kind[f.i] === 2;
+// A car of the traffic changes lanes: over in about two seconds (t.shift: how far it still is from its lane).
+function trafficLane(t, to, f) {
+  const c = laneOffsets(f, t.dir); if (c[to] === undefined) return;
+  t.shift = (t.shift || 0) + c[effLane(t, c.length)] - c[to]; t.lane = to; t.laneT = 3 + Math.random() * 3;
+}
+// On the freeway: past a slower car by the inner lane, and back to the right once past it.
+function passing(t, k, list, f, nLanes, dt) {
+  t.laneT = (t.laneT ?? Math.random() * 3) - dt;
+  if (t.laneT > 0 || t.scooter || nLanes < 2 || f.exitIn || !freewayAt(f)) return;
+  t.laneT = 0.6;
+  const free = (lane, back, ahead) => !list.some(o => o !== t && !o.gone && effLane(o, nLanes) === lane && (o.s - t.s) * t.dir > -back && (o.s - t.s) * t.dir < ahead)
+    && !(t.dir === car.dir && Math.abs((car.s - t.s) * t.dir - (ahead - back) / 2) < (ahead + back) / 2 && Math.abs(Math.abs(car.u) - Math.abs(laneCentres(f, t.dir)[lane])) < 2.6);
+  if (t.lane === 0) { if (free(1, 14, 38)) trafficLane(t, 1, f); return; }
+  if (t.lane === 1 && list.slice(k + 1).some(o => effLane(o, nLanes) === 1 && (o.s - t.s) * t.dir < 28 && o.want < t.want - 0.05) && free(0, 40, 30)) trafficLane(t, 0, f);
+}
 function spawnTraffic(s, dir) {
   if (s < 10 || s > route.length - 30) return null;
   const f = route.frame(s);
   if (dir < 0 && f.opp < 0.5) return null;
-  const lanes = Math.max(1, Math.round(f.lanes)), scooter = Math.random() < scooterShare();
-  const t = { s, dir, scooter, lane: scooter ? lanes - 1 : Math.floor(Math.random() * lanes), v: f.limit * KMH * 0.85, want: 0.8 + Math.random() * 0.2, mesh: trafficMesh(Math.random(), scooter) };
+  const lanes = laneOffsets(f, dir).length, scooter = Math.random() < scooterShare();
+  // the freeway's inner lane is for passing (user 2026-12-25): few cars, and faster ones
+  const passing = freewayAt(f) && lanes > 1, fast = passing && Math.random() < 0.05;
+  const t = { s, dir, scooter, lanes, lane: scooter ? lanes - 1 : passing ? (fast ? 0 : 1 + Math.floor(Math.random() * (lanes - 1))) : Math.floor(Math.random() * (f.cw ? lanes - 1 : lanes)), v: f.limit * KMH * (fast ? 1 : 0.85), want: fast ? 1.02 + Math.random() * 0.08 : 0.8 + Math.random() * 0.2, mesh: trafficMesh(Math.random(), scooter) };
   traffic.push(t); return t;
 }
-function clearTraffic() { for (const t of traffic) scene.remove(t.mesh); traffic.length = 0; }
+function clearTraffic() { for (const t of traffic) scene.remove(t.mesh); traffic.length = 0; for (const t of rampTraffic) scene.remove(t.mesh); rampTraffic.length = 0; }
 function seedTraffic() {
   clearTraffic();
   for (const dir of [1, -1]) for (let d = -150; d < 1000; d += (dir === car.dir ? 45 : 70) + Math.random() * 70) spawnTraffic(car.s + car.dir * d, dir);
   for (const t of traffic) if (Math.abs(t.s - car.s) < 25 && t.dir === car.dir) t.s += car.dir * 40;
 }
+// The car moves onto another road: the cars around it drive on where they are (they used to vanish and
+// new ones appeared, user 2026-12-25). Those on the new road's lanes become its traffic, the others go
+// on along the road they were on; new cars only join far off.
+function carryTraffic(from, fromDir) {
+  if (from === route || !traffic.length && !rampTraffic.length) { seedTraffic(); return; }
+  const all = [];
+  for (const t of traffic) {
+    const f = from.frame(Math.max(0, Math.min(from.length, t.s))), sp = t.scooter ? from.scooterAt(t.s, t.dir) : null;
+    if (t.gone || t.dir < 0 && f.opp < 0.5) { scene.remove(t.mesh); continue; }
+    const c = laneOffsets(f, t.dir), u = t.dir * (sp ? Math.abs(sp.u) : c[effLane(t, c.length)] + (t.scooter ? (t.side ?? 0.9) : (t.shift || 0)));
+    all.push({ t, road: from, s: t.s, u, dir: t.dir, f });
+  }
+  for (const t of rampTraffic) all.push({ t, road: t.road, s: t.s, u: t.u, dir: t.dir || 1, f: t.road.frame(t.s), ramp: true });
+  traffic.length = 0; rampTraffic.length = 0;
+  for (const o of all) {
+    const { t, f } = o, x = f.x - f.tz * o.u, z = f.z + f.tx * o.u, q = route.project(x, z, car.s, 330), g = route.frame(clampS(q.s));
+    const dir = (f.tx * g.tx + f.tz * g.tz) * o.dir >= 0 ? 1 : -1, c = laneOffsets(g, dir);
+    const k = c.reduce((b, v, i) => Math.abs(v - dir * q.u) < Math.abs(c[b] - dir * q.u) ? i : b, 0);
+    const on = q.s > 5 && q.s < route.length - 5 && Math.abs(g.y - f.y) < 1.2 && Math.abs(f.tx * g.tx + f.tz * g.tz) > 0.9 && !(dir < 0 && g.opp < 0.5)
+      && c.length && Math.abs(c[k] - dir * q.u) < g.laneW * 0.75;
+    if (on) traffic.push({ s: q.s, dir, scooter: !!t.scooter, side: t.side, lanes: c.length, lane: k, shift: t.scooter ? 0 : dir * q.u - c[k], v: t.v, want: t.want || 0.85, mesh: t.mesh });
+    else if (!t.scooter && Math.hypot(x - car.x, z - car.z) < 900 && all.length < 160) rampTraffic.push({ mesh: t.mesh, road: o.road, s: o.s, u: o.u, dir: o.dir, keepU: true, v: t.v, want: t.want, kind: o.ramp ? t.kind : 'through' });
+    else scene.remove(t.mesh);
+  }
+  for (const dir of [1, -1]) for (let d = 320; d < 1000; d += (dir === car.dir ? 45 : 70) + Math.random() * 70) {
+    const s = car.s + car.dir * d; if (!traffic.some(t => t.dir === dir && Math.abs(t.s - s) < 30)) spawnTraffic(s, dir);
+  }
+}
+// Traffic on the 仁武 ramps (user 2026-12-22): a car in the lane that serves an entrance drives up
+// it; cars also come down the exits. Seen while the player is on the surface road (changing roads
+// clears and reseeds the traffic); a car leaves the scene at the ramp's far end.
+const rampTraffic = [];
+let rampSpawnAt = 0;
+function trafficOntoRamp(t, f, dir) {
+  if (!f.cw || t.scooter || t.lane !== 0) return false;
+  const rl = route.rampLaneAt(clampS(t.s), dir);
+  if (!rl || rl.kind !== 'enter' || (rl.s1 - t.s) * dir > 6) return false;
+  const ex = (route.exitRamps || []).find(e => e.dir === dir && e.ramp.strip.ways.includes(rl.way));
+  if (!ex) return false;
+  const g = route.frame(clampS(t.s)), u = laneU(t, g), p = ex.ramp.project(g.x - g.tz * u, g.z + g.tx * u, 0);
+  t.gone = true;
+  rampTraffic.push({ mesh: t.mesh, road: ex.ramp, s: Math.max(0, p.s), u: p.u, v: t.v, kind: 'enter' });
+  return true;
+}
+// Past the solid line of an exit (drive-network.js LANE_EXITS) the lanes belong to two roads: traffic in
+// the lanes of the other road drives on along it.
+function trafficOntoExit(t, sBefore, dir) {
+  if (dir < 0 || t.scooter || !route.laneExits) return;
+  const e = route.laneExits.find(q => sBefore < q.s && t.s >= q.s && t.lane >= q.from && t.lane <= q.to);
+  if (!e) return;
+  const g = route.frame(clampS(sBefore)), u = laneU(t, g), p = e.road.project(t.mesh.position.x + world.ox, t.mesh.position.z + world.oz, null), x = g.x - g.tz * u, z = g.z + g.tx * u, q = Math.hypot(t.mesh.position.x + world.ox - x, t.mesh.position.z + world.oz - z) < 30 ? p : e.road.project(x, z, null);
+  t.gone = true;
+  rampTraffic.push({ mesh: t.mesh, road: e.road, s: Math.max(0, q.s), u: q.u, keepU: true, v: t.v, kind: 'through' });
+}
+// Our road ends its other side here (it is drawn by the freeway's own strip from there on): the cars coming
+// from ahead drive on along that strip instead of vanishing.
+function oncomingLeaves(t, f) {
+  if (t.scooter || !route.full) return;
+  const u = laneU(t, f), x = f.x - f.tz * u, z = f.z + f.tx * u;
+  let best = null;
+  for (const r of net.roads) {
+    if (r === route || r.full) continue;
+    const p = r.project(x, z, null); if (p.s < 0.5 || p.s > r.length - 30) continue;
+    const g = r.frame(p.s), off = Math.max(0, g.ownA - p.u, p.u - g.ownB);
+    if (Math.abs(g.y - f.y) > 1 || g.tx * f.tx + g.tz * f.tz > -0.9 || off > 1.5 || Math.hypot(g.x - g.tz * p.u - x, g.z + g.tx * p.u - z) > 0.5) continue;
+    if (!best || off < best.off) best = { r, p, g, off };
+  }
+  if (!best) return;
+  const { r, p, g } = best;
+  t.gone = true;
+  rampTraffic.push({ mesh: t.mesh, road: r, s: p.s, u: p.u, uTo: Math.max(g.ownA + 1.5, Math.min(g.ownB - 1.5, p.u)), keepU: true, v: t.v, kind: 'through' });
+}
+// The car driven by hand (or its autopilot) in a lane that has become the ramp's goes on
+// along the ramp; in a freeway lane beside our own ramp (uMax) it goes on along the freeway.
+function exitLaneTransfer(sBefore) {
+  if (!route.full || !route.laneExits || car.dir < 0 || car.v <= 0) return false;
+  const e = route.laneExits.find(q => sBefore < q.s && car.s >= q.s && (car.u > (q.uMin ?? Infinity) || car.u < (q.uMax ?? -Infinity)) && usable(q.road));
+  if (!e) return false;
+  const p = e.road.project(car.x, car.z, null);
+  setRoad(e.road, p.s, p.u, 1);
+  return true;
+}
+function stepRampTraffic(dt) {
+  const exits = route.full && route.rampLanes.length ? route.attachedRamps.filter(r => route.rampLanes.some(l => l.kind === 'exit' && r.strip.ways.includes(l.way))) : [];
+  if (exits.length && car.simTime > rampSpawnAt) {
+    rampSpawnAt = car.simTime + 9 + Math.random() * 10;
+    const r = exits[Math.floor(Math.random() * exits.length)], sPre = (r.pre || 0) * r.step, s0 = sPre + (r.length - sPre) * 0.4;   // below the deck, out of the mainline
+    if (rampTraffic.length < 6 && Math.hypot(r.x[r.indexAt(s0)] - car.x, r.z[r.indexAt(s0)] - car.z) < 900 && !rampTraffic.some(t => t.road === r && t.s < s0 + 25)) {
+      rampTraffic.push({ mesh: trafficMesh(0.1 + Math.random() * 0.9), road: r, s: s0, u: 0, v: 11, kind: 'exit' });
+    }
+  }
+  for (let k = rampTraffic.length - 1; k >= 0; k--) {
+    const t = rampTraffic[k], r = t.road;
+    let v = t.kind === 'through' ? r.frame(t.s).limit * KMH * 0.85 : 14;
+    const dir = t.dir || 1; for (const o of rampTraffic) if (o !== t && o.road === r && (o.dir || 1) === dir && Math.abs(o.u - t.u) < 1.8 && (o.s - t.s) * dir > 0 && (o.s - t.s) * dir < 14) v = Math.min(v, o.v * 0.8);
+    t.v = Math.max(0, t.v + Math.max(-7, Math.min(2.5, v - t.v)) * Math.min(1, dt));
+    t.s += dir * t.v * dt; if (!t.keepU) t.u *= Math.max(0, 1 - dt * 0.8);
+    if (t.uTo !== undefined) t.u += Math.sign(t.uTo - t.u) * Math.min(Math.abs(t.uTo - t.u), 1.2 * dt);
+    if (t.kind === 'through' && (t.s < 2 || Math.hypot(t.mesh.position.x + world.ox - car.x, t.mesh.position.z + world.oz - car.z) > 1100)) { rampTraffic.splice(k, 1); scene.remove(t.mesh); continue; }
+    if (t.s >= r.length - 2) {
+      rampTraffic.splice(k, 1);
+      // an exit's end lies in the inner lane of the surface road: go on there as ordinary traffic
+      const rl = t.kind === 'exit' && route.full ? route.rampLanes.find(l => r.strip.ways.includes(l.way)) : null;
+      if (rl) {
+        const p = route.project(t.mesh.position.x + world.ox, t.mesh.position.z + world.oz, null), n = laneOffsets(route.frame(clampS(p.s)), rl.dir).length;
+        traffic.push({ s: p.s, dir: rl.dir, scooter: false, lanes: n, lane: 0, v: t.v, want: 0.85, mesh: t.mesh });
+      } else scene.remove(t.mesh);
+      continue;
+    }
+    const f = r.frame(t.s);
+    t.mesh.position.set(f.x - f.tz * t.u - world.ox, f.y + 0.03, f.z + f.tx * t.u - world.oz);
+    t.mesh.rotation.order = 'YXZ'; t.mesh.rotation.set(Math.atan(f.grade) * dir, headingFor(f, dir), 0);
+    t.mesh.visible = true;
+    if (t.mesh.userData.brake) t.mesh.userData.brake.material = tBrakeDim;
+  }
+}
 const effLane = (t, lanesCount) => t.scooter ? lanesCount - 1 : Math.min(t.lane, lanesCount - 1);
 function laneU(t, f) {
   const sp = t.scooter ? route.scooterAt(t.s, t.dir) : null;
   if (sp) return sp.u;                          // 機車專用道 (signed in the route frame)
-  const lanes = laneCentres(f), k = effLane(t, lanes.length);
-  const u = lanes[k] + (t.scooter ? (t.side ?? 0.9) : 0);
+  const lanes = laneOffsets(f, t.dir), k = effLane(t, lanes.length);
+  const u = lanes[k] + (t.scooter ? (t.side ?? 0.9) : (t.shift || 0));
   return t.dir > 0 ? u : -u;
+}
+// The lanes of the road change where a car of the traffic drives: its lane is renumbered, and it eases over
+// from where it was (t.uAt), never in one hop. Returns the number of lanes.
+function relane(t, f) {
+  const dir = t.dir, nLanes = laneOffsets(f, dir).length;
+  if (nLanes === t.lanes) return nLanes;
+  // where a lane opens on the inner side, some of the cars beside it take it (the ramp or the turn)
+  if (!(f.cw && nLanes > t.lanes && t.lane === 0 && !t.scooter && Math.random() < 0.45)) t.lane = shiftLane(t.lane, t.lanes, nLanes, f);
+  if (f.exitIn && dir > 0 && nLanes > t.lanes && t.lane === t.lanes - 1 && !t.scooter && Math.random() < 0.6) t.lane = nLanes - 1;   // into the exit lane that opens
+  t.lanes = nLanes;
+  if (t.uAt !== undefined && !t.scooter) { t.shift = 0; const hop = t.uAt - Math.abs(laneU(t, f)); if (Math.abs(hop) < 6) t.shift = hop; }
+  return nLanes;
 }
 function stepTraffic(dt) {
   for (const dir of [1, -1]) {
     const list = traffic.filter(t => t.dir === dir).sort((a, b) => (a.s - b.s) * dir);
     for (let k = 0; k < list.length; k++) {
       const t = list[k], half = t.mesh.userData.len / 2, f = route.frame(clampS(t.s));
+      if (t.gone) continue;
       if (dir < 0 && f.opp < 0.5) { t.s -= t.v * dt; continue; }
-      const nLanes = Math.max(1, Math.round(f.lanes)), myLane = effLane(t, nLanes);
+      const nLanes = relane(t, f);
+      if (t.shift) t.shift -= Math.sign(t.shift) * Math.min(Math.abs(t.shift), 1.9 * dt);
+      passing(t, k, list, f, nLanes, dt);
+      if (trafficOntoRamp(t, f, dir)) continue;
       let v = f.limit * KMH * t.want;
       v = Math.min(v, curveLimit(t.s, 40, dir));
       const front = t.s + dir * half, lim = signalLimit(front, t.v, dir);
       v = Math.min(v, lim);
-      const lead = list.slice(k + 1).find(o => effLane(o, Math.max(1, Math.round(route.frame(clampS(o.s)).lanes))) === myLane);
+      const lead = list.slice(k + 1).find(o => !o.gone && Math.abs(laneU(o, route.frame(clampS(o.s))) - laneU(t, f)) < 1.7);
       const gapLead = lead ? (lead.s - t.s) * dir : Infinity;
-      if (gapLead < 30) v = Math.min(v, lead.v * (gapLead < 12 ? 0.7 : 1));
+      if (lead && gapLead < 90) v = Math.min(v, lead.v * (gapLead < 12 ? 0.85 : 1) + Math.sqrt(2 * 2.5 * Math.max(0, gapLead - 14)));
       // the player in this lane: follow it, or stop for it when it comes the wrong way
       const du = Math.abs(car.u - laneU(t, f)), gapCar = (car.s - t.s) * dir;
       if (du < 2 && gapCar > 0 && gapCar < 40) v = car.dir === dir ? Math.min(v, Math.abs(car.v)) : 0;
-      const prevV = t.v;
+      const prevV = t.v, sPrev = t.s;
       t.v += Math.max(-6, Math.min(2.5, v - t.v)) * Math.min(1, dt);
       t.v = Math.max(0, t.v);
       t.s += dir * t.v * dt;
       if (lim < 0.5) { const j = nextSignal(front, dir); if (j && (t.s + dir * half - stopLine(j, dir)) * dir > 0) { t.s = stopLine(j, dir) - dir * half; t.v = 0; } }
-      if (lead) { const need = (lead.mesh.userData.len + t.mesh.userData.len) / 2 + 1.5; if ((lead.s - t.s) * dir < need) { t.s = lead.s - dir * need; t.v = Math.min(t.v, lead.v); } }
+      if (lead) { const need = (lead.mesh.userData.len + t.mesh.userData.len) / 2 + 1.5; const over = need - (lead.s - t.s) * dir; if (over > 0) { t.s -= dir * Math.min(over, (over > 6 ? 40 : 4) * dt + Math.max(0, t.v - lead.v) * dt); t.v = Math.min(t.v, Math.max(lead.v, t.v - 9 * dt)); } }
       const needCar = (car.spec.len + t.mesh.userData.len) / 2 + 1.5;
-      if (du < 2 && (car.s - t.s) * dir < needCar && (car.s - t.s) * dir > -needCar * 0.5) { t.s = car.s - dir * needCar; t.v = Math.min(t.v, Math.abs(car.v)); }
+      if (du < 2 && (car.s - t.s) * dir < needCar && (car.s - t.s) * dir > -needCar * 0.5) { t.s -= dir * Math.min(needCar - (car.s - t.s) * dir, 6 * dt + Math.max(0, t.v - Math.abs(car.v) * (car.dir === dir ? 1 : 0)) * dt); t.v = Math.min(t.v, Math.max(car.dir === dir ? Math.abs(car.v) : 0, t.v - 9 * dt)); }
+      t.uAt = Math.abs(laneU(t, f));
+      trafficOntoExit(t, sPrev, dir);
+      if (!t.gone) { const g = route.frame(clampS(t.s)); if (dir > 0 || g.opp >= 0.5) { relane(t, g); t.uAt = Math.abs(laneU(t, g)); } else if (f.opp >= 0.5) oncomingLeaves(t, f); }
       if (t.mesh.userData.brake) t.mesh.userData.brake.material = (t.v < prevV - 0.05 || (t.v < 0.3 && lim < 1)) ? tBrakeBright : tBrakeDim;
     }
   }
+  stepRampTraffic(dt);
   for (let k = traffic.length - 1; k >= 0; k--) {
     const t = traffic[k], d = (t.s - car.s) * car.dir;
+    if (t.gone) { traffic.splice(k, 1); spawnTraffic(car.s + t.dir * (t.dir === car.dir ? 950 : -950), t.dir); continue; }
     if (d < -220 || d > 1150 || t.s < 5 || t.s > route.length - 25) {
       scene.remove(t.mesh); traffic.splice(k, 1);
       const sNew = t.dir !== car.dir || d < 0 ? car.s + car.dir * (950 + Math.random() * 150) : car.s - car.dir * 200;
@@ -580,13 +788,13 @@ function updateCrossTraffic(simDt) {
     if ((!greenForCross || playerInBox) && cc.d > stopD && cc.d < -13.0 && prevV < 1.5) { cc.d = stopD; cc.v = 0; }
     if (cc.d > 58) { cc.d = -58; cc.v = greenForCross ? cc.maxV * 0.7 : 4; }
     const leg = j.legsGeo[0], jy = route.y[j.i];
-    const [cx, cz] = [route.x[j.i], route.z[j.i]];
+    const [cx, cz] = leg.x0 !== undefined ? [leg.x0, leg.z0] : [route.x[j.i], route.z[j.i]];
     const lat = 2.0 * side;
     const px = cx + leg.dx * cc.d * side - leg.dz * lat;
     const pz = cz + leg.dz * cc.d * side + leg.dx * lat;
     const yaw = Math.atan2(-leg.dx * side, -leg.dz * side);
     cc.mesh.visible = true;
-    cc.mesh.position.set(px - world.ox, jy + 0.03, pz - world.oz);
+    cc.mesh.position.set(px - world.ox, (leg.x0 !== undefined && Math.abs(cc.d) > 12 && route.legHeight ? route.legHeight(j, leg, cc.d * side) : jy) + 0.03, pz - world.oz);
     cc.mesh.rotation.set(0, yaw, 0);
     if (cc.mesh.userData.brake) cc.mesh.userData.brake.material = (cc.v < prevV - 0.04 || (cc.v < 0.3 && !greenForCross)) ? tBrakeBright : tBrakeDim;
   }
@@ -623,6 +831,7 @@ function start(h, developerTest = false) {
   started = true;
   car.spec = built.spec; car.mesh = built.mesh; car.color = h.color; car.lean = 0; scene.add(car.mesh);
   buildCockpit();
+  if ($('roofButton')) $('roofButton').hidden = !car.spec.ownCockpit;
   car.developerTest = developerTest;
   car.passenger = !!(h.passenger || params.get('passenger') === '1');
   car.from = h.from === 'heping' ? 'heping' : 'yanchao';
@@ -642,9 +851,10 @@ function start(h, developerTest = false) {
     if (MULTIPLIERS.includes(h.mult)) car.mult = h.mult;
   }
   if (car.passenger) car.view = 'window';
-  car.lane = preferredLane(laneCentres(route.frame(clampS(car.s)), car.dir));
+  car.lane = preferredLane(laneCentres(route.frame(clampS(car.s)), car.dir), route.frame(clampS(car.s)));
   rebase(car.x, car.z);
   updateChunks(); updateChunks();
+  warmMaterials();
   seedTraffic();
   $('start').hidden = true; $('hud').hidden = false; $('minimapBox').hidden = false;
   $('hint').hidden = car.passenger || matchMedia('(pointer:coarse)').matches;
@@ -669,7 +879,7 @@ function start(h, developerTest = false) {
 // or an interchange strip to its end and then the road it joins.
 // ---------------------------------------------------------------------------------------------
 const vehicleKind = () => car.spec.scooter ? 'scooter' : car.spec.id === 'school-bus' ? 'bus' : 'car';
-const usable = r => r.allows.includes(vehicleKind());
+const usable = r => !r.bgOnly && r.allows.includes(vehicleKind());
 const navDir = () => route.full ? car.dir : (car.navDir || 1);
 // Follow route r: HUD, minimap, destination and gates; the address bar names it so a reload resumes it.
 function setNav(r) {
@@ -681,6 +891,7 @@ function setNav(r) {
 // Put the car on road r at (s, u) travelling dir (+1 = along r).
 function setRoad(r, s, u, dir, quiet = false) {
   if (route.full) car.navDir = car.dir;
+  const from = route, fromDir = car.dir;
   const changedNav = r.full && r !== nav;
   route = r; data = r.data;
   if (r.full) setNav(r);
@@ -688,7 +899,7 @@ function setRoad(r, s, u, dir, quiet = false) {
   const lanes = laneCentres(route.frame(clampS(s)), dir);
   car.lane = lanes.reduce((best, uu, k) => Math.abs(uu - u) < Math.abs(lanes[best] - u) ? k : best, 0);
   lastSign = -1; signToastAt = now() + 1500;   // no toast for the signs already passed on the new route
-  seedTraffic();
+  carryTraffic(from, fromDir);
   if (r.full && dir < 0) { preferNatural(); if (route !== r) return; }
   if (quiet) return;
   if (changedNav) toast(`改走${routeInfo.short} · 前往${CAMPUSES[destFor(dir)].label}`, 2400);
@@ -724,8 +935,13 @@ function findTransfer(x, z, y, off, fi, margin = off ? -0.8 : 1.5, side = 0) {
   for (const c of net.roadsAt(x, z, y, { margin, exclude: route, dy: 1.5, allow })) {
     // a ramp drawn by our road here is still taken (that is how it leaves); a twin route is not
     // (two routes both drawn here by a third one are twins too, e.g. every route at the Yanchao gate)
-    if (off && ((c.road.full && (c.road.shadowBy[c.f.i] === route.idx || (route.shadowBy[fi] >= 0 && c.road.shadowBy[c.f.i] === route.shadowBy[fi]))) || route.shadowBy[fi] === c.road.idx)) continue;
+    if (off && ((c.road.full && (c.road.shadowBy[c.f.i] === route.idx || (route.shadowBy[fi] >= 0 && c.road.shadowBy[c.f.i] === route.shadowBy[fi]))) || (route.shadowBy[fi] === c.road.idx && (route.full || car.s < route.length * 0.5)))) continue;   // (a strip's far half does run on into the route drawing it: 仁武 exit onto 澄觀路)
     if (!off && c.road.idx !== route.shadowBy[fi]) continue;
+    // never over an edge onto a hidden OSM twin of a route's own carriageway (a mainline strip the route draws)
+    if (off && !c.road.full && c.road.strip.kind === 'mainline' && car.s < route.length - 0.5) {
+      const by = net.roads[c.road.shadowBy[c.f.i]];
+      if (by && by.full && usable(by) && (!route.full || by === route || route.shadowBy[fi] === by.idx)) continue;
+    }
     // on a ramp's first half (still beside the road it leaves) back onto that road only by holding the wheel
     if (off && !route.full && c.road.full && car.s < route.length * 0.5 && car.dir * (Math.sign(car.v) || 1) > 0
       && !(car.steerSide && now() - (car.steerSince || 0) >= RAMP_HOLD_MS)) continue;
@@ -751,7 +967,9 @@ function findTransfer(x, z, y, off, fi, margin = off ? -0.8 : 1.5, side = 0) {
   // (a route whose stretch here is drawn by another one comes after the one drawing it)
   const rank = o => (o.road.full ? (o.dir > 0 ? 0 : 2) : 1) * 1000 + (o.road.shadow[o.f.i] ? 500 : 0) + o.road.idx;
   options.sort((a, b) => rank(a) - rank(b));
-  if (!options.length && blocked && off && car.spec.scooter && now() - (car.noScooterAt || 0) > 3500) {
+  if (!options.length && blocked && off && blocked.road.bgOnly && now() - (car.noScooterAt || 0) > 3000) {
+    toast('⛔ 非兩校區通行路線（往大社／旗山，前方空氣牆阻擋）', 2400); car.noScooterAt = now();
+  } else if (!options.length && blocked && off && car.spec.scooter && now() - (car.noScooterAt || 0) > 3500) {
     toast('⛔ 機車不得行駛國道及交流道匝道', 2600); car.noScooterAt = now(); car.noScooterWarns++;
   }
   return options[0] || null;
@@ -761,11 +979,28 @@ function findTransfer(x, z, y, off, fi, margin = off ? -0.8 : 1.5, side = 0) {
 // toward the ramp's side for a moment while the car is on the ramp's lane (user 2026-12-14: a
 // lane-change tap, either way, pulled the car onto the freeway); a car keeping or changing lanes
 // drives on past it.
+// At 仁武 the inner lane is the ramp's own lane (route.rampLanes): a car that stays in it drives up
+// the ramp without steering (user 2026-12-22); the hold rule stays for every other lane.
 const RAMP_HOLD_MS = 600;
+// The entrance whose lane the car is settled in (0.6 s, so crossing it does not count), or null.
+function watchRampLane() {
+  const rl = route.full && car.v > 0 && car.u * car.dir > 0 && !car.spec.scooter ? route.rampLanes.find(r => r.kind === 'enter' && r.dir === car.dir
+    && (car.s - r.s0) * r.dir >= 0 && (car.s - r.s1) * r.dir <= 15) : null;   // (a little past its end: the ramp starts there)
+  let inLane = false;
+  if (rl) {
+    const f = route.frame(clampS(car.s)), g = route.frame(rl.s1 - rl.dir * 4), through = laneOffsets(g, rl.dir).length - 1;   // lanes that pass the ramp
+    inLane = Math.abs(car.u) < (rl.dir > 0 ? f.ownB : f.oppB) - through * f.laneW;
+  }
+  if (!inLane) { car.rampLane = null; return; }
+  if (car.rampLane !== rl) { car.rampLane = rl; car.rampLaneSince = now(); }
+  if ((rl.s1 - car.s) * rl.dir < 250 && car.rampLaneTold !== rl) { car.rampLaneTold = rl; toast('內側車道直接上國道10號，續走平面道路請往右換車道', 3200); }
+}
 function rampAhead(x, z, p, f, steer = 0) {
   if (!route.full || car.v <= 0) return null;
   const nearEx = nearbyExitRamp(route, p.s, car.dir);
-  if (!nearEx || !steer || car.steerSide !== nearEx.side || now() - (car.steerSince || 0) < RAMP_HOLD_MS) return null;
+  if (!nearEx) return null;
+  const inLane = !!car.rampLane && now() - car.rampLaneSince >= RAMP_HOLD_MS && car.steerSide !== -nearEx.side && nearEx.ramp.strip.ways.includes(car.rampLane.way);
+  if (!inLane && (!steer || car.steerSide !== nearEx.side || now() - (car.steerSince || 0) < RAMP_HOLD_MS)) return null;
   const sg = Math.sign(car.v) || 1, fx = -Math.sin(car.heading) * sg, fz = -Math.cos(car.heading) * sg;
   const y = route.heightAt(clampS(car.s), car.u);
   for (const c of net.roadsAt(x, z, y, { margin: -1.2, exclude: route, dy: 0.8, allow: activeTransferSet() })) {
@@ -774,6 +1009,34 @@ function rampAhead(x, z, p, f, steer = 0) {
     if (Math.abs(c.u) < 3.0) return { ...c, dir: 1 };
   }
   return null;
+}
+// On a freeway, a car past the outer edge line and on the lane of a ramp that leaves there is on the ramp:
+// from then on it follows the ramp, however briefly the wheel was turned (user 2026-12-25: 車身明明在匝道
+// 上，卻被強制回主幹道 — lane keeping pulled it back into the freeway's outer lane). Back over the dashes
+// of a deceleration lane it is on the freeway again.
+const EDGE = 0.35;
+function edgeTransfer() {
+  if (car.v < 2 || car.dir < 0 || !['car', 'bus'].includes(vehicleKind())) return false;
+  const s = clampS(car.s), f = route.frame(s), y = route.heightAt(s, car.u);
+  if (!route.full) {
+    const d = route.decelSpan;
+    if (!d || car.u > f.ownA - EDGE || car.s > route.length * 0.5) return false;
+    for (const c of net.roadsAt(car.x, car.z, y, { exclude: route, dy: 0.8 })) {
+      if (!c.road.full || c.s > d.sSolid || !usable(c.road) || c.f.tx * f.tx + c.f.tz * f.tz < 0.9 || c.u > c.f.ownB - EDGE || c.u < c.f.ownA) continue;
+      setRoad(c.road, c.s, c.u, 1, true); return true;
+    }
+    return false;
+  }
+  if (route.kind[f.i] !== 2 || car.u < f.ownB + EDGE) return false;
+  for (const c of net.roadsAt(car.x, car.z, y, { exclude: route, dy: 0.8 })) {
+    if (c.road.full || !usable(c.road) || c.f.tx * f.tx + c.f.tz * f.tz < 0.9 || c.u < c.f.ownA || c.u > c.f.ownB) continue;
+    // one that leaves the freeway here (not one that joins it)
+    const g = c.road.frame(Math.min(c.road.length, c.s + 90)), q = route.project(g.x, g.z, Math.min(route.length, s + 90));
+    const here = route.project(c.f.x, c.f.z, s);
+    if (c.road.decelSpan ? c.s > c.road.length * 0.5 : c.road.length < c.s + 30 || q.u - here.u < 1) continue;
+    setRoad(c.road, c.s, c.u, 1); return true;
+  }
+  return false;
 }
 // After turning back on a route, follow the route that runs this way here, if there is one
 // (e.g. 國道 → 國道北上), so the autopilot takes that direction's own ramps.
@@ -809,6 +1072,22 @@ function stripTransfer() {
   deadEnd();
   return false;
 }
+// A one-way stretch of a route (route.json samples.oneway, user 2026-12-21: 大中一路 at 鼎金):
+// a car travelling the other way drives the bypass strip along that direction's real road; it is
+// moved onto it as it passes the bypass start on the opposite lanes (stripTransfer brings it back).
+function bypassTransfer(sBefore) {
+  if (!route.full || !route.bypasses || !route.bypasses.length || car.v <= 0) return false;
+  for (const b of route.bypasses) {
+    if (b.dir !== car.dir || !usable(b.road)) continue;
+    if ((b.sEnter - sBefore) * b.dir < 0 || (b.sEnter - car.s) * b.dir > 0) continue;   // crossed sEnter just now
+    const p = b.road.project(car.x, car.z, 0), f = b.road.frame(Math.max(0, Math.min(b.road.length, p.s)));
+    setRoad(b.road, Math.max(0, p.s), Math.max(f.left + 1, Math.min(f.outer - 1, p.u)), 1);
+    clampToRoad();
+    car.heading = headingFor(route.frame(clampS(car.s)), 1);
+    return true;
+  }
+  return false;
+}
 // Keep the car inside the carriageway it has just joined.
 function clampToRoad() {
   const f = route.frame(clampS(car.s)), [lo, hi] = roadBounds(f, car.u, car.s);
@@ -825,7 +1104,7 @@ function deadEnd() {
 // Put the car on the first lane of its direction at s (developer jumps and tests).
 function placeAt(s) {
   car.s = Math.max(1, Math.min(route.length - 1, s));
-  const f = route.frame(car.s), lanes = laneCentres(f, car.dir); car.u = lanes[car.spec ? preferredLane(lanes) : 0];
+  const f = route.frame(car.s), lanes = laneCentres(f, car.dir); car.u = lanes[car.spec ? preferredLane(lanes, f) : 0];
   [car.x, car.z] = route.point(f.i, car.u);
   const g = route.frame(car.s); const uc = route.clampU(g.i, car.u);
   car.x = g.x - g.tz * uc; car.z = g.z + g.tx * uc;
@@ -847,11 +1126,13 @@ let timeIdx = (() => {
 const look = { yaw: 0, pitch: 0, dragging: false, pid: null, x: 0, y: 0, releasedAt: 0 };
 function resetLook() { look.yaw = 0; look.pitch = 0; look.dragging = false; look.pid = null; }
 renderer.domElement.addEventListener('pointerdown', e => {
+  if (aerial.on && started) { aerialPointerDown(e); return; }
   if (!started || car.done || (e.pointerType === 'mouse' && e.button !== 0)) return;
   look.dragging = true; look.pid = e.pointerId; look.x = e.clientX; look.y = e.clientY;
   try { renderer.domElement.setPointerCapture(e.pointerId); } catch {}
 });
 renderer.domElement.addEventListener('pointermove', e => {
+  if (aerial.drag) { aerialPointerMove(e); return; }
   if (!look.dragging || e.pointerId !== look.pid) return;
   const dx = e.clientX - look.x, dy = e.clientY - look.y;
   look.x = e.clientX; look.y = e.clientY;
@@ -862,6 +1143,7 @@ renderer.domElement.addEventListener('pointermove', e => {
 });
 for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
   renderer.domElement.addEventListener(ev, e => {
+    if (aerial.drag && (e.pointerId == null || e.pointerId === aerial.drag.id)) aerial.drag = null;
     if (!look.dragging || (e.pointerId != null && e.pointerId !== look.pid)) return;
     look.dragging = false; look.pid = null; look.releasedAt = now();
   });
@@ -885,11 +1167,12 @@ function toggleLaneKeep() {
 // Driver's-seat cockpit (drive-cockpit.js): trim per vehicle class; scooters use the retro cockpit.
 function buildCockpit() {
   if (car.cockpit) { scene.remove(car.cockpit.group); car.cockpit.dispose(); }
-  car.cockpit = createCockpit(THREE, car.spec, car.color ?? (car.spec.colors?.[0] || 0x5c6f78), {
+  car.cockpit = car.spec.ownCockpit ? createZxCabin(THREE, car.mesh) : createCockpit(THREE, car.spec, car.color ?? (car.spec.colors?.[0] || 0x5c6f78), {
     drawMap: (g, w, h) => drawNearbyTo(g, w, h, false), eyeY: driverEyeHeight(car.spec),
   });
   scene.add(car.cockpit.group);
 }
+function toggleRoof() { if (car.spec?.ownCockpit) toast(toggleZxRoof(car.mesh), 1500); }
 function toggleView() {
   const order = car.spec && car.spec.bus ? ['window', 'windowL', 'chase', 'driver'] : ['chase', 'driver'];
   car.view = order[(order.indexOf(car.view) + 1) % order.length];
@@ -971,7 +1254,7 @@ function turnBack() {
   const f = route.frame(clampS(car.s));
   if (f.opp < 0.5) { toast('單向匝道無法折返，請駛離匝道後再折返', 2200); return; }
   car.dir = -car.dir; car.v = Math.min(car.v, 20 * KMH);
-  const lanes = laneCentres(f, car.dir); car.lane = preferredLane(lanes); car.u = lanes[car.lane];
+  const lanes = laneCentres(f, car.dir); car.lane = preferredLane(lanes, f); car.u = lanes[car.lane];
   lastSign = -1;
   seedTraffic();
   preferNatural();
@@ -986,10 +1269,13 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape' && $('mapModal') && !$('mapModal').hidden) { closeMapModal(); return; }
   keys[e.code] = true;
   if (e.repeat) return;
+  if (e.code === 'KeyO' && !car.passenger) { toggleAerial(); return; }
+  if (aerial.on) { if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault(); if (e.code === 'KeyM') toggleMinimapMode(); return; }
   if (e.code === 'KeyC' && !car.passenger) setAutopilot(!car.autopilot);
   if (e.code === 'KeyB' && !car.passenger) turnBack();
   if (e.code === 'KeyV') toggleView();
   if (e.code === 'KeyL') toggleLaneKeep();
+  if (e.code === 'KeyT') toggleRoof();
   if (e.code === 'KeyM') toggleMinimapMode();
   if (!car.passenger && car.autopilot && (e.code === 'KeyA' || e.code === 'ArrowLeft' || e.code === 'KeyD' || e.code === 'ArrowRight')) {
     const f = route.frame(clampS(car.s)), lanes = laneCentres(f, car.dir);
@@ -1013,11 +1299,12 @@ if ($('viewButton')) $('viewButton').onclick = toggleView;
 if ($('timeButton')) $('timeButton').onclick = cycleTime;
 if ($('weatherButton')) $('weatherButton').onclick = cycleWeather;
 if ($('audioButton')) $('audioButton').onclick = toggleAudio;
+if ($('roofButton')) $('roofButton').onclick = toggleRoof;
 if ($('laneButton')) $('laneButton').onclick = () => { if (started && !car.passenger) toggleLaneKeep(); };
 try { if (sessionStorage.getItem('nknu-drive-lanekeep') === '0') car.laneKeep = false; } catch {}
 if ($('exitButton')) $('exitButton').onclick = exitToCampus;
 const hudToolsEl = document.querySelector('#hud .hud-tools') || $('hud');
-const driveSettings = mountDriveSettings(hudToolsEl);
+const driveSettings = mountDriveSettings(hudToolsEl, { quality });
 const steeringWheel = mountSteeringWheel({ showPedals: false });
 const useHighwayWheel = () => started && !car.done && !car.passenger && !car.spec?.scooter && !car.autopilot && driveSettings.getSettings().highway === 'wheel';
 $('minimap').onclick = () => toggleMinimapMode();
@@ -1031,13 +1318,17 @@ addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; cam
 function jumpTo(s) { if (route !== nav) { car.dir = navDir(); route = nav; data = nav.data; } placeAt(s); car.v = Math.min(car.v, 60 * KMH); rebase(car.x, car.z); seedTraffic(); lastSign = -1; }
 
 let last = performance.now(), lastSaveAt = 0;
-const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
-let camReady = false, lastSign = -1, lastBump = 0;
+let lastSign = -1, lastBump = 0;
 const now = () => performance.now();
 
 function loop(t) {
-  const realDt = Math.min(0.05, (t - last) / 1000); last = t;
-  if (!car.done) step(realDt);
+  const realDt = Math.min(0.1, (t - last) / 1000); last = t;
+  if (aerial.on) stepAerial(realDt);
+  else if (!car.done) {
+    // above ~160 km/h by hand (ZX): split the frame so one step never jumps past a car, kerb or ramp
+    const n = car.autopilot ? 1 : Math.max(1, Math.ceil(Math.abs(car.v) * realDt / 2.2), Math.ceil(realDt / 0.05));
+    for (let i = 0; i < n && !car.done; i++) step(realDt / n);
+  }
   render(realDt);
   if (!car.done) requestAnimationFrame(loop);
 }
@@ -1064,6 +1355,7 @@ function roadBounds(f, u, s = null) {
     return [lo, hi];
   }
   let [lo, hi] = roadBoundsPlain(f, u, m);
+  if (s !== null && !route.full && route.decelSpan && s < route.length * 0.5) lo = Math.min(lo, f.ownA - 1.2);   // (edgeTransfer takes it onto the freeway)
   // Relax the road edge / median boundary on the side of an active switchable ramp or cross-route
   // junction (switchZone) so the driver can steer smoothly onto another route without fighting a kerb wall.
   if (s !== null && !car.autopilot && route.full) {
@@ -1091,7 +1383,7 @@ function roadBounds(f, u, s = null) {
     // 2026-12-13: steering toward an inner ramp crossed the 國10下 island and the far side and
     // turned the trip back). Only a junction box lets a car cross to the other side.
     if (f.opp > 0.5 && !junctionBox(f) && (f.median > 0.5 || f.island > 0.6)) {
-      const inner = f.island > 0.6 ? f.island / 2 + 0.05 + m : 0.3 + m;
+      const inner = f.island > 0.6 ? islandHalf(f, u) + 0.05 + m : 0.3 + m;
       if (u >= 0) lo = Math.max(lo, inner); else hi = Math.min(hi, -inner);
     }
   }
@@ -1110,13 +1402,23 @@ function roadBoundsPlain(f, u, m) {
 }
 function roadBoundsBase(f, u, m) {
   if (f.opp > 0.5 && f.median > 0.5) return u >= 0 ? [0.3 + m, f.outer - m] : [f.left + m, -0.3 - m];
+  // air wall at non-drivable overhead bridge ramps (e.g. 民族陸橋 north ramp)
+  if (f.opp > 0.5 && route.underRamp && route.underRamp[f.i]) { const e = Math.max(f.island / 2, 7.0) + 0.15; return u >= 0 ? [e + m, f.outer - m] : [f.left + m, -e - m]; }
   // planted median island: open only across junctions (turning / U-turn there)
-  if (f.opp > 0.5 && f.island > 0.6 && !junctionBox(f)) { const e = f.island / 2 + 0.05; return u >= 0 ? [e + m, f.outer - m] : [f.left + m, -e - m]; }
+  if (f.opp > 0.5 && f.island > 0.6 && !junctionBox(f)) { const e = islandHalf(f, u) + 0.05; return u >= 0 ? [e + m, f.outer - m] : [f.left + m, -e - m]; }
   return [f.left + m, f.outer - m];
 }
 
 function tryAutopilotOvertake(f, lanes, target) {
   if (car.spec.scooter || lanes.length < 2 || now() - car.overtakeAt < 2800) return;
+  // 仁武: after passing, back to the middle lane when it is free (the lanes inside it lead to the ramps)
+  if (f.cw && car.overtook) {
+    const home = preferredLane(lanes, f), step = car.lane + Math.sign(home - car.lane);
+    if (car.lane === home) car.overtook = false;
+    else if (traffic.every(t => t.dir !== car.dir || t.gone || (t.s - car.s) * car.dir < -15 || (t.s - car.s) * car.dir > 45 || Math.abs(laneU(t, route.frame(clampS(t.s))) - lanes[step]) > 2.2)) {
+      car.lane = step; car.overtakeAt = now(); return;
+    }
+  }
   const frontSig = nextSignal(car.s + car.dir * car.spec.len / 2, car.dir);
   if (frontSig && (stopLine(frontSig, car.dir) - car.s) * car.dir < 90) return;
   let blocker = null;
@@ -1131,6 +1433,7 @@ function tryAutopilotOvertake(f, lanes, target) {
   for (const delta of [-1, 1]) {
     const nl = car.lane + delta;
     if (nl < 0 || nl >= lanes.length) continue;
+    if (nl === 0 && route.rampLaneAt && route.rampLaneAt(clampS(car.s), car.dir)) continue;   // not into the ramp lane
     if (separator(f) && !junctionBox(f) && (nl >= f.fast) !== (car.lane >= f.fast)) continue;   // not across the separator island
     const uCand = lanes[nl];
     const clear = traffic.every(t => {
@@ -1139,7 +1442,7 @@ function tryAutopilotOvertake(f, lanes, target) {
       if (gap < -15 || gap > 34) return true;
       return Math.abs(laneU(t, route.frame(clampS(t.s))) - uCand) > 2.2;
     });
-    if (clear) { car.lane = nl; car.overtakeAt = now(); return; }
+    if (clear) { car.lane = nl; car.overtook = true; car.overtakeAt = now(); return; }
   }
 }
 
@@ -1162,6 +1465,7 @@ function step(realDt) {
   const wheelMode = useHighwayWheel();
   steeringWheel.setVisible(wheelMode);
   const gas = !car.passenger && (keys.KeyW || keys.ArrowUp || touch.gas), brake = !car.passenger && (keys.KeyS || keys.ArrowDown || touch.brake);
+  car.gas = gas && !brake ? 1 : 0;
   const keySteer = car.passenger ? 0 : ((keys.KeyD || keys.ArrowRight || touch.right ? 1 : 0) - (keys.KeyA || keys.ArrowLeft || touch.left ? 1 : 0));
   const steer = wheelMode ? steeringWheel.step(realDt, keySteer).steer : keySteer;
   const mult = car.autopilot ? car.mult : 1, totalDt = realDt * mult;
@@ -1172,7 +1476,7 @@ function step(realDt) {
     if (brake && !car.passenger) { setAutopilot(false); return; }
     // Handle lane change input once per frame: D (+1) always moves right (outer), A (-1) always moves left (inner)
     const f0 = route.frame(clampS(car.s)), lanes0 = laneCentres(f0, car.dir);
-    if (steer && now() - (car.laneAt || 0) > 350) { car.lane = Math.max(0, Math.min(lanes0.length - 1, car.lane + steer)); car.laneAt = now(); }
+    if (steer && now() - (car.laneAt || 0) > 350) { car.lane = Math.max(0, Math.min(lanes0.length - 1, car.lane + steer)); car.laneAt = now(); car.overtook = false; }
     // Fixed-timestep sub-stepping so 10×/20× never overshoots signals, curves, or traffic
     const steps = Math.max(1, Math.ceil(totalDt / MAX_SUB_DT));
     const dt = totalDt / steps, subReal = realDt / steps;
@@ -1181,10 +1485,17 @@ function step(realDt) {
       const sBefore = car.s, frontBefore = car.s + car.dir * car.spec.len / 2;
       const jAhead = nextSignal(frontBefore, car.dir);
       const f = route.frame(clampS(car.s)), lanes = laneCentres(f, car.dir);
+      // entering / leaving the 仁武 stretch: its through lane; inside it keep the same lane as others open or close
+      if (!!f.cw !== !!car.laneCw || car.laneRoad !== route) { if (!!f.cw !== !!car.laneCw && car.laneRoad === route) car.lane = preferredLane(lanes, f); }
+      else if (car.laneN && car.laneN !== lanes.length) car.lane = shiftLane(car.lane, car.laneN, lanes.length, f);
+      car.laneCw = f.cw; car.laneN = lanes.length; car.laneRoad = route;
       car.lane = Math.min(car.lane, lanes.length - 1);
+      // our route leaves in the lane that opens on the right (燕巢交流道): one lane at a time toward it
+      // (鼎金, 中正一路: to the first of the lanes that leave)
+      if (f.exitIn && car.dir > 0 && car.lane < (f.exitIn > 1 ? f.exitIn : lanes.length - 1) && now() - (car.exitLaneAt || 0) > 500) { car.lane++; car.exitLaneAt = now(); car.overtook = false; }
       const rainCap = weather === 'rain' ? 0.88 : 1.0;
       const target = Math.min(f.limit * KMH * rainCap, curveLimit(car.s, 70, car.dir), signalLimit(frontBefore, car.v, car.dir), topSpeed());
-      if (st === 0) tryAutopilotOvertake(f, lanes, target);
+      if (st === 0 && !(f.exitIn && car.dir > 0)) tryAutopilotOvertake(f, lanes, target);
       const accel = Math.min(car.spec.accel, 9) * 0.55;
       car.v += Math.max(-7, Math.min(accel, (target - car.v) * 1.5)) * dt;
       car.v = Math.max(0, car.v);
@@ -1194,9 +1505,23 @@ function step(realDt) {
       car.maxKmh = Math.max(car.maxKmh, Math.abs(car.v) * 3.6);
       const sp = car.spec.scooter ? route.scooterAt(clampS(car.s), car.dir) : null;
       const want = sp ? sp.u : lanes[car.lane] + (car.spec.scooter && car.lane === lanes.length - 1 ? car.dir * 0.8 : 0);
-      car.u += (want - car.u) * Math.min(1, subReal * 2.4);
-      const g = route.frame(clampS(car.s)), uc = route.clampU(g.i, car.u);
+      const g = route.frame(clampS(car.s));
+      if (f.sec && g.sec && Math.round(f.lanes) === Math.round(g.lanes) && Math.abs(g.ownA - f.ownA) < 1) car.u += g.ownA - f.ownA;   // beside a merging ramp likewise
+      if (f.cw && g.cw) car.u += car.dir * (car.dir > 0 ? g.ownB - f.ownB : g.oppB - f.oppB);   // the lanes shift sideways there: move with them
+      // into the lane like a driver: the sideways speed builds up and dies away (it used to start at full speed);
+      // small corrections, where the lanes themselves shift, follow as before
+      const off = want - car.u, vWant = off * 2.4, vMax = 2.6;
+      car.uv = Math.abs(off) < 0.9 && Math.abs(car.uv || 0) < 0.3 ? 0 : (car.uv || 0);
+      if (Math.abs(off) < 0.9 && !car.uv) car.u += off * Math.min(1, subReal * 2.4);
+      else {
+        const target = Math.max(-vMax, Math.min(vMax, vWant));
+        car.uv += Math.max(-6 * subReal, Math.min(6 * subReal, target - car.uv));
+        car.u += car.uv * subReal;
+      }
+      const uc = route.clampU(g.i, car.u);
       car.x = g.x - g.tz * uc; car.z = g.z + g.tx * uc; car.heading = headingFor(g, car.dir);
+      if (exitLaneTransfer(sBefore)) continue;
+      if (bypassTransfer(sBefore)) continue;   // (the signal ahead was the route's)
       if (!route.full && !stripTransfer() && car.s >= route.length - 0.5) { car.s = route.length - 0.5; car.v = 0; }
       if (jAhead && (stopLine(jAhead, car.dir) - (car.s + car.dir * car.spec.len / 2)) * car.dir < 0 && signalPhase(jAhead, car.simTime).state === 'red' && (stopLine(jAhead, car.dir) - frontBefore) * car.dir >= 0) {
         car.s = stopLine(jAhead, car.dir) - car.dir * car.spec.len / 2; car.v = 0;
@@ -1213,9 +1538,9 @@ function step(realDt) {
   const sBefore = car.s, frontBefore = car.s + car.dir * car.spec.len / 2;
   const jAhead = nextSignal(frontBefore, car.dir);
   const throttle = (gas ? 1 : 0) - (brake ? 1 : 0), cap = topSpeed();
-  if (throttle > 0.05) car.v = Math.min(cap, car.v + car.spec.accel * throttle * realDt);
+  if (throttle > 0.05) car.v = Math.min(cap, car.v + (car.spec.roadAccel && car.v > 0 ? car.spec.roadAccel(car.v) : car.spec.accel) * throttle * realDt);
   else if (throttle < -0.05) car.v = car.v > 0.4 ? Math.max(0, car.v + 18 * throttle * realDt) : Math.max(-5.5, car.v + 7.5 * throttle * realDt);
-  else car.v -= Math.sign(car.v) * Math.min(Math.abs(car.v), (Math.abs(car.v) > 8 ? 1.2 : 5.5) * realDt);
+  else car.v -= Math.sign(car.v) * Math.min(Math.abs(car.v), ((Math.abs(car.v) > 8 ? 1.2 : 5.5) + (car.spec.roadDrag?.(car.v) ?? 0)) * realDt);
   const absV = Math.abs(car.v);
   const nearEx = route.full ? nearbyExitRamp(route, car.s, car.dir) : null;
   if (Math.abs(steer) >= 0.01) car.lastSteerAt = now();
@@ -1242,11 +1567,12 @@ function step(realDt) {
   const diverging = !route.full && p.s < route.length * 0.5 && car.dir * (Math.sign(car.v) || 1) > 0;   // leaving a road along a ramp (stripTransfer)
   // over the lane edge beside an exit ramp: onto it only while the driver holds the wheel that way
   const intoRamp = !!(nearEx && overEdge && car.steerSide === nearEx.side && now() - (car.steerSince || 0) >= RAMP_HOLD_MS);
+  watchRampLane();
   // (held against the island kerb the next point is off the road: judge from where the car is)
   const ramp = offRoad ? rampAhead(car.x, car.z, route.project(car.x, car.z, car.s), f, steer) : rampAhead(nx, nz, p, f, steer);
   if (ramp) {
     // chosen: follow the ramp (heading along it, the wheel's turn spent), not slide off its far edge
-    setRoad(ramp.road, ramp.s, Math.max(-1, Math.min(1, ramp.u)), ramp.dir);
+    setRoad(ramp.road, ramp.s, Math.max(-1.6, Math.min(1.6, ramp.u)), ramp.dir);
     { const fr = route.frame(clampS(car.s)), uc = route.clampU(fr.i, car.u); car.x = fr.x - fr.tz * uc; car.z = fr.z + fr.tx * uc; car.heading = headingFor(fr, 1); car.steerSmooth = 0; }
     p = { s: car.s, u: car.u }; f = route.frame(clampS(p.s)); [lo, hi] = roadBounds(f, car.u, p.s);
   } else if (offRoad || intoRamp || (!route.full && route.shadowBy[f.i] >= 0 && !diverging)) {
@@ -1267,10 +1593,11 @@ function step(realDt) {
     const keepDir = (f.opp < 0.8 || along > -0.55) ? car.dir : -car.dir;
     const want = headingFor(f, keepDir * Math.sign(car.v || 1));
     car.heading += Math.atan2(Math.sin(want - car.heading), Math.cos(want - car.heading)) * Math.min(1, realDt * 3.5);
-    if (Math.abs(car.v) > 4 && now() - lastBump > 1800) { toast(f.median > 0.5 || f.rail > 0.5 ? '擦撞護欄' : f.island > 0.6 && Math.abs(u) < f.island ? '前方為分隔島，請在路口迴轉' : '靠近路緣，請回到車道'); lastBump = now(); }
+    if (Math.abs(car.v) > 4 && now() - lastBump > 1800) { toast(f.median > 0.5 || f.rail > 0.5 ? '擦撞護欄' : (route.underRamp && route.underRamp[f.i] && Math.abs(u) < 9.5) ? '前方為陸橋引道，請走兩側平面車道' : f.island > 0.6 && Math.abs(u) < f.island ? '前方為分隔島，請在路口迴轉' : '靠近路緣，請回到車道'); lastBump = now(); }
   }
   const uc = route.clampU(f.i, u);
   car.s = p.s; car.u = u; car.x = f.x - f.tz * uc; car.z = f.z + f.tx * uc;
+  if (exitLaneTransfer(sBefore) || bypassTransfer(sBefore) || edgeTransfer()) { p = { s: car.s, u: car.u }; f = route.frame(clampS(car.s)); }
   car.distance += Math.hypot(car.x - xBefore, car.z - zBefore);
   car.maxKmh = Math.max(car.maxKmh, Math.abs(car.v) * 3.6);
   // travel direction follows the motion along a true two-way road (never flip on one-way ramps or sharp interchange bends)
@@ -1280,7 +1607,7 @@ function step(realDt) {
     if (d !== car.dir) { car.dir = d; lastSign = -1; seedTraffic(); preferNatural(); toast(`折返 · 前往${CAMPUSES[destFor(car.dir)].label}`); }
   }
   // driving against the lanes of a fully two-way road (ignore ramp-to-urban transition zones where f.opp < 0.9)
-  const wrongWay = f.opp > 0.9 && Math.abs(car.v) > 2 && car.dir * Math.sign(car.u) < 0 && Math.abs(car.u) > Math.max(1.8, f.ownA + 0.6);
+  const wrongWay = f.opp > 0.9 && Math.abs(car.v) > 2 && car.dir * Math.sign(car.u) < 0 && Math.abs(car.u) > Math.max(1.8, (car.u > 0 ? f.ownA : f.oppA) + 0.6);
   if (wrongWay && now() - (car.wrongAt || 0) > 4000) { toast('⚠️ 逆向行駛！請回到右側車道', 2400); car.wrongAt = now(); }
   // scooter on the fast lanes beside a slow road (快慢車道分隔)
   const sepF = separator(f);
@@ -1288,7 +1615,14 @@ function step(realDt) {
     toast('⚠️ 快車道禁行機車，請行駛慢車道', 2400); car.noScooterAt = now(); car.noScooterWarns++;
   }
   // scooter entering innermost 禁行機車 lane on 3-lane divided arterials
-  if (car.spec.scooter && !sepF && f.island > 0.6 && Math.round(f.lanes) >= 3 && Math.abs(car.v) > 2 && car.dir * car.u > 0) {
+  // (at 仁武 every lane inside the middle, mixed one: the inner car lane and the ramp lanes)
+  if (car.spec.scooter && f.cw && Math.abs(car.v) > 2 && car.dir * car.u > 0 && now() - (car.noScooterAt || 0) > 4500) {
+    const lanes = laneOffsets(f, car.dir);
+    if (lanes.length >= 3 && Math.abs(car.u) < lanes[lanes.length - 2] - f.laneW / 2) {
+      toast('⚠️ 內側車道禁行機車，請行駛中間或外側車道', 2400); car.noScooterAt = now(); car.noScooterWarns++;
+    }
+  }
+  if (car.spec.scooter && !f.cw && !sepF && f.island > 0.6 && Math.round(f.lanes) >= 3 && Math.abs(car.v) > 2 && car.dir * car.u > 0) {
     const lat = Math.abs(car.u);
     if (lat >= f.ownA && lat < f.ownA + f.laneW && now() - (car.noScooterAt || 0) > 4500) {
       toast('⚠️ 內側車道禁行機車，請靠外側行駛', 2400); car.noScooterAt = now(); car.noScooterWarns++;
@@ -1337,23 +1671,43 @@ function keepLane(dt) {
   const lanes = lanesAt(f, car.s);
   const k = lanes.reduce((b, u, i) => Math.abs(u - car.u) < Math.abs(lanes[b] - car.u) ? i : b, 0);
   // aim at the same lane where it is L ahead (lanes shift where the road widens or narrows)
-  const L = Math.max(8, car.v * 1.1), sL = clampS(car.s + car.dir * L), g = route.frame(sL), ahead = lanesAt(g, sL);
-  const uc = route.clampU(g.i, ahead[Math.min(k, ahead.length - 1)]);
+  const L = Math.max(8, car.v * 1.1), sL = clampS(car.s + car.dir * L);
+  // (a lane that is the exit ramp's from there on: along the ramp)
+  // (and beside our own ramp, uMax: a lane that stays the freeway's, along the freeway)
+  const exit = car.dir > 0 && (route.laneExits || []).find(e => car.s < e.s && sL >= e.s && (e.uMax === undefined ? e.uMin && k >= e.from : k < e.main) && usable(e.road));
+  if (exit) {
+    const p = exit.road.project(car.x, car.z, null), h = exit.road.frame(Math.min(exit.road.length, p.s + L)), cc = laneCentres(h, 1), uu = cc[exit.uMax === undefined ? 0 : Math.min(k, cc.length - 1)];
+    const w = Math.atan2(-(h.x - h.tz * uu - car.x), -(h.z + h.tx * uu - car.z));
+    car.heading += Math.atan2(Math.sin(w - car.heading), Math.cos(w - car.heading)) * Math.min(1, dt * 2.6);
+    return;
+  }
+  const g = route.frame(sL), ahead = lanesAt(g, sL);
+  // the same lane there: counted from the outer edge where lanes open on the inner side
+  const kA = (g.cw && f.cw) || g.grow === 2 ? Math.max(0, k + ahead.length - lanes.length) : Math.min(k, ahead.length - 1);
+  const uc = route.clampU(g.i, ahead[kA]);
   const px = g.x - g.tz * uc, pz = g.z + g.tx * uc;
   const want = Math.atan2(-(px - car.x), -(pz - car.z));
   car.heading += Math.atan2(Math.sin(want - car.heading), Math.cos(want - car.heading)) * Math.min(1, dt * 2.6);
 }
 
 // Stay behind the vehicle ahead in the player's lane.
+// Cars ahead in our lane: the brakes come on in time and gently (at most BLOCK_DECEL), not the speed of the
+// car ahead all at once (user 2026-12-25: 切換車道時的頓挫). One we have come alongside of in changing lanes
+// makes room by keeping our pace while we slow down.
+const BLOCK_DECEL = 8;
 function blockByTraffic(dt) {
-  const moveDir = car.autopilot ? car.dir : car.dir * Math.sign(car.v || 1);
+  const moveDir = car.autopilot ? car.dir : car.dir * Math.sign(car.v || 1), v0 = Math.abs(car.v);
   for (const t of traffic) {
-    const f = route.frame(clampS(t.s));
-    const gap = (t.s - car.s) * moveDir, du = Math.abs(laneU(t, f) - car.u), need = (t.mesh.userData.len + car.spec.len) / 2 + 0.6;
-    if (du < 1.9 && gap > 0 && gap < need + Math.abs(car.v) * dt) {
-      car.v = t.dir === moveDir ? Math.min(Math.abs(car.v), t.v) * Math.sign(car.v || 1) : 0;
-      if (!car.autopilot && Math.abs(car.v) > 2 && gap < need + 0.5 && now() - lastBump > 1500) { toast('注意車距'); lastBump = now(); }
-    }
+    if (t.gone) continue;
+    const gap = (t.s - car.s) * moveDir, need = (t.mesh.userData.len + car.spec.len) / 2 + 0.6;
+    if (gap <= 0 || gap > need + v0 * v0 / BLOCK_DECEL + 2) continue;
+    const f = route.frame(clampS(t.s)), du = Math.abs(laneU(t, f) - car.u);
+    if (du >= 1.9) continue;
+    const same = t.dir === moveDir, vt = same ? t.v : 0, room = gap - need;
+    let v = vt + Math.sqrt(2 * BLOCK_DECEL * 0.8 * Math.max(0, room));
+    if (room < 0 && same && vt > 3) { v = Math.max(vt, v0 - BLOCK_DECEL * 1.5 * dt); t.v = Math.max(t.v, Math.min(v0, t.v + 12 * dt)); }
+    if (v < v0) car.v = Math.min(Math.abs(car.v), v) * Math.sign(car.v || 1);
+    if (!car.autopilot && Math.abs(car.v) > 2 && gap < need + 0.5 && now() - lastBump > 1500) { toast('注意車距'); lastBump = now(); }
   }
 }
 
@@ -1395,9 +1749,27 @@ function placeMesh(mesh, s, u, heading, dir) {
   return f;
 }
 
+// Roads around the car for ZX's wide screen (its map draws in route coordinates, heading up).
+const zxMap = { at: null, lines: [] };
+function zxMapLines() {
+  if (zxMap.at && zxMap.at[2] === route && Math.hypot(car.x - zxMap.at[0], car.z - zxMap.at[1]) < 120) return zxMap.lines;
+  zxMap.at = [car.x, car.z, route];
+  const line = (r, k, color) => {
+    const pts = [];
+    for (let i = Math.max(0, k - 120); i <= Math.min(r.n - 1, k + 120); i += 3) if (Math.hypot(r.x[i] - car.x, r.z[i] - car.z) < 1100) pts.push([r.x[i], r.z[i]]);
+    return [color, r === route ? 22 : 13, pts];
+  };
+  zxMap.lines = [...net.nearSamples(car.x, car.z, 900)].filter(([ri]) => net.roads[ri] !== route).map(([ri, [k]]) => line(net.roads[ri], k, '#69757a'));
+  zxMap.lines.push(line(route, route.frame(clampS(car.s)).i, '#a9c4b0'));
+  return zxMap.lines;
+}
+
 function render(realDt) {
   const f = placeMesh(car.mesh, car.s, car.u, car.heading, car.dir * Math.sign(car.v || 1));
-  if (Math.hypot(car.x - world.ox, car.z - world.oz) > 800) { rebase(car.x, car.z); placeMesh(car.mesh, car.s, car.u, car.heading, car.dir); }
+  const viewX = aerial.on ? aerial.x : car.x, viewZ = aerial.on ? aerial.z : car.z;
+  if (Math.hypot(viewX - world.ox, viewZ - world.oz) > 800) { rebase(viewX, viewZ); placeMesh(car.mesh, car.s, car.u, car.heading, car.dir); }
+  // what the scene follows: the car, or the point under the aerial camera
+  const focus = aerial.on ? aerialFocus.set(aerial.x - world.ox, aerialGround(), aerial.z - world.oz) : car.mesh.position;
   const ud = car.mesh.userData, mult = car.autopilot ? car.mult : 1;
   if (ud.spinMeshes) for (const w of ud.spinMeshes) w.rotation.x -= (car.v * realDt * mult) / ud.wheelR;
   const keySteer = (keys.KeyD || keys.ArrowRight || touch.right ? 1 : 0) - (keys.KeyA || keys.ArrowLeft || touch.left ? 1 : 0);
@@ -1414,6 +1786,7 @@ function render(realDt) {
   for (const t of traffic) {
     const tf = route.frame(clampS(t.s));
     const u = laneU(t, tf), behind = (car.s - t.s) * car.dir;
+    if (t.gone) continue;   // on a ramp now (stepRampTraffic)
     t.mesh.visible = !(t.dir < 0 && tf.opp < 0.5) && !(car.view === 'chase' && t.dir === car.dir && behind > 0 && behind < 16 && Math.abs(u - car.u) < 2.5);
     placeMesh(t.mesh, t.s, u, headingFor(tf, t.dir), t.dir);
   }
@@ -1421,7 +1794,7 @@ function render(realDt) {
   updateChunks();
   for (const g of chunks.values()) updateSignals(g, car.simTime);
 
-  dayNight.update(car.mesh.position, f.y);
+  dayNight.update(focus, aerial.on ? focus.y : f.y);
   // Weather adjustments: tint sky/fog, animate 3D rain streaks, trigger distant thunder
   if (weather === 'cloudy') {
     scene.background.lerp(cloudyTint, 0.42); scene.fog.color.copy(scene.background); scene.fog.near = 200; scene.fog.far = 1150;
@@ -1433,6 +1806,7 @@ function render(realDt) {
   } else {
     scene.fog.near = 260; scene.fog.far = 1500;
   }
+  if (aerial.on) { scene.fog.near = Math.max(scene.fog.near, 350 + aerial.h * 1.6); scene.fog.far = Math.max(scene.fog.far, aerialRadius() + aerial.h * 1.5); }
   rainSystem.mesh.visible = weather === 'rain';
   if (weather === 'rain') {
     const pos = rainSystem.pos, drop = realDt * 28;
@@ -1442,14 +1816,21 @@ function render(realDt) {
       pos[i * 6 + 1] = y; pos[i * 6 + 4] = y - 1.15;
     }
     rainSystem.mesh.geometry.attributes.position.needsUpdate = true;
-    rainSystem.mesh.position.set(car.mesh.position.x, f.y, car.mesh.position.z);
+    rainSystem.mesh.position.set(focus.x, aerial.on ? focus.y : f.y, focus.z);
   }
-  audio.update({ dt: realDt, daylight: dayNight.state.daylight, indoor: false, height: f.y, nearWater: null, rain: weather === 'rain' ? 1 : 0, walkSpeed: 0, ground: 'road', vehicle: car.spec.scooter ? 'scooter' : 'car', speed: car.v });
+  audio.update({ dt: realDt, daylight: dayNight.state.daylight, indoor: false, height: f.y, nearWater: null, rain: weather === 'rain' ? 1 : 0, walkSpeed: 0, ground: 'road', vehicle: car.spec.ownCockpit ? null : car.spec.scooter ? 'scooter' : 'car', speed: aerial.on ? 0 : car.v });
+
+  if (car.spec.ownCockpit) {
+    const nv = navView(), left = nv.dir > 0 ? nav.length - nv.s : nv.s;
+    tickZx(car.mesh, { road: true, kmh: car.v * 3.6, throttle: car.autopilot ? undefined : car.gas, daylight: dayNight.state.daylight, hour: dayNight.hour(), x: car.x, z: car.z, heading: car.heading,
+      lines: zxMapLines(), roadName: f.name?.name || '', gateDistance: left, goal: CAMPUSES[destFor(nv.dir)].label, firstPerson: car.view === 'driver', silent: aerial.on }, realDt, audio);
+  }
 
   groundMat.color.lerp(groundColours[f.env], Math.min(1, realDt * 0.6));
   // Far backdrop plane stays well below per-chunk sloping terrain so it never slices hillside roads.
-  ground.position.set(Math.round(car.mesh.position.x / 50) * 50, Math.min(-10, f.groundY - 12), Math.round(car.mesh.position.z / 50) * 50);
-  hills.position.set(car.mesh.position.x, 0, car.mesh.position.z);
+  ground.position.set(Math.round(focus.x / 50) * 50, Math.min(-10, (aerial.on ? focus.y : f.groundY) - 12), Math.round(focus.z / 50) * 50);
+  hills.position.set(focus.x, 0, focus.z);
+  ground.scale.setScalar(aerial.on ? 2 : 1);
 
   // Smooth auto-recenter after releasing drag-to-look
   if (!look.dragging && (Math.abs(look.yaw) > 1e-3 || Math.abs(look.pitch) > 1e-3) && now() - look.releasedAt > 1200) {
@@ -1462,26 +1843,34 @@ function render(realDt) {
   const fwd = new THREE.Vector3(-Math.sin(car.heading), 0, -Math.cos(car.heading));
   const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
   const hasDebugCam = !!(debugView.cam || (debugView.eye && debugView.target) || debugView.top);
-  const showCockpit = car.view === 'driver' && !hasDebugCam;
-  if ((car.view === 'window' || car.view === 'windowL') && car.spec.bus) {
-    // Panoramic bus passenger window view (right or left side) with free-look
+  const showCockpit = car.view === 'driver' && !hasDebugCam && !aerial.on;
+  if (aerial.on) {
+    // orbit over the focus point: pitch is the camera's angle below the horizon
+    const back = aerial.h / Math.tan(aerial.pitch);
+    camPos.set(focus.x + Math.sin(aerial.yaw) * back, focus.y + aerial.h, focus.z + Math.cos(aerial.yaw) * back);
+    camera.position.copy(camPos); camLook.copy(focus);
+    car.mesh.visible = !aerial.only;
+  } else if ((car.view === 'window' || car.view === 'windowL') && car.spec.bus) {
+    // Passenger's view from a window seat inside the bus (right or left side) with free-look
     const side = car.view === 'windowL' ? -1 : 1;
-    const baseHeading = car.heading - side * 0.57 + look.yaw;
+    const baseHeading = car.heading - side * 0.95 + look.yaw;
     const lookDir = new THREE.Vector3(-Math.sin(baseHeading), Math.sin(look.pitch) - 0.025, -Math.cos(baseHeading));
-    camPos.copy(car.mesh.position).addScaledVector(fwd, 0.8).addScaledVector(right, 1.38 * side).add(new THREE.Vector3(0, 2.25, 0));
+    const [ex, ey, ez] = car.mesh.userData.seatEye; car.mesh.updateMatrixWorld(true);
+    camPos.set(ex * side, ey, ez).applyMatrix4(car.mesh.matrixWorld);   // stays in the seat on a slope
     camera.position.copy(camPos);
     camLook.copy(camPos).addScaledVector(lookDir, 18);
     car.mesh.visible = true;
   } else if (car.view === 'driver') {
-    const eyeFwd = car.spec.scooter ? -0.1 : car.spec.bus ? 4.2 : 0.2;
+    const eyeFwd = car.spec.eye ? -car.spec.eye[2] : car.spec.scooter ? -0.1 : car.spec.bus ? 4.2 : 0.2;
     const eyeY = driverEyeHeight(car.spec);
     camPos.copy(car.mesh.position).addScaledVector(fwd, eyeFwd).add(new THREE.Vector3(0, eyeY, 0));
-    camPos.addScaledVector(right, car.spec.scooter ? 0 : car.spec.bus ? -0.65 : -0.35);
+    camPos.addScaledVector(right, car.spec.eye ? car.spec.eye[0] : car.spec.scooter ? 0 : car.spec.bus ? -0.65 : -0.35);
+    if (car.spec.ownCockpit) { car.mesh.updateMatrixWorld(true); camPos.set(...car.spec.eye).applyMatrix4(car.mesh.matrixWorld); }   // stays in the seat on a slope
     camera.position.copy(camPos);
     const hLook = car.heading + look.yaw;
     const lookFwd = new THREE.Vector3(-Math.sin(hLook), 0, -Math.cos(hLook));
     camLook.copy(camPos).addScaledVector(lookFwd, 20).add(new THREE.Vector3(0, (f.grade * car.dir + Math.sin(look.pitch)) * 20, 0));
-    car.mesh.visible = false;
+    car.mesh.visible = !!car.spec.ownCockpit;   // ZX: looking out of its own modelled cabin
   } else {
     car.mesh.visible = true;
     const chaseBack = car.spec.scooter ? 6 : car.spec.bus ? 14.5 : 9.5;
@@ -1491,12 +1880,20 @@ function render(realDt) {
     const up = Math.max(1.2, chaseUp + Math.sin(look.pitch) * chaseBack * 0.65);
     const back = chaseBack * Math.cos(Math.max(0, look.pitch) * 0.7);
     const want = car.mesh.position.clone().addScaledVector(orbitFwd, -back).add(new THREE.Vector3(0, up, 0));
-    if (!camReady || look.dragging) { camPos.copy(want); camReady = true; }
-    else camPos.lerp(want, 1 - Math.exp(-realDt * THREE.MathUtils.lerp(5, 8, Math.min(1, Math.abs(car.v) / 28))));
+    if (!camReady || look.dragging || camWant.distanceTo(want) > 60) { camPos.copy(want); camReady = true; }
+    else if (realDt > 0) {
+      // the exact answer for a target that moved evenly during the frame: a long frame does not change the distance
+      const w = THREE.MathUtils.lerp(5, 8, Math.min(1, Math.abs(car.v) / 28)), q = Math.exp(-realDt * w), lag = (1 - q) / (w * realDt);
+      for (const a of ['x', 'y', 'z']) camPos[a] = want[a] + (camPos[a] - camWant[a]) * q - (want[a] - camWant[a]) * lag;
+    }
+    camWant.copy(want);
     camera.position.copy(camPos);
     camLook.copy(car.mesh.position).addScaledVector(fwd, look.yaw ? 1.5 : 6).add(new THREE.Vector3(0, car.spec.bus ? 2.0 : 1.2, 0));
   }
-  const wantNear = showCockpit ? 0.05 : 0.5;
+  const inSeat = !aerial.on && !hasDebugCam && !!car.spec.bus && (car.view === 'window' || car.view === 'windowL');
+  car.mesh.userData.setInside?.(inSeat);
+  const wantNear = showCockpit || inSeat ? 0.05 : aerial.on ? 1.5 : 0.5, wantFar = aerial.on ? 9000 : 4000;
+  if (camera.far !== wantFar) { camera.far = wantFar; camera.updateProjectionMatrix(); }
   // Driver's seat: a slightly wider view so the cluster and the top of the wheel both show.
   const wantFov = showCockpit && !car.spec.scooter ? 68 : 60;
   if (camera.near !== wantNear || camera.fov !== wantFov) { camera.near = wantNear; camera.fov = wantFov; camera.updateProjectionMatrix(); }
@@ -1545,7 +1942,7 @@ function render(realDt) {
   if (showCockpit && car.cockpit) car.cockpit.renderMirrors(renderer, scene, { heading: car.heading, show: [car.mesh], enabled: renderer.getPixelRatio() > 0.76 });
   renderer.render(scene, camera);
   perfStats(); quality.tick(performance.now());
-  updateHud(f);
+  if (aerial.on) updateAerialHud(); else updateHud(f);
   drawMinimap();
 }
 
@@ -1625,7 +2022,7 @@ function updateHud(f) {
       const arrow = ex.side > 0 ? '↗' : '↖', key = ex.side > 0 ? '靠右 D' : '靠左 A';
       hint.hidden = false;
       hint.className = 'hud-signal green';
-      hint.textContent = `${arrow} ${ex.interchange || '交流道'} ${d > 0 ? d + ' m · ' : ''}${key}可改走${ex.targetRoute.info.short}`;
+      hint.textContent = `${arrow} ${ex.interchange || '交流道'} ${d > 0 ? d + ' m · ' : ''}${CAR.rampLane && ex.ramp.strip.ways.includes(CAR.rampLane.way) ? '本車道直上' : key + '可改走'}${ex.targetRoute.info.short}`;
     } else {
       hint.hidden = true;
     }
@@ -2000,8 +2397,8 @@ function drawNearbyTo(ctx, W, H, compact) {
   ctx.strokeStyle = '#7e8a84cc'; ctx.lineWidth = Math.max(1.8, 12 * scale);
   for (const j of route.junctions || []) {
     if (Math.abs(j.s - car.s) > 700 || !j.legsGeo) continue;
-    const [jx, jz] = [route.x[j.i], route.z[j.i]];
     for (const leg of j.legsGeo) {
+      const [jx, jz] = leg.x0 !== undefined ? [leg.x0, leg.z0] : [route.x[j.i], route.z[j.i]];
       const len = leg.len || 70;
       ctx.beginPath();
       ctx.moveTo(...P(jx, jz));
@@ -2174,8 +2571,131 @@ function drawMinimap() {
   if (minimap.modalOpen && now() - minimap.modalAt > 350) { minimap.modalAt = now(); drawBigMap(); }
 }
 
-const debugView = { top: 0, cam: null };
-window.driveDebug = { get stats() { const cnt = o => { let n = 0; o.traverse(q => { if ((q.isMesh || q.isInstancedMesh || q.isPoints || q.isLine) && q.visible) n++; }); return n; }; let inChunks = 0, inBatches = 0; for (const g of chunks.values()) inChunks += cnt(g); for (const b of batches.values()) if (b.group) inBatches += cnt(b.group); return { inChunks, inBatches, inScene: cnt(scene), chunks: chunks.size, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries }; }, debugView, get route() { return route; }, get nav() { return nav; }, net, setRoad, car, chunks, traffic, crossCars, jumpTo, start, setMultiplier, setAutopilot, turnBack, cycleWeather, get weather() { return weather; }, minimap, toggleMinimapMode, toggleMinimapHeading, openMapModal, closeMapModal, districtAt, look, resetLook, holdNavigation: false, entered: null, get world() { return world; } };
+// ---------------------------------------------------------------------------------------------
+// 空中觀察 (user 2026-12-19: look at the routes from the air while developing). From the car (O or
+// 🛰) the trip pauses and the camera flies freely over the streamed scenery; O again returns to the
+// car where it stopped. drive-overview.html opens it directly (?fly=x,z,heading&road=id) without
+// any car: nothing can be driven then (cars are still never summoned), and leaving returns to the
+// overview. Roads stream around the point under the camera, every road of the network, out to a
+// radius that grows with the height (capped for slower GPUs).
+// ---------------------------------------------------------------------------------------------
+const AERIAL_MIN = 20, AERIAL_MAX = 650;
+const aerial = { on: false, only: false, x: 0, z: 0, h: 140, yaw: 0, pitch: 0.9, drag: null, hudAt: 0 };
+const aerialFocus = new THREE.Vector3();
+function aerialRadius() { return Math.max(900, Math.min(2300, 700 + aerial.h * 2.6)); }
+function aerialGround() { return terrain ? terrain.heightAt(aerial.x, aerial.z) : 0; }
+const NET_BOX = (() => {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const r of net.roads) for (let i = 0; i < r.n; i += 8) { x0 = Math.min(x0, r.x[i]); x1 = Math.max(x1, r.x[i]); z0 = Math.min(z0, r.z[i]); z1 = Math.max(z1, r.z[i]); }
+  return [x0 - 2000, x1 + 2000, z0 - 2000, z1 + 2000];
+})();
+function setAerialUi(on) {
+  $('aerialBox').hidden = !on; $('aerialCross').hidden = !on;
+  $('hud').hidden = on; $('hint').hidden = on || car.passenger || matchMedia('(pointer:coarse)').matches;
+  $('touch').hidden = on || car.passenger || !matchMedia('(pointer:coarse)').matches;
+  $('minimapBox').hidden = on && aerial.only;
+  $('aerialExit').textContent = aerial.only ? '返回路線總覽' : '回到車上';
+  if (on) steeringWheel.setVisible(false);
+}
+function toggleAerial(on = !aerial.on) {
+  if (!started || car.done || car.passenger || aerial.only && !on) { if (aerial.only && !on) leaveAerialOnly(); return; }
+  if (on === aerial.on) return;
+  aerial.on = on; aerial.drag = null;
+  if (on) {
+    aerial.x = car.x; aerial.z = car.z; aerial.yaw = car.heading; aerial.h = 140; aerial.pitch = 0.9;
+    for (const k of Object.keys(keys)) keys[k] = false;
+    toast('🛰 空中觀察 · 車子已暫停<br>W A S D 移動 · 滾輪調高度 · O 回到車上', 2600);
+  } else {
+    rebase(car.x, car.z); camReady = false; last = performance.now();
+    for (const k of Object.keys(keys)) keys[k] = false;
+    toast('回到車上', 1200);
+  }
+  setAerialUi(on);
+}
+function leaveAerialOnly() {
+  location.href = `./drive-overview.html#${aerial.x.toFixed(0)},${aerial.z.toFixed(0)},1.2`;
+}
+function stepAerial(dt) {
+  const fast = keys.ShiftLeft || keys.ShiftRight ? 3 : 1, sp = Math.max(30, aerial.h * 1.2) * fast * dt;
+  const mf = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+  const mr = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+  const fx = -Math.sin(aerial.yaw), fz = -Math.cos(aerial.yaw);
+  aerial.x = Math.max(NET_BOX[0], Math.min(NET_BOX[1], aerial.x + (fx * mf - fz * mr) * sp));
+  aerial.z = Math.max(NET_BOX[2], Math.min(NET_BOX[3], aerial.z + (fz * mf + fx * mr) * sp));
+  aerial.yaw += ((keys.KeyQ ? 1 : 0) - (keys.KeyE ? 1 : 0)) * 1.3 * dt;
+  const climb = (keys.KeyR || keys.PageUp ? 1 : 0) - (keys.KeyF || keys.PageDown ? 1 : 0);
+  if (climb) setAerialHeight(aerial.h * Math.exp(climb * 1.1 * dt));
+  if (aerial.only) car.simTime = (car.simTime || 0) + dt;   // signals keep cycling
+}
+function setAerialHeight(h) { aerial.h = Math.max(AERIAL_MIN, Math.min(AERIAL_MAX, h)); }
+function aerialPointerDown(e) {
+  aerial.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey };
+  try { renderer.domElement.setPointerCapture(e.pointerId); } catch {}
+}
+function aerialPointerMove(e) {
+  const d = aerial.drag; if (e.pointerId !== d.id) return;
+  const dx = e.clientX - d.x, dy = e.clientY - d.y; d.x = e.clientX; d.y = e.clientY;
+  if (d.pan) {
+    // ground metres per screen pixel at the focus distance
+    const dist = aerial.h / Math.sin(aerial.pitch), mpp = 2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / innerHeight;
+    const fx = -Math.sin(aerial.yaw), fz = -Math.cos(aerial.yaw);
+    aerial.x -= (-fz * dx - fx * dy / Math.sin(aerial.pitch)) * mpp;
+    aerial.z -= (fx * dx - fz * dy / Math.sin(aerial.pitch)) * mpp;
+  } else {
+    aerial.yaw -= dx * 0.005;
+    aerial.pitch = Math.max(0.3, Math.min(1.53, aerial.pitch + dy * 0.004));
+  }
+}
+renderer.domElement.addEventListener('wheel', e => {
+  if (!aerial.on) return;
+  e.preventDefault(); setAerialHeight(aerial.h * Math.exp(e.deltaY * (e.deltaMode ? 0.04 : 0.0012)));
+}, { passive: false });
+renderer.domElement.addEventListener('contextmenu', e => { if (aerial.on) e.preventDefault(); });
+function updateAerialHud() {
+  if (now() - aerial.hudAt < 200) return;
+  aerial.hudAt = now();
+  $('aerialAlt').textContent = `高度 ${Math.round(aerial.h)} m · 地面海拔 ${aerialGround().toFixed(0)} m`;
+  let best = null;
+  for (const [ri, [i, d2]] of net.nearSamples(aerial.x, aerial.z, 120)) if (!best || d2 < best[2]) best = [ri, i, d2];
+  if (best) {
+    const r = net.roads[best[0]], nm = r.full ? r.info.short : r.data.names[0].name;
+    const f = r.frame(r.s[best[1]]);
+    $('aerialWhere').textContent = `${nm} · ${(r.s[best[1]] / 1000).toFixed(2)} km${f.name && f.name.name && f.name.name !== nm ? ' · ' + f.name.name : ''} · 路面高 ${f.y.toFixed(1)} m`;
+  } else $('aerialWhere').textContent = (districtAt(aerial.x, aerial.z) || '') + '（附近沒有路線）';
+  $('aerialOverview').href = `./drive-overview.html#${aerial.x.toFixed(0)},${aerial.z.toFixed(0)},1.2`;
+}
+$('aerialButton').onclick = () => toggleAerial();
+$('aerialExit').onclick = () => toggleAerial(false);
+$('aerialUp').onclick = () => setAerialHeight(aerial.h * 1.5);
+$('aerialDown').onclick = () => setAerialHeight(aerial.h / 1.5);
+// Opened from the route overview: no car to drive, only the camera (a hidden placeholder keeps the
+// scene code that follows a car working).
+function startAerialOnly(spec, roadId) {
+  const [x, z, yaw] = String(spec).split(',').map(Number);
+  if (!Number.isFinite(x) || !Number.isFinite(z)) { setupStart(); return; }
+  const m = DRIVE_MODELS.find(m => !m.limited) || DRIVE_MODELS[0];
+  const built = buildVehicleMesh(THREE, m.id, m.colors[0]); if (!built) { setupStart(); return; }
+  started = true;
+  car.spec = built.spec; car.mesh = built.mesh; car.mesh.visible = false; scene.add(car.mesh);
+  car.developerTest = true; car.v = 0; car.simTime = 0;
+  let r = net.byId[roadId];
+  if (!r) { let best = null; for (const [ri, [, d2]] of net.nearSamples(x, z, 400)) if (!best || d2 < best[1]) best = [ri, d2]; r = best ? net.roads[best[0]] : nav; }
+  if (r.full) setNav(r);
+  route = r; data = r.data;
+  const p = route.project(x, z, null); car.s = clampS(p.s); car.u = 0; car.dir = 1;
+  const f = route.frame(car.s); car.x = f.x; car.z = f.z; car.heading = Math.atan2(-f.tx, -f.tz); car.lane = 0;
+  aerial.on = true; aerial.only = true; aerial.x = x; aerial.z = z; aerial.yaw = Number.isFinite(yaw) ? yaw : car.heading;
+  rebase(x, z); updateChunks(); updateChunks();
+  $('start').hidden = true;
+  setAerialUi(true);
+  if ($('loadBox')) $('loadBox').hidden = true;
+  last = performance.now();
+  requestAnimationFrame(loop);
+}
 
-if (handoff) start(handoff);
+const debugView = { top: 0, cam: null };
+window.driveDebug = { camera, get programs() { return renderer.info.programs.length; }, get stats() { const cnt = o => { let n = 0; o.traverse(q => { if ((q.isMesh || q.isInstancedMesh || q.isPoints || q.isLine) && q.visible) n++; }); return n; }; let inChunks = 0, inBatches = 0; for (const g of chunks.values()) inChunks += cnt(g); for (const b of batches.values()) if (b.group) inBatches += cnt(b.group); return { inChunks, inBatches, inScene: cnt(scene), chunks: chunks.size, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries }; }, debugView, rampTraffic, world, aerial, toggleAerial, get route() { return route; }, get nav() { return nav; }, net, setRoad, car, chunks, traffic, crossCars, jumpTo, start, setMultiplier, setAutopilot, turnBack, cycleWeather, get weather() { return weather; }, minimap, toggleMinimapMode, toggleMinimapHeading, openMapModal, closeMapModal, districtAt, look, resetLook, holdNavigation: false, entered: null, get world() { return world; } };
+
+if (params.has('fly')) startAerialOnly(params.get('fly'), params.get('road'));
+else if (handoff) start(handoff);
 else setupStart();

@@ -73,6 +73,11 @@ def gauss1d(a, sigma_cells, axis):
     return out
 
 
+# Level ground laid into the grid (drive-terrain.js pads, build-drive-route.py terrain_height): the
+# forecourt inside the Yanchao gate, which the smoothed hillside tilts sideways by 10 % (user 2026-12-22).
+PADS = [{'poly': [[-22, -60], [32, -60], [32, 1], [-22, 1]], 'y': 91.4, 'margin': 0, 'blend': 40}]
+
+
 def main():
     lines = []
     for rid in ROUTES:
@@ -154,7 +159,7 @@ def main():
                 '+-200 m south of 22.760) and Gaussian-smoothed (70 m hills / 120 m plain). Heights in cm, int16 little-endian, '
                 'base64 per row from its first stored column; cells farther than %g m from every route are not stored.'
                 % (datetime.date.today().isoformat(), KEEP),
-        'origin': list(ORIGIN), 'cell': CELL, 'x0': x0, 'z0': z0, 'nx': nx, 'nz': nz, 'rows': rows,
+        'origin': list(ORIGIN), 'cell': CELL, 'x0': x0, 'z0': z0, 'nx': nx, 'nz': nz, 'pads': PADS, 'rows': rows,
     }
     path = ROOT / 'routes/terrain.json'
     path.write_text(json.dumps(out, separators=(',', ':')) + '\n')

@@ -1,6 +1,7 @@
 import {ringDistance} from './planar.js';
 export {ringDistance} from './planar.js';
 import {createSiteLevels} from './site-levels.js';
+import {swallowNortheastOffset} from './swallow-northeast-grade.js';
 import {yongjiHeightAdjustment,wencuiHeight} from './terrain-calibration.js';
 // Pure terrain sampling shared by rendering, collision height and tests.
 export function sampleElevation(grid, x, z) {
@@ -42,8 +43,10 @@ export function createTerrain(grid, areas,options={}) {
   // Apply group offsets after floor constraints; road elevations keep their original anchors.
   for(const area of areas){if(area.platformOffset){const pad=pads.find(p=>p.osm===area.osm);if(pad)pad.height+=area.platformOffset;}}
   const platformHeight=area=>pads.find(p=>p.osm===area.osm)?.height;
+  // 燕窩 northeast (2026-12-25): added to the drawn ground only; roads.js adds the same field to its surface, pads keep their anchors.
+  const northeast=options.observationAdjustments===false||options.swallowNortheast===false?()=>0:swallowNortheastOffset;
   function shaped(x,z) {
-    const raw = rawHeight(x,z);
+    const raw = rawHeight(x,z)+northeast(x,z);
     let strength=0,total=0,target=0;
     for(const pad of pads){
       if(x<pad.west||x>pad.east||z<pad.north||z>pad.south)continue;

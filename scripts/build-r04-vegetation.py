@@ -7,9 +7,19 @@ from shapely import set_precision
 root=Path(__file__).resolve().parents[1];c=json.loads((root/'data/campus.json').read_text());a=json.loads((root/'facilities/r04-vegetation/layout.json').read_text());text=(root/'data/road-regions.js').read_text();r=next(r for r in json.loads(text.split('=',1)[1].split(';',1)[0])if r['id']=='R04');parent=Polygon(r['ring'],r['holes']).buffer(0)
 def plan(name):
  p=json.loads((root/('data/'+name+'-plan.js')).read_text().split('=',1)[1].rstrip(';\n'));return unary_union([Polygon(r[0],r[1:])for r in p['regions']])
-paving=set_precision(plan('motor-pavement').union(plan('sidewalk')),.000001);parent=set_precision(parent,.000001).difference(paving);allBuildings=[b for b in c['places']+c['buildings']if b.get('height')];built=unary_union([Polygon(b['ring']).buffer(.5)for b in allBuildings]);quarter=unary_union([unary_union([Polygon(b['ring'])for b in allBuildings if b['osm']in a['openBuildingIds'][:2]]).convex_hull.buffer(a['forecourtBuffer'])]+[Polygon(b['ring']).buffer(a['forecourtBuffer'])for b in allBuildings if b['osm']==a['openBuildingIds'][2]]+[Polygon(p['ring']).buffer(1.5)for p in c['pedestrianLinks']if 'yongxu'in p['id']]);teaching=unary_union([Polygon(r)for b in allBuildings if b['osm']in a['teachingBuildingIds'] for r in [b['ring'],b.get('terrainRing')or b['ring']]]).convex_hull.buffer(a['teachingBuffer']);lawn=Polygon(c['yongxuLandscape']['lawn']['ring']);records=[];remaining=parent
+paving=set_precision(plan('motor-pavement').union(plan('sidewalk')),.000001);parent=set_precision(parent,.000001).difference(paving);allBuildings=[b for b in c['places']+c['buildings']if b.get('height')];built=unary_union([Polygon(b['ring']).buffer(.5)for b in allBuildings]);quarter=unary_union([unary_union([Polygon(b['ring'])for b in allBuildings if b['osm']in a['openBuildingIds'][:2]]).convex_hull.buffer(a['forecourtBuffer'])]+[Polygon(b['ring']).buffer(a['forecourtBuffer'])for b in allBuildings if b['osm']==a['openBuildingIds'][2]]+[Polygon(p['ring']).buffer(1.5)for p in c['pedestrianLinks']if 'yongxu'in p['id']]);teaching=unary_union([Polygon(r)for b in allBuildings if b['osm']in a['teachingBuildingIds'] for r in [b['ring'],b.get('terrainRing')or b['ring']]]).convex_hull.buffer(a['teachingBuffer'])
+# Behind S28 / S32 the orthophoto shows tree crowns up to the road (user 2026-12-23, data/s32-forest.js).
+teaching=teaching.difference(Polygon(json.loads((root/'data/s32-forest.js').read_text().split('ring:',1)[1].split('}',1)[0])))
+lawn=Polygon(c['yongxuLandscape']['lawn']['ring']);records=[];remaining=parent
+# Optional local rebuild (scripts/rebuild_window.py): keep the committed subregions outside REBUILD_WINDOW.
+from rebuild_window import window,merge,regions_shape
+WIN=window();OLD={r['id']:r for r in json.loads((root/'data/r04-vegetation.js').read_text().split('=',1)[1].rstrip(';\n'))['regions']}if WIN is not None else {}
 for id,name,kind,shape in [('R04-L1','詠絮樓內側草皮','lawn',lawn),('R04-O1','食巢・飛燕・詠絮前庭','open',quarter),('R04-O2','高斯・致理・寰宇教學區','open',teaching),('R04-O3','其他建築與附屬設施','open',built)]+[(b['id'],b['name'],'forest',box(-500,b['north'],500,b['south']))for b in a['forestBands']]:
  shape=remaining.intersection(set_precision(shape,.000001)).buffer(0);remaining=remaining.difference(shape)
+ if id in OLD:
+  old=regions_shape(OLD[id]['regions'])
+  if not old.intersects(WIN):records.append(OLD[id]);continue
+  shape=merge(shape,old,WIN)
  parts=[p for p in (shape.geoms if hasattr(shape,'geoms')else[shape])if p.area>.01]
  if not parts:continue
  def ring(r):return[[round(x,6),round(z,6)]for x,z in list(r.coords)[:-1]]

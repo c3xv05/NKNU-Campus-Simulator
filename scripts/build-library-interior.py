@@ -1,4 +1,7 @@
-"""Compile the 圖資大樓 floor plans (user upload 2026-11-25) into a walkable two-level building.
+"""Site works of 圖資大樓 (user upload 2026-11-25): fan plaza, G/H and E stairs, car park, lawns, terrain cuts, building.json.
+
+The rooms themselves come from scripts/build-library-rooms.py, which this script runs at its end. The heights here follow the live
+terrain, so a rerun is not a fixed point of the committed data: only rerun it for a change outside the building.
 
 Sources: buildings/library/source/floor-1F.pdf / floor-2F.pdf, read by scripts/library_drawing.py (frame, scale,
 orthophoto placement) and scripts/extract-library-walls.py (wall pairs, door swings, columns).
@@ -11,11 +14,11 @@ User answers 2026-11-25:
     over an opening people walk through.
   - 2F voids (central rectangle, 216, atrium halves) open to 1F; pool 128 has water; 129 is outdoor paving.
   - E/F stairs as drawn, parking only painted, room numbers only (no names), empty rooms, doors open.
-Output: buildings/library/interior.json (world coordinates; heights relative to data.base = B1 floor).
+Output: the 'g': 'site' entries of buildings/library/interior.json (world coordinates; heights relative to data.base = B1 floor).
 """
 import json, math, subprocess, sys
 from pathlib import Path
-import numpy as np, cv2
+import numpy as np
 from shapely.geometry import Polygon, MultiPolygon, Point, LineString, box
 from shapely.ops import unary_union
 from shapely import affinity
@@ -23,116 +26,19 @@ from shapely import constrained_delaunay_triangles
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import library_drawing as LD
-import importlib.util
-spec = importlib.util.spec_from_file_location('xlw', Path(__file__).resolve().parent / 'extract-library-walls.py')
-XLW = importlib.util.module_from_spec(spec); spec.loader.exec_module(XLW)
-ZW = XLW.ZW
 
 root = LD.ROOT
 B = root / 'buildings/library'
 H = 4.5                     # storey height (user: default 4.5 m)
-LEVEL = {'1F': 0.0, '2F': H}
-LABEL = {'1F': 'B1', '2F': '1F'}   # game labels
 SLAB = .3
-C = .025                    # raster cell (m)
-X0, Y0, X1, Y1 = 0.0, 38.0, 95.0, 142.0
-NW, NH = int((X1 - X0) / C), int((Y1 - Y0) / C)
 
-# ------------------------------------------------------------------ measured geometry (drawing metres)
-NORTH_BLOCK = box(38.69, 47.82, 85.69, 80.80)
-ATRIUM_C = (64.06, 89.3)
+# ------------------------------------------------------------------ frame of the outdoor works (drawing metres)
 FAN_C = (46.9, 86.75)
-# 2F voids: atrium halves either side of the bridge, central wing rectangle (minus the A-stair head / 210), 216.
-LEFT_VOID = Polygon([(58.4, 77.9), (56.0, 79.0), (54.25, 80.25), (52.8, 81.8), (51.75, 83.5), (51.0, 86), (50.5, 88.5), (50.4, 91.25),
-                     (50.6, 93.3), (51.1, 95.25), (52.3, 97.2), (54.6, 99.25), (56.3, 100.2), (58.0, 100.6), (60.8, 101.0), (63.5, 101.25)])
-RIGHT_VOID = Polygon([(61.0, 77.4), (63.5, 77.3), (66.3, 78.6), (68.5, 79.6), (70.2, 80.3), (74.2, 80.3), (75.6, 83.5), (76.6, 87.0),
-                      (76.7, 90.0), (76.2, 93.0), (75.0, 96.3), (73.0, 99.2), (70.3, 101.8), (65.4, 101.2)])
-WING_VOID = Polygon([(42.34, 100.4), (64.03, 108.08), (58.69, 123.16), (37.0, 115.48)]).difference(
-    Polygon([(48.3, 101.6), (57.2, 104.9), (56.0, 108.0), (47.6, 105.2)]))
-U = (math.cos(math.radians(109.47)), math.sin(math.radians(109.47)))   # wing long axis (west facade direction)
-def _inward(p, d): return (p[0] + U[1] * -d, p[1] - U[0] * -d)
-V216 = Polygon([(73.31, 102.89), (79.6, 105.0), (72.2, 127.3), (65.3, 125.5)])
-VOIDS_2F = unary_union([LEFT_VOID, RIGHT_VOID, WING_VOID, V216])
-BRIDGE = Polygon([(58.4, 77.9), (61.0, 77.4), (65.4, 101.2), (63.5, 101.25)])
-# 1F: everything east of the 1F glass arc (= right-void edge) between the north block and the wing is outdoor 129.
+# 1F: everything east of the 1F glass arc between the north block and the wing is outdoor 129.
 EAST_OUT_1F = Polygon([(74.2, 80.81), (95, 80.81), (95, 107.4), (81.5, 105.6), (73.31, 102.6), (70.3, 101.8), (73.0, 99.2), (75.0, 96.3),
                        (76.2, 93.0), (76.7, 90.0), (76.6, 87.0), (75.6, 83.5)])
-VESTIBULE_152 = box(65.6, 45.9, 68.9, 47.9)
-WEST_CUT = Polygon([(0, 40), (38.75, 40), (38.75, 80.5), (37.0, 89.8), (34.3, 97.8), (0, 112)])
-EAST_STAIR_CUT = box(86.0, 40, 100, 80)
-
-# Stairs (all B1 -> 1F, rise 4.5). Switchbacks: start corner, long axis u, width axis w (unit vectors), length, width.
-def switchback(o, u, w, L, Wd, per=13, landing=1.5, name=''):
-    """Two flights: up along u on the first half-width, landing at the far end, back along -u on the second half."""
-    run = (L - landing) / per; h = H / (2 * per); out = []
-    P = lambda a, b: [o[0] + u[0] * a + w[0] * b, o[1] + u[1] * a + w[1] * b]
-    quad = lambda a0, a1, b0, b1: [P(a0, b0), P(a1, b0), P(a1, b1), P(a0, b1)]
-    for i in range(per): out.append({'q': quad(i * run, (i + 1) * run, 0, Wd / 2), 'h': round((i + 1) * h, 4)})
-    out.append({'q': quad(L - landing, L, 0, Wd), 'h': round(per * h, 4)})
-    for i in range(per): out.append({'q': quad(L - landing - (i + 1) * run, L - landing - i * run, Wd / 2, Wd), 'h': round((per + 1 + i) * h, 4)})
-    return {'id': name, 'treads': out, 'foot': quad(0, L, 0, Wd), 'divider': quad(0, L - landing, Wd / 2 - .07, Wd / 2 + .07),
-            'hole': quad(0, L, 0, Wd), 'top': quad(.25, -1.2, Wd / 2 + .05, Wd - .05), 'start': quad(.25, -1.2, .05, Wd / 2 - .05)}
-
-N = (U[1] * -1, U[0])   # not used directly
-WU = (-U[0], -U[1])     # wing axis pointing north (up the west facade)
-WW = (math.cos(math.radians(19.47)), math.sin(math.radians(19.47)))   # across the wing (west -> east)
-STAIRS = [
-    # D 安全梯 (north block 132/222, x 39.5–42.6, y 65–70): from the lobby on the south, up north on the east half, back south.
-    switchback((42.6, 70.0), (0, -1), (-1, 0), 5.0, 3.1, per=13, landing=1.4, name='D'),
-    # A 樓梯 (108/209, in the wing void): starts at the north end (hatched start) on the west half, rises south.
-    switchback((49.75, 102.55), U, WW, 6.6, 2.7, name='A'),
-    # B 安全梯 (115/215, south-east corner): starts at the north end west half, rises south.
-    switchback((67.75, 129.25), U, WW, 6.0, 3.3, name='B'),
-]
-
-def c_stair():
-    """C 樓梯 (127): imperial stair in the left atrium void. Central flight west->east (1F sheet: solid lower part
-    from x 47.6, arrow east) to a landing by the void, then north and south flights back west to the 2F lobby arc."""
-    t = []; h1n, h2n = 19, 10; hm = h1n * .158
-    x0, x1 = 47.6, 53.4
-    for i in range(h1n):
-        a = x0 + (x1 - x0) * i / h1n; b = x0 + (x1 - x0) * (i + 1) / h1n
-        t.append({'q': [[a, 86.3], [b, 86.3], [b, 89.3], [a, 89.3]], 'h': round((i + 1) * .158, 4)})
-    t.append({'q': [[53.4, 83.6], [55.5, 83.6], [55.5, 92.0], [53.4, 92.0]], 'h': round(hm, 4)})
-    for (y0, y1, xe) in ((83.6, 86.25, 51.7), (89.35, 92.0, 50.5)):
-        for i in range(h2n):
-            a = 53.4 - (53.4 - xe) * i / h2n; b = 53.4 - (53.4 - xe) * (i + 1) / h2n
-            t.append({'q': [[b, y0], [a, y0], [a, y1], [b, y1]], 'h': round(hm + (i + 1) * (H - hm) / h2n, 4)})
-    return {'id': 'C', 'treads': t, 'foot': [[47.6, 83.6], [55.5, 83.6], [55.5, 92.0], [47.6, 92.0]], 'hole': None, 'divider': None}
-STAIRS.append(c_stair())
-ELEVATORS = [box(43.3, 67.4, 45.1, 70.0),                                   # B電梯 (north block)
-             Polygon([(54.7, 100.1), (55.9, 100.5), (55.6, 101.4), (54.4, 101.0)])]  # A電梯 beside 217
-POOL = Point(ATRIUM_C).buffer(2.9, 64)
-DOME_R = 8.0
-
-# Exterior entrances (drawing point on the outline, width, floor)
-ENTRANCES = [('1F', (67.25, 45.9), 2.0, '152 北側門廳'), ('1F', (37.9, 85.2), 2.4, '125→126'),
-             ('1F', (76.68, 90.6), 2.0, '129 東側'), ('2F', (37.9, 85.2), 3.0, '218 大廳主入口'), ('2F', (85.69, 57.65), 1.4, 'F梯'), ('1F', (36.25, 92.41), 1.9, '106 西側鐵捲門')]
-
-LABELS = json.loads((B / 'labels.json').read_text())
 
 # ------------------------------------------------------------------ helpers
-def to_px(p): return [int(round((p[0] - X0) / C)), int(round((p[1] - Y0) / C))]
-def mask_of(geoms):
-    m = np.zeros((NH, NW), np.uint8)
-    for g in geoms if isinstance(geoms, (list, tuple)) else [geoms]:
-        for p in ([g] if g.geom_type == 'Polygon' else list(getattr(g, 'geoms', []))):
-            if p.is_empty or p.geom_type != 'Polygon': continue
-            cv2.fillPoly(m, [np.array([to_px(q) for q in p.exterior.coords], np.int32)], 1)
-            for h in p.interiors: cv2.fillPoly(m, [np.array([to_px(q) for q in h.coords], np.int32)], 0)
-    return m
-def polys_of(mask, simplify=.02, min_area=.02):
-    cs, hier = cv2.findContours(mask.astype(np.uint8), cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
-    out = []
-    if hier is None: return out
-    for i, c in enumerate(cs):
-        if hier[0][i][3] != -1 or len(c) < 3: continue
-        ext = c.reshape(-1, 2) * C + [X0, Y0]
-        holes = [cs[j].reshape(-1, 2) * C + [X0, Y0] for j in range(len(cs)) if hier[0][j][3] == i and len(cs[j]) >= 3]
-        P = Polygon(ext, holes).buffer(0).simplify(simplify)
-        for g in ([P] if P.geom_type == 'Polygon' else list(P.geoms)):
-            if g.area >= min_area: out.append(g)
-    return out
 def parts(g): return [] if g.is_empty else [g] if g.geom_type == 'Polygon' else [p for p in getattr(g, 'geoms', []) if p.geom_type == 'Polygon']
 W = LD.to_world
 def wring(p): return [W(q) for q in list(p.exterior.coords)[:-1]]
@@ -153,251 +59,11 @@ def walk(g, y, m, render=True, kind=''):
     t = tris(g)
     if t: walks.append({'t': t, 'y': round(y, 4), 'm': m if render else None, 'k': kind})
 
-# ------------------------------------------------------------------ enclosures
-def envelope(fl):
-    s = LD.segments(fl); ink = np.zeros((NH, NW), np.uint8)
-    for q in s: cv2.line(ink, tuple(to_px(q[:2])), tuple(to_px(q[2:])), 1, 1)
-    k = int(1.5 / C) | 1
-    cl = cv2.morphologyEx(ink, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
-    ff = cl.copy(); mm = np.zeros((NH + 2, NW + 2), np.uint8); cv2.floodFill(ff, mm, (0, 0), 2); filled = (ff != 2).astype(np.uint8)
-    k2 = int(3 / C) | 1
-    op = cv2.morphologyEx(filled, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k2, k2)))
-    n, lab, st, _ = cv2.connectedComponentsWithStats(op); i = 1 + int(np.argmax(st[1:, 4]))
-    return max(polys_of((lab == i).astype(np.uint8), .25), key=lambda p: p.area)
-
-E2 = envelope('2F').difference(WEST_CUT).difference(EAST_STAIR_CUT)
-E2 = max(parts(E2.buffer(-.05).buffer(.05)), key=lambda p: p.area)
-E1 = unary_union([E2.difference(EAST_OUT_1F), VESTIBULE_152]).buffer(0)
-E1 = max(parts(E1), key=lambda p: p.area)
-ENC = {'1F': E1, '2F': E2}
-
-# ------------------------------------------------------------------ walls
-def stair_zone(fl):
-    z = [Polygon(s['foot']).buffer(.08) for s in STAIRS]
-    for s in STAIRS:
-        if fl == '1F' and s.get('start'): z.append(Polygon(s['start']).buffer(.15))
-        if fl == '2F' and s.get('top'): z.append(Polygon(s['top']).buffer(.15))
-    return unary_union(z + [e.buffer(.02) for e in ELEVATORS])
-
-# Verified PDF door openings missed by arc detection (sliding doors, tight-radius room doors, B-stair vestibule)
-MANUAL_OPENINGS = {
-    '1F': [
-        ((70.3, 123.5), .68), ((71.6, 119.8), .68), ((72.9, 116.1), .68),
-        ((74.2, 112.4), .68), ((75.6, 108.6), .68), ((76.1, 107.1), .68),   # 116–121 west doors
-        ((64.6, 52.0), .68),                                                 # 150 accessible toilet sliding door
-        ((70.1, 127.6), .85),                                                # 112 -> B stair vestibule
-    ],
-    '2F': [
-        ((77.0, 53.6), .68),                                                 # 239 east door
-        ((64.7, 51.8), .68),                                                 # 242 accessible toilet sliding door
-        ((65.2, 126.7), .78), ((64.8, 127.9), .72), ((67.5, 128.7), .72), ((70.0, 127.6), .85),   # 211->214->212/213/215
-    ],
-}
-# Verified non-wall PDF line-art artifacts (atrium east bars on 1F, floating square in 236/237 on 2F)
-NOISE_WALL_CUTS = {
-    '1F': [box(71.4, 88.8, 75.2, 94.5)],
-    '2F': [box(68.3, 64.4, 70.2, 66.2)],
-}
-
-GATES = {}
-def walls_of(fl):
-    raw, s, arcs, quads = XLW.extract(fl)
-    long_ = mask_of([q for q, lg, d in quads if lg]); short = mask_of([q for q, lg, d in quads if not lg]) & (1 - long_)
-    n_, lab, st, _ = cv2.connectedComponentsWithStats(short, 8)
-    touch = np.unique(lab[(cv2.dilate(long_, np.ones((3, 3), np.uint8)) > 0) & (lab > 0)])
-    wall = long_ | np.isin(lab, touch).astype(np.uint8)
-    # curved walls: thin bands between closely drawn lines (closing), long and narrow
-    ink = np.zeros((NH, NW), np.uint8)
-    for q in raw: cv2.line(ink, tuple(to_px(q[:2])), tuple(to_px(q[2:])), 1, 1)
-    cl = cv2.morphologyEx(ink, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (17, 17)))
-    op = cv2.morphologyEx(cl, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (4, 4)))
-    n_, lab, st, _ = cv2.connectedComponentsWithStats(op, 8)
-    curved = np.zeros_like(wall)
-    for c in range(1, n_):
-        x, y, w_, h_, a = st[c]
-        if max(w_, h_) * C < 2.0: continue
-        comp = (lab[y:y + h_, x:x + w_] == c).astype(np.uint8)
-        cs, _ = cv2.findContours(comp, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-        per = sum(cv2.arcLength(q, True) for q in cs) * C / 2
-        width = a * C * C / max(per, 1e-6)
-        if width < .4 and per > 2.0: curved[y:y + h_, x:x + w_] |= comp
-    wall |= curved
-    inner = mask_of(ENC[fl].buffer(-.32))
-    wall &= inner
-    # keep a clear approach inside each exterior entrance (mullion pairs of the glazing read as walls)
-    for f, p, w, name in ENTRANCES:
-        if f == fl: wall &= 1 - mask_of(Point(p).buffer(w / 2 + 1.3))
-    wall &= 1 - mask_of(stair_zone(fl))
-    wall &= 1 - mask_of([box(l['at'][0] - .45, l['at'][1] - .85, l['at'][0] + .45, l['at'][1] + .85) for l in LABELS[fl]])   # room-number boxes
-    if MANUAL_OPENINGS.get(fl):
-        wall &= 1 - mask_of([Point(p).buffer(r) for p, r in MANUAL_OPENINGS[fl]])
-    if NOISE_WALL_CUTS.get(fl):
-        wall &= 1 - mask_of(NOISE_WALL_CUTS[fl])
-    if fl == '2F':
-        wall &= 1 - mask_of(Point(ATRIUM_C).buffer(8.3).difference(Point(ATRIUM_C).buffer(6.3)))   # dome ring (drawn above)
-        wall &= 1 - mask_of(VOIDS_2F.buffer(-.15))
-        wall &= 1 - mask_of(BRIDGE.buffer(-.12))
-    else:
-        wall &= 1 - mask_of(Point(ATRIUM_C).buffer(8.6))                    # pool rings / dashed 2F edges
-    # iron (rolling) doors: open passages through the double-line band (rendered as rolled-up shutters)
-    gl = [g for g in XLW.gates(fl) if ENC[fl].buffer(-.3).contains(Point(g['a'])) and ENC[fl].buffer(-.3).contains(Point(g['b']))]
-    for g in gl: wall &= 1 - mask_of(LineString([g['a'], g['b']]).buffer(g['w'] / 2 + .55, cap_style=2))   # shutter + the glazed door line behind it
-    GATES[fl] = gl
-    # door swings: cut the sector and the strip through the wall
-    doors = []
-    dw = cv2.distanceTransform((1 - wall).astype(np.uint8), cv2.DIST_L2, 3) * C
-    for a in arcs:
-        R = a['r']; span = a['a1'] - a['a0']
-        if not (.6 <= R <= 1.4) or not (math.radians(55) <= span <= math.radians(110) or math.radians(150) <= span <= math.radians(200)): continue
-        cx, cy = a['c']; hp = to_px((cx, cy))
-        if not (0 <= hp[0] < NW and 0 <= hp[1] < NH) or dw[hp[1], hp[0]] > .45: continue
-        if not ENC[fl].buffer(.3).contains(Point(cx, cy)): continue
-        c = np.array([cx, cy]); e0 = c + R * np.array([math.cos(a['a0']), math.sin(a['a0'])]); e1 = c + R * np.array([math.cos(a['a1']), math.sin(a['a1'])])
-        def behind(e):
-            v = (e - c) / R; cnt = 0
-            for t in np.arange(.08, .5, .04):
-                q = to_px(c - v * t)
-                if 0 <= q[0] < NW and 0 <= q[1] < NH and wall[q[1], q[0]]: cnt += 1
-            return cnt
-        closed, open_ = (e0, e1) if behind(e0) >= behind(e1) else (e1, e0)
-        if span > math.radians(140): am = (a['a0'] + a['a1']) / 2; closed = c + R * np.array([math.cos(am), math.sin(am)])
-        sector = Polygon([c] + [[cx + R * math.cos(t), cy + R * math.sin(t)] for t in np.linspace(a['a0'], a['a1'], 16)])
-        nrm = (open_ - c) / R
-        strip = Polygon([c - nrm * .4, closed - nrm * .4, closed + nrm * .06, c + nrm * .06])
-        wall &= 1 - mask_of(unary_union([sector.buffer(.03), strip]))
-        doors.append({'hinge': c.tolist(), 'closed': closed.tolist(), 'open': open_.tolist(), 'r': R})
-    n_, lab, st, _ = cv2.connectedComponentsWithStats(wall, 8)
-    for c in range(1, n_):
-        if math.hypot(st[c, 2], st[c, 3]) * C < 1.2: wall[lab == c] = 0
-    return polys_of(wall), doors, arcs
-
-# ------------------------------------------------------------------ exterior wall, windows, entrances
-def entrance_cut(fl):
-    out = []
-    for f, p, w, name in ENTRANCES:
-        if f != fl: continue
-        b = ENC[fl].exterior; d = b.project(Point(p)); a = b.interpolate(d - w / 2); c = b.interpolate(d + w / 2)
-        out.append(LineString([a, c]).buffer(.6, cap_style=2))
-    return unary_union(out) if out else Polygon()
-
-CURVED_GLASS = {'1F': [LineString([(74.2, 80.3), (75.6, 83.5), (76.6, 87.0), (76.7, 90.0), (76.2, 93.0), (75.0, 96.3), (73.0, 99.2), (70.3, 101.8)]),
-                       LineString([(38.69, 80.8), (37.1, 89.8)])],
-                'west': None}
-def exterior(fl, y):
-    E = ENC[fl]; band = E.difference(E.buffer(-.3)); ent = entrance_cut(fl)
-    band_solid = band.difference(ent)
-    # glazing zones: straight edges get ribbon windows; the lobby glass (west, both floors) and the 1F east arc / 2F 220 arc are full-height glass.
-    full = []
-    full.append(LineString([(38.69, 80.9), (37.1, 89.8)]).buffer(.5))
-    if fl == '1F': full.append(CURVED_GLASS['1F'][0].buffer(.5))
-    else: full.append(LineString([(77.5, 80.9), (78.6, 85), (79.1, 90), (78.4, 95), (76.8, 99.5), (74.4, 103.2)]).buffer(1.2))
-    full = unary_union(full).intersection(band_solid)
-    rest = band_solid.difference(full)
-    # ribbon windows on long straight runs: sill 0.9, head 3.4, mullions every 1.6 m; corners and short pieces solid
-    coords = list(E.exterior.coords); win = []
-    for (ax, ay), (bx, by) in zip(coords, coords[1:]):
-        L = math.hypot(bx - ax, by - ay)
-        if L < 2.4: continue
-        tx, ty = (bx - ax) / L, (by - ay) / L
-        seg = LineString([(ax + tx * .9, ay + ty * .9), (bx - tx * .9, by - ty * .9)]).buffer(.45, cap_style=2)
-        win.append(seg)
-    win = unary_union(win).intersection(rest) if win else Polygon()
-    solid = rest.difference(win)
-    prism(solid, y, y + H, 'outer')
-    prism(win, y, y + .9, 'outer'); prism(win, y + 3.4, y + H, 'outer'); prism(win, y + .9, y + 3.4, 'glass')
-    prism(full, y, y + .12, 'outer'); prism(full, y + .12, y + H - .2, 'glass'); prism(full, y + H - .2, y + H, 'trim')
-    for e in parts(ent.intersection(band)): prism(e, y + 2.6, y + H, 'outer')
-    # mullions on the glazing
-    for g, top in ((win, 3.4), (full, H - .2)):
-        for p in parts(g):
-            r = p.minimum_rotated_rectangle; cs = list(r.exterior.coords)[:4]
-            e1 = math.dist(cs[0], cs[1]); e2 = math.dist(cs[1], cs[2])
-            a, b = (cs[0], cs[1]) if e1 >= e2 else (cs[1], cs[2]); L = max(e1, e2); n = int(L / 1.6)
-            for i in range(1, n + 1):
-                t = i / (n + 1); m = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
-                prism(Point(m).buffer(.06, 4).intersection(p.buffer(.02)), y + (.9 if g is win else .12), y + top, 'frame', False)
-
-# ------------------------------------------------------------------ build floors
-floors_meta = []
-wall_review = {}
-for fl in ['1F', '2F']:
-    y = LEVEL[fl]; E = ENC[fl]
-    wl, doors, arcs = walls_of(fl)
-    wall_review[fl] = (wl, doors)
-    for p in wl:
-        if fl == '2F' and p.buffer(.05).intersects(VOIDS_2F.boundary) and p.difference(VOIDS_2F.boundary.buffer(.45)).area < .25 * p.area:
-            prism(p, y, y + 1.1, 'rail')          # wall pieces drawn along a void edge are balustrades
-        else:
-            prism(p, y, y + H - SLAB, 'inner')
-    for d in doors:
-        c = d['hinge']; o = d['open']; v = (o[0] - c[0], o[1] - c[1]); L = math.hypot(*v)
-        leaf = LineString([c, (c[0] + v[0] * .96, c[1] + v[1] * .96)]).buffer(.025, cap_style=2)
-        prism(leaf, y + .02, y + 2.15, 'wood', False)
-    exterior(fl, y)
-    # rolled-up iron shutters: housing box under the slab and guide rails at both ends (open, passable)
-    for g in GATES.get(fl, []):
-        a, b = np.array(g['a']), np.array(g['b']); u = (b - a) / np.linalg.norm(b - a)
-        prism(LineString([a, b]).buffer(.18, cap_style=2), y + H - SLAB - .45, y + H - SLAB, 'steel', False)
-        for e in (a + u * .05, b - u * .05): prism(Point(e).buffer(.06, 4), y, y + H - SLAB - .45, 'steel', False)
-    # columns
-    for col in XLW.columns(fl):
-        P = Point(col['c']).buffer(col['r'], 20) if col['r'] else Polygon(col['ring'])
-        if any(Polygon(s['foot']).contains(Point(col['c'])) for s in STAIRS): continue   # posts under a stair landing
-        if not E.buffer(.4).contains(P.centroid) and fl == '2F': continue
-        if fl == '1F' and not (E.buffer(.4).contains(P.centroid) or Polygon([(18, 60), (40, 60), (40, 100), (18, 100)]).contains(P.centroid)): continue
-        in_void = fl == '1F' and VOIDS_2F.intersects(P)
-        top = y + H if in_void else y + H - SLAB
-        prism(P, y, top, 'column')
-    # elevators: closed shafts (continuous through floor hole, stop under roof slab)
-    for e in ELEVATORS: prism(e, y, y + H if fl == '1F' else y + H - SLAB, 'steel')
-    floors_meta.append({'key': fl, 'label': LABEL[fl], 'level': y, 'outline': wring(E)})
-
-# slabs: B1 floor, 1F floor (minus voids and stair holes), roof
-holes = unary_union([Polygon(s['hole']) for s in STAIRS if s['hole']] + list(ELEVATORS))
-walk(E1, 0.0, 'floor', kind='floor')
-F2 = E2.difference(VOIDS_2F).difference(holes).union(BRIDGE.intersection(E2)).difference(holes)
-walk(F2, H, 'floor', kind='floor')
-prism(F2.buffer(-.01), H - SLAB, H - .005, 'ceiling', False)
-# 1F (drawing 2F) overhang above the 1F east outdoor 129: same slab, its underside is outdoor soffit
-roof = E2
-prism(roof, 2 * H - SLAB, 2 * H - .005, 'ceiling', False)
-walk(roof, 2 * H, 'roof', kind='roof')
-# parapet
-prism(roof.difference(roof.buffer(-.3)), 2 * H, 2 * H + 1.0, 'outer')
-# skylights over the voids and the atrium dome
-for v in parts(VOIDS_2F.difference(Point(ATRIUM_C).buffer(DOME_R))):
-    prism(v.buffer(-.05), 2 * H - .05, 2 * H + .05, 'glass', False)
-domes = [{'c': W(ATRIUM_C), 'r': DOME_R, 'y': 2 * H}]
-prism(Point(ATRIUM_C).buffer(DOME_R + .3).difference(Point(ATRIUM_C).buffer(DOME_R)), 2 * H, 2 * H + .6, 'trim')
-# void balustrades (1.1 m) wherever no wall stands on the edge
-rail = VOIDS_2F.boundary.buffer(.06).intersection(E2.buffer(-.3)).difference(BRIDGE.buffer(-.1))
-stair_tops = unary_union([Polygon(s['foot']).buffer(.3) for s in STAIRS])
-rail = rail.difference(stair_tops)
-prism(rail, H, H + 1.1, 'rail')
-# bridge balustrades
-for edge in (LineString([(58.4, 77.9), (63.5, 101.25)]), LineString([(61.0, 77.4), (65.4, 101.2)])):
-    prism(edge.buffer(.06).intersection(E2.buffer(-.3)), H, H + 1.1, 'rail')
-
-# stairs: treads (render + walk), side walls for the switchbacks
-for s in STAIRS:
-    for t in s['treads']:
-        q = Polygon(t['q']); prism(q, t['h'] - .18 if s['id'] != 'C' else 0, t['h'], 'tread', False)
-        walk(q, t['h'], None, render=False, kind='stair-' + s['id'])
-    if s['divider']: prism(Polygon(s['divider']), 0, H + 1.0, 'inner')
-    if s['id'] in ('D', 'B'):
-        f = Polygon(s['foot']); ringw = f.buffer(.2, join_style=2).difference(f)
-        # stairwell walls on both storeys, one door opening at the start (B1) and at the top (1F)
-        prism(ringw.difference(Polygon(s['start']).buffer(.05)), 0, H - SLAB, 'inner')       # B1: door at the first flight
-        prism(ringw.difference(Polygon(s['top']).buffer(.05)), H, 2 * H - SLAB, 'inner')     # 1F: door where the second flight arrives
-# pool
-walk(POOL, -.05, 'water', kind='water')
-prism(POOL.buffer(.35).difference(POOL), 0, .45, 'trim')
-
-# room numbers
-labels = []
-for fl in ['1F', '2F']:
-    for l in LABELS[fl]:
-        labels.append({'n': l['num'], 'at': W(l['at']), 'y': LEVEL[fl] + 2.6})
+# ------------------------------------------------------------------ enclosures the site was fitted to (frozen 2026-11-25 outlines)
+data = json.loads((B / 'interior.json').read_text())
+def _drawing(w):
+    c, s = math.cos(LD.THETA), math.sin(LD.THETA); x, z = w[0] - LD.T[0], w[1] - LD.T[1]; return (c * x + s * z, -s * x + c * z)
+E1, E2 = (Polygon([_drawing(q) for q in data['site']['enclosure'][k]]).buffer(0) for k in ('1F', '2F'))
 
 # ------------------------------------------------------------------ fan plaza (2F level) and outdoor works
 # Heights: the S04 sidewalk beside the fan's outer edge fixes the plaza; B1 = sidewalk - (4.5 + 0.3 + ~1.0 of 202 steps).
@@ -544,7 +210,7 @@ prism(arcband(-22.2, -5.6).difference(deck.buffer(.05)), -1.0, TOPW, 'portal')
 prism(arcband(35.2, 41.65), -1.0, TOPW, 'portal')
 prism(arcband(-5.6, 35.2), H + 3.2, TOPW, 'portal')
 
-# F stair (east, from the 1F door down to the B1 ground) and E stair (north, along the wall)
+# E stair (north, along the wall); the F stair is part of build-library-rooms.py
 def flight(x0, x1, ya, yb, h0, h1, n, axis='y', name='F'):
     for i in range(n):
         if axis == 'y': q = box(x0, ya + (yb - ya) * i / n, x1, ya + (yb - ya) * (i + 1) / n)
@@ -552,13 +218,6 @@ def flight(x0, x1, ya, yb, h0, h1, n, axis='y', name='F'):
         q = Polygon(q.exterior.coords)
         h = h0 + (h1 - h0) * (i + 1) / n
         prism(q, min(h0, h1) - .5, h, 'tread', False); walk(q, h, None, render=False, kind='stair-' + name)
-flight(85.75, 88.2, 56.85, 59.0, H, H, 1, name='F')                    # top landing at the shifted door (south of col 825)
-flight(86.4, 88.2, 59.0, 71.0, H, 0.0, 26, name='F')                   # straight run down to the B1 ground
-# 2026-12-09: the 0.4 m slot between the building wall (x 86.0) and the flight showed sky; a stepped stringer fills it
-for _i in range(26):
-    prism(box(85.95, 59.0 + 12.0 * _i / 26, 86.45, 59.0 + 12.0 * (_i + 1) / 26), -.5, H * (1 - (_i + 1) / 26) + .02, 'tread', False)
-prism(box(85.95, 56.85, 86.45, 59.0), -.5, H, 'tread', False)
-prism(LineString([(88.25, 56.85), (88.25, 71.0)]).buffer(.06), 0, H + 1.1, 'rail')
 flight(45.8, 47.8, 41.9, 52.3, 0.0, H, 26, axis='x', name='E')         # E梯 along the north wall (rises east to H)
 flight(45.8, 47.8, 52.3, 53.7, H, H, 1, axis='x', name='E')            # E梯 top landing
 prism(box(41.5, 45.6, 53.9, 45.8), 0, H + 1.0, 'outer')                # E梯 north parapet
@@ -841,7 +500,7 @@ def _rim_fill():
         for o in range(0, len(t), 6):
             ys = [w['yv'][o // 2 + j] for j in range(3)] if w.get('yv') else [w['y']] * 3
             wtris.append((_P([(t[o], t[o + 1]), (t[o + 2], t[o + 3]), (t[o + 4], t[o + 5])]), ys))
-    cover = unary_union([p for p, _ in wtris if p.area > 1e-9] + [_P(p['p'][0], p['p'][1:]).buffer(0) for p in prisms])
+    cover = unary_union([p for p, _ in wtris if p.area > 1e-9] + [_P(p['p'][0], p['p'][1:]).buffer(0) for p in prisms] + [_P(data['site']['enclosure']['1F']).buffer(0)])
     gw = unary_union([_P([W(q) for q in list(p.simplify(.05).exterior.coords)]).buffer(0) for p in parts(ground_cut)])
     rim = gw.difference(gw.buffer(-.3, join_style=2)).difference(cover)
     n = 0
@@ -857,15 +516,12 @@ def _rim_fill():
     return n
 print('rim fill pieces', _rim_fill())
 
-out = {'version': 1, 'building': 381963953, 'key': 'library', 'signText': '圖資大樓', 'base': BASE, 'floorHeight': H, 'slab': SLAB,
-       'transform': LD.transform(),
-       'outline': wring(unary_union([E1, E2]).buffer(0) if unary_union([E1, E2]).geom_type == 'Polygon' else max(parts(unary_union([E1, E2])), key=lambda p: p.area)),
-       'floors': floors_meta, 'prisms': prisms, 'walks': walks, 'skirts': skirts, 'domes': domes, 'labels': labels,
-       'site': {'groundOutline': wring(ground if ground.geom_type == 'Polygon' else max(parts(ground), key=lambda p: p.area)),
-                'cuts': [[W(q) for q in list(tr.exterior.coords)[:3]] for p in parts(ground_cut.simplify(.05)) for tr in constrained_delaunay_triangles(p).geoms if tr.area > 1e-4],   # convex pieces (road-ground.js subtracts convex footprints)
-                'outlineRings': [wring(p) for p in parts(ground)], 'terrainRing': wring(site_ring), 'anchor': W(E1.centroid.coords[0])},
-       'source': {'drawings': ['buildings/library/source/floor-1F.pdf', 'buildings/library/source/floor-2F.pdf'],
-                  'basis': '使用者2026-11-25提供之一層、二層平面圖（圖面1F＝遊戲B1、圖面2F＝遊戲1F，無其他樓層）；牆由向量雙線判讀，弧牆以細帶判讀，門弧開門洞；比例8m柱距，依NLSC 2023正射影像定位；層高4.5m為使用者確認之預設。'}}
+for e in prisms + walks: e['g'] = 'site'
+data.update(base=BASE, transform=LD.transform(), prisms=prisms, walks=walks, skirts=skirts)
+data['site'].update(groundOutline=wring(ground if ground.geom_type == 'Polygon' else max(parts(ground), key=lambda p: p.area)),
+    cuts=[[W(q) for q in list(tr.exterior.coords)[:3]] for p in parts(ground_cut.simplify(.05)) for tr in constrained_delaunay_triangles(p).geoms if tr.area > 1e-4],   # convex pieces (road-ground.js subtracts convex footprints)
+    outlineRings=[wring(p) for p in parts(ground)], terrainRing=wring(site_ring), anchor=W(E1.centroid.coords[0]))
+out = data
 geo = json.loads((B / 'building.json').read_text())
 g = geo['geometry']
 g.setdefault('beforeRelocationRing', g['ring'])
@@ -881,22 +537,6 @@ g['drawingPlacement'] = {'source': 'buildings/library/source/floor-1F.pdf, floor
                          'levels': '圖面1F＝遊戲B1（B1地面＝base），圖面2F＝遊戲1F（+4.5m，西側扇形廣場204入口）；使用者2026-11-25確認無其他樓層',
                          'base': BASE, 's04Sidewalk': SIDEWALK}
 (B / 'building.json').write_text(json.dumps(geo, ensure_ascii=False, indent=2) + '\n')
-(B / 'interior.json').write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
-
-# review image
-k = 12
-img = np.full((int((Y1 - Y0) * k), int((X1 - X0) * k) * 2, 3), 255, np.uint8)
-for j, fl in enumerate(['1F', '2F']):
-    off = j * int((X1 - X0) * k)
-    P = lambda q: (int((q[0] - X0) * k) + off, int((q[1] - Y0) * k))
-    for q in LD.segments(fl): cv2.line(img, P(q[:2]), P(q[2:]), (205, 205, 205), 1)
-    cv2.polylines(img, [np.array([P(q) for q in ENC[fl].exterior.coords], np.int32)], True, (0, 140, 0), 2)
-    wl, doors = wall_review[fl]
-    for p in wl: cv2.fillPoly(img, [np.array([P(q) for q in p.exterior.coords], np.int32)], (40, 40, 220))
-    for d in doors: cv2.line(img, P(d['hinge']), P(d['open']), (0, 160, 0), 2)
-    if fl == '2F':
-        for v in parts(VOIDS_2F): cv2.polylines(img, [np.array([P(q) for q in v.exterior.coords], np.int32)], True, (220, 120, 0), 2)
-    for s in STAIRS:
-        cv2.polylines(img, [np.array([P(q) for q in s['foot']], np.int32)], True, (200, 0, 200), 2)
-cv2.imwrite(str(B / 'review/plan-review.png'), img)
-print('library interior:', len(prisms), 'prisms', len(walks), 'walk surfaces', len(labels), 'labels; E1', round(E1.area), 'm² E2', round(E2.area), 'm²')
+(B / 'interior.json').write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')))
+print('library site:', len(prisms), 'prisms', len(walks), 'walk surfaces')
+subprocess.run([sys.executable, str(root / 'scripts/build-library-rooms.py')], check=True)

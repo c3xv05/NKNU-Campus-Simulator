@@ -149,7 +149,7 @@
     ],
     "name": "燕窩",
     "desc": "宿舍及學生餐廳。",
-    "height": 24,
+    "height": 27.6,
     "beforeRelocationRing": [
       [
         74.8,
@@ -473,7 +473,8 @@
         -450.5
       ],
       "method": "外框由平面圖描出，比例取自圖上尺寸標註；旋轉／平移依國土測繪中心2023正射影像擬合，為模型近似。"
-    }
+    },
+    "floors": 8
   },
   "appearance": {
     "id": "swallow-dorm",
@@ -490,13 +491,17 @@
     "frame": "#ddd8cc",
     "glass": "#4c656e",
     "detailDistance": 145,
-    "reference": "第三學生宿舍施工單位公開專案及校方宿舍資料核對位置用途；窗組、色彩與外廊採保守近似，未當成測量結果。；2026-11-22依使用者提供平面圖重描外框並依正射影像重新定位（舊輪廓保留為beforeRelocationRing，地形台地沿用terrainRing）；外觀與細節待補。",
+    "reference": "使用者平面圖第5–8頁（一樓、二至六樓、七樓、地下一樓）決定牆、門、窗、樓梯與電梯位置；樓高（B1 4.5 m、其餘 3.3 m）、外牆顏色、欄杆與屋頂細部為模型近似。舊輪廓保留為beforeRelocationRing，地形台地沿用terrainRing。",
     "frontMode": "main-road",
     "accent": "#b17e61",
     "sources": [
       "https://shinjou.com.tw/?act=project&ad_id=201909050018780&cmd=detail",
       "https://sso.nknu.edu.tw/Services/Web/Default.aspx?cMenuId=522&cWebIdx=595"
     ],
-    "confidence": "provisional"
+    "confidence": "provisional",
+    "interiorKind": "dorm",
+    "interiorFile": "./buildings/swallow-dorm/interior.json",
+    "customFacade": true,
+    "interiorDetailDistance": 95
   }
 }

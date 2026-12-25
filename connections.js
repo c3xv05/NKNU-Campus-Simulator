@@ -1,6 +1,8 @@
 import {addCampusCorridors} from './facilities/campus-corridors/renderer.js';
 import {addBiologyLink} from './facilities/biology-link/renderer.js';
 import {addZhiliCurbCuts} from './facilities/zhili-curbcuts/renderer.js';
+import {addPlazaNook} from './facilities/plaza-nook/renderer.js';
+import {addPlazaUpper} from './facilities/plaza-upper/renderer.js';
 import {addTeachingCourtyard} from './facilities/teaching-courtyard/renderer.js';
 import {accessStairs,stairBands,stairRing,supportOnStair,stairSurface,stairWidth} from './stair-layout.js';
 import {connectionRing} from './building-layout.js';
@@ -18,11 +20,15 @@ export function addConnections(THREE,group,campus,terrain,network,tileMaterial){
  const teaching=(link.stairs||[]),cutPieces=(ring,cuts)=>cuts.reduce((pieces,cut)=>pieces.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),cut).map(q=>q.map(([x,,z])=>[x,z]))),[ring]);
  // With Gauss's drawing-based interior the former Zhili–Gauss bridge sits inside Gauss: no stand-in foundation.
  for(const [i,piece] of (link.insideGauss?[]:cutPieces(linkRing,teaching.map(s=>stairRing(s)))).entries())prism(piece,bridgeLevel-.25,foundation,brick,i?'zhili-gauss-solid-foundation-'+i:'zhili-gauss-solid-foundation');
- if(campus.teachingAccess){const landing=campus.teachingAccess.lowerLanding,base=Math.min(...landing.map(([x,z])=>terrain.height(x,z)-1));for(const [i,piece]of cutPieces(landing,[linkRing,...teaching.map(s=>stairRing(s))]).entries())blockers.push(prism(piece,bridgeLevel-.25,base,brick,'compact-teaching-landing-foundation-'+i));}
+ if(campus.teachingAccess){const landing=campus.teachingAccess.lowerLanding,base=Math.min(...landing.map(([x,z])=>terrain.height(x,z)-1));for(const [i,piece]of cutPieces(landing,[linkRing,...teaching.map(s=>stairRing(s))]).entries()){// Over Zhili's B1 rooms the base stops inside the slab: it used to run down through B02 / B03 as a brick wall (black at night, user 2026-12-24).
+   const b1=campus.zhiliInterior?.floors.find(q=>q.key==='B')?.outline,T=campus.zhiliInterior?.transform,over=b1&&piece.every(([x,z])=>ringDistance(T.a*(x-T.tx)+T.b*(z-T.tz),-T.b*(x-T.tx)+T.a*(z-T.tz),b1)<.5);
+   blockers.push(prism(piece,bridgeLevel-.12,over?bridgeLevel-.18:base,brick,'compact-teaching-landing-foundation-'+i));}}
  campus.plazaTileMaterial=tileMaterial;// shared with the plan interiors: Gauss's exposed roofs at plaza level are drawn with the plaza tiles (user 2026-11-23)
  const plaza=addTeachingCourtyard(THREE,group,campus,terrain,tileMaterial);blockers.push(...plaza.blockers);
  const corridors=addCampusCorridors(THREE,group,campus,terrain,network,tileMaterial);blockers.push(...corridors.blockers);
  const curbCuts=addZhiliCurbCuts(THREE,group,campus,terrain,network,tileMaterial);if(curbCuts){blockers.push(...curbCuts.blockers);campus.zhiliCurbCutSupport=curbCuts.supportAt;campus.zhiliPlatformSupport=curbCuts.platformSupportAt;}
+ const plazaUpper=curbCuts&&addPlazaUpper(THREE,group,bridgeLevel+3.6);if(plazaUpper)blockers.push(...plazaUpper.blockers);
+ const plazaNook=plazaUpper&&addPlazaNook(THREE,group,bridgeLevel);if(plazaNook)blockers.push(...plazaNook.blockers);
  if(campus.courtyard&&!campus.courtyard.exteriorAccess)ramp(campus.courtyard.ramp,campus.courtyard.width,network.walkHeight(...campus.courtyard.ramp[0],terrain.height(...campus.courtyard.ramp[0])),campus.courtyard.rampTargetFloor===1?bridgeLevel:courtyardLevel,'courtyard-access-ramp');
  const bio=campus.bioConnection,bioLevel=terrain.platformHeight(campus.places.find(a=>a.osm===bio.from))+(bio.corridor?.floorHeight||3.6),bioRing=connectionRing(bio),stairs=bio.stairs,bioStairRing=stairRing(stairs),bottom=network.walkHeight(...stairs.line[1],terrain.height(...stairs.line[1]));
  const pieces=subtract(bioRing.map(([x,z])=>[x,0,z]),bioStairRing).map(p=>p.map(([x,,z])=>[x,z]));
@@ -35,10 +41,10 @@ export function addConnections(THREE,group,campus,terrain,network,tileMaterial){
   
   const triangle=(a,b,c,color)=>{for(const p of [a,b,c]){positions.push(...p);colors.push(...color.toArray());}},quad=(a,b,c,d,color)=>{triangle(a,b,c,color);triangle(a,c,d,color);};
   const bands=def.ramp?[[0,def.flat[0]],[def.flat[0],def.flat[1]],[def.flat[1],1]].map(([start,end])=>({start,end})):stairBands(def);
-  for(const band of bands){const full=stairRing(def,band.start,band.end),lerp=(a,b,u)=>a.map((v,i)=>v+(b[i]-v)*u),slices=def.bottomStations?def.bottomStations.slice(1).map((p,i)=>{const lo=(def.bottomStations[i].across+def.width/2)/def.width,hi=(p.across+def.width/2)/def.width;return[lerp(full[3],full[0],hi),lerp(full[2],full[1],hi),lerp(full[2],full[1],lo),lerp(full[3],full[0],lo)];}):[full];for(const [sliceIndex,ring] of slices.entries()){const at=(p,y)=>[p[0],y,p[1]],top=p=>def.ramp?stairSurface(def,projectOnLine(p[0],p[1],...def.line).t):stairSurface(def,band.start,p[0],p[1]);
+  const riser=/^zhili-ji/.test(def.id)?new THREE.Color(0xc4bdb8):riserColor;for(const band of bands){const full=stairRing(def,band.start,band.end),lerp=(a,b,u)=>a.map((v,i)=>v+(b[i]-v)*u),slices=def.bottomStations?def.bottomStations.slice(1).map((p,i)=>{const lo=(def.bottomStations[i].across+def.width/2)/def.width,hi=(p.across+def.width/2)/def.width;return[lerp(full[3],full[0],hi),lerp(full[2],full[1],hi),lerp(full[2],full[1],lo),lerp(full[3],full[0],lo)];}):[full];for(const [sliceIndex,ring] of slices.entries()){const at=(p,y)=>[p[0],y,p[1]],top=p=>def.ramp?stairSurface(def,projectOnLine(p[0],p[1],...def.line).t):stairSurface(def,band.start,p[0],p[1]);
    // The pale riser lip is part of the solid mesh, never a coplanar overlay.
-   quad(...ring.map(p=>at(p,top(p))),treadColor);quad(...[...ring].reverse().map(p=>at(p,base)),riserColor);
-   for(let i=0;i<ring.length;i++){if((i===0&&sliceIndex<slices.length-1)||(i===2&&sliceIndex>0))continue;const a=ring[i],b=ring[(i+1)%ring.length];quad(at(a,base),at(b,base),at(b,top(b)-.04),at(a,top(a)-.04),riserColor);quad(at(a,top(a)-.04),at(b,top(b)-.04),at(b,top(b)),at(a,top(a)),treadColor);}}}
+   quad(...ring.map(p=>at(p,top(p))),treadColor);quad(...[...ring].reverse().map(p=>at(p,base)),riser);
+   for(let i=0;i<ring.length;i++){if((i===0&&sliceIndex<slices.length-1)||(i===2&&sliceIndex>0))continue;const a=ring[i],b=ring[(i+1)%ring.length];quad(at(a,base),at(b,base),at(b,top(b)-.04),at(a,top(a)-.04),riser);quad(at(a,top(a)-.04),at(b,top(b)-.04),at(b,top(b)),at(a,top(a)),treadColor);}}}
   const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geometry.computeVertexNormals();const mesh=new THREE.Mesh(geometry,stairMaterial);mesh.name=def.id==='biology'?'biology-east-staircase':def.id+(def.ramp?'-ramp':'-staircase');mesh.receiveShadow=true;mesh.userData={steps:def.steps,flights:def.flights,landings:(def.flights||1)-1};group.add(mesh);
   const [a,b]=def.line,dx=b[0]-a[0],dz=b[1]-a[1],run=Math.hypot(dx,dz),yaw=Math.atan2(dx,dz),normal=[-dz/run,dx/run];
   // 便利商店前主階梯 side walls (user 2026-11-24: players stepped off the open sides and dropped 1-2 m): concrete cheek walls wherever the
@@ -90,7 +96,7 @@ export function addConnections(THREE,group,campus,terrain,network,tileMaterial){
  for(const side of [-1,1])box(.65,3.1,.65,sa[0]+normal[0]*side*(stairs.topWidth/2+.2)-1.2,entranceLevel+1.55,sa[1]+normal[1]*side*(stairs.topWidth/2+.2),concrete);
  const canvas=document.createElement('canvas');canvas.width=768;canvas.height=128;const ctx=canvas.getContext('2d');ctx.fillStyle='#b9b7a9';ctx.fillRect(0,0,768,128);ctx.fillStyle='#c9ad62';ctx.font='bold 70px serif';ctx.textAlign='center';ctx.fillText('生 科 大 樓',384,90);const sign=new THREE.Mesh(new THREE.PlaneGeometry(8,.85),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(canvas),side:THREE.DoubleSide}));sign.position.set(sa[0]+.05,entranceLevel+2.8,sa[1]);sign.rotation.y=yaw;sign.name='biology-central-lintel-sign';group.add(sign);}
  return{blockers,bridgeLevel,courtyardLevel,bioLevel,corridorGroundAt:corridors.groundHeightAt,stairsBottom:bottom,solidBlocked(x,z,r,currentY=Infinity){
-  if(plaza.blocked(x,z,r,currentY)||corridors.blocked(x,z,r,currentY)||curbCuts?.blocked(x,z,r,currentY))return true;
+  if(plaza.blocked(x,z,r,currentY)||corridors.blocked(x,z,r,currentY)||curbCuts?.blocked(x,z,r,currentY)||plazaUpper?.blocked(x,z,r,currentY)||plazaNook?.blocked(x,z,r,currentY))return true;
   if(!campus.courtyard.exteriorAccess&&campus.courtyard.accessRampRing&&ringDistance(x,z,campus.courtyard.accessRampRing)===0&&platformHeightAt(x,z,currentY,campus,terrain,network)===null)return true;
   if(planters.some(p=>Math.hypot(x-p.x,z-p.z)<p.radius+r&&Math.abs(currentY-p.y)<2))return true;
   if(bioLink?.blocked(x,z,r,currentY))return true;

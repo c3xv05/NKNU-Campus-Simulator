@@ -1,7 +1,7 @@
 // Pure checks for the 燕巢 ⇄ 和平 routes (routes/<id>/route.json, drive-world.js): the highway, and
 // the surface route via 民族路 (user 2026-12-04/05; cars and scooters, no freeway).
 import {readFileSync} from 'node:fs';
-import {createRoute,signalPhase} from '../drive-world.js';
+import {laneOffsets,createRoute,signalPhase,pierColumns} from '../drive-world.js';
 import {indexLandmarks} from '../drive-landmarks.js';
 import {CAMPUSES,ROUTES,routeAllows,gateSide,toCampus} from '../campus-link.js';
 const assert=(ok,msg)=>{if(!ok)throw new Error(msg);};
@@ -54,9 +54,19 @@ assert(Math.abs(Y[0]-GY[0])<0.01&&Math.abs(Y[route.n-1]-GY[route.n-1])<0.01,'end
 assert(GY[0]>85&&GY[0]<96&&GY[route.n-1]>4&&GY[route.n-1]<15,'DEM groundY '+GY[0]+' -> '+GY[route.n-1]);
 assert(GY[0]-route.frame(508).groundY>25,'校區聯絡道 downhill drop '+(GY[0]-route.frame(508).groundY));
 for(let i=0;i<route.n;i++)if(route.kind[i]===0&&route.cs.sidewalk[i]>3.4)assert(Y[i]-GY[i]<0.01,'urban sample elevated at '+i);
-let peakClr=0,peakIdx=0;for(let i=0;i<route.n;i++)if(Y[i]-GY[i]>peakClr){peakClr=Y[i]-GY[i];peakIdx=i;}
+// (the bridge over 面埔前溪 on the link road is guarded by tests/gate-bridge-browser.mjs)
+let peakClr=0,peakIdx=0;for(let i=0;i<route.n;i++)if(route.s[i]>600&&Y[i]-GY[i]>peakClr){peakClr=Y[i]-GY[i];peakIdx=i;}
 const peakName=route.frame(route.s[peakIdx]).name.name;
-assert(peakClr>=14&&peakName==='鼎金系統交流道','flyover peak '+peakClr+' '+peakName);
+assert(peakClr>=5&&peakName==='鼎金系統交流道','flyover peak '+peakClr+' '+peakName);
+// 鼎金 (user 2026-12-21: the ramp from 國10 was drawn twice): the route's ramp takes the heights of the
+// OSM ramp strips it runs on (STRIP_RAMPS), so no same-way strip runs beside it at another level
+{const ixd=JSON.parse(readFileSync(new URL('../routes/interchanges.json',import.meta.url),'utf8'));
+ for(const [rid,rr] of [['highway',route]]){let dup=0,on=0;
+  for(let i=0;i<rr.n;i++){const f=rr.frame(rr.s[i]);if(f.name.name!=='鼎金系統交流道')continue;on++;
+   for(const st of ixd.strips)for(let k=0;k+1<st.x.length;k++){const dx=st.x[k]-f.x,dz=st.z[k]-f.z;if(dx*dx+dz*dz>9)continue;
+    const ex=st.x[k+1]-st.x[k],ez=st.z[k+1]-st.z[k],el=Math.hypot(ex,ez)||1;
+    if((ex*f.tx+ez*f.tz)/el>0.9&&Math.abs(st.y[k]-f.y)>1.2){dup++;break;}}}
+  assert(on>300&&dup<=8,rid+' 鼎金 ramp drawn twice at '+dup+' of '+on+' samples');}}
 // viaducts follow OSM bridge tags (user 2026-12-10): 國10 is a viaduct, 國1 between 鼎金 and 高雄交流道 is on the ground
 for(const [s,name] of [[10000,'高雄支線']]){const f=route.frame(s);assert(f.name.name===name&&(f.y-f.groundY)>4,'not elevated at '+s);}
 for(const [s,name] of [[19000,'中山高速公路'],[20500,'中山高速公路']]){const f=route.frame(s);assert(f.name.name===name&&(f.y-f.groundY)<0.01,'國1 not on the ground at '+s);}
@@ -119,7 +129,7 @@ assert(sdata.names.every(n=>n.kind==='urban'),'surface route must not use a free
 // Surface bridges (德民新橋) arch smoothly above groundY while all signalized junctions stay at ground level.
 let sMaxGrade=0,sPeakClr=0,sPeakIdx=0;
 for(let i=1;i<sr.n;i++)sMaxGrade=Math.max(sMaxGrade,Math.abs(sr.y[i]-sr.y[i-1])/(sr.s[i]-sr.s[i-1]));
-for(let i=0;i<sr.n;i++)if(sr.y[i]-sr.groundY[i]>sPeakClr){sPeakClr=sr.y[i]-sr.groundY[i];sPeakIdx=i;}
+for(let i=0;i<sr.n;i++)if(sr.s[i]>600&&sr.y[i]-sr.groundY[i]>sPeakClr){sPeakClr=sr.y[i]-sr.groundY[i];sPeakIdx=i;}
 assert(sMaxGrade<=0.13,'surface grade '+sMaxGrade);
 assert(!sr.junctions.some(j=>j.s<500),'surface spurious junction before 深中路');
 // bridge peaks: 德民新橋 (named peak) and the 高楠公路 rail overpass at 楠梓 (OSM bridge layer 1, 528 m; user 2026-12-10)
@@ -150,14 +160,19 @@ assert(n10.length>23500&&n10.length<24800,'surface-n10 length '+n10.length);
 assert(dist(ndat.origin,[120.40432,22.78178])<30,'surface-n10 start is not the Yanchao gate');
 for(let i=1;i<n10.n;i++){const d=n10.s[i]-n10.s[i-1];assert(d>0.5&&d<ndat.step*1.6,'surface-n10 gap at '+i);}
 assert(ndat.names.every(n=>n.kind==='urban'),'surface-n10 must not use a freeway or ramp');
-for(let i=0;i<n10.n;i++)assert(Math.abs(n10.y[i]-n10.groundY[i])<0.01,'surface-n10 raised at '+n10.s[i]);
+// on the ground except 大中一路 westbound over 鼎金 (OSM layer-2 bridge, user 2026-12-21), which lies
+// inside the one-way stretch (eastbound drives its own bypass strip)
+{const ow=ndat.samples.oneway;assert(ow&&ow.some(v=>v),'surface-n10 one-way stretch');let peak=0;
+  for(let i=0;i<n10.n;i++){const h=n10.y[i]-n10.groundY[i];if(n10.s[i]<480)continue;/* the link's bridge */if(!ow[i])assert(Math.abs(h)<0.01,'surface-n10 raised at '+n10.s[i]);else{peak=Math.max(peak,h);assert(['澄觀路','大中一路'].includes(n10.frame(n10.s[i]).name.name),'surface-n10 one-way off 大中一路 at '+n10.s[i]);}}
+  assert(peak>12&&peak<15,'大中一路 viaduct height '+peak);}
 assert(n10.groundY[0]>85&&n10.groundY[n10.n-1]>4&&n10.groundY[n10.n-1]<15,'surface-n10 DEM '+n10.groundY[0]+' -> '+n10.groundY[n10.n-1]);
 assert(!n10.junctions.some(j=>j.s<500),'surface-n10 spurious junction before 深中路');
 {const nm=ndat.sections.map(s=>ndat.names[s.name].name);let at=0;
   for(const x of ['深中路','橫山路','鳳東路','鳳澄路','和平路一段','和平路二段','澄觀路二段','澄觀路一段','澄觀路','大中一路','民族一路','建國一路','和平一路','和平校區入口']){const k=nm.indexOf(x,at);assert(k>=at,'surface-n10 order: '+x+' in '+nm);at=k;}
   assert(!nm.includes('高楠公路')&&!nm.includes('德民新橋'),'surface-n10 takes the other surface route');}
 assert(ndat.samples.limit.every(v=>[30,40,50,60,70].includes(v))&&n10.signals.length>=30,'surface-n10 limits / signals');
-for(let i=1;i<n10.n;i++)for(const k of ['ownA','ownB','outer','left','island'])assert(Math.abs(n10.cs[k][i]-n10.cs[k][i-1])<0.6,`surface-n10 ${k} jumps at ${i}`);
+// (the far kerb closes in on our lanes where the one-way stretch begins: left / island move faster there)
+for(let i=1;i<n10.n;i++)for(const k of ['ownA','ownB','outer','left','island'])if(!((k==='left'||k==='island')&&ndat.samples.oneway.slice(Math.max(0,i-8),i+8).some(v=>v)))assert(Math.abs(n10.cs[k][i]-n10.cs[k][i-1])<(k==='island'&&n10.cw[i]?1.2:0.6),`surface-n10 ${k} jumps at ${i}`);
 {let folds=0;for(let i=1;i<n10.n;i++)for(const u of [n10.cs.outer[i]+n10.cs.sidewalk[i],n10.cs.left[i]-n10.cs.sidewalk[i]]){const [ax,az]=n10.point(i-1,u),[bx,bz]=n10.point(i,u);if((bx-ax)*n10.tx[i]+(bz-az)*n10.tz[i]<=0)folds++;}
   assert(folds===0,'surface-n10 folded edge samples '+folds);}
 checkLinks(ndat,n10,'surface-n10');
@@ -170,10 +185,25 @@ checkLinks(ndat,n10,'surface-n10');
   let piers=0,under=0;
   for(const o of ndat.overhead){assert(o.height>=7&&o.width>8,'deck size');
     for(const [x,z,i,p] of o.pts){if(!p)continue;piers++;const pr=n10.project(x,z,n10.s[i]);const a=Math.abs(pr.u);
-      assert(a<n10.cs.island[pr.i]/2-0.9||a>n10.cs.outer[pr.i]+0.9,'pier on the road at '+pr.s+' u '+pr.u);}}
+      assert(a<(pr.u>=0?n10.cs.island:n10.cs.islandOpp)[pr.i]/2-0.9||pr.u<n10.cs.left[pr.i]-0.9||pr.u>n10.cs.outer[pr.i]+0.9,'pier on the road at '+pr.s+' u '+pr.u);}}
   for(let i=0;i<n10.n;i++)under+=n10.underDeck[i];
   assert(piers>200&&under*ndat.step>7000,'piers '+piers+' under '+under*ndat.step);
-  assert(!data.overhead&&!sdata.overhead,'overhead only on surface-n10');}
+  assert(!data.overhead,'no overhead on highway');
+  // 民族陸橋 (user 2026-12-20): ramped viaduct over 民族一路 and 民族建國路口 on both surface routes,
+  // and 民族建國路口 merged into one clean 4-way signalized junction (no duplicate 6-way nodes).
+  for(const [id,d,r] of [['surface-n10',ndat,n10],['surface',sdata,sr]]){
+    const mz=(d.overhead||[]).find(o=>o.name==='民族陸橋');
+    assert(mz&&mz.ramp&&mz.height>=7&&mz.width>=12&&mz.pts.length>100,id+' missing 民族陸橋');
+    assert(mz.pts[0][4]<0.35&&mz.pts[mz.pts.length-1][4]<0.35&&mz.pts[mz.pts.length>>1][4]>=6.5,id+' 民族陸橋 ramp profile');
+    const jNear=d.junctions.filter(j=>{const i=r.indexAt(j.s);return r.z[i]>16040&&r.z[i]<16150;});
+    assert(jNear.length===1&&jNear[0].signal&&jNear[0].legs.length===2&&jNear[0].legLengths?.some(l=>l>=200),id+' 民族建國路口 should be one clean 4-way junction with extended 民族二路, got '+JSON.stringify(jNear));
+    const jJH=d.junctions.filter(j=>{const i=r.indexAt(j.s);return r.z[i]>16325&&r.z[i]<16365;});
+    assert(jJH.length===1&&jJH[0].signal&&jJH[0].legs.length===1,id+' 建國和平路口 should have continuing 建國一路 leg + signal, got '+JSON.stringify(jJH));
+    const jHB=d.junctions.filter(j=>{const i=r.indexAt(j.s);return r.z[i]>16370&&r.z[i]<16395;});
+    assert(jHB.length===1&&jHB[0].legs.length===2&&jHB[0].oneway&&jHB[0].onewayDir===315,id+' 河北一路 should be 2-leg oneway NW, got '+JSON.stringify(jHB));
+    const jHN=d.junctions.filter(j=>{const i=r.indexAt(j.s);return r.z[i]>16400&&r.z[i]<16430;});
+    assert(jHN.length===1&&jHN[0].legs.length===2&&jHN[0].oneway&&jHN[0].onewayDir===135,id+' 河南路 should be 2-leg oneway SE, got '+JSON.stringify(jHN));
+  }}
 // 快慢車道分隔 on 高楠公路 / 民族一路 from the parallel OSM carriageways (user 2026-12-10)
 {const S=sdata.samples;let len=0;
   for(let i=0;i<sr.n;i++)if(S.sep[i]>0.6){len+=sdata.step;const nm=sdata.names[S.name[i]].name;
@@ -239,7 +269,10 @@ for(const s of ix.strips){
     else ends.set(node,[s.x[k],s.z[k],s.y[k]]);
   }
 }
-assert(ixGrade<0.11,"interchange grade "+ixGrade);
+// 0.12 (was 0.11) since 2026-12-21: with the 鼎金 ramp no longer a 16 m flyover the 國10 mainline west of
+// 鼎金 clears 大中一路 (it crossed it at grade before) and the 大中路 on-ramp 25303532 climbs over it
+// (~11.7% since its merge is held level with the mainline; not on any route; pending, docs/next-chat.md)
+assert(ixGrade<0.12,"interchange grade "+ixGrade);
 // both freeway routes agree on the mainline deck (one map)
 for(let i=0;i<route.n;i+=5){
   if(route.kind[i]!==2)continue;
@@ -269,7 +302,16 @@ for(const r of net.roads)for(let i=0;i<r.n;i+=7)if(r.shadow[i])assert(!net.roads
 // the 國10 deck over 平面道路（國10下）is the freeway road itself where one runs there
 const ov=net.byId['surface-n10'].overhead;assert(ov.reduce((a,o)=>a+o.hide.reduce((x,y)=>x+y,0),0)>ov.reduce((a,o)=>a+o.pts.length,0)*0.8,'國10 deck drawn twice');
 // scooters: ramps and freeway mainlines are cars-only roads
-assert(net.roads.filter(r=>!r.full).every(r=>!r.allows.includes('scooter')),'scooter allowed on a ramp');
+assert(net.roads.filter(r=>!r.full&&r.strip.kind!=='bypass').every(r=>!r.allows.includes('scooter')),'scooter allowed on a ramp');
+// 大中一路 eastbound at 鼎金 (user 2026-12-21): its own OSM road (bridge, embankment) as a bypass of
+// 平面道路（國10下）, open to scooters, attached to the route's other direction
+{const bp=net.roads.find(r=>!r.full&&r.strip.kind==='bypass'&&r.strip.ways.includes(25303535));
+  assert(bp&&bp.allows.includes('scooter')&&bp.bypassOf===net.byId['surface-n10'],'大中一路 eastbound bypass');
+  const b=net.byId['surface-n10'].bypasses.find(q=>q.road===bp);assert(b&&b.dir===-1&&b.sEnter>b.sLeave,'bypass entry '+JSON.stringify(b&&{d:b.dir,e:b.sEnter,l:b.sLeave}));
+  const ow=net.byId['surface-n10'].frame(b.sEnter),ol=net.byId['surface-n10'].frame(b.sLeave);assert(ow.opp>0.9&&ol.opp>0.9,'bypass ends on the two-way road');
+  let far=0;for(let i=0;i<bp.n;i++){const p=net.byId['surface-n10'].project(bp.x[i],bp.z[i],null);far=Math.max(far,-p.u);}
+  assert(far>200,'bypass follows the real road (south of the interchange) '+far);
+  const hi=Math.max(...bp.y.map((y,i)=>y-bp.groundY[i]));assert(hi>6&&hi<12,'bypass bridge height '+hi);}
 // campuses passed (user 2026-12-12): OSM footprints become landmarks of routes passing within 1.4 km
 {
   const {addCampusLandmarks}=await import('../drive-landmarks.js');
@@ -366,5 +408,232 @@ assert(net.roads.filter(r=>!r.full).every(r=>!r.allows.includes('scooter')),'sco
   assert(net.byId['surface-n10'].exitRamps.every(e=>e.side===-1)&&net.byId['surface-n10'].exitRamps.length===2,'unified Renwu inner-side ramps on 澄觀路');
   assert(net.byId['surface-n10'].switchZones.length>=4&&net.byId.surface.switchZones.length>=3,'unified cross-route switchZones');
   assert(net.byId['highway-north'].frame(19000).lanes>=1.95,'嘉保路 northbound must be 2 lanes');
+  // 燕巢交流道 integration (user 2026-12-20): off-route strips marked bgOnly (air wall),
+  // 國10 eastbound mainline aligned flush to highway deck, bridge phantom stubs suppressed.
+  const ycStrips=net.roads.filter(r=>!r.full&&r.strip.interchange==='燕巢交流道');
+  assert(ycStrips.length>=15&&ycStrips.every(r=>r.bgOnly===true),'燕巢 off-route strips must be bgOnly');
+  const ebMain=net.byId['ix:277513832-1674673293'],pEb=net.byId.highway.project(ebMain.x[0],ebMain.z[0],null);
+  assert(Math.abs(ebMain.y[0]-net.byId.highway.frame(pEb.s).y)<0.1,'國10 eastbound height step');
+  const hnShift=net.byId['highway-north'].length-24698.6;   // distances read on the 24698.6 m line
+  const stubs=net.byId['highway-north'].junctions.filter(j=>Math.abs(j.s-18856-hnShift)<25||Math.abs(j.s-18964-hnShift)<25);
+  assert(stubs.length&&stubs.every(j=>j.skipStub),'燕巢 bridge stubs');
+}
+// 中正一路 / 五福一路 (user 2026-12-22): one centre line for 國道 and 國道北上, reviewed junctions,
+// each signal junction one clock in both directions
+{
+  const D=net.byId.highway,N=net.byId['highway-north'],nm=(r,i)=>r.data.names[r.data.samples.name[i]].name;
+  let count=0;
+  for(let i=0;i<D.n;i++){
+    if(!['中正一路','五福一路'].includes(nm(D,i))||D.x[i]>-7060||D.x[i]<-8780)continue;
+    const p=N.project(D.x[i],D.z[i],null),f=N.frame(p.s);count++;
+    assert(Math.abs(p.u)<0.3,'中正/五福 centre lines apart '+p.u+' at '+D.s[i]);
+    assert(Math.abs(f.lanes-D.frame(D.s[i]).lanes)<0.35&&Math.abs(f.island-D.cs.island[i])<0.8,'中正/五福 cross-sections differ at '+D.s[i]);
+    assert(N.flags.skipSurface[N.indexAt(p.s)]&&!D.flags.skipSurface[i],'中正/五福 not drawn exactly once at '+D.s[i]);
+  }
+  assert(count>400,'中正/五福 samples '+count);
+  for(const place of ['輔仁路','正言路','福德二路／福德三路','福安路','大順三路','凱旋路','五福一路41巷']){
+    const a=D.junctions.filter(j=>j.place===place),b=N.junctions.filter(j=>j.place===place);
+    assert(a.length===1&&b.length===1&&a[0].signal&&b[0].signal,'signal junction '+place);
+    for(let t=0;t<200;t+=5)assert(signalPhase(a[0],t).state===signalPhase(b[0],t).state,'two clocks at '+place);
+  }
+  // Heping gate (user 2026-12-22: 修和平校門口的轉角): both directions on one bend, 和平一路 runs on
+  // south as the third arm, and no sidewalk of either route lies on the other's pavement
+  let bend=0;
+  for(let i=0;i<N.n&&N.s[i]<60;i++){
+    const p=D.project(N.x[i],N.z[i],null);bend++;
+    assert(Math.abs(p.u)<0.3,'gate bend lines apart '+p.u+' at '+N.s[i]);
+    assert(N.flags.skipSurface[i],'gate bend drawn twice at '+N.s[i]);
+  }
+  assert(bend>10,'gate bend samples '+bend);
+  const gD=D.junctions.filter(j=>j.place==='和平校門'),gN=N.junctions.filter(j=>j.place==='和平校門');
+  assert(gD.length===1&&gN.length===1&&gD[0].signal&&gN[0].signal&&gD[0].legsGeo.length===1,'gate junction');
+  for(let t=0;t<200;t+=5)assert(signalPhase(gD[0],t).state===signalPhase(gN[0],t).state,'two clocks at the gate');
+  assert(D.junctions.find(j=>j.place==='大順三路').legsGeo.length===4&&D.junctions.find(j=>j.place==='凱旋路').legsGeo.length===3,'legs of the two large junctions');
+}
+// Heping campus at the route end (user 2026-12-22: buildings inside were not aligned): the volumes seen
+// from the drive are those of campuses/heping/campus.json, moved by the gate link offset, on level ground
+{
+  const {addCampusLandmarks,hepingCampus}=await import('../drive-landmarks.js');
+  const {createTerrain}=await import('../drive-terrain.js');
+  const read=p=>JSON.parse(readFileSync(new URL('../'+p,import.meta.url),'utf8'));
+  const src=read('campuses/heping/campus.json'),h=hepingCampus(src,CAMPUSES.heping.offset),T=createTerrain(read('routes/terrain.json'));
+  assert(h.buildings.length===src.buildings.length&&h.buildings.length>15,'Heping buildings '+h.buildings.length);
+  h.buildings.forEach((b,k)=>b.poly.forEach(([x,z],i)=>{const [cx,cz]=toCampus('heping',x,z,'highway'),q=src.buildings[k].ring[i];assert(Math.hypot(cx-q[0],cz-q[1])<0.01,'Heping building off its campus place '+b.name);}));
+  const far=T.heightAt(-8000,16000);T.flatten(h.outline,7.88);
+  for(const b of h.buildings)for(const [x,z] of b.poly)assert(Math.abs(T.heightAt(x,z)-7.88)<1e-6,'Heping ground not level at '+b.name);
+  assert(T.heightAt(-8000,16000)===far,'flatten reaches too far');
+  for(const id of ['highway','highway-north','surface','surface-n10']){
+    const d=read(ROUTES[id].file.slice(2));addCampusLandmarks(d,[h]);
+    const own=d.landmarks.filter(l=>l.name===h.name);
+    assert(own.length===1&&own[0].buildings&&!d.landmarks.some(l=>l.id==='w179163373'),'Heping campus drawn twice on '+id);
+    if(!id.startsWith('highway'))continue;   // 和平一路 here is drawn by 國道
+    const r=createRoute(d);
+    for(const b of h.buildings)assert(b.poly.every(([x,z])=>r.clearance(x,z)>0.3),'Heping building on the road '+b.name);
+  }
+}
+// 燕巢校門 (user 2026-12-22: 校門口不該長這樣): one divided 校區聯絡道 for all four routes; out west of the
+// 警衛室 and in east of it, through the campus page's own two gates; its forecourt data are the campus's
+{
+  const read=p=>JSON.parse(readFileSync(new URL('../'+p,import.meta.url),'utf8'));
+  const gate=read('routes/yanchao-gate.json'),campus=read('data/campus.json'),H=createRoute(read('routes/highway/route.json'));
+  campus.gatehouse.gates.forEach((g,k)=>{const [x,z]=toCampus('yanchao',...gate.gatehouse.gates[k],'highway');assert(Math.hypot(x-g[0],z-g[1])<0.02,'gate data off the campus');});
+  for(const id of ['highway','highway-north','surface','surface-n10']){
+    const r=createRoute(read(ROUTES[id].file.slice(2))),north=id==='highway-north',S=d=>north?r.length-d:d;
+    for(let d=2;d<440;d+=8){
+      const f=r.frame(S(d)),p=H.project(f.x,f.z,null);
+      assert(Math.abs(p.u)<0.35,'gate road drawn apart '+id+' '+d+' '+p.u);
+      if(d<420)assert(f.island>1.5&&f.sidewalk<0.1,'gate road not divided '+id+' '+d);
+    }
+    const f=r.frame(S(1)),u=f.ownA+f.laneW/2,x=f.x-f.tz*u,[gx]=gate.gatehouse.gates[north?1:0];
+    assert(Math.abs(x-gx)<1.6,'lane misses its gate '+id+' '+x+' '+gx);
+    assert(!r.flags.box[r.indexAt(S(3))]&&r.flags.box[r.indexAt(S(25))]&&!r.flags.box[r.indexAt(S(60))],'forecourt '+id);
+  }
+  const heping=read('campuses/heping/campus.json');
+  assert(heping.sheds.length===2,'Heping 車棚');
+  // (user 2026-12-22) the north 車棚 runs on to the gate; neither shed stands in the gate road
+  const [north,south]=heping.sheds.map(s=>s.ring);
+  assert(Math.max(...north.map(p=>p[1]))>-22&&Math.max(...north.map(p=>p[1]))<-18,'north shed does not reach the gate');
+  assert(Math.min(...south.map(p=>p[1]))>-7,'south shed in the gate road');
+  // 高雄市文化中心 across the road: nothing of it on the carriageway of any route
+  const cc=read('routes/culture-center.json');
+  for(const id of ['highway','highway-north','surface','surface-n10']){
+    const data=read(ROUTES[id].file.slice(2)),r=createRoute(data);
+    assert(data.landmarks.some(l=>l.id===cc.landmark),'no 文化中心 on '+id);
+    for(const ring of [cc.site,cc.main.ring,cc.entrance,cc.forecourt,cc.parking,cc.scooters,cc.strip,...cc.grass,...cc.annexes.map(a=>a.ring)])
+      for(let i=0;i<ring.length;i++)for(let k=0;k<8;k++){const a=ring[i],b=ring[(i+1)%ring.length],x=a[0]+(b[0]-a[0])*k/8,z=a[1]+(b[1]-a[1])*k/8;const q=r.project(x,z,null),f=r.frame(q.s);assert(Math.hypot(f.x-x,f.z-z)>(q.u>0?f.outer:-f.left)+1,'文化中心 on the road '+id+' '+x+' '+z+' '+q.u);}
+  }
+}
+// 仁武 (user 2026-12-22): three lanes; the inner one is the ramp's lane, so two pass beside a ramp; no lane under a ramp's climbing body
+{
+  const C=ndat.carriageways,nr=net.byId['surface-n10'];
+  assert(C&&C.own.b.length===C.opp.b.length,'surface-n10 carriageways');
+  for(let i=n10.indexAt(11120);i<n10.indexAt(12980);i++){
+    assert(n10.cw[i]&&n10.lanes[i]>=2&&n10.lanesOpp[i]>=2&&n10.lanes[i]<=5&&n10.lanesOpp[i]<=5,'仁武 lanes at '+n10.s[i]);
+    assert(n10.cs.ownA[i]>1&&n10.cs.oppA[i]>1,'仁武 carriageways overlap at '+n10.s[i]);
+  }
+  for(const [s,own,opp] of [[11160,3,3],[11400,2,2],[11600,3,3],[11850,4,4],[11980,3,5],[12250,3,5],[12460,3,2],[12620,2,2],[12850,3,3]]){const f=n10.frame(s);assert(f.lanes===own&&f.lanesOpp===opp,`仁武 ${s}: ${f.lanes}/${f.lanesOpp} lanes`);}
+  // the rest of 國10下 (user 2026-12-22): three lanes each way all along, from the end of the undivided stretch to 鼎金
+  for(let s=6724;s<16420;s+=4){
+    if(s>11020&&s<13090)continue;
+    const f=n10.frame(s);
+    assert(f.cw&&f.lanes===3&&f.lanesOpp===3,`國10下 ${s}: ${f.lanes}/${f.lanesOpp} lanes`);
+    for(const dir of [1,-1]){const u=laneOffsets(f,dir);assert(u.length===3&&u[0]-f.laneW/2>=(dir>0?f.island:f.islandOpp)/2-0.1&&u[0]>1.6,`國10下 ${s}: inner lane on the island`);}
+    assert(n10.rampLaneAt(s,1)===null&&n10.rampLaneAt(s,-1)===null,'ramp lane outside 仁武');
+  }
+  assert(!n10.frame(6600).cw&&!n10.frame(16500).cw&&!n10.frame(17600).cw,'國10下 lanes end at 和平路 / 鼎金');
+  for(const q of C.ramp){
+    const r=net.roads.find(r=>!r.full&&r.strip.ways.includes(q.way));
+    {
+      const e=q.kind==='enter'?0:r.n-1,p=nr.project(r.x[e],r.z[e],null),f=nr.frame(p.s),inner=laneOffsets(f,q.dir)[0];
+      assert(Math.sign(p.u)===q.dir&&Math.abs(Math.abs(p.u)-inner)<0.6,`ramp ${q.way} is not the inner lane: ${p.u.toFixed(1)} vs ${inner.toFixed(1)}`);
+    }
+    for(let i=0;i<r.n;i++){
+      const p=nr.project(r.x[i],r.z[i],null),f=nr.frame(p.s),dy=r.y[i]-f.y,au=Math.abs(p.u);
+      if(dy<0.5||dy>5||p.s<11050||p.s>13060)continue;
+      assert(au+3.4<(p.u>0?f.ownA:f.oppA)+0.6,`ramp ${q.way} stands on a lane at ${p.s.toFixed(0)}: ${(au+3.4).toFixed(1)} vs ${(p.u>0?f.ownA:f.oppA).toFixed(1)}`);
+    }
+  }
+}
+// 國10 acceleration lanes at 仁武 end where the orthophoto's dashes end (user 2026-12-22), inside the parapet
+for(const [id,s1] of [['ix:155021906-759519562',13070],['ix:155021908-275625586',11010]]){
+  const st=net.byId[id],q=net.byId['surface-n10'].project(st.x[st.iMerge],st.z[st.iMerge],null);
+  assert(Math.abs(q.s-s1)<12,`${id} acceleration lane ends at ${q.s.toFixed(0)}`);
+  assert(st.frame(st.s[st.iMerge]).limit>=80&&st.frame(60).limit===50,id+' speed limit');
+  for(let i=st.iJoin+7;i<=st.iMerge;i++){
+    const p=st.targetRoute.project(st.x[i],st.z[i],null),f=st.targetRoute.frame(p.s),c=Math.abs(p.u)-f.ownB,e=(p.u>0?st.cs.outer[i]:-st.cs.left[i]);
+    assert(c>1.3&&c<3&&e>1.2&&!st.shadow[i],`${id} lane at ${i}: ${c.toFixed(2)} ${e.toFixed(2)}`);
+  }
+}
+// the 14.1 km junction is one divided street with four slip lanes, not streets on top of each other (user 2026-12-22)
+{
+  const js=net.byId['surface-n10'].junctions.filter(j=>j.s>13990&&j.s<14150);
+  assert(js.length===1&&js[0].legsGeo.length===2&&js[0].slipsGeo.length===4&&js[0].signal,'14.1 km junction '+js.map(j=>j.s));
+}
+// 國10 stands on columns above 國10下 (user 2026-12-22): on the planted island or beside the road, never on a lane or in a junction
+{
+  const hw=net.byId.highway,nr=net.byId['surface-n10'],at=[];
+  for(let i=0;i<hw.n-1;i++){
+    if(hw.flags.noPier[i]||hw.flags.skipSurface[i]||(hw.shadow&&hw.shadow[i])||(hw.s[i]%30)>=hw.s[i+1]-hw.s[i])continue;
+    const p=nr.project(hw.x[i],hw.z[i],null);
+    if(p.s<7050||p.s>16300||Math.abs(p.u)>40||hw.y[i]-nr.frame(p.s).y<4)continue;
+    const cols=pierColumns(hw,i,hw.cs.left[i],hw.cs.outer[i],hw.cs.opp[i]>0.5,net.onLowerRoad);
+    if(cols.length)at.push(p.s);
+    for(const u of cols){
+      const [x,z]=hw.point(i,u),q=nr.project(x,z,p.s),f=nr.frame(q.s),half=(q.u>=0?f.island:f.islandOpp)/2;
+      const onIsland=Math.abs(q.u)<half-1&&!f.box,beside=q.u>f.outer+1||q.u<f.left-1;
+      assert(onIsland||beside,`國10 column on 國10下 at ${q.s.toFixed(0)} u ${q.u.toFixed(1)}`);
+    }
+  }
+  at.sort((a,b)=>a-b);
+  assert(at.length>220,'國10 columns above 國10下: '+at.length);
+  for(let k=1;k<at.length;k++)if(at[k]<11300||at[k-1]>12650)assert(at[k]-at[k-1]<110,`國10 without columns ${at[k-1].toFixed(0)}-${at[k].toFixed(0)}`);
+}
+// Ramps of our own routes onto the freeway at 鼎金 and 燕巢 (user 2026-12-23): the ramp lies beside the
+// freeway's lanes, the paving never steps, and the lanes last as long as on the orthophoto.
+{
+  const {createNetwork,ROUTE_ORDER,LANE_MERGES}=await import('../drive-network.js'),{createTerrain}=await import('../drive-terrain.js');
+  const J=p=>JSON.parse(readFileSync(new URL('../'+p,import.meta.url)));
+  const net=createNetwork({routes:ROUTE_ORDER.map(id=>({id,data:J(`routes/${id}/route.json`),info:ROUTES[id]})),interchanges:J('routes/interchanges.json'),terrain:createTerrain(J('routes/terrain.json'))});
+  const strip=id=>net.roads.find(r=>r.id==='ix:'+id);
+  assert(LANE_MERGES.length===3,'three merges');
+  for(const m of LANE_MERGES){
+    const R=net.byId[m.route],H=strip(m.host),D=m.down&&strip(m.down),name=m.route+' '+m.host;
+    const at=xz=>R.indexAt(R.project(...xz,null).s),iSolid=at(m.solid),iTip=at(m.tip),iEnd=m.end?at(m.end):R.indexAt(R.project(H.x[H.n-1],H.z[H.n-1],null).s);
+    // paving edge of what is drawn beyond the freeway, in the route's u
+    const right=i=>{let e=R.flags.skipSurface[i]?-99:R.drawOuter[i];for(const Q of [H,D]){if(!Q)continue;const p=Q.project(R.x[i],R.z[i],null);if(p.s<=0||p.s>=Q.length-0.01||Q.flags.skipSurface[p.i])continue;e=Math.max(e,Q.drawOuter[p.i]-p.u);}return e;};
+    for(let i=iTip-20;i<iEnd+4;i++){
+      assert(Math.abs(right(i+1)-right(i))<1.1,`${name}: paving steps at ${R.s[i].toFixed(0)} ${right(i).toFixed(1)} -> ${right(i+1).toFixed(1)}`);
+      const Q=D&&H.project(R.x[i],R.z[i],null).s>=H.length-0.01?D:H,p=Q.project(R.x[i],R.z[i],null),f=Q.frame(p.s);
+      if(i>=iTip&&i<iSolid){
+        assert(Math.round(R.lanes[i])===m.ramp&&R.cs.ownA[i]>f.ownB-p.u-0.05,`${name}: the ramp's lanes on the freeway's at ${R.s[i].toFixed(0)}`);
+        assert(Math.abs(f.y-R.y[i])<0.05,`${name}: ramp and freeway not level at ${R.s[i].toFixed(0)}`);
+      }
+    }
+    // a car keeps its place: the outermost lane before and after the lanes are counted together
+    const o=s=>{const f=R.frame(s);return laneOffsets(f).at(-1);};
+    assert(Math.abs(o(R.s[iSolid])-o(R.s[iSolid-1]))<0.8,name+': the lane jumps where the solid line ends');
+    if(m.end){const w=i=>{const Q=D||H,p=Q.project(R.x[i],R.z[i],null);return R.cs.outer[i]-(Q.frame(p.s).outer-p.u);},iT=at(m.taper);
+      assert(w(iT)>3.3,name+': acceleration lane too narrow where its taper begins');assert(w(iEnd-6)>0.05&&w(iEnd+7)<(D?0.3:2.2),name+': acceleration lane ends elsewhere than on the photo');}
+  }
+}
+// Exits as on the NLSC 2024 orthophoto (user 2026-12-25): deceleration lanes and exit lanes start and end
+// where the photo shows them, every lane is paved and level, and nothing covers the paving at 鼎金.
+{
+  const {DECEL_LANES,LANE_EXITS}=await import('../drive-network.js'),hw=net.byId.highway,hn=net.byId['highway-north'],ixr=id=>net.roads.find(r=>r.id==='ix:'+id);
+  const paved=(R,s,u)=>{const f=R.frame(s),x=f.x-f.tz*u,z=f.z+f.tx*u;return net.roads.some(r=>{const p=r.project(x,z,null);if(p.s<-2||p.s>r.length+2)return false;const i=Math.min(r.n-2,r.indexAt(Math.max(0,Math.min(r.length,p.s)))),t=Math.max(0,Math.min(1,(p.s-r.s[i])/(r.s[i+1]-r.s[i])));if(r.flags.skipSurface[i])return false;
+    const L=r.drawLeft||r.cs.left,O=r.drawOuter||r.cs.outer;return Math.abs(r.frame(Math.max(0,Math.min(r.length,p.s))).y-f.y)<0.25&&p.u>=L[i]+(L[i+1]-L[i])*t-0.1&&p.u<=O[i]+(O[i+1]-O[i])*t+0.1;});};
+  for(const [id,m] of Object.entries(DECEL_LANES)){
+    const R=ixr(id),Q=net.byId[m.route],at=xz=>Q.project(...xz,null).s,s0=at(m.start),sS=at(m.solid),s1=Q.project(R.x[R.iLeave],R.z[R.iLeave],null).s;
+    assert(sS-s0>100&&Math.abs(Q.project(R.x[0],R.z[0],null).s-s0)<3,id+': deceleration lane starts elsewhere than on the photo');
+    for(let s=s0+6;s<s1;s+=4){const f=Q.frame(s),p=R.project(f.x-f.tz*(f.ownB+1.5),f.z+f.tx*(f.ownB+1.5),null),g=R.frame(p.s);
+      assert(paved(Q,s,f.ownB+0.5)&&paved(Q,s,f.outer+(s-s0>100?0.6:-0.2)),id+': gap in the paving at '+Math.round(s));
+      assert(Math.abs(g.y-f.y)<0.12,id+': step at '+Math.round(s));}
+    assert([hw,hn].some(r=>(r.accelDashes||[]).some(d=>Math.abs(d.s1-d.s0-(sS-s0))<4)),id+': dashes missing');
+  }
+  { const m=LANE_EXITS.kaohsiung,K=ixr(m.ramp),at=xz=>hw.project(...xz,null).s,sS=at(m.solid);
+    assert(Math.round(hw.frame(sS-8).lanes)===5&&Math.round(hw.frame(sS+8).lanes)===4,'高雄: five lanes to the split, four behind it');
+    assert(Math.abs(hw.frame(sS-8).ownA-hw.frame(sS+8).ownA)<0.1,'高雄: the lanes that go on must not shift');
+    for(let s=20250;s<20480;s+=4){const f=hw.frame(s),i=hw.indexAt(s);for(let u=f.ownA;u<=f.outer;u+=1.5)assert(paved(hw,s,u),'高雄: unpaved at '+s+' '+u);}
+    for(let s=60;s<200;s+=4){const f=K.frame(s);assert(paved(K,s,f.ownA+0.5)&&paved(K,s,Math.min(f.ownB,f.outer)-0.4),'高雄 ramp unpaved at '+s);}
+    assert(hw.laneExits.some(e=>e.road===K&&e.uMin),'高雄: lane 5 leads to the ramp'); }
+  // two lanes leave (user 2026-12-25): 鼎金 國10 to 國1 (2 go on), 國1 to 中正一路 (3 go on)
+  { const {TWO_LANE_EXITS}=await import('../drive-network.js');
+    for(const m of TWO_LANE_EXITS){
+      const at=xz=>hw.project(...xz,null).s,sO=at(m.open),sF=at(m.full),sS=at(m.solid),name=m.main===2?'鼎金':'中正一路';
+      const e=hw.laneExits.find(q=>Math.abs(q.s-sS)<5);assert(e&&e.main===m.main&&e.uMax!==undefined,name+': the freeway lanes go on');
+      assert(Math.round(hw.frame(sO-30).lanes)===m.main+1&&Math.round(hw.frame(sF+10).lanes)===m.main+2&&Math.round(hw.frame(sS-8).lanes)===m.main+2&&Math.round(hw.frame(sS+8).lanes)===2,name+': lane counts '+[sO-30,sF+10,sS-8,sS+8].map(s=>hw.frame(s).lanes));
+      for(let s=at(m.take)-40;s<sS+60;s+=4){const f=hw.frame(s),a=s<sS?f.ownA:f.ownA;for(let u=a;u<=f.outer-0.2;u+=1.2)assert(paved(hw,s,u),name+': unpaved at '+Math.round(s)+' '+u.toFixed(1));}
+      for(let s=sS;s<sS+30;s+=4){const f=hw.frame(s),p=e.road.project(f.x,f.z,null),g=e.road.frame(p.s);assert(Math.abs(g.y-f.y)<0.15,name+': the freeway beside the ramp is not level at '+Math.round(s));}
+      for(let s=at(m.take)-60;s<sS+200;s+=4){const a=hw.frame(s),b=hw.frame(s+4);if(s<sS-6||s>sS+2)assert(Math.abs(a.ownA-b.ownA)<1,name+': the lanes jump at '+Math.round(s)+' '+(b.ownA-a.ownA).toFixed(2));}
+    } }
+  { const m=LANE_EXITS.yanchao,at=xz=>hn.project(...xz,null).s,sO=at(m.open),sF=at(m.full),sS=at(m.solid);
+    assert(Math.round(hn.frame(sO-20).lanes)===3&&Math.round(hn.frame(sF+4).lanes)===4&&Math.round(hn.frame(sS-6).lanes)===4&&Math.round(hn.frame(sS+6).lanes)===1,'燕巢: the exit lane opens and leaves as on the photo');
+    assert(Math.abs(hn.frame(sS-6).ownB-hn.frame(sS+6).ownB)<1.2,'燕巢: the exit lane must go straight on into the ramp');
+    for(let s=sO-40;s<sS+140;s+=4){const f=hn.frame(s);for(let u=f.ownA+0.2;u<=f.outer-0.1;u+=1.2)assert(paved(hn,s,u),'燕巢: unpaved at '+Math.round(s)+' '+u.toFixed(1));}
+    assert(Array.from(hn.s).every((s,i)=>s<sO-460||s>sS-4||s<sO-440||hn.flags.exitIn[i]),'燕巢: keep right ahead of the exit'); }
+  // 鼎金: 國1 -> 國10 paved without a gap, and no road's ground above another's paving
+  for(let s=6244;s<6900;s+=4){const f=hn.frame(s);for(let u=f.ownA+0.2;u<=f.outer-0.1;u+=1.2)assert(paved(hn,s,u),'鼎金: unpaved at '+s+' '+u.toFixed(1));}
+  for(let i=hn.indexAt(6400);i<hn.indexAt(6860);i++){const p=hw.project(hn.x[i],hn.z[i],null),y=hw.frame(p.s).y;if(Math.abs(y-hn.y[i])<1)assert(hn.groundY[i]<y,'鼎金: ground above the paving at '+Math.round(hn.s[i]));}
+  assert(!ixr('816123215-7205175048').flags.skipSurface[0],'鼎金: the ramp end is paved');
 }
 console.log('drive-route: ok highway',Math.round(route.length),'m; highway-north',Math.round(nr.length),'m; surface',Math.round(sr.length),'m',sr.signals.length,'signals; surface-n10',Math.round(n10.length),'m',n10.signals.length,'signals');

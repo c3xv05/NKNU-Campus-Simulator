@@ -41,7 +41,13 @@ C = .025                          # raster cell for components / images
 SOURCE = {'1F': {'file': 'floor-1F-current.pdf', 'affine': (0.1313, 0.0, -15.6777, 0.0, 0.1313, -0.5572),
                # Its dimension numbers are drawn as curves and fit small false arcs (R 0.46–0.55); real doors here are
                # R >= 0.6 m swinging >= 60 deg, and leaves under 0.75 m must hinge right on a wall (甲梯's double door).
-               'minDoorR': .6, 'minDoorSpan': 60, 'onWallBelowR': .75},
+               'minDoorR': .6, 'minDoorSpan': 60, 'onWallBelowR': .75,
+               # User 2026-12-23 (wrong walls inside 1F): this sheet keeps its CAD layers. Room names, dimension numbers and
+               # lines ('' / TX), furniture and stairs (TO), paving (I) and symbols are never wall faces. '0' and 'CD' mix
+               # drawn partitions with seats and grey dimensions, so there only long pairs count.
+               'noteLayers': {'', 'TX', '1-TX', 'TO', '1-TO', 'I', '1-I', '3', 'AD', 'PAPER'}, 'longOnlyLayers': {'0', 'CD'}, 'columnLayers': {'1-CO', 'CO'},
+               # Door leaves and window frames: a leaf standing open beside a wall must not pair with the wall's own face.
+               'openingLayers': {'DOOR', '1-DOOR'}},
           # User 2026-11-24: the current basement plan (致理大樓地下室平面圖, 2021, 單位公分; B01 保管組倉庫, B04 館藏室)
           # replaces the 2011 B1 sheet. North-up like the plan frame; fitted to the old B1 line work by chamfer matching
           # (outer walls and columns within a few cm).
@@ -52,21 +58,58 @@ SOURCE = {'1F': {'file': 'floor-1F-current.pdf', 'affine': (0.1313, 0.0, -15.677
                  'notWalls': [[26.2, 10.9, 53.7, 12.1], [32.8, 17.0, 33.8, 41.0], [41.3, 15.8, 42.3, 22.3], [58.05, 20.2, 58.5, 30.6]]}}
 
 
+# 走廊 / 陽台 / room-number lettering on the sheets without layers that was read as pieces of wall (user 2026-12-23).
+LABELS = {'3F': [[42.6, 15.2, 44.46, 16.4], [33, 65.25, 35, 66.4], [39.4, 65.25, 41.4, 66.4], [45.9, 65.25, 48, 66.4]],
+          '4F': [[39.4, 65.25, 41.4, 66.4], [45.9, 65.25, 48, 66.4]],
+          '5F': [[33, 65.25, 35, 66.4], [39.4, 65.25, 41.4, 66.4], [45.9, 65.25, 48, 66.4]],
+          '6F': [[39.4, 65.25, 41.6, 66.4]], '8F': [[29.4, 57.86, 33.8, 58.7], [34.4, 64.8, 36.15, 66.3],
+                 [24.14, 58.0, 25.8, 65.8], [26.9, 58.8, 36.1, 65.1], [31.3, 65.0, 36.2, 66.38]],   # 803: platform, seats and the step edge
+          }
+LABELS['3F'].append([36.45, 48.7, 38.0, 49.9])   # the break line of 甲梯
+LABELS['4F'].append([55.86, 44.2, 56.5, 45.0])   # D9, a door number written in the swing
+LABELS['5F'].append([50.3, 22.6, 51.6, 23.56])   # the break line of 丙梯
+# Dashed boxes of wall equipment (hydrants), at the same places on every tower floor: not walls.
+EQUIPMENT = [[52.05, 30.1, 52.95, 30.36], [31.6, 55.32, 32.5, 55.62], [53.36, 46.5, 53.6, 47.4], [45.85, 20.68, 46.7, 21.0]]
+SASH_FLOORS = {'2F', '3F', '4F', '5F', '6F', '7F', '8F'}   # sheets without CAD layers whose windows are read from the symbol itself (each compared with its sheet)
+
+
+# User 2026-12-23: two sheets are not drawn to the same measure as the others, so their walls missed the shell, the toilets
+# and the stairs. Fitted on the ~57 columns every tower floor shares (3F/4F/7F/8F agree within 1 cm): 6F is drawn 2 %
+# smaller (up to 0.9 m off; residual <= 3 cm); 5F is 0.28 m off north of the lift lobby (residual <= 6 cm).
+REGISTER = {'6F': (([0, 100], [-.914, 101.064]), ([0, 100], [-1.020, 100.961])),
+            '5F': (([0, 100], [0, 100]), ([-100, 25.8, 30.4, 100], [-99.72, 26.08, 30.4, 100]))}
+
+
+# Swings never found as one arc: 419's crosses the written door number, 318's touches the wall corner, and the west leaf of
+# 803's double door crosses the platform line.
+MISSED = {'3F': [{'c': [41.99, 10.86], 'r': .83, 'a0': math.pi / 2, 'a1': math.pi, 'segs': [], 'leaf': True}],
+          '4F': [{'c': [55.77, 45.12], 'r': .87, 'a0': -math.pi / 2, 'a1': 0.0, 'segs': [], 'leaf': True}],
+          '8F': [{'c': [55.77, 54.08], 'r': .83, 'a0': -math.pi / 2, 'a1': 0.0, 'segs': [], 'leaf': True},   # 808 south
+                 {'c': [24.70, 57.735], 'r': 1.15, 'a0': 0.0, 'a1': math.pi / 2, 'segs': [], 'leaf': True}]}
+
+TURNED = {'5F': [[44.52, 10.79]], '8F': [[55.72, 45.4]]}   # hinges of 524's and 808's north doors: the open leaf lies on the wall beside it and was taken for the closed one
+
+
 def page_of(fl):
     src = SOURCE.get(fl)
     page = fitz.open(B / f"source/{src['file'] if src else f'floor-{fl}.pdf'}")[0]
     if src: a, b, c, d, e, f = src['affine']; tf = lambda q: (a * q.x + b * q.y + c, d * q.x + e * q.y + f)
     else: tx, ty = OFFSET[fl]; tf = lambda q: (-q.y * S + tx, q.x * S + ty)
+    if fl in REGISTER:
+        raw, (xs, ys) = tf, REGISTER[fl]; tf = lambda q: (lambda x, y: (float(np.interp(x, *xs)), float(np.interp(y, *ys))))(*raw(q))
     return page, tf
 
 
 def segments(fl, door_layer=False):
-    """All line work in drawing metres; with door_layer=True also a mask of the strokes on the sheet's door layer."""
+    """All line work in drawing metres; with door_layer=True also a mask of the strokes on the sheet's door layer and a
+    class per stroke from its CAD layer (0 = may be a wall face, 1 = annotation / furniture, 2 = wall face only when long, 3 = column outline, 4 = door leaf
+    or window frame)."""
     page, tf = page_of(fl)
-    out, layer = [], []
-    dc = SOURCE.get(fl, {}).get('doorColor')
+    out, layer, kind = [], [], []
+    src = SOURCE.get(fl, {}); dc = src.get('doorColor'); notes, longs, cols, opens = (src.get(q, ()) for q in ('noteLayers', 'longOnlyLayers', 'columnLayers', 'openingLayers'))
     for d in page.get_drawings():
         on = dc is None or (d.get('color') is not None and all(abs(a - b) < .01 for a, b in zip(d['color'], dc)))
+        kd = 1 if d.get('layer') in notes else 2 if d.get('layer') in longs else 3 if d.get('layer') in cols else 4 if d.get('layer') in opens else 0
         for it in d['items']:
             pts = []
             if it[0] == 'l': pts = [it[1], it[2]]
@@ -76,10 +119,10 @@ def segments(fl, door_layer=False):
                 P = [it[1], it[2], it[3], it[4]]
                 pts = [fitz.Point(*[(1 - t) ** 3 * P[0][i] + 3 * (1 - t) ** 2 * t * P[1][i] + 3 * (1 - t) * t * t * P[2][i] + t ** 3 * P[3][i] for i in (0, 1)]) for t in np.linspace(0, 1, 33)]
             for a_, b_ in zip(pts, pts[1:]):
-                out.append((*tf(a_), *tf(b_))); layer.append(on)
-    s = np.array(out); layer = np.array(layer)
+                out.append((*tf(a_), *tf(b_))); layer.append(on); kind.append(kd)
+    s = np.array(out); layer = np.array(layer); kind = np.array(kind)
     L = np.hypot(s[:, 2] - s[:, 0], s[:, 3] - s[:, 1])
-    return (s[L > 1e-4], layer[L > 1e-4]) if door_layer else s[L > 1e-4]
+    return (s[L > 1e-4], layer[L > 1e-4], kind[L > 1e-4]) if door_layer else s[L > 1e-4]
 
 
 def labels(fl):
@@ -148,7 +191,7 @@ def pattern_lines(s, prs):
     return out
 
 
-def find_arcs(s):
+def find_arcs(s, seed=1):
     """Door swings: clusters of short connected segments (the drawings trace curves as tiny steps, often doubled)
     in which RANSAC finds circles R 0.46–1.4 m spanning 50–110 deg; a double door's two arcs touch and are split."""
     L = np.hypot(s[:, 2] - s[:, 0], s[:, 3] - s[:, 1])
@@ -163,7 +206,7 @@ def find_arcs(s):
     starts = np.round((s[short, :2] - lo) / G).astype(int)
     groups = {}
     for i, q in zip(short, starts): groups.setdefault(int(comp[q[1], q[0]]), []).append(i)
-    rng = np.random.default_rng(1); arcs = []
+    rng = np.random.default_rng(seed); arcs = []
     for segs in groups.values():
         P = np.concatenate([s[segs, :2], s[segs, 2:], (s[segs, :2] + s[segs, 2:]) / 2])
         P = np.unique(np.round(P, 3), axis=0)
@@ -212,6 +255,25 @@ def find_arcs(s):
     return out
 
 
+def steady_arcs(s, runs=6):
+    """find_arcs samples at random and one run misses or misplaces a few swings: keep every swing that at least two runs
+    agree on, each as its most central fit (user 2026-12-23: 409 had lost leaves of its two double doors)."""
+    groups = []
+    for seed in range(1, runs + 1):
+        for a in find_arcs(s, seed):
+            m = (a['a0'] + a['a1']) / 2
+            for g in groups:
+                b = g[0][1]; dm = (m - (b['a0'] + b['a1']) / 2 + np.pi) % (2 * np.pi) - np.pi
+                if math.hypot(a['c'][0] - b['c'][0], a['c'][1] - b['c'][1]) < .3 and abs(dm) < .7: g.append((seed, a)); break
+            else: groups.append([(seed, a)])
+    out = []
+    for g in groups:
+        if len({q for q, _ in g}) < 2: continue
+        med = np.median([[*a['c'], a['r']] for _, a in g], axis=0)
+        out.append(min((a for _, a in g), key=lambda a: np.abs(np.array([*a['c'], a['r']]) - med).sum()))
+    return out
+
+
 def mask_from(geoms, shape, org):
     m = np.zeros(shape, np.uint8)
     for g in geoms:
@@ -223,16 +285,19 @@ def mask_from(geoms, shape, org):
 
 
 def extract(fl):
-    s, layer = segments(fl, door_layer=True)
+    s, layer, kind = segments(fl, door_layer=True)
     key = KEY[fl]; fp = [Polygon(p).buffer(0) for f in plan['floors'] if f['key'] == key for p in f['footprint']]
     region = unary_union(fp).buffer(1.5)
     import shapely
-    keep = shapely.intersects(region, shapely.linestrings(s.reshape(-1, 2, 2))); s, layer = s[keep], layer[keep]
+    keep = shapely.intersects(region, shapely.linestrings(s.reshape(-1, 2, 2))); s, layer, kind = s[keep], layer[keep], kind[keep]
     for r in SOURCE.get(fl, {}).get('notWalls', []):
         inside = (np.minimum(s[:, 0], s[:, 2]) >= r[0]) & (np.maximum(s[:, 0], s[:, 2]) <= r[2]) & (np.minimum(s[:, 1], s[:, 3]) >= r[1]) & (np.maximum(s[:, 1], s[:, 3]) <= r[3])
         long_ = np.hypot(s[:, 2] - s[:, 0], s[:, 3] - s[:, 1]) > .9
-        s, layer = s[~(inside & long_)], layer[~(inside & long_)]
-    arcs = find_arcs(s[layer])
+        s, layer, kind = s[~(inside & long_)], layer[~(inside & long_)], kind[~(inside & long_)]
+    for r in LABELS.get(fl, []) + (EQUIPMENT if fl in SASH_FLOORS - {'2F'} else []):   # strokes that are not walls close to a wall
+        inside = (np.minimum(s[:, 0], s[:, 2]) >= r[0]) & (np.maximum(s[:, 0], s[:, 2]) <= r[2]) & (np.minimum(s[:, 1], s[:, 3]) >= r[1]) & (np.maximum(s[:, 1], s[:, 3]) <= r[3])
+        s, layer, kind = s[~inside], layer[~inside], kind[~inside]
+    arcs = find_arcs(s[layer]) if fl not in SASH_FLOORS - {'2F'} else steady_arcs(s[layer]) + MISSED.get(fl, [])
     if fl in SOURCE:
         arcs = [a for a in arcs if a['r'] >= SOURCE[fl]['minDoorR'] and a['a1'] - a['a0'] >= math.radians(SOURCE[fl]['minDoorSpan'])]
     # Door leaves: straight lines from a swing's hinge to one arc end (length ~R). They are not wall faces.
@@ -245,40 +310,65 @@ def extract(fl):
                 hit = (np.hypot(*(P - c).T) < .08) & (np.hypot(*(Q - e).T) < .12)
                 leaves.update(np.nonzero(hit)[0].tolist())
                 if hit.any(): a['leaf'] = True
-    prs = pairs(s, exclude=leaves); pat = pattern_lines(s, prs)
+                if hit.any() and fl in SASH_FLOORS - {'2F'}:   # the leaf's other line and its end strokes: beside a wall they paired with the wall's face
+                    v = np.array([math.cos(t), math.sin(t)]); al = [(q - c) @ v for q in (s[:, :2], s[:, 2:])]; ac = [np.abs((q - c) @ np.array([-v[1], v[0]])) for q in (s[:, :2], s[:, 2:])]
+                    on_leaf = (np.minimum(*al) > -.05) & (np.maximum(*al) < R + .08) & (np.maximum(*ac) < .075) & (np.abs(al[0] - al[1]) > .5 * R)
+                    leaves.update(np.nonzero(on_leaf)[0].tolist())
+    prs = pairs(s, exclude=leaves | set(np.nonzero(kind == 1)[0].tolist())); pat = pattern_lines(s, prs)
     arc_segs = set()
-    quads = []
+    quads, sure = [], []   # sure: short pairs on the wall layer itself (returns, jambs), walls even where nothing long touches them
     for i, j, d, t0, t1, u, n in prs:
         if i in pat or j in pat or i in arc_segs or j in arc_segs: continue
         mi = (s[i, :2] + s[i, 2:]) / 2; base = n * (mi @ n)
         p0 = base + u * t0; p1 = base + u * t1
         Lmin = min(np.hypot(*(s[i, 2:] - s[i, :2])), np.hypot(*(s[j, 2:] - s[j, :2])))
-        quads.append((Polygon([p0, p1, p1 + n * d, p0 + n * d]).buffer(.012, join_style=2), Lmin >= .95))
+        if (kind[i] in (2, 4) or kind[j] in (2, 4)) and (kind[i] != kind[j] or (kind[i] == 2 and Lmin < .95)): continue   # a wall's two faces share a layer
+        quads.append((Polygon([p0, p1, p1 + n * d, p0 + n * d]).buffer(.012, join_style=2), Lmin >= (.8 if kind[i] == 4 else .95)))
+        if SOURCE.get(fl, {}).get('noteLayers') and kind[i] == kind[j] == 0: sure.append(quads[-1][0])
     minx, miny, maxx, maxy = region.bounds; org = np.array([minx, miny])
     shape = (int((maxy - miny) / C) + 2, int((maxx - minx) / C) + 2)
     # Short pairs (both lines < 0.95 m: jambs, returns, but also text strokes) count only where they touch a long wall.
     wall = mask_from([q for q, long_ in quads if long_], shape, org)
     short = mask_from([q for q, long_ in quads if not long_], shape, org) & (1 - wall)
-    n_, lab, st, _ = cv2.connectedComponentsWithStats(short, 8)
+    n_, lab, st, _ = cv2.connectedComponentsWithStats(short, 8); slab_ = lab
     touch = np.unique(lab[(cv2.dilate(wall, np.ones((3, 3), np.uint8)) > 0) & (lab > 0)])
     # Inside toilets the short pairs are fixtures and the room-name text: keep only the partitions (long pairs).
     toilets = [Polygon(q).buffer(0).buffer(-.25) for f in plan['floors'] if f['key'] == key for sp in f['spaces'] if sp['type'] == 'toilet' for q in sp['polys']]
     toil = mask_from(toilets, shape, org) if toilets else np.zeros(shape, np.uint8)
-    wall |= np.isin(lab, touch).astype(np.uint8) & (1 - toil)
+    wall |= (np.isin(lab, touch).astype(np.uint8) | mask_from(sure, shape, org)) & (1 - toil)
     # Columns / solid blocks: small fully enclosed empty cells (0.04–1.2 m²) touching a wall.
     ink = np.zeros(shape, np.uint8)
-    for q in s:
+    boxed = np.zeros(shape, np.uint8)   # columns recognised by their drawn box alone
+    for q in s[kind != 1]:
         a = np.round((q[:2] - org) / C).astype(int); b = np.round((q[2:] - org) / C).astype(int)
         cv2.line(ink, tuple(a), tuple(b), 1, 1)
+    colink = np.zeros(shape, np.uint8)
+    for q in s[kind == 3]:
+        a = np.round((q[:2] - org) / C).astype(int); b = np.round((q[2:] - org) / C).astype(int)
+        cv2.line(colink, tuple(a), tuple(b), 1, 3)
+    drawn_cols = np.zeros(shape, np.uint8)   # cells outlined on the sheet's column layer: columns with or without a wall beside them
     inv = (1 - (ink | wall)).astype(np.uint8)
     n_, lab, st, _ = cv2.connectedComponentsWithStats(inv, 4)
     near_wall = cv2.dilate(wall, np.ones((3, 3), np.uint8))
+    stairs_ = mask_from([Polygon(q).buffer(0) for f in plan['floors'] if f['key'] == key for sp in f['spaces'] if sp['type'] in ('stair', 'elevator') for q in sp['polys']], shape, org)
     for c in range(1, n_):
         area = st[c, 4] * C * C; w_, h_ = st[c, 2] * C, st[c, 3] * C
+        if .08 <= area <= .9 and max(w_, h_) <= 1.5 and area >= .6 * w_ * h_:
+            comp = lab == c; border = cv2.dilate(comp.astype(np.uint8), np.ones((5, 5), np.uint8)) & (1 - comp)
+            if colink[border > 0].mean() > .6: wall[comp | (border > 0)] = 1; drawn_cols[comp] = 1; continue
+        # User 2026-12-23 (upper floors): a clean empty box 0.36–0.5 m thick is a column or a wall niche even when no long wall was
+        # read beside it; without it the short wall pieces next to it were lost too and left holes into the rooms.
+        if fl in SASH_FLOORS - {'2F'} and .34 <= min(w_, h_) <= .5 and .55 <= max(w_, h_) <= 1.45 and area >= .93 * w_ * h_:
+            comp = lab == c
+            if toil[comp].mean() < .5 and stairs_[comp].mean() < .5: boxed[cv2.dilate(comp.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0] = 1
         if .08 <= area <= .9 and max(w_, h_) <= 1.1 and area >= .6 * w_ * h_ and max(w_, h_) <= 2.5 * min(w_, h_):
             comp = lab == c
             border = cv2.dilate(comp.astype(np.uint8), np.ones((5, 5), np.uint8)) & (1 - comp)
             if (near_wall[border > 0]).mean() > .12 and toil[comp].mean() < .5: wall[comp] = 1
+    if boxed.any():   # then the short pairs that touch a column or, through each other, a wall
+        wall |= boxed; drawn_cols |= boxed
+        for _ in range(4):
+            hit = np.unique(slab_[(cv2.dilate(wall, np.ones((5, 5), np.uint8)) > 0) & (slab_ > 0)]); wall |= np.isin(slab_, hit).astype(np.uint8) & (1 - toil)
     wall = cv2.morphologyEx(wall, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
     # Fixed seating rows (lecture halls): the row edges are drawn as double lines but are not walls.
     seats = [Polygon(q).buffer(0).buffer(-.5) for f in plan['floors'] if f['key'] == key for sp in f['spaces']
@@ -296,7 +386,7 @@ def extract(fl):
         cand = np.nonzero(Ls >= 1.0)[0]
         ang = np.mod(np.arctan2(s[cand, 3] - s[cand, 1], s[cand, 2] - s[cand, 0]), np.pi)
         for i in np.nonzero(Ls >= 2.0)[0]:
-            if i in pat or not (near_wall(s[i, :2]) and near_wall(s[i, 2:])): continue
+            if i in pat or kind[i] == 1 or not (near_wall(s[i, :2]) and near_wall(s[i, 2:])): continue
             a = math.atan2(s[i, 3] - s[i, 1], s[i, 2] - s[i, 0]) % math.pi
             if min(a, abs(a - math.pi / 2), math.pi - a) > math.radians(2): continue   # void / shaft crosses
             # steps and paving: several similar parallel strokes within 1.5 m
@@ -311,7 +401,7 @@ def extract(fl):
     # Drop isolated pieces (text glyphs, furniture symbols): keep components with extent >= 1.6 m.
     n_, lab, st, _ = cv2.connectedComponentsWithStats(wall, 8)
     for c in range(1, n_):
-        if math.hypot(st[c, 2], st[c, 3]) * C < 1.6: wall[lab == c] = 0
+        if math.hypot(st[c, 2], st[c, 3]) * C < 1.6 and not drawn_cols[lab == c].any(): wall[lab == c] = 0
     # Doors: keep each swing sector clear and record the opening chord along the wall.
     doors = []
     toilet_zone = [Polygon(q).buffer(0).buffer(1.5) for f in plan['floors'] if f['key'] == key for sp in f['spaces'] if sp['type'] == 'toilet' for q in sp['polys']]
@@ -332,6 +422,7 @@ def extract(fl):
         if fl in SOURCE and R < SOURCE[fl]['onWallBelowR'] and 0 <= hp[0] < shape[1] and 0 <= hp[1] < shape[0] and dwall[hp[1], hp[0]] > .15: continue
         if not (0 <= hp[0] < shape[1] and 0 <= hp[1] < shape[0]) or (dwall[hp[1], hp[0]] > (1.0 if fl in SOURCE else .6) and not a.get('leaf')): continue   # a swing hinges on a wall (or has its drawn leaf)
         if any(sp.contains(Point(cx, cy)) for sp in stair_cores): continue   # stair arrows / handrail ends
+        if fl in SASH_FLOORS - {'2F'} and R < .65 and not any(t.contains(Point(cx, cy)) for t in toilet_zone): continue   # room doors are R 0.68–1.2 m on these sheets; smaller fits are break lines, lettering and wall ends
         # User 2026-11-19: urinals / basins were read as doors. Inside toilets a swing must be a full quarter arc
         # or have its straight leaf drawn from the hinge; urinal bowls are shallow arcs with no leaf.
         # Urinal symbols (angular bowls) also fit circles but their 'hinge' floats in open floor: in toilets the hinge
@@ -360,6 +451,10 @@ def extract(fl):
             l0, l1 = leaf(e0), leaf(e1)
             if l0 != l1: closed, open_ = (e1, e0) if l0 > l1 else (e0, e1)
             else: closed, open_ = (e0, e1) if wall_behind(e0) >= wall_behind(e1) else (e1, e0)
+            if any(math.dist(q, c) < .15 for q in TURNED.get(fl, [])): closed, open_ = open_, closed
+            if fl in SASH_FLOORS - {'2F'}:   # 518, 814: a leaf standing open along the facade is not a door in the facade
+                to_shell = lambda e: region.buffer(-1.5).exterior.distance(Point(*((c + e) / 2)))
+                if to_shell(closed) < .4 and to_shell(open_) > to_shell(closed) + .25: closed, open_ = open_, closed
         sector = Polygon([c] + [[cx + R * math.cos(t), cy + R * math.sin(t)] for t in np.linspace(a['a0'], a['a1'], 16)])
         v = (closed - c) / R; nrm = (open_ - c) / R
         # opening strip through the wall thickness (both faces), from hinge to the closed-leaf end
@@ -382,6 +477,53 @@ def extract(fl):
             for g in ([P] if P.geom_type == 'Polygon' else P.geoms):
                 if g.area > .01: polys.append(g)
     return s, polys, doors, (org, shape, wall)
+
+
+def window_bars(fl):
+    """Windows on the sheet's opening layer: long parallel frame lines, cut into the ~1.8 m panels the sheet uses."""
+    if not SOURCE.get(fl, {}).get('openingLayers'): return []
+    s, _, kind = segments(fl, door_layer=True); s = s[kind == 4]; out = []
+    for axis in (0, 1):   # 0: runs along x, 1: along y
+        g = []
+        for i, j, d, t0, t1, u, n in pairs(s):
+            if t1 - t0 < .6 or abs(d) > .2 or abs(u[axis]) < .999: continue
+            base = n * (((s[i, :2] + s[i, 2:]) / 2) @ n)
+            g.append(Polygon([base + u * t0, base + u * t1, base + u * t1 + n * d, base + u * t0 + n * d]).buffer(.03, join_style=2))
+        for P in getattr(unary_union(g), 'geoms', []):
+            b = [v + e for v, e in zip(P.bounds, (.03, .03, -.03, -.03))]; lo, hi = b[axis], b[axis + 2]; mid = (b[1 - axis] + b[3 - axis]) / 2
+            if hi - lo < 1.2 or b[3 - axis] - b[1 - axis] > .25: continue
+            m = max(1, round((hi - lo) / 1.8))
+            for q in range(m):
+                p0, p1 = [mid, mid], [mid, mid]; p0[axis], p1[axis] = lo + (hi - lo) * q / m, lo + (hi - lo) * (q + 1) / m
+                out.append({'a': [round(float(v), 3) for v in p0], 'b': [round(float(v), 3) for v in p1]})
+    return sorted(out, key=lambda w: (w['a'], w['b']))
+
+
+def sash_windows(fl, sash=.6, least=1.2, split=True):
+    """Windows on a sheet without layers. Every window is drawn the same way (also on the layered 1F sheet, which this reproduces):
+    two or more overlapping sash lines (0.6–2.2 m) running strictly between the two continuous faces of the wall."""
+    s = segments(fl); out = []
+    for ax in (0, 1):   # 0: runs along x, 1: along y
+        h = s[np.abs(s[:, 3 - ax] - s[:, 1 - ax]) < .012]
+        lo, hi, c = np.minimum(h[:, ax], h[:, ax + 2]), np.maximum(h[:, ax], h[:, ax + 2]), (h[:, 1 - ax] + h[:, 3 - ax]) / 2
+        def covered(line, a, b):   # share of a..b drawn on this line
+            t, e = 0, a
+            for p, q in sorted((max(a, lo[i]), min(b, hi[i])) for i in np.nonzero((np.abs(c - line) <= .017) & (hi > a) & (lo < b))[0]):
+                if q > e: t += q - max(p, e); e = q
+            return t / (b - a)
+        runs = []
+        for a, b, m in sorted((lo[i], hi[i], c[i]) for i in np.nonzero((hi - lo >= sash) & (hi - lo <= 2.2))[0]
+                              if all(any(covered(c[i] + sg * w, lo[i], hi[i]) > .97 for w in (.03, .06, .09)) for sg in (-1, 1))):
+            for g in runs:
+                if abs(g[2][0] - m) < .1 and a < g[1] + .05: g[1] = max(g[1], b); g[2].append(m); break
+            else: runs.append([a, b, [m]])
+        for a, b, ms in runs:
+            if len(ms) < 2 or b - a < least: continue
+            mid = (min(ms) + max(ms)) / 2; n = max(1, round((b - a) / 1.8)) if split else 1
+            for q in range(n):
+                p0, p1 = [mid, mid], [mid, mid]; p0[ax], p1[ax] = a + (b - a) * q / n, a + (b - a) * (q + 1) / n
+                out.append({'a': [round(float(v), 3) for v in p0], 'b': [round(float(v), 3) for v in p1]})
+    return sorted(out, key=lambda w: (w['a'], w['b']))
 
 
 def render(fl, s, polys, doors, org, shape):
@@ -419,9 +561,12 @@ if __name__ == '__main__':
         s, polys, doors, (org, shape, wall) = extract(fl)
         out['floors'][fl] = {'walls': [[[round(x, 3), round(y, 3)] for x, y in list(g.exterior.coords)[:-1]] + ([] if not g.interiors else []) for g in polys],
                              'wallHoles': [[[[round(x, 3), round(y, 3)] for x, y in list(h.coords)[:-1]] for h in g.interiors] for g in polys],
-                             'doors': doors, 'labels': labels(fl)}
+                             'doors': doors, 'labels': labels(fl), **({'windows': w} if (w := sash_windows(fl) if fl in SASH_FLOORS else window_bars(fl)) else {}),
+                             **({'frames': sash_windows(fl, .28, .5, False)} if fl != 'B1' else {})}   # every window symbol, also the 0.7 m ones beside columns: the facade windows
         cv2.imwrite(str(B / f'review/walls-{fl}.png'), render(fl, s, polys, doors, org, shape))
         (B / f'review/walls-{fl}.json').write_text(json.dumps({'org': [float(org[0]), float(org[1])], 'pxPerMetre': 2 / C}))
         print(fl, 'segments', len(s), 'wall polygons', len(polys), 'area', round(sum(g.area for g in polys), 1), 'doors', len(doors))
-    if not sys.argv[1:]:
+    if sys.argv[1:] and (B / 'walls.json').exists():   # only the named floors are re-read; the others keep their data
+        out['floors'] = {**json.loads((B / 'walls.json').read_text())['floors'], **out['floors']}
+    if out['floors']:
         (B / 'walls.json').write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
