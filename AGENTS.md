@@ -156,3 +156,7 @@ facilities/stadium (scripts/build-stadium.py → site.json) draws the track, tur
 ## Ball courts (2026-12-24)
 
 User: basketball has THREE full courts (supersedes the four of 2026-11-13), tennis four, volleyball four under one roof; the tennis works are finished, so never copy the broken floor in the 2023 orthophoto. The basketball hall runs 10.8 m further north (south edge fixed), and the garden and tennis courts moved north with it. Plans, roofs, columns and solar panels live in facilities/sports-courts/layout.json; run build-sports-courts.py then build-court-access.py (the garage entrance is kept while the south edge stays), then build-stadium.py. Roof heights, the tennis roof and the volleyball arrangement are estimates. Read the README there; tests/sports-halls.mjs and tests/sports-browser.mjs guard it.
+
+## README player guide (2026-12-25)
+
+The top of README.md (above "# 開發者說明") is the player-facing guide sent to the teacher and juniors; its screenshots live in docs/readme/. When a change alters what a described feature looks like or how it works, re-shoot the affected screenshots from the current game and update the text with it (user: the guide must follow game updates). No demo-video link there. Developer-mode instructions do not go in README; they are a separate PDF.
