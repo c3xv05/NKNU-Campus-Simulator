@@ -526,7 +526,8 @@ for region in [r for g in plans for r in g]:
     xs = [p[0] for p in region[0]]; zs = [p[1] for p in region[0]]
     if max(xs) < 0 or min(xs) > 200 or max(zs) < -520 or min(zs) > -400: continue
     taken.append(Polygon([inv(*p) for p in region[0]], [[inv(*p) for p in h] for h in region[1:]]).buffer(0).intersection(window))
-taken = unary_union(taken)
+# the open-air theatre and north stand of the 操場 (scripts/build-stadium.py, run first) end the bank on this side
+taken = unary_union([*taken, Polygon([inv(*p) for p in json.loads((root / 'facilities/stadium/site.json').read_text())['site']['ring']]).buffer(0).intersection(window)])
 solidground = unary_union([floor1, yard1, base1]).buffer(.1, join_style=2)
 F1Y = LEVELS['1F'] - .02
 N = Group('site', [0], H1)

@@ -144,3 +144,7 @@ The 挑空 beside the convenience-store steps is open: a stone parapet (not a wa
 ## Zhili B05 lecture hall (2026-12-24)
 
 B05 follows the B1 and 1F sheets: 13 risers, 14 seat rows (10 + 13 + 10, the last row on 1F), half steps in all four aisles, one open void over seating, stage and corner stairs. This supersedes the 11- and 12-tier rakes. Edit scripts/zhili_hall.py and run it (an idempotent splice of B1 and 1F); never rebuild the whole of Zhili for it, or B1 drifts. The top two treads hang over the car park (underside 2.76 m, an estimate). tests/zhili-hall.mjs guards it.
+
+## 操場 and its surroundings (2026-12-24)
+
+facilities/stadium (scripts/build-stadium.py → site.json) draws the track, turf, west stand with the roofed reviewing stand, north stand, northwest open-air theatre, southwest round plaza, east stair and the banks as ONE height field shared by drawing and walking. Plan shapes are read from the NLSC 2023 orthophoto; every height, railing and colour is an estimate awaiting the user. Its outer edge lies on the unchanged terrain triangles and clear of roads and sidewalks: after any road, sidewalk or terrain change nearby rerun build-stadium.py, then build-swallow-dorm-interior.py (the 燕窩 bank stops at this site), then build-building-catalog.py. Never restore footpath 565159269 (it crossed the theatre). Read the README there; tests/stadium.mjs and tests/stadium-browser.mjs guard it.

@@ -53,6 +53,7 @@ export function setupCampusMap({campus,places,player,visited,bounds,terrainHeigh
   if(campus.gatehouse)element('polygon',{points:polygon(campus.gatehouse.ring),fill:'#8d8073'},svg);
   for(const area of campus.buildings){element('polygon',{points:polygon(area.ring),fill:'#778b86'});if(area.mapLabel){const x=area.ring.reduce((s,p)=>s+p[0],0)/area.ring.length,z=area.ring.reduce((s,p)=>s+p[1],0)/area.ring.length;element('text',{x,y:z,'font-size':17,'text-anchor':'middle',fill:'#173c4d',stroke:'#fff','stroke-width':3,'paint-order':'stroke'},svg,area.name);}}
   places.forEach(area=>{
+    if(area.osm===444902482&&campus.stadium){for(const m of campus.stadium.map)element('path',{d:[m.ring,...m.holes].map(r=>'M '+r.map(p=>p.join(' ')).join(' L ')+' Z').join(' '),fill:m.fill,'fill-rule':'evenodd'});return;}
     element('polygon',{points:polygon(area.ring),fill:area.height?'#33556c':'#a55247'});
     if(!area.height)element('polygon',{points:polygon(area.holes[0]),fill:'#7db67e'});
   });
