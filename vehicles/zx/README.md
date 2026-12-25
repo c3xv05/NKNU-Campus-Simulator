@@ -143,3 +143,10 @@ python3.13 -m venv venv && ./venv/bin/pip install -r vehicles/zx/blender/require
 ## 預覽
 
 `previews/` 是定稿方向的 Blender 精算圖（Cycles，攝影棚打光），不是遊戲內畫面。`06-rear-final.jpg` 是車尾定稿，`07`–`10` 是燈組與車尾的選項比較紀錄（只是紀錄，不提供切換）。`05-interior-v1.jpg` 是第一版示範車（鼠尾草灰綠）的駕駛座視角，內裝尚未改版。
+
+## 外觀細修（2026-12-25）
+
+- `wheel()`：卡鉗 `sector` 跨在煞車碟邊緣；`ca` 決定位置（前輪在輪軸後方、後輪在前方）。
+- `NOSE_PLAN`：車頭在 z≈.15 的平面輪廓，擾流板與下巴都由它外推；改車頭外形後要重新量。
+- `ZX_grille` 的六角網格在 `zx-materials.js` 的 `hexMesh`，單位 21 mm，遠處淡成單色。
+- 車身挖洞一律用 `transfer=True`，內壁才不會露出車身色。
