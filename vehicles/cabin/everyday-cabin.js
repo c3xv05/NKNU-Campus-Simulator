@@ -16,8 +16,8 @@ export const CABIN_THEMES = {
 const SHADE = .58;   // the campus sun and sky add up to more than white: keeps the muted colours muted
 
 // Colours and textures of one car. Everything created here is pushed to `owned` for disposal.
-export function cabinMaterials(THREE, spec, owned, carbonTex) {
-  const T = CABIN_THEMES[spec.id] || CABIN_THEMES[/sports|supercar/.test(spec.style || '') ? 'gt' : 'sedan'];
+export function cabinMaterials(THREE, spec, owned, carbonTex, theme) {
+  const T = theme || CABIN_THEMES[spec.id] || CABIN_THEMES[/sports|supercar/.test(spec.style || '') ? 'gt' : 'sedan'];
   let seed = 4711;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const tex = (size, perMetre, draw) => {
@@ -36,6 +36,14 @@ export function cabinMaterials(THREE, spec, owned, carbonTex) {
     for (let i = 0; i < 700; i++) { const x = rnd() * n, y = rnd() * n, r = 1.5 + rnd() * 2.2; g.strokeStyle = `rgba(0,0,0,${.05 * k})`; g.lineWidth = .8; g.beginPath(); g.arc(x, y, r, rnd() * 6, rnd() * 6 + 2.4); g.stroke(); g.fillStyle = `rgba(255,255,255,${.022 * k})`; g.fillRect(x, y, 1.4, 1.4); }
   });
   const perforated = hex => tex(64, 26, (g, n) => { speckle(g, n, hex, 6); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g.fillStyle = 'rgba(0,0,0,.42)'; g.beginPath(); g.arc(x * 16 + (y % 2 ? 12 : 4), y * 16 + 8, 1.9, 0, 7); g.fill(); } });
+  // Seat centres and soft tops of the limited cars.
+  const PATTERNS = {
+    hex: hex => tex(128, 11, (g, n) => { speckle(g, n, hex, 6); g.lineWidth = 3; const q = n / 2; for (const [ox, oy] of [[0, 0], [q, q / 2]]) for (const dx of [-n, 0, n]) for (const dy of [-n, 0, n]) for (const y of [0, q]) { g.strokeStyle = 'rgba(0,0,0,.42)'; g.beginPath(); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; g.lineTo(ox + dx + Math.cos(a) * 26, y + oy + dy + Math.sin(a) * 26); } g.closePath(); g.stroke(); } }),
+    check: hex => tex(64, 22, (g, n) => { speckle(g, n, hex, 6); g.fillStyle = '#141416'; for (const [x, y] of [[0, 0], [32, 32]]) { g.fillRect(x, y, 32, 32); } for (const [x, y] of [[32, 0], [0, 32]]) for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(x + k * 8, y); g.lineTo(x + k * 8 + 4, y); g.lineTo(x + k * 8 - 4, y + 32); g.lineTo(x + k * 8 - 8, y + 32); g.fill(); } }),
+    quilt: hex => tex(128, 9, (g, n) => { speckle(g, n, hex, 6); for (const [w, c] of [[7, 'rgba(0,0,0,.13)'], [2.4, 'rgba(0,0,0,.45)']]) { g.lineWidth = w; g.strokeStyle = c; for (let i = -n; i <= n; i += n / 2) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + n, n); g.moveTo(i + n, 0); g.lineTo(i, n); g.stroke(); } } }),
+    flute: hex => tex(64, 16, (g, n) => { speckle(g, n, hex, 5); for (const y of [0, 32]) { const l = g.createLinearGradient(0, y, 0, y + 32); l.addColorStop(0, 'rgba(0,0,0,.46)'); l.addColorStop(.22, 'rgba(255,255,255,.09)'); l.addColorStop(.6, 'rgba(255,255,255,.03)'); l.addColorStop(1, 'rgba(0,0,0,.34)'); g.fillStyle = l; g.fillRect(0, y, n, 32); } }),
+  };
+  const suede = hex => tex(128, 7, (g, n) => { speckle(g, n, hex, 9); for (let i = 0; i < 160; i++) { g.fillStyle = `rgba(${rnd() < .5 ? '0,0,0' : '255,255,255'},.014)`; g.beginPath(); g.ellipse(rnd() * n, rnd() * n, 3 + rnd() * 5, 2 + rnd() * 3, rnd() * 3, 0, 7); g.fill(); } });
   const woven = hex => tex(64, 24, (g, n) => { speckle(g, n, hex, 10); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { g.fillStyle = (x + y) % 2 ? 'rgba(255,255,255,.10)' : 'rgba(0,0,0,.10)'; g.fillRect(x * 4, y * 4, 4, 4); } });
   const wood = hex => tex(256, 3.2, (g, n) => {
     speckle(g, n, hex, 8);
@@ -54,7 +62,7 @@ export function cabinMaterials(THREE, spec, owned, carbonTex) {
   const basic = c => new THREE.MeshBasicMaterial({ color: c });
   const [kind, hue] = T.insert;
   const m = {
-    dash: phong(pebble(T.upper, 1.3), 5), soft: phong(pebble(T.lower), 9), seat: phong(perforated(T.seat), 8), bolster: phong(pebble(T.bolster), 10),
+    dash: T.suede ? phong(suede(T.upper), 2, 0) : phong(pebble(T.upper, 1.3), 5), soft: phong(pebble(T.lower), 9), seat: phong((PATTERNS[T.pattern] || perforated)(T.seat), T.pattern === 'check' ? 1 : 8), bolster: phong(pebble(T.bolster), 10),
     leather: phong(pebble(T.leather), 14, 0x1c1c1c), grip: phong(perforated(T.leather), 8), headliner: phong(woven(T.roof), 1, 0), pillar: phong(woven(T.roof), 1, 0),
     insert: kind === 'carbon' ? phong(carbonTex(), 60, 0x1e1e1e) : kind === 'fabric' ? phong(woven(hue), 2, 0) : kind === 'wood' ? phong(wood(hue), 34, 0x2a2622) : phong(brushed(hue), 50, 0x2c2e2f),
     mat: phong(woven('#3a3a39'), 1, 0), under: phong(pebble('#2b2c2d'), 3), speaker: phong(speaker, 10),
@@ -86,10 +94,9 @@ export function mergeStill(THREE, group) {
   group.clear(); for (const m of out) group.add(m);
 }
 
-export function buildEverydayCabin({ THREE, parent, m, sport, eyeY, cx, L, R, roofY, roofZ, slab, beam, tube, box }) {
-  const T = m.theme, st = new THREE.Group(); st.name = 'everyday-cabin'; parent.add(st);
+// Shape tools shared by the ordinary cabins and the limited ones (limited-cabin.js); everything lands in `st`.
+export function cabinKit(THREE, st, m, tube) {
   const add = (mesh, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { mesh.position.set(x, y, z); mesh.rotation.set(rx, ry, rz, 'YXZ'); st.add(mesh); return mesh; };
-  const half = (R - L) / 2, floorY = -(eyeY - .29), rearZ = sport ? .62 : 1.22;
   const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   // Surface through sections: f(i / nu) gives the points of one section; repeated points make a crease.
   function skin(us, f, mat, flip = false) {
@@ -117,6 +124,20 @@ export function buildEverydayCabin({ THREE, parent, m, sport, eyeY, cx, L, R, ro
   }
   const disc = (r, h, mat, seg = 28) => { const g = new THREE.CylinderGeometry(r, r * 1.05, h, seg); g.rotateX(Math.PI / 2); return new THREE.Mesh(g, mat); };
   const ring = (r, t, mat) => new THREE.Mesh(new THREE.TorusGeometry(r, t, 6, 26), mat);
+  function padded(centre, w, f, bol, split = .60, upright = false, fade = () => 1) {   // f(k) → [y, z, ny, nz]: centre line and outward normal; bolsters rise beside it
+    const ks = lin(0, 1, 16), off = u => bol * smooth(.50, .84, Math.abs(u)) - (upright ? .085 : .115) * smooth(.90, 1, Math.abs(u)) ** 1.6, W = typeof w === 'function' ? w : () => w, at = (u, k) => { const [y, z, ny, nz] = f(k), o = off(u) * fade(k); return [centre + u * W(k), y + ny * o, z + nz * o]; };
+    const strip = (a, b, n, mat) => skin(lin(a, b, n), u => ks.map(k => at(u, k)), mat, upright);
+    strip(-split, split, 10, m.seat); strip(-1, -split, 9, m.bolster); strip(split, 1, 9, m.bolster);
+    for (const u of [-split, split]) stitch(lin(.10, .92, 10).map(k => at(u, k)), f(.5).slice(2).length ? [0, f(.5)[2], f(.5)[3]] : [0, 1, 0]);
+    for (const k of [.30, .52, .74]) st.add(tube(lin(-split * .96, split * .96, 6).map(u => { const p = at(u, k); return [p[0], p[1] + .0006, p[2]]; }), .0016, m.bolster, false, 12));
+  }
+  return { add, smooth, lin, curve, skin, stitch, disc, ring, padded };
+}
+
+export function buildEverydayCabin({ THREE, parent, m, sport, eyeY, cx, L, R, roofY, roofZ, slab, beam, tube, box }) {
+  const T = m.theme, st = new THREE.Group(); st.name = 'everyday-cabin'; parent.add(st);
+  const { add, smooth, lin, curve, skin, stitch, disc, ring, padded } = cabinKit(THREE, st, m, tube);
+  const half = (R - L) / 2, floorY = -(eyeY - .29), rearZ = sport ? .62 : 1.22;
 
   // --- dashboard: the ends sweep back into the doors -----------------------------------------------------
   const wrap = x => .13 * Math.abs((x - cx) / half) ** 4.5, xs = lin(L - .01, R + .01, 44);
@@ -166,7 +187,7 @@ export function buildEverydayCabin({ THREE, parent, m, sport, eyeY, cx, L, R, ro
   const cw = .142, spine = curve([[-.600, -.296], [-.566, -.300], [-.553, -.318], [-.545, -.36], [-.528, -.415], [-.485, -.462], [-.41, -.487], [-.28, -.500], [-.10, -.505], [.08, -.505], [.44, -.505]], 5);
   const round = u => Math.abs(u) > .93 ? (Math.abs(u) - .93) / .07 : 0;
   skin([-1, -.985, -.965, -.93, -.5, 0, .5, .93, .965, .985, 1], u => spine.map(([z, y]) => [cx + u * cw, y - .012 * round(u) ** 2, z - .010 * round(u) ** 2]), sport ? m.dash : m.gloss);
-  for (const s of [-1, 1]) skin([0, 1], k => spine.map(([z, y]) => [cx + s * (cw + k * .004), k ? floorY : y - .012, z - .010]), m.soft, s > 0);
+  for (const s of [-1, 1]) skin([0, 1], k => spine.map(([z, y]) => [cx + s * (cw + k * .004), k ? floorY : y - .012, z - .010]), m.soft, s < 0);
   for (const s of [-1, 1]) st.add(tube(spine.filter((_, i) => i % 3 === 0 && i > 5).map(([z, y]) => [cx + s * (cw - .012), y + .0012, z]), .0019, m.satin, false, 40));
   if (T.grabs) for (const s of [-1, 1]) { st.add(tube([[cx + s * (cw + .012), -.415, -.50], [cx + s * (cw + .034), -.395, -.45], [cx + s * (cw + .036), -.425, -.34], [cx + s * (cw + .012), -.475, -.27]], .0125, m.bolster, false, 24)); }
   if (!sport) {   // climate: two ringed dials and a row of keys between them
@@ -185,7 +206,7 @@ export function buildEverydayCabin({ THREE, parent, m, sport, eyeY, cx, L, R, ro
   else if (T.shifter === 'buttons') { for (let i = 0; i < 4; i++) { add(slab(.036, .024, .010, .005, i ? m.alloy : m.accent, .002), cx - .026, gy + .009, gz - .051 + i * .034, -Math.PI / 2); add(box(.012, .001, .0016, m.lens), cx - .026, gy + .0115, gz - .051 + i * .034); } for (const i of [0, 1]) add(new THREE.Mesh(new THREE.CylinderGeometry(.0085, .0085, .030, 18), m.satin), cx + .030, gy + .012, gz - .02 + i * .045, 0, 0, Math.PI / 2); }
   else {
     const h = sport ? .078 : .062;   // stitched boot, metal neck and a two-tone knob
-    skin(lin(0, 1, 28), u => { const a = -u * 2 * Math.PI; return lin(0, 1, 6).map(k => { const r = .036 * (1 - k) ** 1.5 + .0085 + .0022 * Math.sin(k * 15) * (1 - k); return [cx - .012 + Math.cos(a) * r, gy + k * h, gz + Math.sin(a) * r * 1.15 - k * .006]; }); }, m.leather);
+    skin(lin(0, 1, 28), u => { const a = -u * 2 * Math.PI; return lin(0, 1, 6).map(k => { const r = .036 * (1 - k) ** 1.5 + .0085 + .0022 * Math.sin(k * 15) * (1 - k); return [cx - .012 + Math.cos(a) * r, gy + k * h, gz + Math.sin(a) * r * 1.15 - k * .006]; }); }, m.leather, true);
     add(new THREE.Mesh(new THREE.CylinderGeometry(.008, .009, .020, 18), m.chrome), cx - .012, gy + h + .006, gz - .007);
     const knob = new THREE.SphereGeometry(.0215, 24, 18); knob.scale(sport ? .92 : .88, sport ? 1.05 : 1.35, sport ? 1 : 1.12); add(new THREE.Mesh(knob, m.leather), cx - .012, gy + h + .036, gz - .008);
     add(new THREE.Mesh(new THREE.TorusGeometry(.0185, .0018, 8, 28), m.chrome), cx - .012, gy + h + (sport ? .046 : .052), gz - .008, Math.PI / 2);
@@ -239,13 +260,6 @@ export function buildEverydayCabin({ THREE, parent, m, sport, eyeY, cx, L, R, ro
 
   // --- seats: shaped cushions with bolsters and a contrasting perforated centre -----------------------------
   const seatTop = floorY + (sport ? .30 : .345);
-  function padded(centre, w, f, bol, split = .60, upright = false) {   // f(k) → [y, z, ny, nz]: centre line and outward normal; bolsters rise beside it
-    const ks = lin(0, 1, 16), off = u => bol * smooth(.50, .84, Math.abs(u)) - (upright ? .085 : .115) * smooth(.90, 1, Math.abs(u)) ** 1.6, at = (u, k) => { const [y, z, ny, nz] = f(k), o = off(u); return [centre + u * w, y + ny * o, z + nz * o]; };
-    const strip = (a, b, n, mat) => skin(lin(a, b, n), u => ks.map(k => at(u, k)), mat, upright);
-    strip(-split, split, 10, m.seat); strip(-1, -split, 9, m.bolster); strip(split, 1, 9, m.bolster);
-    for (const u of [-split, split]) stitch(lin(.10, .92, 10).map(k => at(u, k)), f(.5).slice(2).length ? [0, f(.5)[2], f(.5)[3]] : [0, 1, 0]);
-    for (const k of [.30, .52, .74]) st.add(tube(lin(-split * .96, split * .96, 6).map(u => { const p = at(u, k); return [p[0], p[1] + .0006, p[2]]; }), .0016, m.bolster, false, 12));
-  }
   const cushion = (z0, z1) => k => { const e = k < .16 ? 1 - k / .16 : 0; return [seatTop + .035 * (1 - k) - .10 * e ** 2.2, z0 + (z1 - z0) * k + .012 * e, 1, -.25 * e]; };
   const back = (z0, h) => k => { const y = seatTop + .02 + h * (1 - k), e = k < .12 ? 1 - k / .12 : 0; return [y - .02 * e * e, z0 + .20 * (1 - k) + .035 * Math.sin(Math.PI * k) * -1 + .06 * e ** 2, .20, -1]; };
   padded(0, .255, cushion(-.47, .10), .050);
