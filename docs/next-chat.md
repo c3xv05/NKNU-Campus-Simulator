@@ -15,6 +15,23 @@
 - 待使用者：司令台、看台與兩個圓形場地的照片或圖面（高度目前都是推估）。
 - 測試：`tests/stadium.mjs`、`tests/stadium-browser.mjs`（桌面與手機橫向）通過；Node 測試只剩既有的 `jiyuan-interior`、`photo-buildings`。`lake-garage-browser` 在本環境逾時，main 也一樣。
 
+## 2026-12-24（致理 B1 夜間變黑）
+
+- 使用者：「致理地下室牆面怎麼變黑色」。只在夜間發生，PR #279 之前就有。
+- 主因：便利商店主階梯平台的紅磚基座（`compact-teaching-landing-foundation`，`connections.js`）一路插進 B02／B03 室內；現在 B1 上方的部分止於樓板內。
+- B05 演講廳挑空沒有天花，直接看到廣場底面：1F `ceilingTriangles` 補上（`hall_ceiling`，天花形式為推估，圖面未說明）。
+- B1 門框、扶手、機房設備改用自帶照明的材質（`frameB1`／`steelB1`／`trimB1`）；挑空與天井側不再有懸空的 1F 踢腳線（`overVoid`）。
+- S05 人行道在東北角低於 B1 天花（1F 下 0.94 m），以 `bulkheads` 封板收掉。廣場底面夜間由近全黑改為微亮。
+- 1F 以上的門框、窗框與各樓廁所夜間仍偏暗，未改。
+
+## 2026-12-24（科技大樓抬高、前庭與外觀）
+
+- 使用者以照片指出遊戲中的科技大樓太低，並補上西側、北側照片。1F 抬高 3.4 m（25.73 → 29.13），道路不動；新增紅磚前庭與台階、有頂坡道、B1 高度的玻璃梯塔庭院與車道、開放式圓形坡道塔、綠色遮陽棚、藍色鐵捲門。
+- 步行傳送點改到正門前庭。`index.html` 的 `walkHeight` 多查一次 `technologyGround`。
+- 細節、重建順序、推定值見 `buildings/technology/README.md` 最後一節。
+- 測試：`relocation-window.mjs` 加入科技大樓範圍、`teaching-quarter.mjs` 認得新高度；`jiyuan-interior`、`photo-buildings` 仍與 main 同處失敗。
+- 待使用者：抬高量（±0.5 m）、樓層高 4.2 m、傢俱配置。未做：B1 室內、屋頂、開發者剖層。
+
 ## 2026-12-24（科技大樓 1F–5F 室內與初步傢俱）
 
 - 使用者：「開始做科技大樓 內部先初步做傢俱」。依使用者先前提供的平面圖建立 1F–5F 可走室內（牆、門、窗、柱、樓梯、坡道、電梯、廁所、階梯教室），約 4,000 件初步傢俱；外殼改由各層平面圖產生。

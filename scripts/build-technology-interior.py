@@ -25,9 +25,9 @@ SILL, HEAD, W2 = .9, 3.0, .075
 W = TD.to_world
 prisms, walks, rods, labels = [], [], [], []
 FL = 0                                                 # index of the floor being built (geometry is drawn and tested per floor)
-def terrain(x, y):
-    i, j = min(max(x - TER['x0'], 0), TER['nx'] - 1.001), min(max(y - TER['y0'], 0), TER['ny'] - 1.001); a, b = int(i), int(j); u, v = i - a, j - b; g = lambda p, q: TER['h'][q * TER['nx'] + p]
-    return (g(a, b) * (1 - u) + g(a + 1, b) * u) * (1 - v) + (g(a, b + 1) * (1 - u) + g(a + 1, b + 1) * u) * v
+def terrain(x, y):                                      # the drawn triangles of the 4 m terrain mesh
+    wx, wz = W((x, y)); u, v = (wx - TER['x0']) / TER['step'], (wz - TER['z0']) / TER['step']; i, j = int(u // 1), int(v // 1); a, b = u - i, v - j; g = lambda p, q: TER['h'][q * TER['nx'] + p]
+    return g(i, j) * (1 - a - b) + g(i + 1, j) * a + g(i, j + 1) * b if a + b <= 1 else g(i + 1, j) * (1 - b) + g(i, j + 1) * (1 - a) + g(i + 1, j + 1) * (a + b - 1)
 def wring(r): return [W(q) for q in r]
 def lines(g): return [q for q in getattr(g, 'geoms', [g]) if q.geom_type in ('LineString', 'LinearRing') and q.length > 1e-3]
 def tri(g): return [list(t.exterior.coords)[:3] for p in parts(g) for t in constrained_delaunay_triangles(p).geoms if t.area > 1e-5]
@@ -151,6 +151,7 @@ for FL, fl in enumerate(FLOORS):
     inner = unary_union([raw, R._lines([l for l in R.HAND[fl]])]).intersection(out.buffer(.05))
     inner = inner.buffer(.06, join_style=2).buffer(-.06, join_style=2).difference(ring)
     entry = band([[P(75.1, 50.11), P(81.9, 50.11)]], .5)          # the glazed lobby front
+    ring = ring.difference(R.LOOP)                            # the ramp loop is open to the air (photo 2026/4)
     if fl == '1F': ring = ring.difference(band([l for l in R.SHUTTERS['1F'][:1]], .5))
     if fl == '2F': ring = ring.difference(box(65.52, 107, 67.66, 107.8))
     ring = ring.difference(entry)
@@ -204,8 +205,10 @@ for FL, fl in enumerate(FLOORS):
     ex, inn = solid.intersection(ring), solid.difference(ring).difference(C)
     inn = unary_union([p for p in parts(inn) if p.area > .002 and (p.length > .7 or p.distance(unary_union([ring, C, *[Point(q) for d in dds for q in d[:2]]])) < .16)])
     walls_final[fl] = unary_union([ex, inn])
-    foot = 1.3 if fl == '1F' else 0
-    for g in cells(ex.difference(out.buffer(-.04, join_style=2)), 9): prism(g, y - foot, y + H, 'outer')
+    if fl == '1F':
+        full = unary_union([out, R.CANOPY_VOID, R.NST]); full = full.buffer(W2, join_style=2).difference(full.buffer(-W2, join_style=2))
+        for g in cells(full.difference(R.LOOP), 9): prism(g, -4.7, y - .004, 'outer')          # foundation: B1 fronts round the wells and the yard
+    for g in cells(ex.difference(out.buffer(-.04, join_style=2)), 9): prism(g, y, y + H, 'outer')
     for g in cells(ex.intersection(out.buffer(-.04, join_style=2)), 9): prism(g, y, y + H - .01, 'inner')
     for g in cells(inn): prism(g, y, y + H - .01, 'inner')
     sk = inn.buffer(.012, join_style=2).difference(inn).intersection(out).difference(unary_union([ring, C, R.WZ, R.EZ, R.NZ[fl], raised.buffer(.2)] + (R.DECKS[fl] if fl == '1F' else [])))
@@ -240,8 +243,8 @@ for FL, fl in enumerate(FLOORS):
         if FL: prism(DECK[fl], y - H + CEIL, y - .005, 'ceiling', False, f=FL - 1); prism(DECK[fl].buffer(.09, join_style=2).difference(DECK[fl]).difference(R.OUT[fl]), y - H + CEIL, y + .02, 'trim', False)
         near = R.OUT[fl].buffer(.12)
         if fl == '1F':
-            gates = unary_union([box(33.35, 7, 35.75, 9.6), box(43.25, 7, 45.75, 9.6), box(58, 25.0, 60, 30.1), box(36, 5, 43, 9.4), box(33.2, 29.5, 46, 37), box(20, 51.0, 24.0, 52)])
-            parapet([l for d in R.DECKS['1F'] for l in edge(d.buffer(-.08, join_style=2), unary_union([gates, near, box(20.2, 30.0, 59, 30.4).intersection(R.PLAZA)]))], y, foot=1.2)
+            gates = unary_union([box(33.35, 7, 35.75, 9.6), box(43.25, 7, 45.75, 9.6), box(56.2, 25.1, 60, 30.1), box(36, 5, 43, 9.4), box(33.2, 29.5, 46, 37), box(20, 51.0, 24.0, 52)])
+            parapet([l for d in R.DECKS['1F'] for l in edge(d.buffer(-.08, join_style=2), unary_union([gates, near, box(20.2, 30.0, 59, 30.4).intersection(R.PLAZA)]))], y, foot=1.7)
             for l in edge(box(33.1, 30.3, 40.1, 36.85), near):
                 if l.intersects(box(40, 30.5, 40.2, 36.7)): railing(LineString([(40.1, 30.5), (40.1, 36.8)]), y)
             prism(box(33.4, 29.9, 40.2, 30.5), y, y + .55, 'trim'); prism(box(33.5, 30.0, 40.1, 30.4), y + .55, y + .62, 'soil', False)
@@ -266,8 +269,8 @@ for FL, fl in enumerate(FLOORS):
 # ------------------------------------------------------------------ canopies, glass roof over the stage, sun louvres, open concrete frame
 FL = 0
 walk(CANOPY.difference(R.OUT['2F']), H, 'roof', 'canopy'); prism(CANOPY.difference(R.OUT['2F']), H - .3, H - .005, 'trim', False); prism(CANOPY.difference(R.OUT['2F']).buffer(-.05), H - .32, H - .29, 'ceiling', False)
-for x, z in R.COVER_COLUMNS: g = Polygon([(x + a * R.C30 - b * R.S30, z + a * R.S30 + b * R.C30) for a, b in ((-.4, -.4), (.4, -.4), (.4, .4), (-.4, .4))]); prism(g, -1, H - .3, 'outer')
-prism(Polygon([(39.75, 81.0), (45.9, 84.5), (44.15, 86.75), (38.15, 83.3)]), 3.0, 3.22, 'trim', False)
+for x, z in R.COVER_COLUMNS: g = Polygon([(x + a * R.C30 - b * R.S30, z + a * R.S30 + b * R.C30) for a, b in ((-.4, -.4), (.4, -.4), (.4, .4), (-.4, .4))]); prism(g, -4.7, H - .3, 'outer')
+prism(Polygon([(39.75, 81.0), (45.9, 84.5), (44.15, 86.75), (38.15, 83.3)]), -.5, -.25, 'trim', False)
 FL = 3; Y = 4 * H; prism(GLASS_ROOF.buffer(-.05), Y - .12, Y - .06, 'glass', False); prism(GLASS_ROOF.difference(GLASS_ROOF.buffer(-.18)), Y - .3, Y + .1, 'trim', False); walk(GLASS_ROOF, Y - .06, None, 'glass-roof')
 for i, (y0, Y) in enumerate(((105.75, 3 * H), (103.9, 4 * H))):
     FL = 3 + i
@@ -336,9 +339,23 @@ for FL in range(4):
     for (a, b), (c, d), h0, h1 in zip(PR, PR[1:], hs, hs[1:]):
         if b[0] > 25.4 and d[0] > 24.8 or math.dist(b, d) < .02: continue
         g = LineString([b, d]).buffer(.07, cap_style=2); prism(g, min(h0, h1) - .3, max(h0, h1) + .9, 'inner'); prism(LineString([b, d]).buffer(.09, cap_style=2), max(h0, h1) + .9, max(h0, h1) + .96, 'wood', False)
+    for (a, b), (c, d), h0, h1 in zip(PR, PR[1:], hs, hs[1:]):  # tiled parapet bands of the open loop, solid drum below the first
+        if max(a[0], c[0]) > 20.36 or math.dist(a, c) < .02: continue
+        n = max(1, round(abs(h1 - h0) / .06))
+        for k in range(n):
+            u, v = [(a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t) for t in (k / n, (k + 1) / n)]; h = h0 + (h1 - h0) * (k + .5) / n; g = LineString([u, v]).buffer(.09, cap_style=3)
+            prism(g, h - .55 if FL else -.6, h + 1.02, 'whitetile'); prism(g.buffer(.025), h + 1.02, h + 1.09, 'pinkband', False)
     for r_ in (.12,):                                         # handrail on the outer wall
         for (a, b), (c, d), h0, h1 in zip(PR, PR[1:], hs, hs[1:]):
             e = lambda p, q_: (p[0] + (q_[0] - p[0]) / math.dist(p, q_) * r_, p[1] + (q_[1] - p[1]) / math.dist(p, q_) * r_); rod((*e(a, b), h0 + .85), (*e(c, d), h1 + .85), .022)
+FL = 0
+for a in (268, 226, 180, 134, 92):                            # posts and the closed band under the roof of the loop
+    x, z = R.RC[0] + 4.86 * math.cos(math.radians(a)), R.RC[1] + 4.86 * math.sin(math.radians(a)); k, s_ = math.cos(math.radians(a)), math.sin(math.radians(a))
+    prism(Polygon([(x + k * u - s_ * v, z + s_ * u + k * v) for u, v in ((-.16, -.28), (.22, -.28), (.22, .28), (-.16, .28))]), -.6, 5 * H, 'pinkband')
+for x in (14.4, 20.1):
+    for z in (61.75, 71.45): prism(box(x - .2, z - .16, x + .2, z + .16), -.6, 5 * H, 'pinkband')
+loop = R.RAMP.buffer(W2, join_style=2).difference(R.RAMP.buffer(-W2, join_style=2)).intersection(R.LOOP)
+for g in cells(loop, 9): prism(g, 5 * H - .75, 5 * H, 'whitetile')
 FL = 0; prism(band([[(25.25, 68.5), (31.28, 71.98)]], .16), 0, 4 * H + 1.1, 'inner'); prism(band([[(31.28, 71.98), (33.0, 69.08)]], .14), 0, H - .3, 'inner')
 walk(R.RAMP, -.02, 'paving', 'ramp-pit')
 
@@ -387,41 +404,13 @@ for e in (y0, 26.0, 30.2, 37.2, 44.2, 48.5, y1):
     for (xa, ha), (xb, hb) in zip(vault, vault[1:]): rod((xa, e, ha), (xb, e, hb), .07, 'frame')
 for k in range(0, n + 1, 2): rod((vault[k][0], y0, vault[k][1]), (vault[k][0], y1, vault[k][1]), .04, 'frame')
 
-# ------------------------------------------------------------------ site: the yard round the plaza is dug into the slope (terrain cut + retaining walls)
+# ------------------------------------------------------------------ site: forecourt, terrace, light wells, B1 yard and drive, lawns
 FL = 0
-campus = json.loads((TD.ROOT / 'data/campus.json').read_text())
-def inv(w): x, z = w[0] - TD.T[0], w[1] - TD.T[1]; return (TD._c * x + TD._s * z, -TD._s * x + TD._c * z)
-ROADS = unary_union([LineString([inv(q) for q in r['line']]).buffer(r['width'] / 2 + .9) for r in campus['roads'] if r['width'] > 3 and r.get('line') and len(r['line']) > 1 and min(math.dist(inv(q), (40, 60)) for q in r['line']) < 120])
-CORE1 = unary_union([R.OUT['1F'], DECK['1F'], CANOPY]).buffer(.02)
-STAIR_W = box(4.9, 27.3, 10.35, 49.3); LAND_W = box(4.9, 25.6, 10.35, 27.3); COURT_W = unary_union([box(4.9, 49.3, 10.35, 61.7), box(10.3, 51.3, 24.6, 61.7)])
-yard = unary_union([box(17.5, 5.1, 60.9, 30.2), box(17.5, 30, 20.6, 51.4)]).difference(ROADS); yard = max(parts(yard.buffer(-1).buffer(1, join_style=2)), key=lambda g: g.area)
-FLAT_G = unary_union([yard, COURT_W]).difference(CORE1)
-walk(FLAT_G.buffer(.05, join_style=2), -.004, 'paving', 'yard')          # laps under the thresholds and the yard walls
-top = sum(terrain(x, 26.4) for x in (5.5, 7.5, 9.5)) / 3; n = 44; r = top / n
-for k in range(n): g = box(4.9, 49.3 - .5 * (k + 1), 10.35, 49.3 - .5 * k); prism(g, max(-.3, r * (k + 1) - .5), r * (k + 1), 'trim', False); walk(g, r * (k + 1), 'paving', 'yard-stair')
-walk(LAND_W, top, 'paving', 'yard-stair')
-SITE = unary_union([CORE1, FLAT_G, STAIR_W, LAND_W]); level_w = lambda y_: min(top, max(0, r * math.ceil((49.3 - y_) / .5)))
-# walls along the cut: they reach a hand above the ground behind; low edges stay open so that one can walk in
-shell1 = unary_union([R.OUT['1F'].buffer(.12), DECK['1F'].buffer(.05), CANOPY.buffer(.05)])
-for l in edge(SITE.simplify(.02), shell1):
-    run = [Point(l.coords[0])]
-    for u, v in zip(l.coords, l.coords[1:]): m = max(1, round(math.dist(u, v) / 1.5)); run += [Point(u[0] + (v[0] - u[0]) * k / m, u[1] + (v[1] - u[1]) * k / m) for k in range(1, m + 1)]   # keep every corner
-    for a, b in zip(run, run[1:]):
-        c = ((a.x + b.x) / 2, (a.y + b.y) / 2); onst = STAIR_W.union(LAND_W).buffer(.05).contains(Point(c)); base = level_w(min(a.y, b.y)) if onst else 0.
-        if onst and c[1] < 25.7: continue                     # the head of the stair is open
-        t = max(terrain(p[0] + dx, p[1] + dy) for p in ((a.x, a.y), c, (b.x, b.y)) for dx in (-.6, 0, .6) for dy in (-.6, 0, .6))
-        if not onst and t < .32: prism(LineString([a, b]).buffer(.09), -.8, min(-.002, t), 'trim', False); continue
-        h = max(t + .25, base + 1.0); prism(LineString([a, b]).buffer(.13), min(-.5, base - .5), h, 'planter'); prism(LineString([a, b]).buffer(.17), h, h + .08, 'trim', False)
-# covered walkway to the east doors: level at the doors, on the natural ground at its outer end
-a0, b0, b1, a1 = (58.6, 68.95), (63.75, 72.0), (73.75, 55.9), (68.0, 52.55); hend = (terrain(*a1) + terrain(*b1)) / 2 + .02
-walk(R.CANOPY_VOID, .003, 'paving', 'east'); q = []
-for k in range(12):
-    f = lambda t, a, b: (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t); t0, t1 = k / 12, (k + 1) / 12; p = [(*f(t0, a0, a1), hend * t0), (*f(t1, a0, a1), hend * t1), (*f(t1, b0, b1), hend * t1), (*f(t0, b0, b1), hend * t0)]
-    q += [[p[0], p[1], p[2]], [p[0], p[2], p[3]]]
-    for u, v in ((p[0], p[1]), (p[3], p[2])): t = max(terrain(*u[:2]), terrain(*v[:2]), v[2]); prism(LineString([u[:2], v[:2]]).buffer(.09, cap_style=2), -.8, t + .45, 'outer'); prism(LineString([u[:2], v[:2]]).buffer(.13, cap_style=2), t + .45, t + .52, 'trim', False)
-slope(q, 'paving', 'east'); prism(LineString([a1, b1]).buffer(.1, cap_style=2), -.8, hend - .02, 'trim', False)
-CUT = unary_union([SITE, CANOPY]).buffer(.01).simplify(.03)
-cuts = [wring(t) for t in tri(CUT)]
+import technology_site as SITE_
+site = SITE_.build({'prism': prism, 'walk': walk, 'slope': slope, 'rod': rod, 'terrain': terrain, 'ter': TER, 'lines': lines, 'tri': tri})
+cuts = [wring(t) for t in tri(site['cut'])]
+import technology_facade as FA
+FA.build({'prism': prism, 'rod': rod, 'WINS': WINS, 'site': site, 'terrain': terrain})
 
 # ------------------------------------------------------------------ toilets
 def frame(a): t = TD.THETA + math.radians(a); return {'a': math.cos(t), 'b': math.sin(t), 'tx': TD.T[0], 'tz': TD.T[1]}
@@ -471,8 +460,9 @@ whole = max(parts(unary_union([*R.OUT.values(), DECK['1F'], *[DECK[f] for f in F
 ring_ = max(parts(unary_union([R.OUT[f] for f in FLOORS]).buffer(.06, join_style=2)), key=lambda g: g.area).simplify(.05)
 data = {'version': 1, 'building': 381961846, 'key': 'technology', 'signText': '科技大樓', 'base': '1F', 'floorHeight': H, 'slab': round(H - CEIL, 2), 'transform': TD.transform(),
         'outline': wring(list(whole.exterior.coords)[:-1]), 'floors': [{'key': f, 'label': f, 'level': LEVEL[f], 'outline': wring(list(max(parts(unary_union([R.OUT[f], DECK[f]]).buffer(.05)), key=lambda g: g.area).simplify(.03).exterior.coords)[:-1])} for f in FLOORS],
-        'prisms': prisms, 'walks': walks, 'rods': rods, 'labels': labels, 'frames': FRAMES, 'toilets': toilets, 'elevators': elevators, 'furniture': furniture, 'site': {'cuts': cuts},
+        'prisms': prisms, 'walks': walks, 'rods': rods, 'labels': labels, 'frames': FRAMES, 'toilets': toilets, 'elevators': elevators, 'furniture': furniture, 'site': {'cuts': cuts, 'plantCuts': [wring(list(p.simplify(.1).exterior.coords)[:-1]) for p in parts(site['keep'])]},
         'source': {'drawings': [f'buildings/technology/source/{f}.pdf' for f in FLOORS + ['roof']], 'basis': '使用者提供之工教大樓平面圖（1F–5F、屋頂）：牆、門、窗、樓梯、坡道、電梯、挑空、廁所隔間以圖面為準；層高4.2m由圖上級數推算；家具除527電腦室外為模型初步配置；材質、窗台高度、欄杆樣式、屋頂量體為模型近似。'}}
+(B / 'rim.json').write_text(json.dumps([W(q) for q in site['rim']], separators=(',', ':')))      # test data: where the new ground meets the terrain
 (B / 'interior.json').write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')))
 bj = json.loads((B / 'building.json').read_text()); g = bj['geometry']
 g.update(ring=wring(list(ring_.exterior.coords)[:-1]), height=5 * H, floors=5, floorHeight=H)
