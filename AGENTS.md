@@ -152,3 +152,7 @@ facilities/stadium (scripts/build-stadium.py → site.json) draws the track, tur
 ## 燕窩 northeast road and hillside (2026-12-25)
 
 環手星月大道 (218881799) northeast of 燕窩 falls at one even grade (at most about 11 %) and the hillside outside it follows the 5 m contours of the NLSC 1/5000 map. swallow-northeast-grade.js is ONE additive field used by both terrain.js and roads.js: never apply it to only one of them, and never restore the former hump. The game stands about 4.7 m above real elevations everywhere (gate and junction alike); subtract that before comparing and do not "correct" it. Pads, road lines and data/elevation.json are unchanged. Rebuild order and the open differences: facilities/swallow-northeast/README.md; tests/swallow-northeast.mjs.
+
+## README player guide (2026-12-25)
+
+The top of README.md (above "# 開發者說明") is the player-facing guide sent to the teacher and juniors; its screenshots live in docs/readme/. When a change alters what a described feature looks like or how it works, re-shoot the affected screenshots from the current game and update the text with it (user: the guide must follow game updates). No demo-video link there. Developer-mode instructions do not go in README; they are a separate PDF.
