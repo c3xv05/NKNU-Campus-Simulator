@@ -226,6 +226,15 @@ FLOOR_DIAGS = {'1': [((6.78, 23.05), (5.0, 24.82), .07), ((5.03, 36.45), (6.55, 
 STAGE_VOID_1F = [1.45, 24.95, 6.5, 36.3]   # nothing stands inside the void between the stage and the 2F level except what the plan draws on its rim
 RAMP_EAST_WALL = [7.05, 60.1, 7.45, 62.4]   # driveway east wall (user 2026-11-25): one continuous full-height wall, no gap above/between the old low sills
 RAISED_DOOR_ZONE = unary_union([Polygon(PREP_BOT), Polygon(PREP_TOP), Polygon(STAGE_POLY), box(4.95, 40.7, 6.8, 42.5)]).buffer(.12)   # floors at stage height (+0.8): doors there are raised with the floor
+def hall_ceiling(slab):
+    """Suspended ceiling over B05's double height: the 1F holes over the seating and the stage, closed over the thin edge between them."""
+    holes = [Polygon(h) for p in getattr(slab, 'geoms', [slab]) for h in p.interiors]
+    holes = [h for h in holes if h.area > 30 and h.bounds[0] < 8]
+    return unary_union(holes).buffer(.15, join_style=2)
+
+
+# B1: ceiling drops boxed in under the S05 sidewalk, which dips to 0.94 m below 1F over the northeast toilet and B01 (x0, y0, x1, y1, bottom, top).
+BULKHEADS_B1 = [[63.7, 58.76, 64.55, 64.135, 2.6, 2.76], [63.68, 58.76, 63.76, 64.135, 2.6, 2.995], [59.125, 63.42, 64.55, 64.135, 2.6, 2.76], [59.125, 63.4, 63.7, 63.48, 2.6, 2.995], [58.5, 63.45, 58.95, 66.46, 2.6, 2.76], [58.48, 63.45, 58.56, 66.46, 2.6, 2.995], [7.45, 61.9, 7.7, 61.957, 0, 3.0]]   # last: paint over the brick edge in the B03 corner
 HALL_OPEN_1F = [6.6, 20.7, 21.4, 40.3]   # no 1F slab or partitions over the seating; the stage void is the plan void (挑空). The current 1F sheet (2026-11-19) shows 演講廳空調機房 and 118 全家超商A區 as 1F rooms west of it.
 HALL_CLEAR_B1 = [6.4, 20.8, 21.1, 40.2]  # seating volume on B1 (B05 rows, B04 under the rake)
 FREE = {'classroom', 'office', 'library', 'hall', 'corridor', 'toilet', 'stair', 'service', 'mech', 'balcony', 'plaza', 'unknown', 'garage'}
@@ -1471,6 +1480,8 @@ for i, fl in enumerate(floors_out):
         for r_ in st.get('extraHoles', []): ceil = ceil.difference(box(*r_).buffer(.05, join_style=2))
         if st.get('tiers') and st.get('id') == '理學院階梯教室': ceil = ceil.difference(box(*HALL_OPEN_1F))
     for r in fl['openAreas']: ceil = ceil.difference(box(*r))
+    if fl['key'] == 'B': fl['bulkheads'] = BULKHEADS_B1
+    if fl['key'] == '1': ceil = ceil.union(hall_ceiling(slab))   # B05 is lit by its own ceiling, not by the underside of the plaza (user 2026-12-24)
     if fl['key'] == '2': ceil = ceil.difference(box(*SEMI_OPEN_2F))
     gpoly = fl.pop('garagePoly')
     if gpoly is not None and not gpoly.is_empty:
