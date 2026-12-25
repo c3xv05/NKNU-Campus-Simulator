@@ -61,7 +61,7 @@ SPACES = {ADM: {
            ('服務台', 'storage', [2.3, 0]), ('服務台後室（北）', 'storage', [2.4, -3.7]), ('服務台後室（南）', 'storage', [2.4, 3.7]), ('0905 儲藏室', 'storage', [8.2, -10.4]), ('0913 儲藏室', 'storage', [8.2, 10.4])] +
           [_bath(f'{n} 浴廁', u, v) for n, u, v in (('0902', -2.6, -19.6), ('0904', -2.2, -12.1), ('0901', 2.6, -19.6), ('0903', 2.2, -12.1), ('0914', -2.2, 12.1), ('0916', -2.6, 19.6), ('0915', 2.2, 12.1), ('0917', 2.6, 19.6), ('0905', 5.4, -10.4), ('0913', 5.4, 10.4))],
     '10F': [('01002 國際處辦公室', 'office', [-6, -16]), ('01001 國際處處長室、會議室', 'conference', [5, -16]), ('01003 事務組國際會議廳', 'hall', [0, 0]), ('01004 事務組接待室', 'conference', [0, 16]), ('01001 儲藏室', 'storage', [7, -9]), ('01004 儲藏室', 'storage', [7, 9]), ('行政大樓 10F 北端', 'corridor', [0, -16])]}}
-for f in _ALL_A: SPACES[ADM][f] += _adm_common(f) + ([(f'{f} 空橋（往圖書館）', 'corridor', [0, -32]), (f'{f} 空橋（往教育大樓）', 'corridor', [0, 32])] if f in LINKED else [])
+for f in _ALL_A: SPACES[ADM][f] += _adm_common(f) + ([(f'{f} 空橋{"屋頂" if f == "4F" else ""}（往圖書館）', 'corridor', [0, -32]), (f'{f} 空橋{"屋頂" if f == "4F" else ""}（往教育大樓）', 'corridor', [0, 32])] if f in LINKED else [])
 
 put(MORE_DOORS, ADM, ['3F'], [[[1.42, .15], [1.42, 1.05]], [[1.42, 14.95], [1.42, 15.9]], [[1.42, 16.1], [1.42, 17.05]]]); NO_DOOR[ADM]['3F'] = [[[1.47, 15.0], [1.47, 17.0]]]
 put(MORE_DOORS, ADM, ['9F'], [[[7.95, 16.02], [8.95, 16.02]]])
@@ -95,6 +95,9 @@ put(MORE_WALLS, LIB, ['4F', '5F'], [[-19.34, -5.9, -19.2, -1.57], [-19.3, -1.7, 
 put(MORE_DOORS, LIB, ['4F', '5F'], [[[-19.27, -3.5], [-19.27, -2.5]]])
 put(MORE_DOORS, LIB, ['2F', '3F', '4F', '5F'], [[[25.7, 3.2], [26.65, 3.2]]])
 put(MORE_DOORS, LIB, ['3F'], [[[-14.35, 4.05], [-14.35, 5.1]]])
+for f in ('B1', '1F', '2F', '3F'):                                         # bridges: twelve windows a side and storey on the completion photo
+    MORE_WINDOWS[ADM].setdefault(f, []).extend({'a': [u, s * (21.8 + 1.6 * i)], 'b': [u, s * (21.8 + 1.6 * i) + 1.17 * s]} for u in (-1.2, 1.2) for s in (-1, 1) for i in range(12))
+put(LOW, ADM, ['4F'], [([u - .11, min(s * 20.85, s * 43.75), u + .11, max(s * 20.85, s * 43.75)], DECK_RAIL) for u in (-1.2, 1.2) for s in (-1, 1)])
 MORE_WINDOWS[LIB]['1F'] = [{'a': [-12.72, -2.4], 'b': [-12.72, .45]}, {'a': [-12.72, 2.75], 'b': [-12.72, 5.7]}]
 
 
@@ -304,12 +307,4 @@ def extras(o, f, fl, floors, site):
     for r in side: b(r, 0, L1 - .02, 'outer')
 
 
-def ledge_pieces(o, f, r, ax):
-    if o == ADM: return [r]
-    if ax == 1 and f in ('1F', '2F') and -29 < (r[0] + r[2]) / 2 < -19: return []
-    face = (r[3] > 6.3 and r[1] > 5) if o == LIB else (r[1] < -6.3 and r[3] < -5)
-    if ax == 0 and face and f in LINKED and r[0] < 22.6 < r[2]: return [q for q in ([r[0], r[1], -LINK + 24, r[3]], [LINK + 24, r[1], r[2], r[3]]) if q[2] - q[0] > .1]
-    return [r]
-
-
-SIGN = {ADM: ([-10, -1.4], [-10, 1.4], [-12, 0], level('3F') + .42, 2.8), LIB: ([-25.4, 6.5], [-22.6, 6.5], [-24, 9], level('2F') + .55, 2.6), EDU: ([-25.4, -6.5], [-22.6, -6.5], [-24, -9], level('2F') + .55, 2.6)}   # over the passages, facing the roundabout
+SIGN = {ADM: ([-10, -1.4], [-10, 1.4], [-12, 0], 7.3, 7.5), LIB: ([-25.4, 6.5], [-22.6, 6.5], [-24, 9], 7.2, 5.0), EDU: ([-25.4, -6.5], [-22.6, -6.5], [-24, -9], 7.2, 5.0)}   # over the passages, facing the roundabout

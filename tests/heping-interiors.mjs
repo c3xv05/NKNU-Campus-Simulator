@@ -55,17 +55,22 @@ const visible=(osm,fl,s)=>{const t=adapter.planInteriors[osm].transform,n=t.a*t.
  return false;};
 const missing=[];
 for(const osm of OSMS)for(const fl of [...adapter.planInteriors[osm].floors,...(adapter.planInteriors[osm].upperFloors||[])])for(const s of fl.spaces||[]){
- if(s.name!=='1F 空橋（往圖書館）'&&!s.name.endsWith('管道間')&&!visible(osm,fl,s))missing.push(`${osm} ${fl.label} ${s.name}`);
+ if(!/空橋(屋頂)?（往圖書館）$/.test(s.name)&&!s.name.endsWith('管道間')&&!visible(osm,fl,s))missing.push(`${osm} ${fl.label} ${s.name}`);
 }
 if(process.env.LIST){console.log(missing.join('\n'));console.log('cells',seen.size);if(process.env.DUMP){const{writeFileSync}=await import('node:fs');writeFileSync(process.env.DUMP,JSON.stringify([...seen].flatMap(([k,l])=>{const[i,j]=k.split(',').map(Number),p=at(i,j);return l.map(y=>[p[0],p[1],y]);})));}}
 assert.deepEqual(missing,[],'every named room is reachable on foot');
 
-// 3. The passages stay at ground level, and the 1F library bridge is closed at both ends (user 2026-12-25).
+// 3. The passages stay at ground level, and the library bridge is closed at both ends on every level (user 2026-12-25).
 const tf=osm=>{const t=adapter.planInteriors[osm].transform;return(x,y)=>[t.a*x-t.b*y+t.tx,t.b*x+t.a*y+t.tz];},admW=tf(179221556);
 for(const[u,v]of[[-62,-58.4],[-50,-58.4],[-31,-58.4],[-15,-62],[-78,-81],[-81,-90],[-78,-22]]){const[x,z]=toWorld(u,v);assert(reached(x,z,0,.6),`passage / walk at ${u},${v}`);}
-const L1=adapter.planInteriors[179221556].floors.find(f=>f.key==='1F').level;
-{const[x,z]=admW(0,-32);assert(!reached(x,z,L1,.8),'1F library bridge is shut at both ends');const[a,b]=admW(0,32);assert(reached(a,b,L1,.8),'1F education bridge is open');}
-for(const key of ['B1','2F','3F','4F'])for(const v of [-32,32]){const[x,z]=admW(0,v);assert(reached(x,z,adapter.planInteriors[179221556].floors.find(f=>f.key===key).level,.8),`${key} bridge ${v}`);}
+for(const key of ['B1','1F','2F','3F','4F']){const y=adapter.planInteriors[179221556].floors.find(f=>f.key===key).level,[x,z]=admW(0,-32),[a,b]=admW(0,32);
+ assert(!reached(x,z,y,.8),`${key} library bridge is shut at both ends`);assert(reached(a,b,y,.8),`${key} education bridge is open`);}
+
+// 3b. Measured on the school's completion photos: parapet tops, passage lintels, windows on the bridges, an open walk on their roof.
+for(const[osm,top,lintel]of[[179221556,41,6.8],[179221553,21.5,6.5],[179221555,21.5,6.5]]){const d=adapter.planInteriors[osm];
+ assert(Math.abs(d.roofLevel+d.parapet-top)<.01,`${osm} parapet top`);assert(d.site.boxes.some(b=>b.y[0]===lintel&&b.r[2]-b.r[0]>9&&b.r[3]-b.r[1]>9),`${osm} passage lintel`);
+ for(const fl of d.floors)for(const w of fl.windows)if(!w.inner)assert(w.head<=(fl.ceilingHeight??d.finish.ceilingHeight)||fl.key==='B1',`${osm} ${fl.key} window head under the ceiling`);}
+for(const fl of adapter.planInteriors[179221556].floors){const n=fl.windows.filter(w=>Math.abs(w.a[1])>21).length;assert.equal(n,['B1','1F','2F','3F'].includes(fl.key)?48:0,`${fl.key} bridge windows`);}
 
 // 4. Lifts: 行政大樓 serves B1–10F, 圖書館 B1–5F.
 assert.deepEqual(surfaces[0].elevators.labels,adapter.planInteriors[179221556].floors.map(f=>f.label));assert(surfaces[1].elevators);

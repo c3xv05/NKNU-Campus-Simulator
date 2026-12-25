@@ -72,18 +72,18 @@ def ring_specs():
 
     def spec(bid, name, levels, ring, tiers, ground, note):
         p = place[bid]
-        out[bid] = {"name": name, "levels": levels, "height": max(t["y1"] for t in tiers), "ring": to_world(ring, p["x"], p["z"], p["deg"]), "tiers": tiers,
+        out[bid] = {"name": name, "color": "#f1ede3", "levels": levels, "height": max(t["y1"] for t in tiers), "ring": to_world(ring, p["x"], p["z"], p["deg"]), "tiers": tiers,
                     "groundRings": [to_world(g, p["x"], p["z"], p["deg"]) for g in ground],
-                    "confidence": note + "；平面取自校方各層平面圖線稿，位置依 NLSC 2024 正射影像與三棟空橋對齊；層高 3.6m、1F 高出地面 0.82m（圖面 5 階）及外觀為模型近似", "planSource": PLAN_PAGE}
+                    "confidence": note + "；平面取自校方各層平面圖線稿，位置依 NLSC 2024 正射影像與三棟空橋對齊；1F 高出地面 0.82m（圖面 5 階）；層高 3.6m、窗、底梁、女兒牆高度與白色外牆依校方完工照（總務處電子報 123、80 期）反算，約 ±0.1m", "planSource": PLAN_PAGE}
 
     adm = "179221556"
     n_wing = [(-9.6, -20.8), (9.6, -20.8), (9.6, -6.25), (-12.8, -6.25), (-12.8, -11.35), (-9.6, -11.35)]
     s_wing = [(u, -v) for u, v in reversed(n_wing)]
     body = [(-9.6, -20.8), (9.6, -20.8), (9.6, 20.8), (-9.6, 20.8), (-9.6, 11.35), (-12.8, 11.35), (-12.8, 6.25), (-9.6, 6.25), (-9.6, -6.25), (-12.8, -6.25), (-12.8, -11.35), (-9.6, -11.35)]
     n_link, s_link = rect(-1.3, -43.7, 1.3, -20.8), rect(-1.3, 20.8, 1.3, 42.8)
-    spec(adm, "行政大樓", 10, body, [tier(adm, 0.0, lv(2), n_wing), tier(adm, 0.0, lv(2), s_wing), tier(adm, lv(2), lv(9), body), tier(adm, lv(9), lv(10), rect(-12.8, -20.8, 9.6, 20.8)),
-         tier(adm, lv(10), lv(10) + 3.2, rect(-9.6, -11.35, 4.5, -6.25)), tier(adm, lv(10), lv(10) + 3.2, rect(-9.6, 6.25, 4.5, 11.35)), tier(adm, 0.0, lv(4), n_link), tier(adm, 0.0, lv(4), s_link)],
-         [n_wing, s_wing, n_link, s_link], "B1–10F，1–2F 中央穿堂，B1–4F 兩側空橋")
+    spec(adm, "行政大樓", 10, body, [tier(adm, 0.0, lv(2), n_wing), tier(adm, 0.0, lv(2), s_wing), tier(adm, lv(2), lv(9), body), tier(adm, lv(9), 41.0, rect(-12.8, -20.8, 9.6, 20.8)),
+         tier(adm, 0.0, round(lv(3) + 1.43, 3), n_link), tier(adm, 0.0, round(lv(3) + 1.43, 3), s_link)],
+         [n_wing, s_wing, n_link, s_link], "B1–10F，1–2F 中央穿堂，B1–3F 兩側空橋、4F 為空橋露天屋頂")
     bumps = [(-33.75, -28.65), (-19.35, -14.25), (14.25, 19.35), (28.65, 33.75)]
 
     def comb(u0, u1):
@@ -104,7 +104,7 @@ def ring_specs():
     for bid, name, k in (("179221553", "圖書館", 1), ("179221555", "教育大樓", -1)):
         side = lambda pts: pts if k > 0 else [(u, -v) for u, v in reversed(pts)]
         west, east, full = side(comb(-41.6, -28.65)), side(comb(-19.35, 41.6)), side(comb(-41.6, 41.6))
-        spec(bid, name, 5, full, [tier(bid, 0.0, lv(1), west), tier(bid, 0.0, lv(1), east), tier(bid, lv(1), lv(4), full), tier(bid, lv(4), lv(5), side(rect(-41.6, -6.4, 41.6, 9.6)))],
+        spec(bid, name, 5, full, [tier(bid, 0.0, lv(1), west), tier(bid, 0.0, lv(1), east), tier(bid, lv(1), lv(4), full), tier(bid, lv(4), 21.5, side(rect(-41.6, -6.4, 41.6, 9.6)))],
              [west, east], "B1–5F，1F 西段穿堂正對圓環步道")
     return out
 

@@ -3,8 +3,9 @@
 Input: campuses/heping/buildings/<osm>/walls.json (scripts/extract-heping-walls.py). Output: interior.json beside it.
 Frame: metres, +u east, +v south along the building grid (-20 deg), origin = centre of the main body. Read campuses/heping/README.md.
 
-Levels (steps counted on the sheets; 22 risers a storey, storey height 3.6 m is an estimate): ground 0, 1F = 5 risers = 0.818 m,
-B1 = -2.782 m, each storey above 1F +3.6 m. 行政大樓's west towers (toilets) are entered from the half landings of the stairs, so
+Levels (steps counted on the sheets; 22 risers a storey): ground 0, 1F = 5 risers = 0.818 m,
+B1 = -2.782 m, each storey above 1F +3.6 m. The school's completion photo (總務處 電子報 123 期) confirms it: with the drawn window
+positions as control points the storeys measure 3.58 m; window, soffit, parapet and passage heights below come from the same fit. 行政大樓's west towers (toilets) are entered from the half landings of the stairs, so
 their floors lie half a storey lower than the floor on whose sheet they are drawn.
 Usage: python3 scripts/build-heping-interiors.py [debug-dir]
 """
@@ -26,7 +27,14 @@ L1 = round(5 * R, 3)                                         # 1F above the grou
 PLACE = json.loads((root / 'campuses/heping/source/plan-placement.json').read_text())
 # User 2026-12-25: the 1F link between 圖書館 and 行政大樓 (the left one seen from the roundabout) is a walled passage whose doors
 # are shut at both ends. Other floors and the link to 教育大樓 stay open.
-CLOSED_LINKS = {'1F': 'north'}
+CLOSED_LINKS = {f: 'north' for f in ('B1', '1F', '2F', '3F', '4F')}   # library - 行政大樓 bridge: both end doors shut on every level (user 2026-12-25)
+# Heights measured on the completion photos (+-0.1 m), relative to the storey's floor unless noted.
+SILL, HEAD, SILL_1F, SILL_TOP, HEAD_TOP = .9, 2.98, .73, 1.1, 3.7
+TOP_H = 4.7                                                   # top storey (its window heads stand at 3.7 m); the roof level behind the parapet is an estimate
+SOFFIT = .8                                                   # the top storey's front beam hangs below its floor
+PASS_TOP = {ADM: 6.8, LIB: 6.5, EDU: 6.5}                     # underside of the lintel over the passages, above the ground
+PARAPET = {ADM: 41.0, LIB: 21.5, EDU: 21.5}                   # top of the parapet above the ground
+DECK_RAIL = 1.43                                              # the bridges end with 3F: on 4F their roof is an open walk between parapets
 LINK = 1.3                                                    # half width over the walls
 FLOORS = {ADM: ['B1'] + [f'{i}F' for i in range(1, 11)], LIB: ['B1'] + [f'{i}F' for i in range(1, 6)], EDU: ['B1'] + [f'{i}F' for i in range(1, 6)]}
 LINKED = ('B1', '1F', '2F', '3F', '4F')
@@ -219,7 +227,7 @@ def build(o, debug):
         for r in not_wall: walls &= 1 - G.rect(r)
         for r in more_walls: walls |= G.rect(r)
         # Exterior windows sit .4 m behind the column faces: the bay in front of each is outdoors.
-        O = full.copy(); recess = []
+        O = full.copy(); recess, bays, spandrels = [], {}, []
         if f != 'B1':
             for w in sheet['windows']:
                 a, b = w['a'], w['b']; ax = 0 if abs(a[0] - b[0]) > abs(a[1] - b[1]) else 1; c = (a[1 - ax] + b[1 - ax]) / 2; m = (a[ax] + b[ax]) / 2
@@ -230,7 +238,7 @@ def build(o, debug):
                         if not full[min(max(y, 0), G.H - 1), min(max(x, 0), G.W - 1)]: d = q; break
                     if d is None or d < .32: continue
                     r = [0] * 4; r[ax], r[ax + 2] = min(a[ax], b[ax]) - .03, max(a[ax], b[ax]) + .03; e = sorted((c + sg * .1, c + sg * (d + .1))); r[1 - ax], r[3 - ax] = e
-                    r = [round(round(v / CELL) * CELL, 3) for v in r]; recess.append(r); O &= 1 - G.rect(r); break
+                    r = [round(round(v / CELL) * CELL, 3) for v in r]; recess.append(r); bays[id(w)] = (r, ax, sg); O &= 1 - G.rect(r); break
         P = Pk.difference(unary_union([box(*r) for r in recess])).buffer(0) if recess else Pk
         P = unary_union([g for g in parts(P) if g.area > .5]); O = G.poly(P)
         band = O & (1 - cv2.erode(np.pad(O, 1), np.ones((7, 7), np.uint8))[1:-1, 1:-1])   # shell at least 15 cm
@@ -324,7 +332,8 @@ def build(o, debug):
             nrm = [0, 0]
             if out_:
                 nrm[1 - ax] = out_; ys = np.nonzero(cut.any(axis=0 if ax else 1))[0]; face = (G.ox if ax else G.oy) + (ys.max() + 1 if out_ > 0 else ys.min()) * CELL
-                a[1 - ax] = b[1 - ax] = round(face, 3); si, he = (2.86, 3.2) if f == 'B1' else (1.5, 2.3) if any(z.contains(Point(m)) for z in wc) else (.9, 2.5)
+                a[1 - ax] = b[1 - ax] = round(face, 3); si, he = (3.05, 3.29) if f == 'B1' else (1.5, 2.3) if any(z.contains(Point(m)) for z in wc) else (SILL_TOP, HEAD_TOP) if f == order[-1] else (SILL_1F if f == '1F' else SILL, HEAD)
+                if id(w) in bays: spandrels.append((*bays[id(w)], a[ax], b[ax], si, he))
                 rec = {'a': [round(v, 3) for v in a], 'b': [round(v, 3) for v in b], 'normal': nrm, 'sill': si, 'head': he}
             else: nrm[1 - ax] = 1; ys = np.nonzero(cut.any(axis=0 if ax else 1))[0]; rec = {'a': w['a'], 'b': w['b'], 'normal': nrm, 'inner': round((ys.max() - ys.min() + 1) * CELL, 3), 'sill': 1.1, 'head': 2.25}
             final &= 1 - cut; rs = G.rects(cut); sills += [{'rect': z, 'top': rec['sill']} for z in rs]; heads += [{'rect': z, 'bottom': rec['head']} for z in rs]; glass.append(rec)
@@ -359,6 +368,11 @@ def build(o, debug):
         slab = slab.difference(unary_union(holes)).buffer(0) if holes else slab
         ceil = P.difference(unary_union([h if isinstance(h, Polygon) else box(*h) for s in st_here for h in s['_holes']])).buffer(0) if st_here else P
         fl['_slab'], fl['_ceil'], fl['_P'], fl['_lab'] = slab, ceil, P, lab
+        for r, ax, sg, a, b, si, he in spandrels:                             # white spandrel flush with the piers, a shadow line under each window
+            q = list(box(*r).intersection(Pk).bounds); q[3 - ax if sg > 0 else 1 - ax] -= sg * .002; y0, y1 = lv - (SLAB if f == '1F' else 0), lv + (height or H_)
+            b_ = lambda z, lo, hi, m, **k: site['boxes'].append({'r': [round(v, 3) for v in z], 'y': [round(lo, 3), round(hi, 3)], 'm': m, **k})
+            b_(q, y0, lv + si, 'outer', **({'block': True} if f == '1F' else {})); b_(q, lv + he, y1, 'outer')
+            g = list(q); g[ax], g[ax + 2] = sorted((a, b)); face = q[3 - ax if sg > 0 else 1 - ax]; g[1 - ax], g[3 - ax] = sorted((face - sg * .05, face + sg * .012)); b_(g, lv + si - .42, lv + si - .34, 'trim')
         return fl
 
     def finish(fl):
@@ -374,7 +388,9 @@ def build(o, debug):
         if f == '10F': sheet = {'walls': [r for r in walls_all['9F']['walls'] if 6.2 < abs((r[1] + r[3]) / 2) < 11.4 and -9.1 < r[0] and r[2] < 4.9], 'doors': [], 'windows': TOP_WINDOWS}
         Pk = O_[f]
         opened = _LANDINGS if o == ADM and f == '1F' else [box(-28.7, 5.8, -19.3, 6.4) if o == LIB else box(-28.7, -6.4, -19.3, -5.8)] if f == '2F' and o != ADM else None
-        fl = make(f, Pk, sheet, level(f), NOT_WALL[o].get(f, []), MORE_WALLS[o].get(f, []), MORE_DOORS[o].get(f, []), EXITS[o].get(f, []), EDGE_OPEN[o].get(f, []), LOW[o].get(f, []), SPACES[o][f], f, stairs[f], stairs[order[i - 1]] if i else [], opened)
+        fl = make(f, Pk, sheet, level(f), NOT_WALL[o].get(f, []), MORE_WALLS[o].get(f, []), MORE_DOORS[o].get(f, []), EXITS[o].get(f, []), EDGE_OPEN[o].get(f, []), LOW[o].get(f, []), SPACES[o][f], f, stairs[f], stairs[order[i - 1]] if i else [], opened, height=TOP_H if f == order[-1] else None)
+        if f == order[-1]: fl['height'] = TOP_H; fl['ceilingHeight'] = 3.95
+        if o == ADM and f == '4F': fl['_ceil'] = fl['_ceil'].difference(unary_union(links(f)))
         floors.append(fl)
         for r, h, room in toilets(o, f): fl['furniture'].append({'r': r, 'y': [0, h], 'm': 'white', 'room': room}); fl['furnitureBlocks'] += [r] if h > .5 else []
         for r in TUBS[o].get(f, []): fl['furniture'].append({'r': r, 'y': [0, .5], 'm': 'white'}); fl['furnitureBlocks'].append(r)
@@ -393,48 +409,57 @@ def build(o, debug):
                 nw = [[-12.45, y0 + .3, -9.3, y1 - .3]]
                 duct = [-10.4, -9.9, -9.3, -9.3] if s < 0 else [-10.4, 9.3, -9.3, 9.9]
                 if n == 1: duct[0] = -11.2
-                fl = make('T', tw, sh, lv, nw, [duct, [-9.3, y0, -9.0, y1]], [], [], [], [], [(name, 'storage' if n == 1 else 'toilet', [-11.6, s * 7.6])], lb, [], [], None, False, wc=[tw], height=H_ + (H_ / 2 if n == 10 else 0))
+                fl = make('T', tw, sh, lv, nw, [duct, [-9.3, y0, -9.0, y1], [-12.8, y0, -12.45, y1]], [], [], [], [], [(name, 'storage' if n == 1 else 'toilet', [-11.6, s * 7.6])], lb, [], [], None, False, wc=[tw], height=H_ / 2 + TOP_H if n == 10 else H_)
                 fl['label'] = lb; fl['doors'] = [{**d, 'label': name} for d in fl['doors']]
-                if n == 10: fl['height'] = round(H_ * 1.5, 3)
+                if n == 10: fl['height'] = round(H_ / 2 + TOP_H, 3)
                 if n == 1: storeroom(fl, s, box, unary_union)
                 else:
                     for r, h, room in tower_toilet(s, name): fl['furniture'].append({'r': r, 'y': [0, h], 'm': 'white', 'room': room}); fl['furnitureBlocks'] += [r] if h > .5 else []
                     fl['sills'] += [{'rect': r, 'top': 2.0, 'low': True} for r in tower_stalls(s)]
                 upper.append(fl)
-    # Facade ledges at every floor line, over the window bays.
-    for i, f in enumerate(order):
-        P = O_[f]; lv = level(f)
-        if f == 'B1': continue
-        for g in parts(P):
+    # Photos: the top storey stands out over the windows on a front beam with ribs at the window piers; lintels close the passages above.
+    lt = level(order[-1]); over = O_[order[-1]].difference(O_[order[-2]].buffer(.01, join_style=2)); over = unary_union([g for g in parts(over) if g.area > 1])
+    if o == ADM: over = over.difference(unary_union(_A_TOWERS).buffer(.01, join_style=2))
+    bx = lambda r, y0, y1, m='outer': site['boxes'].append({'r': [round(v, 3) for v in r], 'y': [round(y0, 3), round(y1, 3)], 'm': m})
+    for g in parts(over):
+        x0, y0, x1, y1 = g.bounds; ax = 1 if o == ADM else 0                  # runs along v at 行政大樓, along u at the wings
+        front = [x0, y0, x0 + .25, y1] if o == ADM else [x0, y1 - .25, x1, y1] if o == LIB else [x0, y0, x1, y0 + .25]
+        bx(front, lt - SOFFIT, lt)
+        for c in np.arange(math.ceil((g.bounds[ax] + .3) / 1.6 - .5) * 1.6 + (0 if o == ADM else .8), g.bounds[ax + 2] - .25, 1.6):
+            r = [x0, y0, x1, y1]; r[ax], r[ax + 2] = c - .1, c + .1; bx(r, lt - .55, lt - .01)
+    # The slab edges are floor-coloured: a thin white strip covers them on every outer face.
+    for f, lv in [*((f, level(f)) for f in order[1:]), (order[-1], lt + TOP_H)]:
+        for g in parts(O_[f]):
             ring = coords(g)
-            for a, b in zip(ring, ring[1:] + ring[:1]):
-                ax = 0 if abs(a[0] - b[0]) > abs(a[1] - b[1]) else 1
-                if abs(a[ax] - b[ax]) < 1.2 or (abs(a[1 - ax]) > 22 and o == ADM) or (o == ADM and ax == 1 and abs(a[0]) < 1.5): continue
-                m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; q = list(m); q[1 - ax] += .05; sg = -1 if g.contains(Point(q)) else 1
-                if any(z.contains(Point([m[0] + (sg * .3 if ax else 0), m[1] + (0 if ax else sg * .3)])) for z in (_A_TOWERS if o == ADM else [])): continue
-                r = [min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])]
-                r[1 - ax], r[3 - ax] = sorted((a[1 - ax] + sg * .03, a[1 - ax] - sg * (.42 if o != ADM or ax == 1 else .1)))
-                for piece in ledge_pieces(o, f, r, ax): site['boxes'].append({'r': [round(v, 3) for v in piece], 'y': [round(lv - (.42 if f == '1F' else .24), 3), round(lv - .004, 3)], 'm': 'trim'})
+            for a, b in zip(ring, ring[1:] + ring[:1]): bx([min(a[0], b[0]) - .006, min(a[1], b[1]) - .006, max(a[0], b[0]) + .006, max(a[1], b[1]) + .006], lv - SLAB - .01, lv + (.004 if lv > level(f) else -.004))
+    if o == ADM:
+        for tw in _A_TOWERS:                                                  # the pylons: plain white faces, floors half a storey off
+            x0, y0, x1, y1 = tw.bounds; bx([x0 - .014, y0 - .012, x0 + .01, y1 + .012], 0, lt - .02)
+            for n in range(1, 11): z = L1 - H_ / 2 + H_ * (n - 1); [bx([x0, v - .012, -9.6, v + .012], z - SLAB - .01, z + .004) for v in (y0, y1) if z > 0]
+        for u in (-1.312, 1.09):                                              # parapets of the open walk on the bridges
+            for a, b in ((-43.6, -20.8), (20.8, 42.7)): bx([u, a, u + .222, b], level('4F'), level('4F') + DECK_RAIL + .01)
+    if o == ADM: bx([-9.59, -6.25, 9.59, 6.25], PASS_TOP[o], level('3F') - SLAB + .01)
+    else: bx(flip(o, [-28.65, -6.39, -19.35, 6.39]), PASS_TOP[o], level('3F') - SLAB + .01)
     all_fl = floors + upper; top = O_[order[-1]]; roof = unary_union([top, *(_A_TOWERS if o == ADM else [])]).buffer(.006, join_style=2).buffer(-.006, join_style=2)
     for a, b in zip(order, order[1:]):
         Q = O_[a].difference(O_[b]).buffer(-.02).buffer(.02, join_style=2)
         if a == 'B1': continue
-        if o == ADM: Q = Q.difference(unary_union(_A_TOWERS)); Q = Q.difference(_A_PASS) if a == '1F' else Q
+        if o == ADM: Q = Q.difference(unary_union([*_A_TOWERS, *links('4F')])); Q = Q.difference(_A_PASS) if a == '1F' else Q
         if Q.area > .5: exposed.append({'level': level(b), 'triangles': tris(Q)})
     union = unary_union([*O_.values(), roof, *(_LANDINGS if o == ADM else []), *([_A_PASS.intersection(_A_BODY)] if o == ADM else [])]).buffer(.012, join_style=2).buffer(-.012, join_style=2)
     if o == ADM:                                                              # stair and lift houses on the roof (屋頂平面圖)
-        rl = round(level('10F') + H_, 3)
-        for s in (-1, 1): site['boxes'].append({'r': [-9.6, -11.35, 4.5, -6.25] if s < 0 else [-9.6, 6.25, 4.5, 11.35], 'y': [round(rl - .02, 3), round(rl + 3.2, 3)], 'm': 'outer'})
+        rl = round(level('10F') + TOP_H, 3)
+        for s in (-1, 1): site['boxes'].append({'r': [-9.6, -11.35, 4.5, -6.25] if s < 0 else [-9.6, 6.25, 4.5, 11.35], 'y': [round(rl - .02, 3), round(rl + 2.9, 3)], 'm': 'outer'})
     for f in all_fl: finish(f); f.pop('_P')
     labels = [f['label'] for f in all_fl]
-    out = {'version': 2, 'building': int(o), 'key': key, 'signText': {ADM: '行政大樓', LIB: '圖書館', EDU: '教育大樓'}[o], 'sign': None, 'floorHeight': H_, 'slab': SLAB, 'transform': T,
-           'palette': {'outer': '#d7c6b0', 'trim': '#c3bcae'},
+    out = {'version': 2, 'building': int(o), 'key': key, 'signText': {ADM: '樓大政行', LIB: '館書圖', EDU: '樓大育教'}[o], 'sign': None, 'floorHeight': H_, 'slab': SLAB, 'transform': T,
+           'palette': {'outer': '#f1ede3', 'trim': '#cfc6b4', 'frame': '#4a4038', 'glassOutside': '#39443f'}, 'parapet': round(PARAPET[o] - level(order[-1]) - TOP_H, 3),
            'finish': {'wall': '#ece6d6', 'paint': {'floors': labels, 'color': '#d9d2c3'}, 'skirting': '#2c2d30', 'skirtingHeight': .1, 'tile': .6, 'ceilingHeight': 3.05, 'ceilingPanel': .6},
            'outline': coords(max(parts(union), key=lambda g: g.area)), 'elevators': LIFTS[o], 'towerOutline': coords(max(parts(roof), key=lambda g: g.area)), 'exposedRoofs': exposed,
            'source': {'plan': 'https://c.nknu.edu.tw/affair/Page.aspx?PN=117&SN=16&Kind=maintain', 'walls': f'campuses/heping/buildings/{o}/walls.json', 'basis': '牆、門、窗、樓梯、廁所取自校方各層平面圖線稿（scripts/extract-heping-walls.py）。',
-                      'approximate': '層高 3.6 m、窗台與窗楣高度、欄牆高度、外牆材質與顏色、家具為模型近似。' + ('10F 無線稿，依既有房間表與 9F 核心推定。' if o == ADM else '')},
-           'floors': floors, 'upperFloors': upper, 'facade': {}, 'roofTriangles': tris(roof), 'roofLevel': round(level(order[-1]) + H_, 3), 'solidAbove': None, 'site': site}
-    sg = SIGN[o]; out['sign'] = {'a': world(sg[0]), 'b': world(sg[1]), 'outside': world(sg[2]), 'level': sg[3], 'width': sg[4]}
+                      'photos': 'https://c.nknu.edu.tw/affair/Page.aspx?PN=174&SN=259&Kind=dbhp', 'approximate': '層高 3.6 m、窗、底梁、女兒牆與穿堂高度由校方完工照反算（約 ±0.1 m）；頂樓屋面高度、材質、家具為模型近似。' + ('10F 無線稿，依既有房間表與 9F 核心推定。' if o == ADM else '')},
+           'floors': floors, 'upperFloors': upper, 'facade': {}, 'roofTriangles': tris(roof), 'roofLevel': round(level(order[-1]) + TOP_H, 3), 'solidAbove': None, 'site': site}
+    sg = SIGN[o]; out['sign'] = {'a': world(sg[0]), 'b': world(sg[1]), 'outside': world(sg[2]), 'level': sg[3], 'width': sg[4], 'letters': '#8c3227'}
     (HP / o / 'interior.json').write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')) + '\n')
     print(key, ', '.join(f"{f['label']} w{len(f['walls'])} d{len(f['doors'])} g{len(f['windows'])}" for f in floors))
 
