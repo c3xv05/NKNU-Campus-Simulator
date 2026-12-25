@@ -24,8 +24,9 @@ for(const[name,bans]of Object.entries(jobs)){if(only&&only!==name)continue;const
 if(!only||only==='entrance'){   // user 2026-12-25: a railing stood across the covered slope; walk it from the forecourt, every other way in closed
  const q=flood([75,50],base-1.9,(x,y)=>y<48||x>90||y>90||(x<59&&y<66)),got=(x,y,z)=>q.some(v=>Math.hypot(v[0]*G-x,v[1]*G-y)<.8&&Math.abs(v[2]-base-z)<.2);
  assert(got(70.9,54.2,-1.2)&&got(66.2,62,-.6)&&got(61.2,70.5,0),'covered slope open from the forecourt to the doors');assert(got(56,79,0),'through the glass doors into the lobby');
- // The road round the west side is level with 1F (photos).
- const w=c.roads.find(r=>r.osm===293423736).line,hs=w.filter((p,i)=>i>=w.length-40).map(p=>rimHeight(...p));for(const h of hs)assert(Math.abs(h)<.25,'west road off 1F '+h);
+ // The road round the east and north side, and the dead-end road on the west side, are level with 1F (photos, 1/5000 contours).
+ const w=c.roads.find(r=>r.osm===293423736).line,hs=w.filter((p,i)=>i>=w.length-40).map(p=>rimHeight(...p));for(const h of hs)assert(Math.abs(h)<.25,'north road off 1F '+h);
+ const wr=c.roads.find(r=>r.osm===1181959596).line.map(p=>rimHeight(...p)).filter(Number.isFinite);assert(wr.length>3,'west road not covered');for(const h of wr)assert(Math.abs(h)<.35,'west road off 1F '+h);
  if(only)console.log('entrance',q.length,Math.min(...hs),Math.max(...hs));}
 if(!only||only==='all'){
  const q=flood(start,base+.2),cell=new Set(q.map(v=>v[0]+','+v[1]+','+Math.round((v[2]-base)/4.2-.12)));

@@ -22,12 +22,13 @@ const shown=sel=>page.locator(sel).evaluate(e=>!e.hidden);
 const cars=()=>page.locator('#devVehicleDock [data-limited]').evaluateAll(a=>a.filter(b=>!b.hidden).map(b=>b.dataset.limited));
 const openTools=()=>page.evaluate("document.getElementById('devOrbRecords').click()"),closeTools=()=>page.evaluate("document.getElementById('devPanel').close()");
 // 訪客
-let v=await s();assert(!v.access&&v.allowed!=='rmp4'&&v.barred.includes('rmp4'),'visitor '+JSON.stringify(v));
+let v=await s();assert(!v.access&&!['zx','rmp4'].includes(v.allowed)&&['zx','rmp4'].every(id=>v.barred.includes(id)),'visitor '+JSON.stringify(v));
 await login('wrong',false);assert(!await shown('#devOrb'),'wrong password logged in');await page.evaluate("document.getElementById('devLogin').close()");
 // 協作者
 await login('test-helper-pass');assert(await shown('#devOrb'),'helper orb');
 let list=await cars();assert(list.length===8&&!list.includes('zx')&&!list.includes('rmp4'),'helper cars '+list);
-v=await s();assert(v.access&&v.barred.length===1&&v.barred[0]==='rmp4','helper lake garage '+JSON.stringify(v));
+v=await s();assert(v.access&&v.barred.slice().sort().join()==='rmp4,zx',   // ZX stands in the lake garage too since 2026-12-23; both are the owner's
+ 'helper lake garage '+JSON.stringify(v));
 await openTools();for(const id of ['#devJournal','#devJournalTab','#devMenu a[href*="story-events"]','#devMenu a[href*="story-seeds"]'])assert(!await shown(id),id+' visible to helper');
 assert(await shown('#devReport')&&await shown('#devMenu a[href*="zones"]'),'helper keeps reports and zones');
 if(shots)await page.screenshot({path:shots+'/helper-panel.png'});

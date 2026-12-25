@@ -2,6 +2,7 @@
 // 2026-11-22 move of 歸燕食巢/飛燕 change terrain, pads and plants only inside these windows. Everything else must
 // stay identical to the old data, so the windows are derived from the old/new level-area rings (+ margin).
 import {yongjiLiftInfluence} from '../terrain-calibration.js';
+import {swallowNortheastOffset} from '../swallow-northeast-grade.js';
 function windowOf(rings,margin){const pts=rings.flat(),xs=pts.map(p=>p[0]),zs=pts.map(p=>p[1]);return[Math.min(...xs)-margin,Math.min(...zs)-margin,Math.max(...xs)+margin,Math.max(...zs)+margin];}
 export function relocationWindow(campus,margin=15){
  const rings=[];
@@ -18,7 +19,7 @@ export function relocationWindow(campus,margin=15){
  const tech=[...campus.places,...campus.buildings].filter(p=>p.osm===381961846&&p.beforeRaiseTerrainRing).flatMap(p=>[p.ring,p.terrainRing,p.beforeRaiseTerrainRing]),w3=tech.length?windowOf(tech,margin+2):null;
  const lifted=(x,z)=>[[0,0],[6,0],[-6,0],[0,6],[0,-6]].some(([dx,dz])=>yongjiLiftInfluence(x+dx,z+dz)>0);
  // 2026-11-26: removed footpaths east of the S04 sidewalk (terrain grading follows paths): +30 m around their lines (shared road grading).
- const gone=(campus.removeFootpaths||[]).map(r=>r.line).concat((campus.roads||[]).filter(r=>r.osm===293423736/* 2026-12-25: regraded road round 科技大樓 */).map(r=>r.line));const nearLine=(x,z)=>gone.some(l=>{for(let i=0;i<l.length-1;i++){const[a,b]=[l[i],l[i+1]],dx=b[0]-a[0],dz=b[1]-a[1],q=dx*dx+dz*dz,u=q?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/q)):0;if(Math.hypot(x-a[0]-dx*u,z-a[1]-dz*u)<30)return true;}return false;});
+ const gone=(campus.removeFootpaths||[]).map(r=>r.line).concat((campus.roads||[]).filter(r=>[293423736,1181959596].includes(r.osm)/* 2026-12-25: regraded roads round 科技大樓 */).map(r=>r.line));const nearLine=(x,z)=>gone.some(l=>{for(let i=0;i<l.length-1;i++){const[a,b]=[l[i],l[i+1]],dx=b[0]-a[0],dz=b[1]-a[1],q=dx*dx+dz*dz,u=q?Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/q)):0;if(Math.hypot(x-a[0]-dx*u,z-a[1]-dz*u)<30)return true;}return false;});
  const inside=(w,x,z)=>w&&x>=w[0]&&x<=w[2]&&z>=w[1]&&z<=w[3];
- return(x,z)=>inside(w0,x,z)||inside(w1,x,z)||inside(w2,x,z)||inside(w3,x,z)||nearLine(x,z)||lifted(x,z);
+ return(x,z)=>inside(w0,x,z)||inside(w1,x,z)||inside(w2,x,z)||inside(w3,x,z)||nearLine(x,z)||lifted(x,z)||[[0,0],[6,0],[-6,0],[0,6],[0,-6]].some(([dx,dz])=>swallowNortheastOffset(x+dx,z+dz)!==0);   // 2026-12-25: 燕窩 northeast road and hillside
 }

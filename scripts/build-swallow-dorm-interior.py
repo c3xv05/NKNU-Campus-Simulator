@@ -526,7 +526,8 @@ for region in [r for g in plans for r in g]:
     xs = [p[0] for p in region[0]]; zs = [p[1] for p in region[0]]
     if max(xs) < 0 or min(xs) > 200 or max(zs) < -520 or min(zs) > -400: continue
     taken.append(Polygon([inv(*p) for p in region[0]], [[inv(*p) for p in h] for h in region[1:]]).buffer(0).intersection(window))
-taken = unary_union(taken)
+# the open-air theatre and north stand of the 操場 (scripts/build-stadium.py, run first) end the bank on this side
+taken = unary_union([*taken, Polygon([inv(*p) for p in json.loads((root / 'facilities/stadium/site.json').read_text())['site']['ring']]).buffer(0).intersection(window)])
 solidground = unary_union([floor1, yard1, base1]).buffer(.1, join_style=2)
 F1Y = LEVELS['1F'] - .02
 N = Group('site', [0], H1)
@@ -591,8 +592,16 @@ for piece in parts(bank):
         for k in range(3):
             i, j, o = t[k], t[(k + 1) % 3], t[(k + 2) % 3]; e1, e2 = V[i] - V[o], V[j] - V[o]; w = float(e1 @ e2) / abs(e1[0] * e2[1] - e1[1] * e2[0]) / 2
             A[i, i] += w; A[j, j] += w; A[i, j] -= w; A[j, i] -= w
-    for i, h in fixed.items(): A.rows[i] = [i]; A.data[i] = [1.0]; b_[i] = h
-    h = spsolve(A.tocsr(), b_); flat, yv = [], []
+    L_ = A.copy()
+    while True:
+        A = L_.copy(); b_[:] = 0
+        for i, h in fixed.items(): A.rows[i] = [i]; A.data[i] = [1.0]; b_[i] = h
+        h = spsolve(A.tocsr(), b_)
+        # gable walls: where the ground outside is lower than B1 the bank may not sink below the building's underside
+        low = [i for i in range(len(V)) if i not in fixed and h[i] < -.02 and m['vertex_markers'][i][0] and solidground.distance(Point(V[i])) < .05]
+        if not low: break
+        fixed.update((i, -.02) for i in low)
+    flat, yv = [], []
     for t in T3:
         for i in t: flat += rnd(world(*V[i])); yv.append(round(float(h[i]), 3))
     N.walks.append({'t': flat, 'y': 0, 'yv': yv, 'm': 'grass', 'k': 'bank'}); bank_tris += len(T3)
