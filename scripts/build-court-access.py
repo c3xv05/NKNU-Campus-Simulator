@@ -25,11 +25,8 @@ def first_contact(line):
  collect(inter);base=LineString(line);return list(min(points,key=lambda q:base.project(Point(q))))
 # The southwest gate joins the nearest exterior road/sidewalk along the south normal.
 g=p['southwest'];start=point(g['along'],g['across']);ray=[start,point(g['along']+g['direction'][0]*25,g['across']+g['direction'][1]*25)];end=first_contact(ray);swLine=[start,end];sw=LineString(swLine).buffer(p['gateWidth']/2,cap_style=2).difference(allCourts).difference(exclusions)
-g=p['northeast'];stairLine=[point(g['along'],g['across']),point(g['along'],g['across']-g['run'])];stairs=LineString(stairLine).buffer(p['gateWidth']/2,cap_style=2);line=[point(*q)for q in g['rampLine']];end=first_contact(line);path=LineString(line);endDistance=path.project(Point(end));line=[q for q in line if path.project(Point(q))<endDistance-1e-7]+[end];east=LineString(line).buffer(1.2,cap_style=2,join_style=2).difference(allCourts).difference(exclusions).difference(stairs)
-if c.get('courtParking',{}).get('exposedSides'):
- line=[stairLine[-1],first_contact([stairLine[-1],point(g['along'],g['across']-25)])];east=LineString(line).buffer(p['gateWidth']/2,cap_style=2).difference(allCourts).difference(exclusions).difference(stairs)
-accesses=[{'id':'basketball-sw-ramp','kind':'ramp','court':444902481,'line':swLine,'startOffset':0,'regions':regions(sw),'triangles':triangles(sw)},{'id':'basketball-east-stairs','kind':'stairs','court':444902481,'line':stairLine,'steps':g['steps'],'rise':g['rise'],'regions':regions(stairs),'triangles':triangles(stairs)},{'id':'basketball-east-ramp','kind':'ramp','court':444902481,'line':line,'startOffset':-g['rise'],'regions':regions(east),'triangles':triangles(east)}]
-if c.get('courtParking',{}).get('exposedSides'):accesses[2].update(id='basketball-east-ground-stairs',kind='stairs',steps=18,endAtGround=True)
+g=p['northeast'];stairLine=[point(g['along'],g['across']),point(g['along'],g['across']-g['run'])];stairs=LineString(stairLine).buffer(p['gateWidth']/2,cap_style=2);line=[stairLine[-1],first_contact([stairLine[-1],point(g['along'],g['across']-25)])];east=LineString(line).buffer(p['gateWidth']/2,cap_style=2).difference(allCourts).difference(exclusions).difference(stairs)
+accesses=[{'id':'basketball-sw-ramp','kind':'ramp','court':444902481,'line':swLine,'startOffset':0,'regions':regions(sw),'triangles':triangles(sw)},{'id':'basketball-east-stairs','kind':'stairs','court':444902481,'line':stairLine,'steps':g['steps'],'rise':g['rise'],'regions':regions(stairs),'triangles':triangles(stairs)},{'id':'basketball-east-ground-stairs','kind':'stairs','steps':18,'endAtGround':True,'court':444902481,'line':line,'startOffset':-g['rise'],'regions':regions(east),'triangles':triangles(east)}]
 for access,shape in [(accesses[0],sw),(accesses[2],east)]:
  boundary=shape.boundary.intersection(target.boundary.buffer(.00001));lines=[]
  def collect_edges(g):
@@ -39,8 +36,9 @@ for access,shape in [(accesses[0],sw),(accesses[2],east)]:
  collect_edges(boundary);access['contactEdges']=lines
 reserved=unary_union([sw,east,stairs]+([Polygon(c['courtParking']['entrance']['ring'])]if c.get('courtParking',{}).get('entrance')else[]));mid=(c['sportsZones'][0]['bounds'][0]+c['sportsZones'][1]['bounds'][1])/2
 shoulders=[]
+paths=unary_union([LineString([p[:2]for p in r['line']]).buffer(r['width']/2+.4)for r in c['roads']if r['osm']==445696827])   # the walk beside the volleyball court keeps its own ground
 for z in c['sportsZones']:
- rect=zones[z['id']];side=Polygon([point(x,b)for x,b in ([(-500,-500),(mid,-500),(mid,500),(-500,500)]if z['id']=='tennis'else[(mid,-500),(500,-500),(500,500),(mid,500)])]);envelope=rect.buffer(p['transitionWidth'],join_style=2).intersection(side).difference(exclusions);shape=envelope.difference(allCourts).difference(reserved)
+ rect=zones[z['id']];side=Polygon([point(x,b)for x,b in ([(-500,-500),(mid,-500),(mid,500),(-500,500)]if z['id']!='basketball'else[(mid,-500),(500,-500),(500,500),(mid,500)])]);envelope=rect.buffer(p['transitionWidth'],join_style=2).intersection(side).difference(exclusions).difference(paths);shape=envelope.difference(allCourts).difference(reserved)
  if z['id']=='basketball' and c.get('courtParking',{}).get('exposedSides'):
   lo,hi,left,right=z['bounds']
   hidden=Polygon([point(a,b)for a,b in [(-500,left),(hi,left),(hi,500),(-500,500)]])
