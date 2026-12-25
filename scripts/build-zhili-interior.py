@@ -179,6 +179,7 @@ if B1_OUTLINE.geom_type != 'Polygon': B1_OUTLINE = max(B1_OUTLINE.geoms, key=lam
 B1_OUTLINE = B1_OUTLINE.simplify(.05)
 OUTLINE = {'B': B1_OUTLINE, '1': OUTLINE_1F, '2': OUTLINE_2F, **{k: TOWER for k in ALL_FLOORS[3:]}}
 # 理學院階梯教室 (user): one double-height hall over B1 and 1F; stage at B1 level, seating tiers rise to the 1F lobby.
+# Superseded for the finished hall by scripts/zhili_hall.py (2026-12-24, 13 risers / 14 rows as on the 1F sheet); RAKE and SEAT_BLOCKS only seed the build.
 # User 2026-11-24 (new B1/1F sheets): 11 tiers, 1.0 m deep, tier lines x11.24…21.24 (back wall of B04 at x21.3); the first tread starts x10.24.
 RAKE = {'rect': [10.24, 20.9, 21.24, 40.1], 'tiers': 11}
 # Seats from the sheet: columns on every tread against the next riser; y blocks 21.65–26.15 (10), 27.3–33.3 (13), 34.45–38.95 (10).
@@ -1548,5 +1549,7 @@ out['site'] = {'groundOutline': [world(q) for q in list(OUTLINE_1F.exterior.coor
                'reference': '1F外框（含裙樓）作中央廣場下層的建物範圍；2F中央廣場＝致理2F圖面廣場＋裙樓屋頂，扣塔樓。'}
 w_, p_, b_, c_ = arcade_site(); c_ = [world(q) for q in c_]
 out['site'].update({'walk': w_, 'paving': p_, 'boxes': b_, 'cuts': [[c_[0], c_[1], c_[2]], [c_[0], c_[2], c_[3]], [c_[0], c_[3], c_[4]], [c_[0], c_[4], c_[5]]], 'sidewalkCut': c_})
+from zhili_hall import apply as build_hall   # B05: 13 risers, 14 seat rows, aisle steps, open void (2026-12-24)
+out = build_hall(json.loads(json.dumps(out)))
 (root / 'buildings/zhili/interior.json').write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
 print('Zhili interior:', ', '.join(f"{f['label']} walls {len(f['walls'])} doors {len(f['doors'])} windows {len(f['windows'])} exits {len(f['exits'])} stairs {len(f['stairs'])}" for f in floors_out), '| facade windows', {k: len(v) for k, v in facade.items()})
