@@ -558,6 +558,11 @@ for(const [id,s1] of [['ix:155021906-759519562',13070],['ix:155021908-275625586'
     assert(js.length===1&&js[0].signal&&js[0].divided&&js[0].legsGeo.length===legs&&js[0].slipsGeo.length===slips,'one junction at '+s0+': '+js.map(j=>j.s));
     for(const g of js[0].legsGeo)assert(g.crossHalf>=12,'narrow street at '+s0);
   }
+  // the same on the 德民新橋 route and at 21.1 km, whose arms are out of line; at 11.3 km our route turns (user 2026-12-26)
+  for(const [id,s0,s1] of [['surface',11290,11380],['surface',20130,20240],['surface',21050,21150],['surface',23120,23220],['surface-n10',21450,21560]]){
+    const js=net.byId[id].junctions.filter(j=>j.s>s0&&j.s<s1);
+    assert(js.length===1&&js[0].signal&&js[0].divided&&js[0].legsGeo.length===2,id+' one junction at '+s0+': '+js.map(j=>j.s));
+  }
   // station entrances stand beside the roads, never on one (捷運文化中心站 stood across 中正一路)
   for(const id of Object.keys(net.byId))for(const l of net.byId[id].landmarks||[])if(l.kind==='station'&&!l.foreign){
     assert(net.byId[id].clearance(...l.at)>3,id+' '+l.name+' stands on a road');

@@ -749,8 +749,23 @@ const crossCars = Array.from({ length: 6 }, (_, k) => ({
   sigId: -1, side: k % 2 ? -1 : 1, d: -26 - (k % 3) * 10, v: 0, maxV: 9.5 + (k % 3) * 1.4,
 }));
 for (const cc of crossCars) cc.mesh.visible = false;
+// The two arms of a street crossing ours: legsGeo[0] and the one opposite it (null at a turn or a T: there
+// the way across would be our own road). Its line p: > 0 along the first arm, < 0 along the other; arms
+// out of line with each other are joined by an S (21.1 km: 24 m).
+function crossPair(j) {
+  if (j.crossPair === undefined) {
+    const a = j.legsGeo[0], b = j.legsGeo.slice(1).sort((p, q) => a.dx * p.dx + a.dz * p.dz - a.dx * q.dx - a.dz * q.dz)[0];
+    j.crossPair = a && b && a.dx * b.dx + a.dz * b.dz < -0.8 ? [a, b] : null;
+  }
+  return j.crossPair;
+}
+function crossPoint(j, p) {
+  const [a, b] = crossPair(j), o = l => l.x0 !== undefined ? [l.x0, l.z0] : [route.x[j.i], route.z[j.i]];
+  const [ax, az] = o(a), [bx, bz] = o(b), t = Math.max(0, Math.min(1, (p + 24) / 48)), w = t * t * (3 - 2 * t);
+  return [(ax + a.dx * p) * w + (bx - b.dx * p) * (1 - w), (az + a.dz * p) * w + (bz - b.dz * p) * (1 - w)];
+}
 function updateCrossTraffic(simDt) {
-  const nearSigs = route.signals.filter(j => Math.abs(j.s - car.s) < 320 && j.legsGeo.length >= 2).slice(0, 3);
+  const nearSigs = route.signals.filter(j => Math.abs(j.s - car.s) < 320 && crossPair(j)).slice(0, 3);
   const wantKeys = new Set();
   const slotMap = new Map();
   for (const j of nearSigs) for (const side of [1, -1]) { const key = j.i * 2 + (side > 0 ? 1 : 0); wantKeys.add(key); slotMap.set(key, { j, side }); }
@@ -787,14 +802,13 @@ function updateCrossTraffic(simDt) {
     cc.d += cc.v * dt;
     if ((!greenForCross || playerInBox) && cc.d > stopD && cc.d < -13.0 && prevV < 1.5) { cc.d = stopD; cc.v = 0; }
     if (cc.d > 58) { cc.d = -58; cc.v = greenForCross ? cc.maxV * 0.7 : 4; }
-    const leg = j.legsGeo[0], jy = route.y[j.i];
-    const [cx, cz] = leg.x0 !== undefined ? [leg.x0, leg.z0] : [route.x[j.i], route.z[j.i]];
-    const lat = (j.divided ? 3.1 : 2.0) * side;   // beside the cross street's planted median
-    const px = cx + leg.dx * cc.d * side - leg.dz * lat;
-    const pz = cz + leg.dz * cc.d * side + leg.dx * lat;
-    const yaw = Math.atan2(-leg.dx * side, -leg.dz * side);
+    const p = cc.d * side, leg = crossPair(j)[p >= 0 ? 0 : 1], jy = route.y[j.i];
+    const [cx, cz] = crossPoint(j, p), [ex, ez] = crossPoint(j, p + side * 0.5), el = Math.hypot(ex - cx, ez - cz) || 1;
+    const hx = (ex - cx) / el, hz = (ez - cz) / el, lat = j.divided && !leg.plain ? 3.1 : 2.0;   // beside the cross street's planted median
+    const px = cx - hz * lat, pz = cz + hx * lat;
+    const yaw = Math.atan2(-hx, -hz);
     cc.mesh.visible = true;
-    cc.mesh.position.set(px - world.ox, (leg.x0 !== undefined && Math.abs(cc.d) > 12 && route.legHeight ? route.legHeight(j, leg, cc.d * side) : jy) + 0.03, pz - world.oz);
+    cc.mesh.position.set(px - world.ox, (leg.x0 !== undefined && Math.abs(cc.d) > 12 && route.legHeight ? route.legHeight(j, leg, Math.abs(cc.d)) : jy) + 0.03, pz - world.oz);
     cc.mesh.rotation.set(0, yaw, 0);
     if (cc.mesh.userData.brake) cc.mesh.userData.brake.material = (cc.v < prevV - 0.04 || (cc.v < 0.3 && !greenForCross)) ? tBrakeBright : tBrakeDim;
   }
