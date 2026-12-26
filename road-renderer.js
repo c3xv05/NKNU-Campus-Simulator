@@ -64,8 +64,8 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
     if(campusSiteLayout.levelAreas.some(a=>ringContains(mx,mz,a.ring))||elevatedCuts.some(a=>mx>=a.w&&mx<=a.e&&mz>=a.n&&mz<=a.s&&ringDistance(mx,mz,a.points)===0))return;
     const nx=-dz/l,nz=dx/l,plus=network.nearest(mx+nx,mz+nz),minus=network.nearest(mx-nx,mz-nz),sign=(plus?.d||0)>(minus?.d||0)?1:-1;
     // Roads without sidewalk or edge line: the shoulder meets the asphalt sheet (+3.5 cm), so no slit of sky shows under its edge.
-    // The same beside the 操場 site.
-    const lip=flush||campus?.stadium&&ringDistance(mx,mz,campus.stadium.site.ring)<3?.033:.005;
+    // The same beside the 操場 site and round the court halls (向陽路, 清心路, 環手星月大道 and the walk beside the volleyball court).
+    const lip=flush||campus?.stadium&&ringDistance(mx,mz,campus.stadium.site.ring)<3||campus?.sportsZones?.some(a=>ringDistance(mx,mz,a.ring)<45)?.033:.005;
     const outer=p=>[p[0]+nx*sign*.85,p[1]+nz*sign*.85],oa=outer(a),ob=outer(b);
     const polygon=[a,b,ob,oa];
     let shoulderPieces=pavement.clip(polygon,undefined,true);for(const cut of campus?.shoulderCuts||[])if(shoulderPieces.length&&ringDistance(mx,mz,cut)<l/2+1)shoulderPieces=shoulderPieces.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),cut).map(q=>q.map(([x,,z])=>[x,z])));for(const a of campus?.campusTransitions||[])if(a.surface==='asphalt')for(const cut of [...a.footprints,...(mouthCut?[mouthCut]:[])])shoulderPieces=shoulderPieces.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),cut).map(q=>q.map(([x,,z])=>[x,z])));if(campus?.courtParking?.entrance&&ringDistance(mx,mz,campus.courtParking.entrance.ring)<2)for(const cut of campus.courtParking.entrance.groundCuts)shoulderPieces=shoulderPieces.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),cut).map(q=>q.map(([x,,z])=>[x,z])));for(const piece of shoulderPieces)for(let i=1;i<piece.length-1;i++)for(const [x,z] of [piece[0],piece[i],piece[i+1]]){

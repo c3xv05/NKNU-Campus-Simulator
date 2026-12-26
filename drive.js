@@ -789,7 +789,7 @@ function updateCrossTraffic(simDt) {
     if (cc.d > 58) { cc.d = -58; cc.v = greenForCross ? cc.maxV * 0.7 : 4; }
     const leg = j.legsGeo[0], jy = route.y[j.i];
     const [cx, cz] = leg.x0 !== undefined ? [leg.x0, leg.z0] : [route.x[j.i], route.z[j.i]];
-    const lat = 2.0 * side;
+    const lat = (j.divided ? 3.1 : 2.0) * side;   // beside the cross street's planted median
     const px = cx + leg.dx * cc.d * side - leg.dz * lat;
     const pz = cz + leg.dz * cc.d * side + leg.dx * lat;
     const yaw = Math.atan2(-leg.dx * side, -leg.dz * side);

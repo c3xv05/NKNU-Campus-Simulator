@@ -12,6 +12,10 @@ export function addPlayingCourts(THREE,group,court,base){
    for(const side of [-1,1]){const baseline=side*field.length/2,hoopX=side*(field.length/2-1.575*scale),free=side*(field.length/2-5.8*scale);rectangle(Math.min(baseline,free),Math.max(baseline,free),-2.45*scale,2.45*scale);arc(free,0,1.8*scale,0,Math.PI*2);arc(hoopX,0,6.75*scale,side>0?Math.PI/2:-Math.PI/2,side>0?Math.PI*1.5:Math.PI/2);
     box(.15,3.3,.15,side*(field.length/2-.3),base+1.65,0,steel,field.id+'-basket-post');box(.12,1.05,1.8,hoopX+side*.45,base+3.5,0,boardMat,field.id+'-backboard');const hoop=new THREE.Mesh(new THREE.TorusGeometry(.225,.025,5,20),new THREE.MeshBasicMaterial({color:0xe87d41}));hoop.rotation.x=Math.PI/2;hoop.position.set(...world(hoopX,0,base+3.05));hoop.name=field.id+'-hoop';group.add(hoop);
    }
+  }else if(field.sport==='volleyball'){
+   const scale=field.length/18;for(const side of [-1,1]){segment([side*3*scale,-field.width/2],[side*3*scale,field.width/2]);box(.09,2.55,.09,0,base+1.275,side*(field.width/2+.5),steel,field.id+'-net-post');}
+   const net=[],z=field.width/2+.5;for(let i=0;i<=5;i++)net.push(...world(0,-z,base+1.43+i*.2),...world(0,z,base+1.43+i*.2));for(let k=-z;k<=z+.01;k+=z/12)net.push(...world(0,k,base+1.43),...world(0,k,base+2.43));
+   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(net,3));const mesh=new THREE.LineSegments(g,white);mesh.name=field.id+'-net';group.add(mesh);
   }else{
    for(const side of [-1,1])segment([-field.length/2,side*4.115],[field.length/2,side*4.115]);segment([-6.4,-4.115],[-6.4,4.115]);segment([6.4,-4.115],[6.4,4.115]);segment([-6.4,0],[6.4,0]);
    for(const side of [-1,1])box(.08,1.15,.08,0,base+.575,side*(field.width/2+.45),steel,field.id+'-net-post');
