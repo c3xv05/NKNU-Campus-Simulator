@@ -15,6 +15,7 @@ K, Z = 24, 3.0
 out = root / 'buildings/zhili/editor'; out.mkdir(exist_ok=True)
 W, H = (X1 - X0) * K, (Y1 - Y0) * K
 for lab in ex.FLOORS:
+    if lab in ('B1', '1F'): continue  # unpublished sheets: redrawn by draw-simulator-plans.py, never rendered
     page, tf = ex.page_of(lab)
     pm = page.get_pixmap(matrix=fitz.Matrix(Z, Z), colorspace=fitz.csGRAY)
     src = np.frombuffer(pm.samples, np.uint8).reshape(pm.h, pm.w)

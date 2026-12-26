@@ -1,5 +1,7 @@
 # 致理大樓
 
+> 2026-12-26：學校未公開的原始圖面已移出儲存庫，下文提到的這些 `source/` 檔案只留在使用者本機。B1、1F的重繪示意圖在 `plans/`，見 [平面圖來源](../../docs/floor-plan-sources.md)。
+
 修改 `building.json` 的 geometry 與 appearance 後，於專案根目錄執行 `python scripts/build-building-catalog.py`。
 
 ## 2026-11-17：外殼改依平面圖、北側路距貼近現實
