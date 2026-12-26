@@ -319,6 +319,18 @@ assert(net.roads.filter(r=>!r.full&&r.strip.kind!=='bypass').every(r=>!r.allows.
   let far=0;for(let i=0;i<bp.n;i++){const p=net.byId['surface-n10'].project(bp.x[i],bp.z[i],null);far=Math.max(far,-p.u);}
   assert(far>200,'bypass follows the real road (south of the interchange) '+far);
   const hi=Math.max(...bp.y.map((y,i)=>y-bp.groundY[i]));assert(hi>6&&hi<12,'bypass bridge height '+hi);}
+// 大中一路 eastbound onto 國10 at 鼎金 (user 2026-12-26): a connector along 大中一路 from 平面道路（國10下）
+// reaches the on-ramp's start (its end lies 9 m beyond the modelled carriageway), cars and bus only,
+// and the 高雄支線 beyond it is level with 大中一路 wherever 大中一路 draws it (no drop onto the junction)
+{const n10=net.byId['surface-n10'],ramp=strip(25303532),cn=net.roads.find(r=>!r.full&&r.strip.kind==='connector'&&r.strip.to==='261763594');
+  assert(cn&&ramp&&!cn.allows.includes('scooter'),'大中一路 → 國10 connector');
+  const a=n10.project(cn.x[0],cn.z[0],null),fa=n10.frame(a.s);
+  assert(Math.abs(cn.y[0]-n10.heightAt(a.s,a.u))<0.15&&a.u>fa.left&&a.u<0,'connector starts on 大中一路 eastbound '+JSON.stringify(a));
+  {const c=cn.strip,r=ramp.strip;assert(Math.hypot(c.x.at(-1)-r.x[0],c.z.at(-1)-r.z[0])<0.5&&Math.abs(c.y.at(-1)-r.y[0])<0.05,'connector reaches the ramp');}
+  assert(cn.tx.at(-1)*ramp.tx[0]+cn.tz.at(-1)*ramp.tz[0]>0.9,'connector runs on into the ramp');
+  const g=strip(1323923798);let off=0,hid=0;
+  for(let i=0;i<g.n;i++){const Q=net.roads[g.shadowBy[i]];if(!Q||!Q.full)continue;hid++;const p=Q.project(g.x[i],g.z[i],null);off=Math.max(off,Math.abs(g.y[i]-Q.heightAt(p.s,p.u)));}
+  assert(hid>5&&off<0.15,'高雄支線 hidden under 大中一路 off its paving '+off);}
 // campuses passed (user 2026-12-12): OSM footprints become landmarks of routes passing within 1.4 km
 {
   const {addCampusLandmarks}=await import('../drive-landmarks.js');

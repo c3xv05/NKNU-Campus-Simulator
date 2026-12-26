@@ -40,6 +40,7 @@ SEPARATION = 5.4        # m road surface to road surface where strips cross (dec
 MAX_GRADE = 0.065
 CONNECT_MAX = 900.0     # m: longest surface-street connector from a ramp end to a route (user 2026-12-20)
 CONNECT_OFFSET = 1.9    # m: a one-way connector keeps to its own (right) half of the street
+CONNECT_NEAR = 6.0      # m beyond a route's half width (lanes only): drive-network.js joins a ramp end within 4.5 m of the paved edge
 W_ANCHOR, W_BRIDGE, W_GROUND, W_CURVE, W_GRADE = 400.0, 1.0, 0.08, 100000.0, 0.5
 W_MERGE = 20.0   # overlapping pavement where strips merge: one level (user 2026-12-21)
 MERGE_REACH = 300.0   # m back from the merge node
@@ -210,6 +211,8 @@ def connect_and_prune(src, xy, routes, chains, vid, anchored, y):
         hw = w['tags'].get('highway')
         if hw in ('motorway', 'motorway_link') or hw in NOT_ROADS or hw is None:
             continue
+        if w['tags'].get('name') == '迴轉道':
+            continue   # a median U-turn lane: a connector follows the street itself, never turns round onto it
         nodes = [str(n) for n in w['nodes']]
         ow = w['tags'].get('oneway')
         if ow == '-1':
@@ -237,8 +240,11 @@ def connect_and_prune(src, xy, routes, chains, vid, anchored, y):
         return best
 
     def near_route(nd):
+        # (drive-network.js joins a ramp end to a route within 4.5 m of its paved edge at the same height; one
+        # farther out is left in the open: 鼎金 大中一路 eastbound onto 國10, 9 m beyond the modelled
+        # carriageway, user 2026-12-26, gets a connector along its street like any other)
         x, z = xy[nd]
-        return any(dist < routes[rid]['half'][i] + 15 for rid, i, dist, u in nearest_route(routes, x, z, kinds=['urban']))
+        return any(dist < routes[rid]['half'][i] + CONNECT_NEAR for rid, i, dist, u in nearest_route(routes, x, z))
 
     def search(nd, graph):
         best, prev, pq = {nd: 0.0}, {}, [(0.0, nd)]
