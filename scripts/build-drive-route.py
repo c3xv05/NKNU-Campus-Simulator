@@ -877,6 +877,33 @@ def twin_snap(route_id, points, attrs):
     return res, out_attr
 
 
+def twin_corner(route_id, out, out_attr):
+    """橫山路／嘉保路 (user 2026-12-27): 國道北上 turned the corner up to 10 m inside the road that 國道 draws there,
+    across its sidewalk. The samples between the two straights follow the twin's line; the ones beyond stay."""
+    if route_id != 'highway-north':
+        return out, out_attr
+    T = json.loads((ROOT / f'routes/{TWIN[route_id]}/route.json').read_text())['samples']
+    H = list(zip(T['x'], T['z']))[::-1]
+    c = min(range(len(H)), key=lambda i: math.hypot(H[i][0] + 3723.0, H[i][1] - 2340.0))
+    ends = []
+    for h in (c - 12, c + 8):
+        ends.append((h, min(range(len(out)), key=lambda i: math.hypot(out[i][0] - H[h][0], out[i][1] - H[h][1]))))
+    (h0, a), (h1, b) = ends
+    line = [out[a]] + H[h0 + 1:h1] + [out[b]]
+    arc = [0.0]
+    for p, q in zip(line, line[1:]):
+        arc.append(arc[-1] + math.hypot(q[0] - p[0], q[1] - p[1]))
+    m = round(arc[-1] / STEP)
+    new, attr = [], []
+    for k in range(1, m):
+        d = arc[-1] * k / m
+        i = max(j for j in range(len(arc) - 1) if arc[j] <= d)
+        t = (d - arc[i]) / (arc[i + 1] - arc[i])
+        new.append((line[i][0] + (line[i + 1][0] - line[i][0]) * t, line[i][1] + (line[i + 1][1] - line[i][1]) * t))
+        attr.append(dict(out_attr[a + round((b - a) * k / m)], twin=1.0))
+    return out[:a + 1] + new + out[b:], out_attr[:a + 1] + attr + out_attr[b:]
+
+
 def twin_heights(route_id, out, out_attr, samples):
     """Where twin_snap moved the line onto the twin route, take the twin's road and ground heights."""
     tid = TWIN.get(route_id)
@@ -1192,8 +1219,21 @@ CITY_JUNCTIONS = [{'at': (-9112.7, 14044.7), 'drop': 30.0, 'box': 22.0, 'half': 
                    'extra': [{'from': (-9193.9, 14931.64), 'to': (-9131.06, 14922.09), 'half': 10.5, 'len': 90, 'mouth': 14.0, 'plain': True},
                              {'from': (-9195.61, 14955.58), 'to': (-9256.31, 14963.28), 'half': 12.5, 'len': 90, 'mouth': 7.0}]},
                   {'at': (-8853.4, 16850.0), 'drop': 30.0, 'box': 25.0, 'half': [17.5, 12.5], 'len': 90, 'rels': [-65.0, 115.0]}]
+# Shared by all four routes (user 2026-12-27): 橫山路 at the 樹德科大 gate (4.3 km), a T (5.08 km) and where 嘉保路 leaves it
+# (5.18 km). The arm there is the road of the other routes, which draw it; 義大路 stays undrawn (user 2026-12-21).
+SHUDE_GATE = {'at': (-3002.62, 1872.93), 'drop': 30.0, 'box': 23.0, 'half': 0, 'len': 60, 'rels': [],
+              'extra': [{'from': (-3000.95, 1871.84), 'to': (-2973.55, 1913.67), 'half': 12.0, 'len': 60, 'mouth': 5.0}]}
+# the signalled T just before it (5.08 km)
+HENGSHAN_T = {'at': (-3640.0, 2284.4), 'drop': 12.0, 'box': 16.5, 'half': 0, 'len': 64, 'rels': [],
+              'extra': [{'from': (-3637.47, 2282.79), 'to': (-3610.22, 2324.69), 'half': 7.0, 'len': 64, 'mouth': 0.0, 'plain': True}]}
+def jiabao_junction(dx, dz):
+    return {'at': (-3723.0, 2340.0), 'drop': 30.0, 'box': 22.0, 'half': 0, 'len': 60, 'rels': [],
+            'extra': [{'from': (-3723.0, 2338.0), 'to': (-3723.0 + dx * 50, 2338.0 + dz * 50), 'half': 9.0, 'len': 60, 'mouth': 0.0, 'plain': True}]}
+HENGSHAN_ON, JIABAO = (-0.835, 0.55), (0.234, 0.972)
 REVIEWED_JUNCTIONS = {
-    'surface-n10': [{'at': (-5252.4, 10674.8), 'drop': 60.0, 'box': 15.5, 'half': 14.0, 'len': 90, 'rels': [-91.3, 88.7],
+    'highway': [SHUDE_GATE, HENGSHAN_T, jiabao_junction(*HENGSHAN_ON)],
+    'highway-north': [SHUDE_GATE, HENGSHAN_T, jiabao_junction(*HENGSHAN_ON)],
+    'surface-n10': [SHUDE_GATE, HENGSHAN_T, jiabao_junction(*JIABAO), {'at': (-5252.4, 10674.8), 'drop': 60.0, 'box': 15.5, 'half': 14.0, 'len': 90, 'rels': [-91.3, 88.7],
                      'slips': [[[-5216.75, 10637.55], [-5239.67, 10644.79], [-5265.53, 10622.68]],
                                [[-5285.26, 10635.59], [-5277.51, 10665.37], [-5301.58, 10683.71]],
                                [[-5181.26, 10655.68], [-5217.22, 10683.79], [-5210.49, 10727.09]],
@@ -1205,7 +1245,7 @@ REVIEWED_JUNCTIONS = {
                      'slips': [[[-4497.82, 8563.49], [-4500.92, 8605.67], [-4424.8, 8612.32]],
                                [[-4533.8, 8764.31], [-4516.4, 8716.76], [-4450.66, 8724.44]]]}, *CITY_JUNCTIONS],
     # 11.3 km: 德民路 meets 高楠公路 and our route turns left onto it; the other two arms go straight on from ours
-    'surface': [{'at': (-8664.01, 5406.66), 'drop': 30.0, 'box': 19.0, 'paintBefore': 80.0, 'half': 0, 'len': 90, 'rels': [],
+    'surface': [SHUDE_GATE, HENGSHAN_T, jiabao_junction(*JIABAO), {'at': (-8664.01, 5406.66), 'drop': 30.0, 'box': 19.0, 'paintBefore': 80.0, 'half': 0, 'len': 90, 'rels': [],
                  'extra': [{'from': (-8664.01, 5406.66), 'to': (-8728.08, 5442.73), 'half': 11.0, 'len': 90, 'mouth': 0.0, 'plain': True},
                            {'from': (-8666.86, 5407.52), 'to': (-8689.12, 5330.63), 'half': 11.6, 'len': 90, 'mouth': 0.0}]},
                 *CITY_JUNCTIONS],
@@ -1560,6 +1600,7 @@ def build(route_id):
     sm, fine_attr = city.gate_bend(route_id, sm, fine_attr)
     sm, fine_attr = gate_link.mirror(route_id, sm, fine_attr)
     out, out_attr = resample(sm, fine_attr, STEP)
+    out, out_attr = twin_corner(route_id, out, out_attr)
 
     n = len(out)
     lanes = blend([float(a['lanes']) for a in out_attr], 10)  # ~40 m width transitions
