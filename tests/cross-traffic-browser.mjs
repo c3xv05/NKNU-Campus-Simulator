@@ -6,7 +6,7 @@ const {chromium}=await requireBrowser(import.meta.url,'cross-traffic-browser');
 import {serveRepo} from './serve-repo.mjs';
 const base='http://127.0.0.1:8000/',assert=(ok,msg)=>{if(!ok)throw new Error(msg);};
 const b=await chromium.launch({args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
-const spots=[['surface',11334,0],['surface',20184,1],['surface',21092,1],['surface-n10',11892,1],['surface-n10',14076,1]];
+const spots=[['surface',11334,0],['surface',20184,1],['surface',21092,1],['surface-n10',11892,1],['surface-n10',14076,1],['highway',5180,0],['highway-north',19588,0],['highway-north',20344,0]];
 async function check([route,s,some]){
   const c=await b.newContext({viewport:{width:480,height:270}});await serveRepo(c,base);const p=await c.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
   await p.goto(base+'drive.html');await p.waitForSelector('#startActions a',{timeout:60000});

@@ -65,7 +65,7 @@ export function addCampusLandmarks(data, campuses, reach = 1400) {
     const j = Math.min(n - 1, bi + 1), k = j - 1, tx = S.x[j] - S.x[k], tz = S.z[j] - S.z[k];
     const side = Math.sign((cx - S.x[bi]) * -tz + (cz - S.z[bi]) * tx) || 1;
     let sb = 0; for (let i = 1; i <= bi; i++) sb += Math.hypot(S.x[i] - S.x[i - 1], S.z[i] - S.z[i - 1]);
-    out.push({ id: 'campus:' + c.id, name: c.name, label: c.label, kind: 'university', s: sb, side, dist: Math.round(best), levels: 0, poly: c.outline, buildings: c.buildings, grounds: c.grounds, gate: c.gate, sheds: c.sheds });
+    out.push({ id: 'campus:' + c.id, name: c.name, label: c.label, kind: 'university', s: sb, side, dist: Math.round(best), levels: 0, poly: c.outline, buildings: c.buildings, grounds: c.grounds, gate: c.gate, gateAt: c.gateAt, sheds: c.sheds });
   }
   // the single landmarks of the campus and of its buildings (OSM way ids) are part of it now
   const own = new Set(out.flatMap(o => o.buildings.filter(b => b.osm).map(b => 'w' + b.osm)));
@@ -334,7 +334,7 @@ export function createLandmarkBuilder(THREE, route, mats) {
       }
     }
     if (l.gate === false) return;   // the route ends in the campus gate itself
-    const [gx0, gz0] = nearestEdgePoint(l.poly), [gx, gz] = clearOf(l, gx0, gz0, 2.5), dir = toRoad(l, gx, gz);
+    const [gx0, gz0] = l.gateAt || nearestEdgePoint(l.poly), [gx, gz] = clearOf(l, gx0, gz0, 2.5), dir = toRoad(l, gx, gz);
     const g = new THREE.Group(); g.position.set(gx - ox, H(gx, gz), gz - oz); g.rotation.y = yawFacing(dir); group.add(g);
     mesh(unit, M.stone, -3.6, -0.5, 0, 0.8, 3.1, 0.8, g); mesh(unit, M.stone, 3.6, -0.5, 0, 0.8, 3.1, 0.8, g);
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.25), signTexture(THREE, l.label || l.name, SIGN_COLOURS[l.kind]));

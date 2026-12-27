@@ -385,6 +385,7 @@ THREE_MODULE_PATH=<three@0.160.1/build/three.module.js> NODE_PATH=$(npm root -g)
 - `REVIEWED_JUNCTIONS`（`scripts/build-drive-route.py`）：依正射影像排的路口，取代附近 OSRM 給的路口。`divided` 是橫向道路有分隔島，`slips` 是右轉車道（起點、控制點、終點的二次曲線）。
   - 2026-12-25 加入 11.9、20.6、23.6 km 三處（OSRM 各給成相隔 16–20 m 的兩條路）。`half` 可左右不同；`mouth` 是斑馬線往路口外退的深度；`extra` 是另有軸線的街道（11.9 km 有分隔島的斜路）。右轉道的 OSM 節點原本被畫成方向錯誤的短斜路，已由 `slips` 取代。
   - 2026-12-26：兩條平面路線共用的路口放在 `CITY_JUNCTIONS`（`surface` 20.2、21.1、23.2 km）；`surface` 11.3 km 是左轉路口。`plain` 是沒有分隔島的街道，`paintBefore` 是路口前維持黃線的長度。
+  - 2026-12-27：橫山路三個路口（樹德科大門口、5.08 km、嘉保路）四條路線共用；國道北上在嘉保路轉角沿 highway 的線走（`twin_corner`）。
   - 路口範圍、路寬、斑馬線位置讀自 NLSC 2024 正射影像；車道數與分隔島寬是模型近似，20.6 km 的輕軌軌道尚未畫。
 - 捷運／輕軌站的地圖點常是地下車站中心，會落在路上；`stationSpot`（`drive-landmarks.js`）把出口移到最近、不壓任何道路的轉角（位置為近似）。
 - `ACCEL_LANES`（`drive-network.js`）：仁武上國10的兩條加速車道。長度以正射影像為準，不要縮回固定 72 m 的漸變。
