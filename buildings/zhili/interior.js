@@ -94,6 +94,8 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
  const group=new THREE.Group();group.name=key+'-interior';parent.add(group);const blockers=[],props=new THREE.Group();props.name=key+'-interior-details';group.add(props);
  const mats={};for(const[k,c]of Object.entries({outer:data.palette?.outer??0xa7644e,trim:data.palette?.trim??0xbdbcb1,inner:0xece6d6,floor:0xd3cfc4,ceiling:0xe4e2da,frame:0x8f938c,tread:0xc9c5b8,glass:0x6f98a3,steel:0x7f898b,wood:0xa87c50,metal:0x8f979c,fabric:0x4f6f98,board:0x2e4a3c,white:0xeeeeea,dark:0x3b3d40,screen:0xe6e8ea,green:0x2f6d4a,orange:0xd96b27,red:0xb83b3b}))mats[k]=k==='ceiling'?new THREE.MeshBasicMaterial({color:c,side:THREE.DoubleSide}):new THREE.MeshStandardMaterial({color:c,roughness:.88,side:THREE.DoubleSide,...(k==='glass'?{transparent:true,opacity:.5,roughness:.3}:{}),...(['inner','floor','tread','wood','metal','fabric','board','white','dark','screen','green','orange','red'].includes(k)?{emissive:c,emissiveIntensity:.38}:{})});
  mats.glass.userData.nightGlow=true;mats.glass.userData.glowStrength=.5;if(osm===ZHILI_OSM)mats.glass.emissiveIntensity=0;   // clear by day, lit at night
+ mats.glassShut=mats.glass.clone();Object.assign(mats.glassShut,{color:new THREE.Color(0x5d757a),transparent:false,opacity:1,roughness:.55});   // outer windows of closed rooms: opaque, same night light
+ for(const[k,c,metal]of[['leafWood',0xa07a55],['leafWoodDark',0x7d5d40],['leafSteel',0x8d9a97],['leafSteelDark',0x66726f],['leafMetal',0xb4babb,.2],['leafKey',0x3a3f41]]){const m=mats[k]=new THREE.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:.38,roughness:metal?.4:.75,metalness:metal??0});if(osm===ZHILI_OSM)Object.assign(m.userData,{nightGlow:true,dayFill:true,glowStrength:.3});}
  // Interior finish (Zhili, user 2026-11-19): square floor tiles, off-white walls, black skirting, T-bar ceiling with recessed lights.
  const fin=data.finish,surf={};
  if(fin){mats.inner.color.set(fin.wall);mats.inner.emissive.set(fin.wall);mats.inner.emissiveIntensity=.72;mats.innerB1=mats.inner.clone();mats.innerB1.emissiveIntensity=.42;
@@ -110,6 +112,7 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
    mats.paintWall=new THREE.MeshBasicMaterial({color:fin.paint.color,map:t,vertexColors:true});
    // B05's rake and stage: unlit like the walls (the sun bleached them by day and they went dark at night).
    mats.tier=new THREE.MeshBasicMaterial({color:0xb9b3a6,map:t,vertexColors:true});mats.stage=new THREE.MeshBasicMaterial({color:0xb08a62,map:t,vertexColors:true});
+   mats.innerFrost=new THREE.MeshBasicMaterial({color:0xb7bfba});   // corridor windows of closed rooms (user 2026-12-27): frosted, nothing shows through
    mats.innerGlass=new THREE.MeshBasicMaterial({color:0xb9c9c8,transparent:true,opacity:.2,depthWrite:false,side:THREE.DoubleSide});}   // clear corridor windows, no night glow
   mats.skirting=new THREE.MeshStandardMaterial({color:fin.skirting,roughness:.6});
   const canvasTex=(size,draw)=>{const c=document.createElement('canvas');c.width=c.height=size;draw(c.getContext('2d'),size);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;return t;};
@@ -201,12 +204,35 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();const m=new THREE.Mesh(g,mats[key]);m.name=name;m.receiveShadow=(key==='outer'||key==='floor');group.add(m);blockers.push(m);return m;}
  function plate(text,x,y,z,angle,width=1,bg='#23434b',fg='#fff1cc'){const c=document.createElement('canvas');c.width=384;c.height=144;const g=c.getContext('2d');g.fillStyle=bg;g.fillRect(0,0,384,144);g.fillStyle=fg;g.font='bold 80px serif';g.textAlign='center';g.fillText(text,192,100);const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;const m=new THREE.Mesh(new THREE.PlaneGeometry(width,width*.375),new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide}));m.position.set(x,y,z);m.rotation.y=angle;props.add(m);return m;}
  // A window pane on an outline edge (drawing a→b with outward normal), plus head/sill trim and a mullion.
- function pane(w,y,out=0){if(slanted(w.a,w.b)){oBox(w.a,w.b,.06,y+w.sill,y+w.head,'glass',w.normal,out);oBox(w.a,w.b,.16,y+w.sill-.08,y+w.sill,'trim',w.normal,out,.2);oBox(w.a,w.b,.16,y+w.head,y+w.head+.1,'trim',w.normal,out,.2);return;}const len=Math.hypot(w.b[0]-w.a[0],w.b[1]-w.a[1]),horiz=Math.abs(w.b[1]-w.a[1])<Math.abs(w.b[0]-w.a[0]),cx=(w.a[0]+w.b[0])/2+w.normal[0]*out,cy=(w.a[1]+w.b[1])/2+w.normal[1]*out,r=(along,across)=>horiz?[cx-along/2,cy-across/2,cx+along/2,cy+across/2]:[cx-across/2,cy-along/2,cx+across/2,cy+along/2];
-  rectBox(r(len,.06),y+w.sill,y+w.head,'glass');rectBox(r(len+.2,.16),y+w.sill-.08,y+w.sill,'trim');rectBox(r(len+.2,.16),y+w.head,y+w.head+.1,'trim');rectBox(r(.07,.1),y+w.sill,y+w.head,'frame');}
+ function pane(w,y,out=0){const glass=w.opaque?'glassShut':'glass';if(slanted(w.a,w.b)){oBox(w.a,w.b,.06,y+w.sill,y+w.head,glass,w.normal,out);oBox(w.a,w.b,.16,y+w.sill-.08,y+w.sill,'trim',w.normal,out,.2);oBox(w.a,w.b,.16,y+w.head,y+w.head+.1,'trim',w.normal,out,.2);return;}const len=Math.hypot(w.b[0]-w.a[0],w.b[1]-w.a[1]),horiz=Math.abs(w.b[1]-w.a[1])<Math.abs(w.b[0]-w.a[0]),cx=(w.a[0]+w.b[0])/2+w.normal[0]*out,cy=(w.a[1]+w.b[1])/2+w.normal[1]*out,r=(along,across)=>horiz?[cx-along/2,cy-across/2,cx+along/2,cy+across/2]:[cx-across/2,cy-along/2,cx+across/2,cy+along/2];
+  rectBox(r(len+(w.opaque?.3:0),.06),y+w.sill,y+w.head,glass);/* a closed room's pane runs into the wall: no slit beside it */rectBox(r(len+.2,.16),y+w.sill-.08,y+w.sill,'trim');rectBox(r(len+.2,.16),y+w.head,y+w.head+.1,'trim');rectBox(r(.07,.1),y+w.sill,y+w.head,'frame');}
+ // A permanently shut door leaf (user 2026-12-27: finish the closed doors properly). Both faces: hinges, lever handle on its plate, lock cylinder and
+ // kick plate; 'wood' has two raised panels, 'steel' (plant rooms) a louvre at the bottom. Two leaves side by side form a pair: handles meet in the middle.
+ function closedLeaf(l,y,style,fl){
+  const ax=l[2]-l[0]>=l[3]-l[1]?0:1,o=1-ax,a=l[ax],b=l[ax+2],lo=l[o],hi=l[o+2],w=b-a,twin=(fl.doorLeaves||[]).find(q=>q!==l&&Math.abs((q[o]+q[o+2])/2-(lo+hi)/2)<.06&&(Math.abs(q[ax]-b)<.06||Math.abs(q[ax+2]-a)<.06));
+  const pair=!twin&&w>1.45,leaves=pair?[[a,(a+b)/2-.004,1],[(a+b)/2+.004,b,-1]]:[[a,b,twin&&Math.abs(twin[ax+2]-a)<.06?-1:1]];   // hand 1: handle at the high end
+  const skin=style==='steel'?'leafSteel':'leafWood',edge=style==='steel'?'leafSteelDark':'leafWoodDark';
+  const put=(s0,s1,t0,t1,y0,y1,key)=>{const r=[0,0,0,0];r[ax]=s0;r[ax+2]=s1;r[o]=t0;r[o+2]=t1;rectBox(r,y+y0,y+y1,key);};
+  for(const[s0,s1,hand]of leaves){put(s0,s1,lo,hi,.008,2.17,skin);
+   for(const sg of[-1,1]){const face=sg>0?hi:lo,on=(p0,p1,out,y0,y1,key,from=0)=>put(p0,p1,Math.min(face+sg*from,face+sg*out),Math.max(face+sg*from,face+sg*out),y0,y1,key),
+     W=s1-s0,m=.11,hx=hand>0?s1-.075:s0+.075,q0=hand>0?-1:1;
+    on(s0+.03,s1-.03,.003,.03,.2,'leafMetal');                                                                   // stainless kick plate
+    if(style==='steel'){on(s0+m,s1-m,.004,.3,.78,edge);for(let k=0;k<8;k++)on(s0+m+.02,s1-m-.02,.014,.33+k*.055,.355+k*.055,skin);   // louvre
+     on(s0+m,s1-m,.004,1.5,1.506,edge);}
+    else for(const[y0,y1]of[[.3,.88],[1.22,2.02]]){on(s0+m,s1-m,.003,y0,y1,edge);on(s0+m+.02,s1-m-.02,.009,y0+.02,y1-.02,skin);}
+    on(hx-.024,hx+.024,.007,.93,1.15,'leafMetal');on(hx-.01,hx+.01,.05,1.06,1.08,'leafMetal');on(Math.min(hx,hx+q0*.13)-.008,Math.max(hx,hx+q0*.13)+.008,.056,1.06,1.08,'leafMetal',.04);on(hx-.012,hx+.012,.014,.965,.989,'leafKey');   // lever and cylinder
+    const hg=hand>0?s0:s1;for(const yh of[.25,1.08,1.88])on(Math.max(s0,hg-.014),Math.min(s1,hg+.014),.01,yh,yh+.1,'leafMetal');}}
+  if(leaves.length===2)put((a+b)/2-.004,(a+b)/2+.004,lo+.01,hi-.01,.008,2.17,'leafKey');
+  // door stops: the frame returns round the leaf, so no strip of wall shows between leaf and frame
+  for(const d of fl.doors||[]){if(!d.frame)continue;const A=f.toDrawing(...d.line[0]),B=f.toDrawing(...d.line[1]),D=Math.min(A[ax],B[ax]),E=Math.max(A[ax],B[ax]),n=ax?-Math.sign(B[1]-A[1]):Math.sign(B[0]-A[0]),c=(A[o]+B[o])/2+n*d.frame[1],h=(Math.max(.14,d.frame[0])+.04)/2;
+   if(Math.abs(A[o]-B[o])>.05||Math.abs(c-(lo+hi)/2)>.4||(a+b)/2<D||(a+b)/2>E)continue;
+   const t0=Math.min(c-h,lo-.03),t1=Math.max(c+h,hi+.03);
+   if(a-D<.3)put(D-.01,a+.018,t0,t1,0,2.17,'frame');if(E-b<.3)put(b-.018,E+.01,t0,t1,0,2.17,'frame');put(D-.01,E+.01,t0,t1,2.14,2.172,'frame');break;}
+ }
  // A window between a room and the corridor: aluminium frame in the wall thickness, two sliding panes (the meeting stile in the middle).
  function innerWindow(w,y){const alongX=w.normal[1]!==0,t=w.inner/2+.012,c=alongX?w.a[1]:w.a[0],lo=alongX?w.a[0]:w.a[1],hi=alongX?w.b[0]:w.b[1],b=.045,mid=(lo+hi)/2,
    r=(s0,s1,h=t)=>alongX?[s0,c-h,s1,c+h]:[c-h,s0,c+h,s1];
-  rectBox(r(lo,hi,.012),y+w.sill+b,y+w.head-b,mats.innerGlass?'innerGlass':'glass');rectBox(r(lo,hi),y+w.sill,y+w.sill+b,'steel');rectBox(r(lo,hi),y+w.head-b,y+w.head,'steel');
+  rectBox(r(lo,hi,.012),y+w.sill+b,y+w.head-b,w.opaque&&mats.innerFrost?'innerFrost':mats.innerGlass?'innerGlass':'glass');rectBox(r(lo,hi),y+w.sill,y+w.sill+b,'steel');rectBox(r(lo,hi),y+w.head-b,y+w.head,'steel');
   for(const[s0,s1,h]of[[lo,lo+b,t],[hi-b,hi,t],[mid-b/2,mid+b/2,.03]])rectBox(r(s0,s1,h),y+w.sill+b,y+w.head-b,'steel');}
  // Walls: interior partitions off-white; exterior walls brick outside with an off-white inner half; black skirting
  // along every indoor face when a finish is given.
@@ -292,7 +318,7 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
    // the outside face over an entrance door is brick like the wall beside it (2026-12-23)
    if(paintWalls){const x=l[2]-l[0]>l[3]-l[1],o=x?1:0,c=[(l[0]+l[2])/2,(l[1]+l[3])/2];for(const s of[-1,1]){const p=[...c];p[o]=(s<0?l[o]:l[o+2])+s*.15;if(ringDistance(p[0],p[1],wRing)<=0||wallPieces.some(q=>inRect(p,q)))continue;
     const q=l.slice(0,4);if(s<0){q[o]=l[o]-.004;q[o+2]=l[o]+.03;}else{q[o]=l[o+2]-.03;q[o+2]=l[o+2]+.004;}rectBox(q,y0,y+fh,'outer');}}}   // a fifth entry lifts the header with a raised floor (stage-height doors)
-  for(const l of fl.doorLeaves||[])rectBox(l,y,y+2.17,'wood');
+  for(const[i,l]of(fl.doorLeaves||[]).entries())closedLeaf(l,y,fl.leafStyles?.[i]??'wood',fl);
   // Normally-closed steel fire doors (常關式逃生門) on emergency stair halls, with a push bar on both faces.
   for(const l of fl.fireDoors||[]){rectBox(l,y,y+2.17,'steel');const along=l[2]-l[0]>=l[3]-l[1];rectBox(along?[l[0]+.15,l[1]-.05,l[2]-.15,l[3]+.05]:[l[0]-.05,l[1]+.15,l[2]+.05,l[3]-.15],y+.98,y+1.04,'dark');rectBox(along?[l[0]-.04,l[1]-.02,l[2]+.04,l[3]+.02]:[l[0]-.02,l[1]-.04,l[2]+.02,l[3]+.04],y+2.17,y+2.26,'dark');}
   // Automatic sliding doors (自動門, Swallow 1F 書局, user 2026-12-09): two framed glass leaves part along the opening when the
@@ -355,8 +381,9 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
    }
   };
   if(fl.toilets)toilets.addFloor(fl,y);
-  if(fl.pieces?.length)props.add(buildFurniture(THREE,fl.pieces,f,y,key+'-rooms-'+fl.label));   // detailed room furniture, hidden with the details when far away
-  for(const it of fl.furniture||[]){if(it.wc)continue;if(it.kind==='dispenser')drawDispenser(it.r,y+it.y[0],y+it.y[1],it.face);else if(it.room&&it.room.includes('廁')&&it.m==='white')drawToiletFixture(it.r,y+it.y[0],y+it.y[1]);else rectBox(it.r,y+it.y[0],y+it.y[1],it.m);}
+  const shut=(px,py)=>(fl.closedRooms||[]).some(r=>ringDistance(px,py,r.ring)===0),pieces=(fl.pieces||[]).filter(q=>!shut(...q.at));   // nobody can enter or look into these rooms: draw nothing in them
+  if(pieces.length)props.add(buildFurniture(THREE,pieces,f,y,key+'-rooms-'+fl.label));   // detailed room furniture, hidden with the details when far away
+  for(const it of fl.furniture||[]){if(it.wc||shut((it.r[0]+it.r[2])/2,(it.r[1]+it.r[3])/2))continue;if(it.kind==='dispenser')drawDispenser(it.r,y+it.y[0],y+it.y[1],it.face);else if(it.room&&it.room.includes('廁')&&it.m==='white')drawToiletFixture(it.r,y+it.y[0],y+it.y[1]);else rectBox(it.r,y+it.y[0],y+it.y[1],it.m);}
   const railBar=(pa,pb,y1,y2,rad=.05)=>{const wa=f.toWorld(pa[0],pa[1]),wb=f.toWorld(pb[0],pb[1]),dx=wb[0]-wa[0],dz=wb[1]-wa[1],dy=y2-y1,L=Math.hypot(dx,dz,dy);if(L<.02)return;const rk=dimWalls?'steelB1':'steel';if(!batches.has(rk))batches.set(rk,[]);const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1,0,0),new THREE.Vector3(dx,dy,dz).normalize());batches.get(rk).push({w:L,h:rad,d:rad,x:(wa[0]+wb[0])/2,y:(y1+y2)/2,z:(wa[1]+wb[1])/2,quaternion:q});};
   const railRun=(pa,pb,y1,y2,nPosts=6)=>{for(let i=0;i<=nPosts;i++){const u=i/nPosts,px=pa[0]+(pb[0]-pa[0])*u,py=pa[1]+(pb[1]-pa[1])*u,hy=y1+(y2-y1)*u;rectBox([px-.022,py-.022,px+.022,py+.022],hy,hy+.92,'steel');}railBar(pa,pb,y1+.94,y2+.94,.055);railBar(pa,pb,y1+.48,y2+.48,.032);};
   const slopedPrism=(wa,wb,botA,topA,botB,topB,hw,mat)=>{const dx=wb[0]-wa[0],dz=wb[1]-wa[1],L=Math.hypot(dx,dz);if(L<1e-4)return;const nx=-dz/L*hw,nz=dx/L*hw;
