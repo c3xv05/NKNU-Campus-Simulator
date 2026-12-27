@@ -585,8 +585,9 @@ for(const [id,s1] of [['ix:155021906-759519562',13070],['ix:155021908-275625586'
   // 橫山路: the 樹德科大 gate, a T and the 嘉保路 junction are the same three signals on all four routes (user 2026-12-27)
   for(const id of ['highway','highway-north','surface','surface-n10'])for(const [x,z] of [[-3002.6,1872.9],[-3640,2284.4],[-3723,2340]]){
     const R=net.byId[id],js=R.junctions.filter(j=>Math.hypot(R.x[j.i]-x,R.z[j.i]-z)<40);
-    assert(js.length===1&&js[0].signal&&js[0].legsGeo.length===1,id+' one junction at '+x+': '+js.map(j=>j.s));
+    assert(js.length===1&&js[0].signal&&js[0].legsGeo.filter(l=>!l.skip).length===1,id+' one junction at '+x+': '+js.map(j=>j.s));
     const own=net.byId.highway.junctions.find(j=>Math.hypot(net.byId.highway.x[j.i]-x,net.byId.highway.z[j.i]-z)<40);
+    if(x===-3723)assert(!js[0].skipStub&&js[0].divided&&js[0].legsGeo.find(l=>!l.skip).len>=300,id+' 義大路 is a whole road, no short stub');
     assert((js[0].phaseS??js[0].s)===(own.phaseS??own.s),id+' shares the signal clock at '+x);
   }
   // 國道北上 turns the 嘉保路 corner on the road that is drawn there, not across its sidewalk (user 2026-12-27)
