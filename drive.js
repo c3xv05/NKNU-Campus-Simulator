@@ -941,6 +941,12 @@ function nearbyExitRamp(r, s, dir) {
 // Another road whose carriageway holds (x, z) at height y, entered in a direction it allows.
 // off: the car has left its own road; otherwise (a strip running on a route) only the road that
 // draws this stretch. Roads drawn by ours, or drawing ours here, are the same carriageway.
+function wrongWayAhead(R, i, reach = 80) {
+  const ow = R.data.samples.oneway;
+  if (!ow) return false;
+  for (let k = i; k >= 0 && R.s[i] - R.s[k] <= reach; k--) if (ow[k]) return true;
+  return false;
+}
 function findTransfer(x, z, y, off, fi, margin = off ? -0.8 : 1.5, side = 0) {
   const sg = Math.sign(car.v) || 1, fx = -Math.sin(car.heading) * sg, fz = -Math.cos(car.heading) * sg;
   const options = [];
@@ -974,6 +980,9 @@ function findTransfer(x, z, y, off, fi, margin = off ? -0.8 : 1.5, side = 0) {
     }
     const dir = c.f.tx * fx + c.f.tz * fz >= 0 ? 1 : -1;
     if (c.f.opp < 0.5 && dir < 0) continue;
+    // a hidden strip crossing a route's junction box is not handed to a route travelled backwards
+    // into a one-way stretch just ahead (鼎金: 國10 eastbound across 大中一路, user 2026-12-26)
+    if (!off && c.road.full && dir < 0 && wrongWayAhead(c.road, c.f.i)) continue;
     if (!usable(c.road)) { blocked = c; continue; }
     options.push({ ...c, dir });
   }
