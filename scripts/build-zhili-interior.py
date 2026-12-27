@@ -466,7 +466,8 @@ GAP_REPORT = []
 # User 2026-12-23 (3F–8F walls compared with their sheets): drawn wall ends between two doors and the slanted corner at 乙梯
 # that the line reading leaves open (drawing metres, box or polygon).
 _SLANT = [[55.69, 54.22], [55.84, 54.2], [56.75, 55.15], [56.75, 55.3], [56.68, 55.3], [55.69, 54.34]]
-DRAWN_WALLS = {'1': [[6.87, 20.71, 23.74, 20.85], [11.13, 20.1, 11.83, 20.85], [16.13, 20.1, 16.83, 20.85], [21.13, 20.1, 21.83, 20.85], [1.42, 30.18, 1.76, 30.88],   # 演講廳
+DRAWN_WALLS = {'2': [[48.85, 60.6, 49.02, 61.9], [55.69, 30.35, 55.84, 30.72]],   # 205's east wall (an old clearing stroke round the room name cut a hole in it) and the jamb of 211
+               '1': [[6.87, 20.71, 23.74, 20.85], [11.13, 20.1, 11.83, 20.85], [16.13, 20.1, 16.83, 20.85], [21.13, 20.1, 21.83, 20.85], [1.42, 30.18, 1.76, 30.88],   # 演講廳
                      [16.14, 40.28, 16.27, 40.55], [44.5, 10.70, 45.8, 10.83], [44.5, 9.3, 44.63, 9.52], [44.39, 48.42, 44.53, 54.9], [55.7, 40.43, 56.0, 40.57], [60.8, 20.25, 61.3, 20.73],
                      [26.2, 54.9, 26.66, 55.6], [26.2, 57.42, 26.68, 57.8], [21.24, 54.9, 21.71, 55.6],   # columns beside the west entrance and 己梯
                      [8.45, 45.4, 8.65, 47.0], [59.07, 25.84, 59.23, 26.0]],
@@ -516,6 +517,7 @@ DOOR_POSTS = {'1': [[29.79, 15.68, 29.89, 15.80], [40.37, 64.29, 40.45, 64.41], 
 LEAF_BLOBS = {'1': [[16.27, 45.7, 16.5, 46.08], [16.39, 47.55, 16.5, 47.9], [16.39, 48.3, 16.5, 48.6], [23.5, 46.29, 23.8, 46.5],
                     [37.8, 30.47, 38.12, 30.98], [37.8, 39.82, 38.12, 40.32], [23.15, 20.87, 23.36, 21.3], [23.15, 39.7, 23.36, 40.15],   # tier lines of 108 and 演講廳
                     [53.345, 47.05, 53.62, 47.36], [15.7, 40.33, 16.72, 40.62], [42.0, 48.1, 44.35, 48.4]],   # hydrant box, bits at the shop door, a doubled wall behind the lift
+              '2': [[55.86, 30.61, 56.7, 30.9]],
               '3': [[16.68, 54.85, 17.4, 55.14], [16.68, 55.32, 17.19, 55.75], [26.05, 57.83, 26.31, 58.3], [26.5, 57.83, 26.72, 58.3], [26.05, 54.3, 26.31, 54.87], [26.5, 54.3, 26.72, 54.87], [44.52, 54.2, 44.85, 54.87], [55.86, 30.62, 56.6, 30.8], [55.86, 40.6, 56.6, 40.8]],
               '4': [[31.05, 54.3, 31.31, 54.87], [44.52, 54.2, 44.85, 54.87], [55.86, 44.95, 56.7, 45.25]],
               '5': [[x0, 54.3, x1, 54.87] for x0, x1 in ((21.05, 21.31), (26.05, 26.31), (31.05, 31.31), (35.95, 36.26))] + [[x - .3, 57.83, x, 58.7] for x in (26.31, 31.31)] + [[55.86, 45.05, 56.7, 45.25], [55.86, 50.42, 56.7, 50.65], [52.3, 50.0, 52.88, 50.21]],
@@ -1092,6 +1094,7 @@ for k in ALL_FLOORS:
         # room, corridor or stair hall (anything but 車道／停車場) is tile, so the garage paint stops at the wall line.
         non_garage = unary_union([g for sp, g in space_polys if sp['type'] != 'garage' and sp['type'] not in ('plaza', 'unknown')])
         garage_poly = garage_poly.difference(non_garage.buffer(-.04)).buffer(0)
+        garage_poly = garage_poly.difference(box(43.6, 53.1, 44.9, 54.95)).buffer(0)   # the corner of the lift hall beside 甲梯 behind the shafts had garage floor and no ceiling
         for st_ in plans['B'].get('stalls', []):
             P_ = Polygon(st_)
             if not Pk.buffer(-.1).contains(P_.centroid): continue
@@ -1248,6 +1251,7 @@ for k in ALL_FLOORS:
             for t in ts:
                 if runs_ and t - runs_[-1][1] < FINE * 1.1: runs_[-1][1] = t
                 else: runs_.append([t, t])
+            runs_ = [v for v in runs_ if v[0] <= 0 <= v[1] or (v[0] > -.39 and v[1] < .39)]   # cut off by the search window: a partition meeting the door at right angles, not the door's own wall (headers hung 0.3 m inside the room, 2026-12-27)
             if runs_:
                 q_ = min(runs_, key=lambda v: max(v[0], -v[1], 0)); lo.append(q_[0]); hi.append(q_[1])
         if not lo and not dr.get('manual'):   # nothing to frame: drop it only where the user re-drew the walls around it
@@ -1314,6 +1318,10 @@ for k in ALL_FLOORS:
                 sills = [q_ for q_ in sills if not (q_['rect'][0] >= 60.95 and q_['rect'][1] >= by0 - .2 and q_['rect'][3] <= by1 + .2)]
                 heads = [q_ for q_ in heads if not (q_['rect'][0] >= 60.95 and q_['rect'][1] >= by0 - .2 and q_['rect'][3] <= by1 + .2)]
                 sills.append({'rect': [61.10, round(by0, 2), 61.30, round(by1, 2)], 'top': 1.1, 'low': True})
+    # West end of the corridor, 3F-8F: the sheets draw only a low wall between the two columns outside the corridor window, not a full-height one (2026-12-27; its height is an estimate).
+    if k in '345678':
+        _clrw = np.zeros_like(wf); fine_poly(box(16.3, 55.69, 17.14, 57.34), _clrw); wf &= 1 - _clrw
+        sills.append({'rect': [16.45, 55.69, 16.65, 57.36], 'top': 1.1, 'low': True})
     # Clean both elevator banks (user 2026-11-29): 2 elevator shafts + sealed X machine room + water dispenser in low curb facing corridor.
     if k in ALL_FLOORS:
         _clr_el = np.zeros_like(wf)
@@ -1426,6 +1434,7 @@ for k in ALL_FLOORS:
         w_ = [47.92, DING_WINDOW[0], 48.04, DING_WINDOW[1]]
         glass.append({'a': [48.04, DING_WINDOW[1]], 'b': [48.04, DING_WINDOW[0]], 'normal': [1.0, 0.0], 'sill': .9, 'head': 2.4}); sills.append({'rect': w_, 'top': .9}); heads.append({'rect': w_, 'bottom': 2.4})
     if k == '1': _z = np.zeros_like(wf); fine_poly(box(36.5, 53.26, 38.0, 53.75), _z); lint &= 1 - _z   # header of a door that is not drawn, hanging south of 甲梯
+    if k == '8': _z = np.zeros_like(wf); fine_poly(box(36.6, 53.28, 39.4, 53.75), _z); lint &= 1 - _z; wf &= 1 - _z   # the same doors read twice
     if k == '2':   # corridor door onto the plaza walk: one double door in the drawn wall, its leaves folded into the recess (there was a second door and a block)
         core_clear += [[21.64, 55.36, 22.55, 57.65], [21.2, 55.66, 21.7, 57.32]]; core_solid += [[21.50, 57.30, 21.63, 57.70]]; core_clear.append([36.5, 30.0, 38.7, 30.5]); core_solid += [[36.4, 30.26, 36.62, 30.46], [38.58, 30.26, 38.8, 30.46]]   # clean jambs at the opening from the 陽台
         for e_ in exits:
@@ -1511,7 +1520,7 @@ for i, fl in enumerate(floors_out):
     if fl['key'] not in ('B', '1'): slab = slab.difference(DING_RECESS.union(box(48.0, 4.65, 48.1, 10.35)))   # its edge ends inside the wall, else it flickers through the brick; 1F keeps its floor there: it covers the basement
     ceil = slab.buffer(0)
     if fl['key'] == '1': ceil = ceil.difference(DING_RECESS)
-    if fl['key'] != 'B': fl['wallOutline'] = ring_coords(Polygon(fl['outline']).difference(DING_RECESS).buffer(0))
+    if fl['key'] != 'B': fl['wallOutline'] = ring_coords(Polygon(fl['outline']).difference(unary_union([DING_RECESS, box(16.0, 55.2, 17.27, 57.42)] if i >= 3 else [DING_RECESS])).buffer(0))   # 3F-8F: the recess outside the corridor's west window is outdoors
     if fl['key'] == '1':
         ceil = unary_union([ceil, box(*GENG_HOLE)]); slab = slab.difference(ARCADE_STAIR)
     if fl['key'] == '2':
@@ -1542,6 +1551,10 @@ for i, fl in enumerate(floors_out):
     gpoly = fl.pop('garagePoly')
     if gpoly is not None and not gpoly.is_empty:
         ceil = ceil.difference(gpoly)
+        if fl['key'] == 'B':   # the halls' ceilings must end at their doors: 0.3-0.5 m flaps hung out over the driveway (2026-12-27)
+            solid_ = unary_union([box(*r_[:4]) for r_ in fl["walls"] + fl["lintels"]]).buffer(.03, join_style=2)
+            pieces_ = ceil.difference(solid_)
+            ceil = ceil.difference(unary_union([g_.buffer(.04) for g_ in getattr(pieces_, 'geoms', [pieces_]) if g_.area < 1.6 and g_.distance(gpoly) < .08]))
         tp = slab.difference(gpoly).buffer(0); gp2 = slab.intersection(gpoly).buffer(0)
         tri = lambda P: [[world(q) for q in list(t.exterior.coords)[:-1]] for g in ([P] if P.geom_type == 'Polygon' else [x for x in getattr(P, 'geoms', []) if x.geom_type == 'Polygon']) if g.area > .2 for t in constrained_delaunay_triangles(g).geoms if t.area > 1e-6]
         fl['tileTriangles'] = tri(tp); fl['garageTriangles'] = tri(gp2)
