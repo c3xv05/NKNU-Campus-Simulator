@@ -287,7 +287,8 @@ siteDetails=addSiteDetails(THREE,scene,campus,terrain,roadNetwork);cameraObstacl
 await loadingStage('準備路面…',68);
 // Footpaths are not drawn inside buildings with walkable interiors or on the central plaza floors (user 2026-11-19).
 campus.pathCuts=[...['lower','upper','gaussCourt','gaussGarden'].flatMap(k=>(campus.courtyard?.floorRegions?.[k]||[]).map(r=>r[0])),...PLAN_OSMS.map(o=>buildingProfiles[o]?.interiorData?.site?.groundOutline).filter(Boolean),...(buildingProfiles[LIBRARY_OSM]?.interiorData?.site?.cuts||[]),...(buildingProfiles[TECHNOLOGY_OSM]?.interiorData?.site?.cuts||[]),...(buildingProfiles[DORM_OSM]?.interiorData?.site?.cuts||[]),...(campus.zhiliCurbCuts?[campus.zhiliCurbCuts.driveway.ramp,campus.zhiliCurbCuts.driveway.open,campus.zhiliCurbCuts.ada.ring]:[]),...(sidewalkPlan.curbCuts||[]).map(c=>c.ring),...(sidewalkPlan.curbRamps||[]).map(c=>c.ring)];
-campus.skirtCuts=siteDetails.bioSiteFootprints||[];campus.shoulderCuts=[...(siteDetails.shoulderCuts||[]),...(campus.technologyInterior?.site?.cuts||[]).filter(r=>r.some(p=>(roadNetwork.nearest(p[0],p[1],true)?.d??99)<7.5))];   // the S01 shoulder beside the Bio retaining wall is an exact surface, no earth skirt
+const libraryPaving=(campus.libraryInterior?.walks||[]).filter(w=>w.k==='parking-driveway'||w.k==='parking').flatMap(w=>Array.from({length:w.t.length/6},(_,i)=>({k:w.k,ring:[0,2,4].map(j=>[w.t[6*i+j],w.t[6*i+j+1]])})));   // 圖資 lot and drive: no road shoulder and no plants on them
+campus.skirtCuts=siteDetails.bioSiteFootprints||[];campus.shoulderCuts=[...(siteDetails.shoulderCuts||[]),...(campus.technologyInterior?.site?.cuts||[]).filter(r=>r.some(p=>(roadNetwork.nearest(p[0],p[1],true)?.d??99)<7.5)),...libraryPaving.filter(r=>r.k==='parking-driveway').map(r=>r.ring)];   // the S01 shoulder beside the Bio retaining wall is an exact surface, no earth skirt
 const roadRendering=addRoads(THREE,scene,roadNetwork,terrainHeight,campus);
 await loadingStage('整理地表…',76);
 // Hide existing ground only inside the enlarged interior; the height field and exterior terrain stay unchanged.
@@ -333,7 +334,7 @@ scene.add(gateLabel);
 
 const welcomeBoard=await addWelcomeBoard(THREE,scene,walkHeight,campus);cameraObstacles.push(...welcomeBoard.blockers);campus.welcomeBoard={ring:welcomeBoard.ring,name:'校門迎賓看板'};
 await loadingStage('準備植栽…',94);
-campus.plantCuts=[...campus.stadium.site.plantCuts,...(campus.technologyInterior?.site?.plantCuts||[]),...PLAN_OSMS.flatMap(o=>buildingProfiles[o]?.interiorData?.site?.cuts||[]),...(siteDetails.bioSiteFootprints||[]),...(buildingProfiles[DORM_OSM]?.interiorData?.site?.plantCuts||[]),LAKE_GARAGE_CUT];   // no plants or lamps in the Swallow loading yard / ramp, nor on the Bio S01 retaining-wall strips
+campus.plantCuts=[...campus.stadium.site.plantCuts,...libraryPaving.map(r=>r.ring),...(campus.technologyInterior?.site?.plantCuts||[]),...PLAN_OSMS.flatMap(o=>buildingProfiles[o]?.interiorData?.site?.cuts||[]),...(siteDetails.bioSiteFootprints||[]),...(buildingProfiles[DORM_OSM]?.interiorData?.site?.plantCuts||[]),LAKE_GARAGE_CUT];   // no plants or lamps in the Swallow loading yard / ramp, nor on the Bio S01 retaining-wall strips
 const landscapeLayout=createLandscapeLayout(campus,roadNetwork,walkHeight);
 const landscapeGroup=addLandscape(THREE,scene,landscapeLayout,walkHeight);
 const retainingWall=landscapeGroup.getObjectByName('A1-retaining-wall');if(retainingWall)cameraObstacles.push(retainingWall);

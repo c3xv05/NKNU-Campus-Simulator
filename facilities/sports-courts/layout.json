@@ -10,6 +10,7 @@
     -220
   ],
   "basketball": {
+    "platformOffset": 4.0,
     "osm": 444902481,
     "count": 3,
     "length": 28,
@@ -42,6 +43,7 @@
     }
   },
   "tennis": {
+    "platformOffset": 4.5,
     "osms": [
       444902477,
       444902479
@@ -103,6 +105,7 @@
     "reference": "使用者確認兩區外圍為矩形，地坪平整、與道路及人行道無重疊。道路高差用坡面接；籃球左下與右上留出口，東側短梯，其餘東南西為防球鐵網。6階／0.9m及3m網高為模型近似。"
   },
   "volleyball": {
+    "platformOffset": 6.5,
     "osm": 444902476,
     "count": 4,
     "grid": [
