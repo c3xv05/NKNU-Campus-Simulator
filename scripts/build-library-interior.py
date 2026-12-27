@@ -302,9 +302,12 @@ from shapely.ops import nearest_points
 _kerb = lambda d: (lambda q: W((q.x, q.y)))(nearest_points(ROAD_D, Point(d))[0])   # road height where the drive meets it
 _rq = {f'v{i}': _kerb(d) for i, d in enumerate(_nwp)}
 _rh = json.loads(subprocess.run(['node', str(root / 'scripts/library-heights.mjs'), json.dumps({'road': _rq})], capture_output=True, text=True, check=True).stdout)
+# 2026-12-27: S11's junction is back on its real height (facilities/qingxin-road), so the drive now goes DOWN 3.4 m to the lot:
+# one even grade from the kerb to the lot edge, rounded over 12 % of the way at each end (never the steeper S-curve).
 def nw_height(d, road_rel):
-    k = max(0.0, min(1.0, ROAD_D.distance(Point(d)) / 4.0)); k = k * k * (3 - 2 * k)
-    return road_rel + (nw_rel_at(d[1]) - road_rel) * k
+    near, far = ROAD_D.distance(Point(d)), max(0.0, NW_END - d[1]); t = near / (near + far or 1); a = .12
+    t = t * t / (2 * a) if t < a else 1 - a - (1 - t) ** 2 / (2 * a) if t > 1 - a else t - a / 2
+    return road_rel + (nw_rel_end - road_rel) * min(1.0, t / (1 - a))
 _nwyv = [round(nw_height(d, _rh[f'v{i}'] + .04 - BASE), 4) for i, d in enumerate(_nwp)]
 walks.append({'t': _nwt, 'y': round((nw_rel_start + nw_rel_end) / 2, 4), 'yv': _nwyv, 'm': 'road', 'k': 'parking-driveway'})
 
@@ -382,7 +385,7 @@ def lawn_slopes(samples, inner_height, blocked, kerb_query=None, smooth=0, close
 _slope_t, _slope_yv, _slope_polys, _prof = lawn_slopes(
     _samples, lambda i, p, gh: nw_height(p, gh[f'r{i}'] + .04 - BASE),
     lambda i, p, q: ROAD_D.distance(Point(q)) < .3 or ROAD_D.distance(Point(p)) < .4,   # under the lot it is hidden
-    {f'r{i}': _kerb(p) for i, (p, n) in enumerate(_samples)})
+    {f'r{i}': _kerb(p) for i, (p, n) in enumerate(_samples)}, flush=True)
 for (p0, n0, h0, b0), (p1, n1, h1, b1) in zip(_prof, _prof[1:]):
     if math.dist(p0, p1) <= .8:   # a thin trim skirt just under every driveway side edge closes the terrain cut from below
         skirts.append({'a': W(p0), 'b': W(p1), 'y0': -2.8, 'ya': round(h0 - .02, 4), 'yb': round(h1 - .02, 4), 'm': 'trim'})
@@ -450,6 +453,47 @@ for _part in parts(_LOTW):
     _t, _yv, _pl, _ = lawn_slopes(_lsamples, lambda i, p, gh: .012 if PARK.distance(Point(p)) < .01 else 0.0,
                                   lambda i, p, q: _paved.contains(Point(q)) or ROAD_D.distance(Point(q)) < .3, smooth=2, closed=True, flush=True)
     _lt += _t; _lyv += _yv; _lpolys += _pl
+def keep_lower(ta, ya, tb, yb):
+    """In a cutting (both lawns rise from the paving, 2026-12-27) the lower lawn is the ground: cut each lawn away where the
+    other one is lower. Fills (below the lot) keep both, as before."""
+    def sheets(t, y):
+        out = []
+        for i in range(0, len(y), 3):
+            q = [(t[2 * (i + k)], t[2 * (i + k) + 1]) for k in range(3)]; (ax, az), (bx, bz), (cx, cz) = q; h = y[i:i + 3]
+            det = (bx - ax) * (cz - az) - (cx - ax) * (bz - az)
+            if abs(det) < 1e-6: continue
+            gx = ((h[1] - h[0]) * (cz - az) - (h[2] - h[0]) * (bz - az)) / det; gz = ((h[2] - h[0]) * (bx - ax) - (h[1] - h[0]) * (cx - ax)) / det
+            out.append((Polygon(q), gx, gz, h[0] - gx * ax - gz * az))
+        return out
+    A, B = sheets(ta, ya), sheets(tb, yb)
+    paving = unary_union([PARK, E_STAIR_WALK, _APRON_ALL, NW_DRIVE]); paving = unary_union([Polygon([W(q) for q in r.exterior.coords], [[W(q) for q in h.coords] for h in r.interiors]).buffer(0) for r in parts(paving)])
+    def cut(own, other):
+        ot, oy = [], []
+        for g, gx, gz, k in own:
+            c = g.centroid; rest = g if gx * c.x + gz * c.y + k < .012 else g.difference(paving)   # a lawn in a cutting never lies over the paving
+            for o, ox, oz, ok in other:
+                if not o.intersects(g): continue
+                both = o.intersection(g)
+                if both.area < 1e-6: continue
+                # half plane where the other lawn is lower and still above the lot
+                for a, b, c in ((gx - ox, gz - oz, k - ok), (ox, oz, ok - .012)):
+                    l = math.hypot(a, b)
+                    if l < 1e-9:
+                        if c <= 0: both = Polygon()
+                    else:
+                        cx, cz = both.centroid.coords[0] if not both.is_empty else (0, 0); d = (a * cx + b * cz + c) / l
+                        fx, fz = cx - a / l * d, cz - b / l * d; ux, uz = -b / l, a / l; r = 60
+                        both = both.intersection(Polygon([(fx - ux * r, fz - uz * r), (fx + ux * r, fz + uz * r), (fx + ux * r + a / l * r, fz + uz * r + b / l * r), (fx - ux * r + a / l * r, fz - uz * r + b / l * r)]))
+                    if both.is_empty: break
+                if both.area > 1e-6: rest = rest.difference(both)
+            for p in parts(rest):
+                for tr in constrained_delaunay_triangles(p).geoms:
+                    if tr.area > 1e-6:
+                        q = list(tr.exterior.coords)[:3]; ot += [c for v in q for c in v]; oy += [round(gx * x + gz * z + k, 4) for x, z in q]
+        return ot, oy
+    return cut(A, B), cut(B, A)
+(_dt, _dyv), (_lt, _lyv) = keep_lower(_slope_t, _slope_yv, _lt, _lyv)
+next(w for w in walks if w['k'] == 'driveway-slope').update(t=[round(v, 3) for v in _dt], yv=_dyv)
 walks.append({'t': [round(v, 3) for v in _lt], 'y': .012, 'yv': _lyv, 'm': 'lawn', 'k': 'parking-slope'})
 LOT_SLOPES = unary_union(_lpolys).buffer(.02) if _lpolys else Polygon()
 
