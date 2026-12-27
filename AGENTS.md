@@ -168,3 +168,7 @@ User: basketball has THREE full courts (supersedes the four of 2026-11-13), tenn
 ## 清心路 on the real heights (2026-12-27)
 
 User approved the whole of 清心路 on its real heights and cancelled the 4.68 m drop of the junction southwest of the basketball courts; never restore that drop. qingxin-grade.js is ONE additive field used by both terrain.js and roads.js (never only one of them), built by scripts/build-qingxin-grade.py from facilities/qingxin-road/contours.json; S01, S04, S05, S13 and the 燕窩 junction are held. The courts and the long building are raised with it (platformOffset). The library's NW drive now goes down to the lot at one even grade of about 22 %. Read facilities/qingxin-road/README.md for the rebuild order; tests/qingxin-road.mjs guards it.
+
+## Bio A/B drawing reread (2026-12-27)
+
+生科 A / B 館 1F–3F walls, columns, windows, doors, stairs, lifts and toilets are read from their own PDF sheets (scripts/extract-bio-walls.py → walls.json → scripts/build-bio-interiors.py, then build-building-catalog.py); the drawing decides, as for Zhili, Huanyu and Gauss. Outer windows stand back 0.8–0.9 m between the columns: never move them to the outer face. One lift per building serves 1F–3F, never the roof. Rooms stay empty until the user asks; the far 1F outer doors stay closed. Dashed corridor windows read as high windows, window heights and the roof houses are estimates. Read the last section of buildings/bio-a/README.md and buildings/bio-b/README.md; tests/bio-interior.mjs.

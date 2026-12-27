@@ -38,7 +38,7 @@ export function createPlanSurface(campus,terrain,osm){
  const f=frame(data.transform),base=terrain.platformHeight(building),H=data.floorHeight;
  // Walls, window glass/sills and glazed entrances all block; open entrances and doors do not.
  const floors=[...data.floors,...(data.upperFloors||[])].map(fl=>{const blocking=[...fl.walls.filter(w=>w[4]===undefined),...(fl.furnitureBlocks||[]),...(fl.sills||[]).map(s=>s.wc?panelBlock(s):s.rect),...(fl.toilets?.doors||[]).filter(d=>d.locked).map(swingRect),...(fl.blockOnly||[]),...(fl.doorLeaves||[]),...(fl.fireDoors||[]),...(fl.doorPosts||[]),...(fl.swingDoors||[]).filter(d=>d.locked).map(swingRect),...(fl.stairs||[]).filter(st=>st.divider).map(st=>st.divider),...fl.exits.filter(e=>!e.open).flatMap(e=>e.rect)];return{...fl,y:base+fl.level,h:fl.height??H,near:grid(blocking),blocking};});
- const elevators=data.elevators?.length?createElevators(data.elevators,data.floors.map(fl=>fl.label)):null;
+ const elevators=data.elevators?.length?createElevators(data.elevators,data.floors.filter(fl=>!fl.roof).map(fl=>fl.label)):null;
  const stepRects=floors.flatMap(fl=>fl.exits.flatMap(e=>(e.steps||[]).map(t=>t.rect)));
  // Outdoor site pieces outside the outline (Swallow sunken loading yard and ramp, 2026-12): sloped walk triangles
  // [[x,y,h]x3] in the drawing frame with heights above the base, and blocking boxes {r,y:[bottom,top]}.
@@ -252,6 +252,19 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
    sides=paintWalls&&caps.length===1&&!long[caps[0]]?{[caps[0]]:true}:long,n=Object.values(sides).filter(Boolean).length;
   const outerFull=(t,yy,h)=>t>=yy+h-SLAB-.01?yy+h-(paintWalls&&yy<base-1?.02:0):t,outerTop=outerFull(top,y,fh);   // basement walls end just under the 1F tiles (the open forecourt runs over them)
   if(!fin){rectBox(r,y0,n?outerTop:top,n?'outer':'inner');return;}
+  // 2026-12-27 Bio A/B: windows stand back in bays between columns, so one piece often has short outdoor and indoor stretches on the same face.
+  // Every piece is wall paint; each stretch of a face that really looks outdoors gets a thin brick skin, overlapping round convex corners.
+  if(paintWalls&&[BIO_A_OSM,BIO_B_OSM].includes(osm)){const e=.012,sk=.018,inn=r.slice(0,4),covered=p=>wallPieces.some(q=>q!==r&&inRect(p,q)),open=p=>ringDistance(p[0],p[1],ring)>0&&!covered(p);
+   for(const k of Object.keys(all)){const ax=k[0]==='x'?1:0,o1=1-ax,lo=k[1]==='0',f0=lo?r[o1]:r[o1+2],L=r[ax+2]-r[ax],m=Math.max(1,Math.round(L/.025)),deep=Math.min(.05,(r[o1+2]-r[o1])/2);let from=null;
+    const pt=v=>{const p=[0,0];p[ax]=v;p[o1]=f0+(lo?-.03:.03);return p;};
+    const lap=v=>{const p=pt(v);if(covered(p))return .006;p[o1]=f0+(lo?.03:-.03);return covered(p)?.006:ringDistance(p[0],p[1],ring)>0?sk:0;};   // a skin meets the next one, wraps a corner, or stops at a window reveal
+    for(let i=0;i<=m;i++){const show=i<m&&open(pt(r[ax]+(i+.5)*L/m));if(show&&from===null)from=i;
+     if(!show&&from!==null){const b=[0,0,0,0];b[ax]=r[ax]+from*L/m-(from===0?lap(r[ax]-.03):0);b[ax+2]=r[ax]+i*L/m+(i===m?lap(r[ax+2]+.03):0);
+      b[o1]=lo?f0-sk:f0-deep;b[o1+2]=lo?f0+deep:f0+sk;rectBox(b,y0,outerTop,'outer');
+      if(from===0&&i===m)inn[lo?o1:o1+2]+=lo?deep-.01:.01-deep;   // the painted core stays 4 cm behind the brick, else its edge-on ends show through as dotted white lines
+      from=null;}}}
+   rectBox(inn,y0,top,'inner');if(skirt)rectBox([inn[0]-e,inn[1]-e,inn[2]+e,inn[3]+e],y,y+fin.skirtingHeight,'skirting');
+   return;}
   // 2026-12-27: the middle of a face decided for all of it, so a partition running on past a corner of the outline stood outdoors in wall paint and
   // skirting (113-2 south wall). Every stretch of such a face that looks outdoors gets a brick skin in front.
   if(paintWalls&&osm===ZHILI_OSM)for(const k of Object.keys(long)){if(all[k])continue;const ax=k[0]==='x'?1:0,o1=1-ax,lo=k[1]==='0',f0=lo?r[o1]:r[o1+2],L=r[ax+2]-r[ax],m=Math.max(1,Math.round(L/.05));let from=null;
@@ -309,7 +322,7 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   for(const w of fl.walls)wall(w,y,wRing,y,y+(w[4]??fh-SLAB),true,fh);   // a fifth value is a wall that stops lower (under B05's rake)
   // Stairwell lining (user 2026-12-23): a wall stops under the slab, but beside a stair opening there is no slab, so the gap, the brick behind it
   // and the skirting of the floor above showed as a dark line and a red band. Close it with a painted strip on the wall side of the opening.
-  if(paintWalls)for(const st of fl.stairs){if(st.tiers||!st.divider)continue;const h=st.hole;
+  if(paintWalls)for(const st of fl.stairs){if(st.tiers||!(st.divider||st.lining))continue;const h=st.hole;
    for(const side of ['x0','x1','y0','y1']){if(side===st.entrance)continue;const ax=side[0]==='y'?0:1,o=1-ax,lo=side[1]==='0';
     const over=data.floors[data.floors.indexOf(fl)+1]?.walls??[];   // the storey above may stand a few cm off: its skirting is covered on its own face
     for(const [w,y0] of [...fl.walls.map(w=>[w,y+fh-SLAB-.01]),...over.map(w=>[w,y+fh-.01])]){const face=lo?w[o+2]:w[o],edge=lo?h[o]:h[o+2],in_=lo?face-edge:edge-face;if(in_<-.06||in_>.15||(lo?w[o]:-w[o+2])>(lo?edge:-edge)+.02)continue;
@@ -320,7 +333,8 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   for(const d of [...(fl.diagWalls||[]),...(fl.hallDiags||[])])oBox(d.a,d.b,2*d.w,y+(d.bottom??0),y+(d.top??fh-SLAB),d.m||'inner');   // slanted walls, curbs and bay sills/headers: true rotated boxes
   for(const w of fl.sills||[])if(!w.wc)wall(w.rect,y,wRing,w.low?y:y-SLAB,y+w.top,true,fh);   // exterior sills stop at slab bottom (never poke into floor below); low partitions stand on their own floor
   for(const w of fl.heads||[])wall(w.rect,y,wRing,y+w.bottom,y+fh-SLAB,false,fh);
-  for(const w of fl.windows||[]){if(w.inner){innerWindow(w,y);continue;}if(buriedWindow(w,y,fl)){const m=[(w.a[0]+w.b[0])/2,(w.a[1]+w.b[1])/2],sill=(fl.sills||[]).find(q=>m[0]>=q.rect[0]-.05&&m[0]<=q.rect[2]+.05&&m[1]>=q.rect[1]-.05&&m[1]<=q.rect[3]+.05);if(sill){wall(sill.rect,y,wRing,y+sill.top,y+w.head,false,fh);continue;}}pane(w,y,-.12);}
+  for(const w of fl.windows||[]){if(w.inner){innerWindow(w,y);continue;}if(buriedWindow(w,y,fl)){const box=[Math.min(w.a[0],w.b[0])-.12,Math.min(w.a[1],w.b[1])-.12,Math.max(w.a[0],w.b[0])+.12,Math.max(w.a[1],w.b[1])+.12],fill=(fl.sills||[]).filter(q=>!q.low&&q.rect[0]<box[2]&&q.rect[2]>box[0]&&q.rect[1]<box[3]&&q.rect[3]>box[1]&&Math.abs(q.top-w.sill)<.01);   // a jamb may split one opening into several pieces
+   if(fill.length){for(const q of fill)wall(q.rect,y,wRing,y+q.top,y+w.head,false,fh);continue;}}pane(w,y,-.12);}
   for(const l of fl.lintels){const y0=y+2.25+(l[4]||0);rectBox(l,y0,y+fh-SLAB,'inner');
    // the outside face over an entrance door is brick like the wall beside it (2026-12-23)
    if(paintWalls){const x=l[2]-l[0]>l[3]-l[1],o=x?1:0,c=[(l[0]+l[2])/2,(l[1]+l[3])/2];for(const s of[-1,1]){const p=[...c];p[o]=(s<0?l[o]:l[o+2])+s*.15;if(ringDistance(p[0],p[1],wRing)<=0||wallPieces.some(q=>inRect(p,q)))continue;
@@ -352,45 +366,46 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
     rectBox([r[0]+dx*.18,r[3]-.02,r[2]-dx*.18,r[3]+.015],y0+1.14,y0+1.26,'screen');
    }
   };
-  const drawToiletFixture=(r,y0,y1)=>{
+  const drawToiletFixture=(r,y0,y1,flip=false)=>{   // flip: tank, tap and flush pipe on the high-x / high-y side (Bio A/B, 2026-12-27)
+   const put=(q,a,b,m)=>rectBox(flip?[r[0]+r[2]-q[2],r[1]+r[3]-q[3],r[0]+r[2]-q[0],r[1]+r[3]-q[1]]:q,a,b,m);
    const h=y1-y0,dx=r[2]-r[0],dy=r[3]-r[1],cx=(r[0]+r[2])/2,cy=(r[1]+r[3])/2;
    const inset=(ix,iy)=>[r[0]+ix,r[1]+iy,r[2]-ix,r[3]-iy];
    if(h>=.78&&h<=.88){// Sink / vanity counter with recessed basin, faucet and wall mirror.
-    rectBox(r,y0+.76,y0+.85,'white');rectBox(r,y0+.66,y0+.76,'trim');
-    rectBox(inset(Math.min(.12,dx*.18),Math.min(.12,dy*.18)),y0+.83,y0+.86,'dark');
-    rectBox([cx-.06,cy-.06,cx+.06,cy+.06],y0,y0+.66,'steel');
-    if(dx>=dy){rectBox([cx-.03,r[1]+.04,cx+.03,r[1]+.10],y0+.85,y0+1.02,'steel');rectBox([cx-.025,r[1]+.04,cx+.025,r[1]+.18],y0+.98,y0+1.02,'steel');rectBox([r[0]+.04,r[1],r[2]-.04,r[1]+.03],y0+1.08,y0+1.82,'glass');}
-    else{rectBox([r[0]+.04,cy-.03,r[0]+.10,cy+.03],y0+.85,y0+1.02,'steel');rectBox([r[0]+.04,cy-.025,r[0]+.18,cy+.025],y0+.98,y0+1.02,'steel');rectBox([r[0],r[1]+.04,r[0]+.03,r[3]-.04],y0+1.08,y0+1.82,'glass');}
+    put(r,y0+.76,y0+.85,'white');put(r,y0+.66,y0+.76,'trim');
+    put(inset(Math.min(.12,dx*.18),Math.min(.12,dy*.18)),y0+.83,y0+.86,'dark');
+    put([cx-.06,cy-.06,cx+.06,cy+.06],y0,y0+.66,'steel');
+    if(dx>=dy){put([cx-.03,r[1]+.04,cx+.03,r[1]+.10],y0+.85,y0+1.02,'steel');put([cx-.025,r[1]+.04,cx+.025,r[1]+.18],y0+.98,y0+1.02,'steel');put([r[0]+.04,r[1],r[2]-.04,r[1]+.03],y0+1.08,y0+1.82,'glass');}
+    else{put([r[0]+.04,cy-.03,r[0]+.10,cy+.03],y0+.85,y0+1.02,'steel');put([r[0]+.04,cy-.025,r[0]+.18,cy+.025],y0+.98,y0+1.02,'steel');put([r[0],r[1]+.04,r[0]+.03,r[3]-.04],y0+1.08,y0+1.82,'glass');}
    }else if(h>.88){// Wall-mounted urinal with recessed bowl and chrome flush pipe.
-    rectBox(r,y0+.42,y0+.92,'white');rectBox(inset(dx*.14,dy*.14),y0+.36,y0+.44,'white');
-    rectBox(inset(dx*.22,dy*.22),y0+.48,y0+.84,'dark');
-    rectBox([cx-.025,cy-.025,cx+.025,cy+.025],y0+.92,y0+1.16,'steel');rectBox([cx-.045,cy-.045,cx+.045,cy+.045],y0+1.04,y0+1.10,'steel');
+    put(r,y0+.42,y0+.92,'white');put(inset(dx*.14,dy*.14),y0+.36,y0+.44,'white');
+    put(inset(dx*.22,dy*.22),y0+.48,y0+.84,'dark');
+    put([cx-.025,cy-.025,cx+.025,cy+.025],y0+.92,y0+1.16,'steel');put([cx-.045,cy-.045,cx+.045,cy+.045],y0+1.04,y0+1.10,'steel');
    }else if(h<=.35){// Mop sink with inner basin and wall tap.
-    rectBox(r,y0,y0+.30,'white');rectBox(inset(Math.min(.08,dx*.18),Math.min(.08,dy*.18)),y0+.26,y0+.31,'dark');
-    rectBox([cx-.025,cy-.025,cx+.025,cy+.025],y0+.46,y0+.56,'steel');
+    put(r,y0,y0+.30,'white');put(inset(Math.min(.08,dx*.18),Math.min(.08,dy*.18)),y0+.26,y0+.31,'dark');
+    put([cx-.025,cy-.025,cx+.025,cy+.025],y0+.46,y0+.56,'steel');
    }else if(h<=.42&&Math.max(dx,dy)<.85){// Squat toilet (蹲式馬桶): low ceramic pan, recessed dark trough, front hood, rear flush valve/pipe.
-    rectBox(r,y0,y0+.09,'white');
-    rectBox(inset(dx*.08,dy*.08),y0+.09,y0+.13,'white');
-    rectBox(inset(dx*.24,dy*.24),y0+.12,y0+.14,'dark');
+    put(r,y0,y0+.09,'white');
+    put(inset(dx*.08,dy*.08),y0+.09,y0+.13,'white');
+    put(inset(dx*.24,dy*.24),y0+.12,y0+.14,'dark');
     const hood=dx>=dy?[r[0]+dx*.04,r[1]+dy*.18,r[0]+dx*.30,r[3]-dy*.18]:[r[0]+dx*.18,r[1]+dy*.04,r[2]-dx*.18,r[1]+dy*.30];
-    rectBox(hood,y0+.10,y0+.22,'white');
+    put(hood,y0+.10,y0+.22,'white');
     const pipeX=dx>=dy?r[0]+.04:cx,pipeY=dx>=dy?cy:r[1]+.04;
-    rectBox([pipeX-.02,pipeY-.02,pipeX+.02,pipeY+.02],y0+.22,y0+.92,'steel');
-    rectBox([pipeX-.04,pipeY-.04,pipeX+.04,pipeY+.04],y0+.84,y0+.90,'steel');
+    put([pipeX-.02,pipeY-.02,pipeX+.02,pipeY+.02],y0+.22,y0+.92,'steel');
+    put([pipeX-.04,pipeY-.04,pipeX+.04,pipeY+.04],y0+.84,y0+.90,'steel');
    }else{// Western seat toilet (坐式馬桶, innermost/accessible stall): pedestal, bowl, dark inner rim, rear cistern tank, flush button.
     const br=Math.max(dx,dy)>.8?[cx-.26,cy-.26,cx+.26,cy+.26]:r,bdx=br[2]-br[0],bdy=br[3]-br[1];
-    rectBox([br[0]+bdx*.18,br[1]+bdy*.18,br[2]-bdx*.18,br[3]-bdy*.18],y0,y0+.30,'white');
-    rectBox([br[0]+bdx*.06,br[1]+bdy*.06,br[2]-bdx*.06,br[3]-bdy*.06],y0+.28,y0+.41,'white');
-    rectBox([br[0]+bdx*.20,br[1]+bdy*.20,br[2]-bdx*.20,br[3]-bdy*.20],y0+.40,y0+.425,'dark');
+    put([br[0]+bdx*.18,br[1]+bdy*.18,br[2]-bdx*.18,br[3]-bdy*.18],y0,y0+.30,'white');
+    put([br[0]+bdx*.06,br[1]+bdy*.06,br[2]-bdx*.06,br[3]-bdy*.06],y0+.28,y0+.41,'white');
+    put([br[0]+bdx*.20,br[1]+bdy*.20,br[2]-bdx*.20,br[3]-bdy*.20],y0+.40,y0+.425,'dark');
     const tank=bdx>=bdy?[br[0],br[1]+bdy*.08,br[0]+bdx*.34,br[3]-bdy*.08]:[br[0]+bdx*.08,br[1],br[2]-bdx*.08,br[1]+bdy*.34];
-    rectBox(tank,y0+.36,y0+.76,'white');
-    rectBox([(tank[0]+tank[2])/2-.03,(tank[1]+tank[3])/2-.03,(tank[0]+tank[2])/2+.03,(tank[1]+tank[3])/2+.03],y0+.76,y0+.79,'steel');
+    put(tank,y0+.36,y0+.76,'white');
+    put([(tank[0]+tank[2])/2-.03,(tank[1]+tank[3])/2-.03,(tank[0]+tank[2])/2+.03,(tank[1]+tank[3])/2+.03],y0+.76,y0+.79,'steel');
    }
   };
   if(fl.toilets)toilets.addFloor(fl,y);
   const shut=(px,py)=>(fl.closedRooms||[]).some(r=>ringDistance(px,py,r.ring)===0),pieces=(fl.pieces||[]).filter(q=>!shut(...q.at));   // nobody can enter or look into these rooms: draw nothing in them
   if(pieces.length)props.add(buildFurniture(THREE,pieces,f,y,key+'-rooms-'+fl.label));   // detailed room furniture, hidden with the details when far away
-  for(const it of fl.furniture||[]){if(it.wc||shut((it.r[0]+it.r[2])/2,(it.r[1]+it.r[3])/2))continue;if(it.kind==='dispenser')drawDispenser(it.r,y+it.y[0],y+it.y[1],it.face);else if(it.room&&it.room.includes('廁')&&it.m==='white')drawToiletFixture(it.r,y+it.y[0],y+it.y[1]);else rectBox(it.r,y+it.y[0],y+it.y[1],it.m);}
+  for(const it of fl.furniture||[]){if(it.wc||shut((it.r[0]+it.r[2])/2,(it.r[1]+it.r[3])/2))continue;if(it.kind==='dispenser')drawDispenser(it.r,y+it.y[0],y+it.y[1],it.face);else if(it.room&&it.room.includes('廁')&&it.m==='white')drawToiletFixture(it.r,y+it.y[0],y+it.y[1],it.flip);else rectBox(it.r,y+it.y[0],y+it.y[1],it.m);}
   const railBar=(pa,pb,y1,y2,rad=.05)=>{const wa=f.toWorld(pa[0],pa[1]),wb=f.toWorld(pb[0],pb[1]),dx=wb[0]-wa[0],dz=wb[1]-wa[1],dy=y2-y1,L=Math.hypot(dx,dz,dy);if(L<.02)return;const rk=dimWalls?'steelB1':'steel';if(!batches.has(rk))batches.set(rk,[]);const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1,0,0),new THREE.Vector3(dx,dy,dz).normalize());batches.get(rk).push({w:L,h:rad,d:rad,x:(wa[0]+wb[0])/2,y:(y1+y2)/2,z:(wa[1]+wb[1])/2,quaternion:q});};
   const railRun=(pa,pb,y1,y2,nPosts=6)=>{for(let i=0;i<=nPosts;i++){const u=i/nPosts,px=pa[0]+(pb[0]-pa[0])*u,py=pa[1]+(pb[1]-pa[1])*u,hy=y1+(y2-y1)*u;rectBox([px-.022,py-.022,px+.022,py+.022],hy,hy+.92,'steel');}railBar(pa,pb,y1+.94,y2+.94,.055);railBar(pa,pb,y1+.48,y2+.48,.032);};
   const slopedPrism=(wa,wb,botA,topA,botB,topB,hw,mat)=>{const dx=wb[0]-wa[0],dz=wb[1]-wa[1],L=Math.hypot(dx,dz);if(L<1e-4)return;const nx=-dz/L*hw,nz=dx/L*hw;
@@ -542,7 +557,7 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   const m=new THREE.Mesh(g,mats[kind]);m.name=key+'-'+kind+'-'+label;group.add(m);blockers.push(m);}}
  for(const[key,items]of batches){const m=new THREE.InstancedMesh(cube,mats[key],items.length);m.name=data.key?data.key+'-'+key:'zhili-'+key;for(let i=0;i<items.length;i++){const b=items[i];dummy.position.set(b.x,b.y,b.z);if(b.quaternion)dummy.quaternion.copy(b.quaternion);else dummy.rotation.set(0,b.ang??f.angle,0);dummy.scale.set(b.w,b.h,b.d);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix);}m.computeBoundingSphere();m.receiveShadow=(key==='outer'||key==='floor');m.castShadow=key==='outer';group.add(m);if(key!=='glass'&&key!=='innerGlass')blockers.push(m);}
  // Working lifts share their state with the walking surface (closed doors block).
- const lifts=data.elevators?.length?createPlanSurface(campus,terrain,osm).elevators:null,liftView=lifts?addElevators(THREE,{group,props,frame:f,floors:createPlanSurface(campus,terrain,osm).floors,lifts}):null;if(liftView){(campus.liftViews??={})[osm]=liftView;blockers.push(...liftView.blockers);}
+ const lifts=data.elevators?.length?createPlanSurface(campus,terrain,osm).elevators:null,liftView=lifts?addElevators(THREE,{group,props,frame:f,floors:createPlanSurface(campus,terrain,osm).floors.filter(fl=>!fl.roof),lifts}):null;if(liftView){(campus.liftViews??={})[osm]=liftView;blockers.push(...liftView.blockers);}
  toilets?.finish(group.children.filter(o=>o.name.startsWith(key+'-paintWall-')||o.name==='zhili-inner'));
  return{group,detail:props,shell,blockers,groundCuts:data.floors[0].slabTriangles};
 }
