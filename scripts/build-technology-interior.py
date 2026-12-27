@@ -199,7 +199,7 @@ for FL, fl in enumerate(FLOORS):
         if any(math.dist(m, q) < 1.6 for q in CLOSED[fl]):
             L = LineString(d[:2]); prism(L.buffer(.045, cap_style=2), y + .02, y + 2.1, 'wood', False); continue
         cut += list(door(d, y + lift, ref, dds))
-        if lift: prism(LineString(d[:2]).buffer(.07, cap_style=2), y, y + lift, 'inner')
+        if lift: prism(LineString(d[:2]).buffer(.07, cap_style=2), y, y + lift, 'inner'); walk(LineString(d[:2]).buffer(.32, cap_style=2), y + lift, None, 'foyer')      # the raised threshold
     # drawn leaves of the closed doors sit in front of an unbroken wall
     solid = solid.difference(unary_union(cut)) if cut else solid
     ex, inn = solid.intersection(ring), solid.difference(ring).difference(C)
