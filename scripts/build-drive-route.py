@@ -1185,6 +1185,13 @@ def scooter_paths(route_id, out, s, lanes, out_attr, elev, lon0, lat0):
 # each other (user 2026-12-22, 14.1 km: one divided street came out as two streets 16 m apart plus two
 # diagonal ones for its right-turn slip lanes). (x, z) = drive frame; `rel` = bearing from our heading;
 # slips = right-turn lanes as [start, control, end] of a quadratic curve, half = half width.
+# (shared by the two surface routes, which run the same 民族一路 / 和平一路)
+CITY_JUNCTIONS = [{'at': (-9112.7, 14044.7), 'drop': 30.0, 'box': 22.0, 'half': 14.5, 'len': 90, 'rels': [-79.3, 100.7]},
+                  # 21.1 km (surface): the two arms are 24 m out of line
+                  {'at': (-9194.9, 14945.6), 'drop': 30.0, 'box': 29.0, 'half': 0, 'len': 90, 'rels': [],
+                   'extra': [{'from': (-9193.9, 14931.64), 'to': (-9131.06, 14922.09), 'half': 10.5, 'len': 90, 'mouth': 14.0, 'plain': True},
+                             {'from': (-9195.61, 14955.58), 'to': (-9256.31, 14963.28), 'half': 12.5, 'len': 90, 'mouth': 7.0}]},
+                  {'at': (-8853.4, 16850.0), 'drop': 30.0, 'box': 25.0, 'half': [17.5, 12.5], 'len': 90, 'rels': [-65.0, 115.0]}]
 REVIEWED_JUNCTIONS = {
     'surface-n10': [{'at': (-5252.4, 10674.8), 'drop': 60.0, 'box': 15.5, 'half': 14.0, 'len': 90, 'rels': [-91.3, 88.7],
                      'slips': [[[-5216.75, 10637.55], [-5239.67, 10644.79], [-5265.53, 10622.68]],
@@ -1196,9 +1203,12 @@ REVIEWED_JUNCTIONS = {
                     {'at': (-4562.2, 8682.4), 'drop': 125.0, 'box': 21.0, 'half': 17.5, 'len': 125, 'rels': [-90.0, 90.0], 'mouth': [34.0, 0.0],
                      'extra': [{'from': (-4532.66, 8685.07), 'to': (-4491.79, 8663.48), 'half': 15.5, 'len': 125, 'mouth': 22.0}],
                      'slips': [[[-4497.82, 8563.49], [-4500.92, 8605.67], [-4424.8, 8612.32]],
-                               [[-4533.8, 8764.31], [-4516.4, 8716.76], [-4450.66, 8724.44]]]},
-                    {'at': (-9112.7, 14044.7), 'drop': 30.0, 'box': 22.0, 'half': 14.5, 'len': 90, 'rels': [-79.3, 100.7]},
-                    {'at': (-8853.4, 16850.0), 'drop': 30.0, 'box': 25.0, 'half': [17.5, 12.5], 'len': 90, 'rels': [-65.0, 115.0]}],
+                               [[-4533.8, 8764.31], [-4516.4, 8716.76], [-4450.66, 8724.44]]]}, *CITY_JUNCTIONS],
+    # 11.3 km: 德民路 meets 高楠公路 and our route turns left onto it; the other two arms go straight on from ours
+    'surface': [{'at': (-8664.01, 5406.66), 'drop': 30.0, 'box': 19.0, 'paintBefore': 80.0, 'half': 0, 'len': 90, 'rels': [],
+                 'extra': [{'from': (-8664.01, 5406.66), 'to': (-8728.08, 5442.73), 'half': 11.0, 'len': 90, 'mouth': 0.0, 'plain': True},
+                           {'from': (-8666.86, 5407.52), 'to': (-8689.12, 5330.63), 'half': 11.6, 'len': 90, 'mouth': 0.0}]},
+                *CITY_JUNCTIONS],
 }
 
 
@@ -1216,10 +1226,10 @@ def reviewed_junctions(route_id, junctions, out, s, bearing_at):
         for e in J.get('extra', []):   # a street with its own axis (from -> to, away from the junction)
             dx, dz = e['to'][0] - e['from'][0], e['to'][1] - e['from'][1]
             l = math.hypot(dx, dz)
-            spec.append({'x': e['from'][0], 'z': e['from'][1], 'dx': round(dx / l, 5), 'dz': round(dz / l, 5), 'half': e['half'], 'len': e['len'], 'mouth': e['mouth']})
+            spec.append({'x': e['from'][0], 'z': e['from'][1], 'dx': round(dx / l, 5), 'dz': round(dz / l, 5), 'half': e['half'], 'len': e['len'], 'mouth': e['mouth'], **({'plain': True} if e.get('plain') else {})})
             legs.append(round((math.degrees(math.atan2(dx, -dz)) - bearing_at(i) + 180) % 360 - 180, 1))
         junctions.append({'s': round(s[i], 1), 'kind': 'urban', 'legs': legs, 'legSpec': spec, 'size': len(spec) + 2,
-                          'signal': True, 'box': J['box'], 'divided': True, 'slips': [{'pts': q, 'half': 2.75} for q in J.get('slips', [])]})
+                          'signal': True, 'box': J['box'], 'divided': True, 'slips': [{'pts': q, 'half': 2.75} for q in J.get('slips', [])], **({'paintBefore': J['paintBefore']} if J.get('paintBefore') else {})})
     return sorted(junctions, key=lambda j: j['s'])
 
 
