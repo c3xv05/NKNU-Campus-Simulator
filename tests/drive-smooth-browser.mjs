@@ -69,6 +69,8 @@ async function pass(){
   const out=await page.evaluate(async()=>{
     const d=driveDebug,c=d.car,seen=[];d.jumpTo(9000);d.setAutopilot(true,true);d.setMultiplier(1);
     await new Promise(q=>setTimeout(q,3000));
+    // (it may be passing another car just now: start from the middle lane)
+    for(const w=performance.now();c.lane!==1&&performance.now()-w<20000;){for(const t of d.traffic)if(t.dir===1&&Math.abs(t.s-c.s)<260)t.s=c.s-300-Math.random()*200;await new Promise(q=>requestAnimationFrame(q));}
     const slow=d.traffic.find(t=>t.dir===1&&!t.scooter&&t.lane===1)||d.traffic.find(t=>t.dir===1&&!t.scooter);
     slow.lane=1;slow.shift=0;slow.s=c.s+60;slow.want=0.55;slow.v=14;const t0=performance.now();let passed=0;
     while(performance.now()-t0<40000){
