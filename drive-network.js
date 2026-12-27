@@ -1364,7 +1364,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
     for (const Q of mainRoutes) {
       for (const j of Q.junctions) {
         const fj = Q.frame(j.s);
-        if (Math.hypot(fj.x - (-3718.5), fj.z - 2334.0) < 35) j.skipStub = true;
+        if (!j.legSpec && Math.hypot(fj.x - (-3718.5), fj.z - 2334.0) < 35) j.skipStub = true;   // (the reviewed junction there draws 義大路 whole)
         if (Q.id === 'highway-north' && (Math.abs(j.s - 18856 - hwnShift) < 25 || Math.abs(j.s - 18964 - hwnShift) < 25)) j.skipStub = true;
       }
     }
