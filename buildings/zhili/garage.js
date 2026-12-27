@@ -42,14 +42,16 @@ export function addGarageDetails(THREE,parent,{floor,y,height,frame,floorMesh}){
  const box=(r,a,b,hex,k=1)=>{const c=rgb(hex),[x0,z0,x1,z1]=r,L=light((x0+x1)/2,(z0+z1)/2)*k;
   quad(solid,[[x0,z0,a],[x1,z0,a],[x1,z1,a],[x0,z1,a]],L*.62,null,c);quad(solid,[[x0,z0,b],[x1,z0,b],[x1,z1,b],[x0,z1,b]],L*1.05,null,c);
   for(const [p,q,s] of [[[x0,z0],[x1,z0],.84],[[x0,z1],[x1,z1],.84],[[x0,z0],[x0,z1],.74],[[x1,z0],[x1,z1],.74]])quad(solid,[[...p,a],[...q,a],[...q,b],[...p,b]],L*s,null,c);};
+ // B05's top seat rows run out over the car park: beams and pipes stop at that box, its lamps hang below it
+ const underRake=(x,z)=>Boolean(floor.soffit)&&x>floor.soffit[0]-.1&&x<floor.soffit[2]+.1&&z>floor.soffit[1]-.1&&z<floor.soffit[3]+.1;
  // continuous stretches of a line (axis 0 = along x) that stay over the open garage
- const runs=(axis,c,from,to,half,min)=>{const out=[];let s=null;for(let t=from;t<=to+.01;t+=.2){const ok=t<=to&&[-half,half].every(o=>axis?at(c+o,t)&&!inLightWell(c+o,t,.16):at(t,c+o)&&!inLightWell(t,c+o,.16))&&(axis?t:c)<56.8;if(ok&&s===null)s=t;if(!ok&&s!==null){if(t-.2-s>=min)out.push([s-.1,t-.1]);s=null;}}return out;};
- const top=y+height;
+ const runs=(axis,c,from,to,half,min)=>{const out=[];let s=null;for(let t=from;t<=to+.01;t+=.2){const ok=t<=to&&[-half,half].every(o=>axis?at(c+o,t)&&!inLightWell(c+o,t,.16):at(t,c+o)&&!inLightWell(t,c+o,.16))&&(axis?t:c)<56.8&&!(axis?underRake(c,t):underRake(t,c));if(ok&&s===null)s=t;if(!ok&&s!==null){if(t-.2-s>=min)out.push([s-.1,t-.1]);s=null;}}return out;};
+ const top=y+height,soffit=floor.soffit;
  const beamX=[8.6,13.4,23,32.6,42.2,51.8],beamY=[5.6,15.2,24.9,34.4,44.1,53.7];   // midway between the tube rows
  for(const c of beamX)for(const [a,b] of runs(0,c,X0,X0+W,.16,2.4))for(let s=a;s<b-.01;s+=2.4)box([s,c-.17,Math.min(b,s+2.4),c+.17],top-BEAM_DROP,top-.005,'#b4b3ac');
  for(const c of beamY)for(const [a,b] of runs(1,c,Y0,Y0+D,.16,2.4))for(let s=a;s<b-.01;s+=2.4)box([c-.14,s,c+.14,Math.min(b,s+2.4)],top-BEAM_DROP+.09,top-.005,'#b4b3ac');
  for(const e of [[wellX0-.16,wellY0-.16,wellX1+.16,wellY0],[wellX0-.16,wellY1,wellX1+.16,wellY1+.16],[wellX0-.16,wellY0,wellX0,wellY1],[wellX1,wellY0,wellX1+.16,wellY1]])box(e,top-BEAM_DROP+.09,top-.005,'#b4b3ac');   // edge beams of the light well
- for(const p of lamps)box([p[0]-.66,p[1]-.11,p[0]+.66,p[1]+.11],top-.095,top-.071,'#d8d8d2',1);
+ for(const p of lamps){const h=soffit&&underRake(p[0],p[1])?y+soffit[4]:top-.071;box([p[0]-.66,p[1]-.11,p[0]+.66,p[1]+.11],h-.024,h,'#d8d8d2',1);}
  // --- services: red sprinkler main with drops, grey conduits, a galvanised duct and a cable tray
  const pipe=(axis,c,a,b,h,r,hex)=>{const col=rgb(hex),N=8;for(let s=a;s<b-.01;s+=2.4){const e=Math.min(b,s+2.4),L=axis?light(c,(s+e)/2):light((s+e)/2,c);for(let i=0;i<N;i++){const p=i/N*2*Math.PI,q=(i+1)/N*2*Math.PI,P=(t,g)=>axis?[c+r*Math.cos(g),t,h+r*Math.sin(g)]:[t,c+r*Math.cos(g),h+r*Math.sin(g)];quad(solid,[P(s,p),P(e,p),P(e,q),P(s,q)],L*(.86+.3*Math.sin((p+q)/2)),null,col);}}};
  const line=(axis,c,o,r,hex,hangers=true)=>{for(const [a,b] of runs(axis,c,axis?Y0:X0,axis?Y0+D:X0+W,.18,4)){pipe(axis,c,a,b,top-o,r,hex);if(hangers)for(let s=a+.8;s<b;s+=2.8)box(axis?[c-.012,s-.012,c+.012,s+.012]:[s-.012,c-.012,s+.012,c+.012],top-o,top-.01,'#8b8f8e');}};
@@ -64,7 +66,7 @@ export function addGarageDetails(THREE,parent,{floor,y,height,frame,floorMesh}){
  const isColumn=r=>r[2]-r[0]>.28&&r[3]-r[1]>.28&&r[2]-r[0]<1.15&&r[3]-r[1]<1.15;
  const face=(r,horiz,c,sg,column,h0=0)=>{const a=horiz?r[0]:r[1],b=horiz?r[2]:r[3],n=Math.max(1,Math.ceil((b-a)/.4)),P=(t,o)=>horiz?[t,c+sg*o]:[c+sg*o,t];
   for(let i=0;i<n;i++){const s=a+(b-a)*i/n,e=a+(b-a)*(i+1)/n;if(![.1,.5,.9].some(u=>(b-a<.4?[.055,.1,.2,.3]:[.055,.1]).some(o=>at(...P(s+(e-s)*u,o)))))continue;const s2=i?s-.004:s-.020,e2=i<n-1?e+.004:e+.020;
-   for(let k=0;k<levels.length-1;k++){if(levels[k]<h0)continue;const q0=levels[k],q1=levels[k+1];quad(skin,[[...P(s2,.016),y+q0],[...P(e2,.016),y+q0],[...P(e2,.016),y+q1],[...P(s2,.016),y+q1]],1,[[.5,q0/height],[.5,q0/height],[.5,q1/height],[.5,q1/height]]);}
+   for(let k=0;k<levels.length-1;k++){const q0=levels[k],q1=Math.min(levels[k+1],r[4]??height);if(q0<h0||q1<=q0)continue;quad(skin,[[...P(s2,.016),y+q0],[...P(e2,.016),y+q0],[...P(e2,.016),y+q1],[...P(s2,.016),y+q1]],1,[[.5,q0/height],[.5,q0/height],[.5,q1/height],[.5,q1/height]]);}
    if(column){const g0=i?s:s-.024,g1=i<n-1?e:e+.024;quad(guard,[[...P(g0,.024),y+.14],[...P(g1,.024),y+.14],[...P(g1,.024),y+1.16],[...P(g0,.024),y+1.16]],1,[[s2*1.6,0],[e2*1.6,0],[e2*1.6,1.6],[s2*1.6,1.6]]);}
    if(!column&&!h0&&b-a>1.5)faces.push([P((s+e)/2,0),horiz,sg]);}};
  const skinRect=(r,h0=0)=>{const col=!h0&&isColumn(r);face(r,true,r[1],-1,col,h0);face(r,true,r[3],1,col,h0);face(r,false,r[0],-1,col,h0);face(r,false,r[2],1,col,h0);};

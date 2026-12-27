@@ -3,7 +3,9 @@ export function findDestinations(campus,network){
  const buildings=[...campus.places.filter(p=>p.height),...campus.buildings];
  const centre=ring=>({x:ring.reduce((s,p)=>s+p[0],0)/ring.length,z:ring.reduce((s,p)=>s+p[1],0)/ring.length});
  const gate=network.nearest(-279,512,true);
- const result=[{id:'gate',label:'大門',x:gate?gate.segment.a.x+gate.segment.dx*gate.t:-279,z:gate?gate.segment.a.z+gate.segment.dz*gate.t:512,yaw:0}];
+ // Face along the road into the campus (north, -z): facing due north, a car drove straight into the roadside planting.
+ const into=gate&&gate.segment.dz>0?-1:1,gateYaw=gate?Math.atan2(-gate.segment.dx*into,-gate.segment.dz*into):0;
+ const result=[{id:'gate',label:'大門',x:gate?gate.segment.a.x+gate.segment.dx*gate.t:-279,z:gate?gate.segment.a.z+gate.segment.dz*gate.t:512,yaw:gateYaw}];
  for(const [id,name] of [['canteen','歸燕食巢'],['zhili','致理大樓'],['library','圖資大樓'],['technology','科技大樓']]){
   const target=campus.places.find(p=>p.name===name),c=centre(target.ring);let best=null,roadBest=null;
   for(const segment of network.segments){

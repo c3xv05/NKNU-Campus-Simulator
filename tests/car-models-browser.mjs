@@ -26,9 +26,9 @@ async function check(name,url,extra){
   const {createCockpit}=await import('./drive-cockpit.js'),spec=made.find(([id])=>id==='rmp4')[1].spec,ck=createCockpit(THREE,spec,spec.paint),ok=await ck.ready,node=ck.group.getObjectByName('RC_steering_wheel');
   const at=steer=>{ck.update({steer,kmh:50,limit:50,gear:'D',roadName:'',night:false,dt:.05,accel:0,lateral:0,rain:false});return node?.quaternion.toArray();},a=at(0),b=at(.3);let n=0;ck.group.traverse(o=>{if(o.isMesh)n+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;});
   out.cabin={ok,turns:!!a&&a.some((v,i)=>Math.abs(v-b[i])>.05),triangles:n,mirrors:ck.mirrors.length};ck.dispose();
-  // first-person cabins (vehicles/cabin/everyday-cabin.js): one per ordinary car, merged by material, nothing broken
-  out.cabins=Object.fromEntries(ids.filter(id=>!limited.includes(id)).map(id=>{const c=createCockpit(THREE,made.find(m=>m[0]===id)[1].spec,0x3f5c78);let meshes=0,tris=0,bad=0,own=false;c.update({kmh:40,steer:.2,gear:'D',dt:.05,night:true});
-   c.group.traverse(o=>{if(o.name==='everyday-cabin')own=true;if(!o.isMesh)return;meshes++;const p=o.geometry.attributes.position;tris+=(o.geometry.index||p).count/3;for(const v of p.array)if(!Number.isFinite(v))bad++;});c.dispose();return[id,{meshes,tris,bad,own}];}));
+  // first-person cabins (vehicles/cabin/): one per ordinary and per limited car (the RMP4 is above), merged by material, nothing broken
+  out.cabins=Object.fromEntries(ids.filter(id=>id!=='rmp4').map(id=>{const c=createCockpit(THREE,made.find(m=>m[0]===id)[1].spec,0x3f5c78);let meshes=0,tris=0,bad=0,own=false;c.update({kmh:40,steer:.2,gear:'D',dt:.05,night:true});
+   c.group.traverse(o=>{if(o.name===(limited.includes(id)?'limited-cabin':'everyday-cabin'))own=true;if(!o.isMesh)return;meshes++;const p=o.geometry.attributes.position;tris+=(o.geometry.index||p).count/3;for(const v of p.array)if(!Number.isFinite(v))bad++;});c.dispose();return[id,{meshes,tris,bad,own}];}));
   return out;},[models,limited]);
  assert(got.cabin.ok&&got.cabin.turns&&got.cabin.mirrors===3&&got.cabin.triangles<130000,`${name} RMP4 cabin ${JSON.stringify(got.cabin)}`);
  for(const [id,c] of Object.entries(got.cabins))assert(c.own&&!c.bad&&c.meshes<110&&c.tris<90000,`${name} ${id} cabin ${JSON.stringify(c)}`);

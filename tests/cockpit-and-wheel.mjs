@@ -2,6 +2,7 @@
 // shared settings & rotatable steering wheel (drive-controls.js), and campus/highway handling fixes.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { LIMITED_CABINS, limitedRim } from '../vehicles/cabin/limited-cabin.js';
 import { cockpitTrim, driverEyeHeight } from '../drive-cockpit.js';
 import { angleToSteer, loadDriveSettings, saveDriveSettings, mountDriveSettings, mountSteeringWheel } from '../drive-controls.js';
 import { LIMITED_MODELS } from '../vehicles/limited-cars.js';
@@ -126,8 +127,12 @@ const yanchao = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const heping = readFileSync(new URL('../heping.js', import.meta.url), 'utf8');
 const drive = readFileSync(new URL('../drive.js', import.meta.url), 'utf8');
 
-assert.ok(cockpitSrc.includes('isSuperTruck') && cockpitSrc.includes('addTurbineVent'));
+assert.ok(cockpitSrc.includes('buildLimitedCabin') && cockpitSrc.includes('dressLimitedWheel') && cockpitSrc.includes('drawLimitedCluster'));
 assert.ok(cockpitSrc.includes('buildRmp4Instruments') && cockpitSrc.includes('drawRmp4Cluster') && cockpitSrc.includes('drawChrono') && cockpitSrc.includes('quiltedBurgundyTexture'));
+// Every other limited car has a cabin of its own: own builder, own wheel outline, own colours.
+const ownCabins = [SUPER_TRUCK, ...LIMITED_MODELS].filter(m => m.id !== 'rmp4').map(m => { const c = LIMITED_CABINS[m.id]; assert.ok(c, `no cabin for ${m.id}`); return c; });
+assert.equal(new Set(ownCabins.map(c => c.build)).size, ownCabins.length); assert.equal(new Set(ownCabins.map(c => c.theme.upper + c.theme.lower)).size, ownCabins.length);
+for (const c of ownCabins) { const rim = limitedRim(c.rim); assert.equal(rim.length, 48); assert.ok(rim.every(p => p.every(Number.isFinite))); }
 // The RMP4's own cabin: the file is there, the eye agrees with the Blender script, and every page sits in that seat.
 const rmp4 = LIMITED_MODELS.find(m => m.id === 'rmp4'), interior = readFileSync(new URL('../vehicles/limited/blender/rmp4_interior.py', import.meta.url), 'utf8');
 const [ex, ey, ez] = interior.match(/EYE = \(([^)]+)\)/)[1].split(',').map(Number);

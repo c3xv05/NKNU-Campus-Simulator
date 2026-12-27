@@ -36,7 +36,7 @@ export function buildRoomIndex(campus,terrain){
   for(const fl of surface.floors){
    if(!fl.spaces)continue;
    for(const s of fl.spaces){
-    if(!s.anchor||SKIP_TYPES.has(s.type))continue;
+    if(!s.anchor||s.closed||SKIP_TYPES.has(s.type))continue;   // closed: behind a permanently shut door (scripts/close_rooms.py)
     add({osm,building:nameOf(osm),floor:fl.label,num:s.num??null,name:s.name,type:s.type,x:s.anchor[0],z:s.anchor[1],floorY:fl.y,surface});
    }
   }

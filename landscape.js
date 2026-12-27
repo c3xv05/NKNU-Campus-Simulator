@@ -104,6 +104,8 @@ export function createLandscapeLayout(campus,network,height){
  for(let i=weeds.length-1;i>=0;i--)if(coverAt(weeds[i].x,weeds[i].z)!=='weeds'||!eligible(weeds[i].x,weeds[i].z,.5,currentAreas))weeds.splice(i,1);
  for(let i=flowers.length-1;i>=0;i--)if(ringDistance(flowers[i].x,flowers[i].z,bed)>0&&!eligible(flowers[i].x,flowers[i].z,.65,currentAreas))flowers.splice(i,1);
  // Outside the campus boundary (user 2026-12-06): its own random sequence, added after every filter so nothing inside moves.
+ // Trees round the 操場 (scripts/build-stadium.py, orthophoto 2023); outside the seeded sequence.
+ for(const [x,z,size,tint] of campus.stadium?.trees||[])trees.push({x,z,y:height(x,z),size,tint});
  {const F=s32Forest;let s=F.seed;const rnd=()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;},xs=F.ring.map(p=>p[0]),zs=F.ring.map(p=>p[1]);
   for(let z=Math.min(...zs);z<Math.max(...zs);z+=F.spacing)for(let x=Math.min(...xs);x<Math.max(...xs);x+=F.spacing){const px=x+(rnd()-.5)*3,pz=z+(rnd()-.5)*3,size=.85+rnd()*.5,tint=rnd();
    if(ringDistance(px,pz,F.ring)===0&&eligible(px,pz,3,currentAreas)&&!trees.some(t=>Math.hypot(t.x-px,t.z-pz)<F.minimumSpacing))trees.push({x:px,z:pz,y:height(px,pz),size,tint});}}

@@ -370,6 +370,8 @@ THREE_MODULE_PATH=<three@0.160.1/build/three.module.js> NODE_PATH=$(npm root -g)
 
 `scripts/drive_gate_link.py`：四條路線共用一條有分隔島的聯絡道，並產生 `routes/yanchao-gate.json`（`drive-gate.js` 繪製）。重建順序：highway → highway-north → surface → surface-n10，再執行該腳本。樹林、寬度與高度為模型近似。
 
+**面埔前溪的橋**（2026-12-25）：聯絡道在離校門約 300–475 m 處過橋，之後才右轉深中路。同一支腳本的 `bridge()` 把橋面與谷底高度寫入四條路線（重複執行結果不變），`build-drive-route.py` 也會呼叫。溪流線與河岸形狀讀自 NLSC 1/5000 地形圖，存於 `yanchao-gate.json` 的 `stream`，由 `drive-terrain.js` 的 `carve` 挖出；`bank()` 與 `carve` 是同一公式。校門附近的地形列較密，否則窄谷會被跳過。測試：`tests/gate-bridge-browser.mjs`。
+
 ## 高雄市文化中心（2026-12-22）
 
 `routes/culture-center.json`（OSM 與 NLSC 2024 正射影像描圖，通行座標系）由 `drive-culture.js` 繪製，掛在路線地標 `w108131874` 上；`inside` 列出的地標屬於主建築，不另外畫。高度與立面為模型近似。園區缺口是同慶路口的西側支線。
@@ -381,8 +383,30 @@ THREE_MODULE_PATH=<three@0.160.1/build/three.module.js> NODE_PATH=$(npm root -g)
 ### 審閱過的路口與加速車道（2026-12-22）
 
 - `REVIEWED_JUNCTIONS`（`scripts/build-drive-route.py`）：依正射影像排的路口，取代附近 OSRM 給的路口。`divided` 是橫向道路有分隔島，`slips` 是右轉車道（起點、控制點、終點的二次曲線）。
+  - 2026-12-25 加入 11.9、20.6、23.6 km 三處（OSRM 各給成相隔 16–20 m 的兩條路）。`half` 可左右不同；`mouth` 是斑馬線往路口外退的深度；`extra` 是另有軸線的街道（11.9 km 有分隔島的斜路）。右轉道的 OSM 節點原本被畫成方向錯誤的短斜路，已由 `slips` 取代。
+  - 2026-12-26：兩條平面路線共用的路口放在 `CITY_JUNCTIONS`（`surface` 20.2、21.1、23.2 km）；`surface` 11.3 km 是左轉路口。`plain` 是沒有分隔島的街道，`paintBefore` 是路口前維持黃線的長度。
+  - 2026-12-27：橫山路三個路口（樹德科大門口、5.08 km、嘉保路）四條路線共用；國道北上在嘉保路轉角沿 highway 的線走（`twin_corner`）。嘉保路口的義大路是一條 300 m 的分隔道路；`undrawn` 是由別條路線畫的方向。
+  - 路口範圍、路寬、斑馬線位置讀自 NLSC 2024 正射影像；車道數與分隔島寬是模型近似，20.6 km 的輕軌軌道尚未畫。
+- 捷運／輕軌站的地圖點常是地下車站中心，會落在路上；`stationSpot`（`drive-landmarks.js`）把出口移到最近、不壓任何道路的轉角（位置為近似）。
 - `ACCEL_LANES`（`drive-network.js`）：仁武上國10的兩條加速車道。長度以正射影像為準，不要縮回固定 72 m 的漸變。
+- `LANE_MERGES`／`HOST_LANES`／`RAMP_PAIRS`（`drive-network.js`，2026-12-23）：鼎金與燕巢由路線本身的匝道匯入國道處。匝道排在主線外側，車道數與長度讀自正射影像；新增匯入點時在這裡加一筆，不要再讓匝道收尖插進主線。
+- `DECEL_LANES`／`LANE_EXITS`（`drive-network.js`，2026-12-25）：出口。前者是仁武的減速車道（虛線起點、實線起點、槽化線尖端與護欄距離），後者是主線車道直接成為匝道的出口（高雄交流道第 5 線、燕巢第 4 線）；座標都讀自正射影像。`flags.exitIn` 讓自動駕駛提早靠右，`route.laneExits` 決定車在分流點之後屬於哪條路。`closeSeams` 補鼎金兩處路面交接。
+- `TWO_LANE_EXITS`（`drive-network.js`，2026-12-25）：雙線出口（鼎金 國10→國1、國1→中正一路）。右側車道早已屬於出口，第二條在旁邊展開，過實線後兩條成為匝道；座標讀自正射影像。
+- 車流（`drive.js`）：國道內側是超車道，`trafficLane`／`passing` 讓它大多空著；`relane` 處理車道數改變，`oncomingLeaves` 讓對向車在路線換手處接到國道本線，不可直接改 `lane` 造成橫移。測試：`tests/drive-smooth-browser.mjs`。
 
 ### 國10下其他路段（2026-12-22）
 
 `CARRIAGEWAYS` 延伸到 6.66–16.49 km；仁武以外（6.66–11.03、13.08–16.49 km）雙向各三車道、沒有匝道。清單裡的 `None` 表示沿用一般外緣（OSM 位置）；相鄰兩個 `None` 之間逐點沿用，分隔島不夠寬時外緣往外移到放得下三車道。橋面遮住的內側車道是依使用者說明，不是空拍判讀。
+
+## 高雄出口前的破碎路面（2026-12-25）
+
+使用者：「國道往和平快下交流道處道路有一些地方破碎」。國1 往中正一路出口（`TWO_LANE_EXITS` 第二筆）分流前約 80 m，主線右側路肩呈階梯狀、而且一深一淺。
+- **高度鋸齒**：`build-drive-interchanges.py` 的「離路線遠的 strip 不低於地面」量的是到最近一個錨定求解點（`SOLVE_STEP` 8 m）的距離，輸出樣本 4 m 一個，夾在兩個錨點中間的樣本被當成「離路線 4 m」而抬高幾公分，整條沿路線的 strip 每隔一點上下 4 cm。分流處路線的出口車道和主線 strip 疊 0.2 m，誰在上面每 4 m 換一次，看起來就是階梯。改為從錨定段量起（`far` 先減 `SOLVE_STEP`）。
+- **顏色**：OSM 主線 strip 的 `kind` 是 1，用一般道路瀝青；路線用國道瀝青。`drive-world.js` 讓 `strip.kind === 'mainline'` 也用國道瀝青。
+- **資料**：已提交的 `interchanges.json` 不是目前腳本的定點（整份重建會動到 84 條 strip、最多 5.9 m），所以這次在同一份輸入上用舊、新腳本各解一次，只把兩者的高度差套回已提交的資料：28 條 strip、最多 0.16 m，路線不需重建。`tests/drive-route.mjs` 檢查 strip 高度不再鋸齒。
+
+## 大中一路往國10的匝道（2026-12-26）
+
+使用者要求接上鼎金大中一路東向入口匝道（OSM `25303532`，往高雄）。它的起點在 `surface-n10` 模型車道外約 9 m，`drive-network.js` 只接 4.5 m 內的端點，所以 `scripts/build-drive-interchanges.py` 現在對離路線半寬超過 `CONNECT_NEAR`（6 m）的匝道端點一律沿 OSM 街道接 connector（不走名為「迴轉道」的路），這裡得到 `cn-261763594-3670486547`（大中一路，汽車／公車）。整檔重建會漂移，只把這條 strip 拼進 `routes/interchanges.json`。
+
+接上後開得到的 `1323923798`（國10 東向）在大中一路路口被路線遮住卻高出路面 0.5–1.5 m；那段已壓到路面高度、前後 40 m 銜接。真實為高架，鼎金國10主線整體偏低是已知的模型差異。`drive.js` 的 `wrongWayAhead` 不把隱藏 strip 上的車交給前方 80 m 內變成對向單行的路線。

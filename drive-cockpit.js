@@ -1,3 +1,5 @@
+import { LIMITED_CABINS, limitedRim, buildLimitedCabin, dressLimitedWheel } from './vehicles/cabin/limited-cabin.js';
+import { drawLimitedCluster } from './vehicles/cabin/limited-displays.js';
 import { buildEverydayCabin, cabinMaterials, dressWheel } from './vehicles/cabin/everyday-cabin.js';
 // First-person driver cockpit for drive.html (user 2026-12-06; modern / realistic rework 2026-12-12).
 // Attached to the camera when car.view === 'driver' (+x right, -z forward, origin = driver's eye).
@@ -53,6 +55,7 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
   const isSuperTruck = trim === 'super-truck';
   const isRmp4 = trim === 'rmp4';
   const isFlagship = trim === 'modern';
+  const limId = LIMITED_CABINS[spec.id] ? spec.id : isFlagship ? 'bao-jie' : null, lim = limId && LIMITED_CABINS[limId];   // one cabin per limited car
   const eyeY = opts.eyeY ?? driverEyeHeight(spec);
   const isEV = spec.id === 'ev' || isSuperTruck;
   const paintColor = new THREE.Color(colorHex ?? 0x5c6f78);
@@ -101,7 +104,7 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
       g.fillStyle = grd; g.fillRect(x * 8 + 0.5, y * 8 + 0.5, 7, 7);
     }
     const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(isRmp4 ? 26 : 10, isRmp4 ? 26 : 10); t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(isRmp4 || lim ? 26 : 10, isRmp4 || lim ? 26 : 10); t.colorSpace = THREE.SRGBColorSpace;
     owned.push(t);
     return t;
   }
@@ -142,38 +145,28 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     return t;
   }
   // The seven ordinary cars have their own colours and materials (vehicles/cabin/everyday-cabin.js).
-  const everyday = trim === 'standard' || sport ? cabinMaterials(THREE, spec, owned, carbonTexture) : null;
-  const darkCabin = sport || isFlagship || isSuperTruck || isRmp4;
-  const matDash = everyday ? everyday.dash : isSuperTruck ? phong(0xffffff, 2, { map: grainTexture(0x16181c, 16, 128, 12) })
+  const everyday = trim === 'standard' || sport || lim ? cabinMaterials(THREE, spec, owned, carbonTexture, lim?.theme) : null;
+  const matDash = everyday ? everyday.dash
     : isRmp4 ? phong(0xffffff, 10, { map: grainTexture(0x26282e, 14, 128, 14), specular: 0x343740 })
-    : isFlagship ? phong(0xffffff, 14, { map: grainTexture(0x17191e, 14, 128, 12), specular: 0x242830 })
-    : sport ? phong(0xffffff, 3, { map: grainTexture(0x1d1d20, 18, 128, 12) })
     : phong(0xffffff, 8, { map: grainTexture(0x38393b, 12, 128, 10) });
-  const matDashSoft = everyday ? everyday.soft : isSuperTruck ? phong(0xeceef1, 16, { specular: 0x2c2e32 })
+  const matDashSoft = everyday ? everyday.soft
     : isRmp4 ? phong(0xffffff, 12, { map: quiltedBurgundyTexture(), specular: 0x2a1016 })
-    : isFlagship ? phong(0xffffff, 10, { map: grainTexture(0x1e2128, 12, 128, 10) })
-    : sport ? phong(0xffffff, 6, { map: grainTexture(0x26272a, 10, 128, 8) })
     : phong(0xffffff, 6, { map: grainTexture(0x8f877d, 12, 128, 8) });
   const matBurgundySmooth = phong(0xffffff, 12, { map: grainTexture(0x380e16, 12, 128, 10), specular: 0x2c1016 });
   const matTrim = phong(0x9aa4b0, 70, { specular: 0x6a727c });
   const matChampagne = phong(0x8e7c62, 55, { specular: 0xc4b08e });
   const matGunmetal = phong(0x32363d, 60, { specular: 0x68707c });
   const matSatin = everyday ? everyday.satin : phong(0x4a4e53, 40, { specular: 0x333333 });
-  const matLeather = everyday ? everyday.leather : sport ? phong(0xffffff, 3, { map: grainTexture(0x202023, 22, 128, 16) })
+  const matLeather = everyday ? everyday.leather
     : isRmp4 ? phong(0xffffff, 14, { map: grainTexture(0x1e2024, 18, 128, 18), specular: 0x2e3138 })
     : phong(0xffffff, 18, { map: grainTexture(0x1e1f21, 18, 128, 14), specular: 0x262626 });
-  const matHeadliner = everyday ? everyday.headliner : isRmp4 ? phong(0xffffff, 3, { map: grainTexture(0x2d3038, 14, 128, 14) })
-    : darkCabin ? phong(0xffffff, 2, { map: grainTexture(0x222429, 10, 128, 12) }) : phong(0xffffff, 2, { map: grainTexture(0xb9b2a7, 8, 128, 12) });
-  const matPillar = everyday ? everyday.pillar : isRmp4 ? phong(0xffffff, 4, { map: grainTexture(0x2c2f36, 14, 128, 8) })
-    : darkCabin ? phong(0xffffff, 2, { map: grainTexture(0x1e2025, 10, 128, 6) }) : phong(0xffffff, 3, { map: grainTexture(0xa8a196, 8, 128, 6) });
+  const matHeadliner = everyday ? everyday.headliner : isRmp4 ? phong(0xffffff, 3, { map: grainTexture(0x2d3038, 14, 128, 14) }) : phong(0xffffff, 2, { map: grainTexture(0xb9b2a7, 8, 128, 12) });
+  const matPillar = everyday ? everyday.pillar : isRmp4 ? phong(0xffffff, 4, { map: grainTexture(0x2c2f36, 14, 128, 8) }) : phong(0xffffff, 3, { map: grainTexture(0xa8a196, 8, 128, 6) });
   const matBlackGloss = everyday ? everyday.gloss : phong(0x0d0e10, 90, { specular: 0x555555 });
   const matRubber = phong(0x141516, 4);
   const matPaint = phong(paintColor, isScooter ? 24 : 70, { specular: isScooter ? 0x2a2a2a : 0x666666 });
-  const matStitch = everyday ? everyday.stitch : new THREE.MeshBasicMaterial({ color: sport ? 0xc8412f : isRmp4 ? 0x8f2234 : isFlagship ? 0x4db8ff : 0x9c8f80 });
-  const matAmbient = everyday ? everyday.ambient : new THREE.MeshBasicMaterial({ color: isSuperTruck ? 0xff2b38 : isRmp4 ? 0xe8b86a : isFlagship ? 0x29cfff : 0xc9a88c });
-  const matLedCyan = new THREE.MeshBasicMaterial({ color: 0x29cfff });
-  const matLedMid = new THREE.MeshBasicMaterial({ color: 0x7e7cff });
-  const matLedViolet = new THREE.MeshBasicMaterial({ color: 0xd93eff });
+  const matStitch = everyday ? everyday.stitch : new THREE.MeshBasicMaterial({ color: isRmp4 ? 0x8f2234 : 0x9c8f80 });
+  const matAmbient = everyday ? everyday.ambient : new THREE.MeshBasicMaterial({ color: isRmp4 ? 0xe8b86a : 0xc9a88c });
   const matVent = phong(0x17181a, 20);
   const matCarbon = everyday ? everyday.carbon : phong(0xffffff, 80, { map: carbonTexture(), specular: 0x4a4a4a });
   const matRed = everyday ? everyday.accent : phong(0xc23a2c, 30, { specular: 0x442222 });
@@ -185,7 +178,7 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
   const cabinLight = new THREE.PointLight(0xfff1de, 1.0, 2.6);
   cabinLight.position.set(0.15, 0.12, -0.15);
   cabin.add(cabinLight);
-  const ambientGlowLight = (isFlagship || isSuperTruck || isRmp4) ? new THREE.PointLight(isSuperTruck ? 0xff3040 : isRmp4 ? 0xe8b86a : 0x55aaff, 0.4, 2.2) : null;
+  const ambientGlowLight = (lim || isRmp4) ? new THREE.PointLight(lim ? lim.theme.ambient : 0xe8b86a, 0.4, 2.2) : null;
   if (ambientGlowLight) { ambientGlowLight.position.set(0.28, -0.22, -0.54); cabin.add(ambientGlowLight); }
 
   // --- Geometry helpers ----------------------------------------------------------------------
@@ -226,14 +219,14 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
 
   // --- Displays -------------------------------------------------------------------------------
   const clusterSize = isScooter ? [256, 256]
-    : isRmp4 ? [1000, 300]
+    : isRmp4 ? [1000, 300] : lim?.px ? lim.px
     : trim === 'standard' ? [512, 160] : [512, 176];
   const cluster = canvasTexture(...clusterSize);
   const matCluster = new THREE.MeshBasicMaterial({ map: cluster.tex, toneMapped: false });
-  const info = isScooter ? null : canvasTexture(...(isRmp4 ? [800, 320] : trim === 'standard' || sport ? [256, 160] : [384, 224]));
+  const info = isScooter ? null : canvasTexture(...(isRmp4 ? [800, 320] : lim ? lim.ipx : trim === 'standard' || sport ? [256, 160] : [384, 224]));
   const pods = sport ? canvasTexture(384, 128) : null;
   const matPods = pods ? new THREE.MeshBasicMaterial({ map: pods.tex, toneMapped: false }) : null;
-  const chrono = isRmp4 ? canvasTexture(160, 160) : null;
+  const chrono = isRmp4 || limId === 'bao-jie' ? canvasTexture(160, 160) : null;
   const matChrono = chrono ? new THREE.MeshBasicMaterial({ map: chrono.tex, toneMapped: false }) : null;
   const passenger = isRmp4 ? canvasTexture(640, 160) : null;
   const matPassenger = passenger ? new THREE.MeshBasicMaterial({ map: passenger.tex, toneMapped: false }) : null;
@@ -427,28 +420,9 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
       cabin.add(profile([[-1.35, -0.36], [-1.0, -0.34], [-0.78, -0.33], [-0.70, -0.37], [-0.64, -0.52], [-0.66, -0.85], [-1.35, -0.85]], R - L, cx, matDash));
       const face = profile([[-0.705, -0.385], [-0.675, -0.46], [-0.665, -0.52], [-0.64, -0.52], [-0.65, -0.46], [-0.68, -0.38]], R - L - 0.1, cx, matDashSoft, false);
       cabin.add(face);
-    } else if (isSuperTruck) {
-      // Minimalist geometric Super Truck cabin: deep matte-black suede shelf + crisp white lower bar + red seam LED.
-      cabin.add(profile([[-1.24, -0.175], [-0.96, -0.178], [-0.72, -0.190], [-0.58, -0.205], [-0.57, -0.235], [-0.72, -0.245], [-1.24, -0.245]], R - L, cx, matDash));
-      // Pure white angular lower dash bar
-      cabin.add(profile([[-0.575, -0.236], [-0.555, -0.250], [-0.535, -0.340], [-0.56, -0.360], [-0.72, -0.340], [-0.72, -0.245]], R - L, cx, matDashSoft));
-      // Dark under-dash & angular center console
-      cabin.add(profile([[-0.555, -0.355], [-0.53, -0.58], [-0.72, -0.62], [-0.72, -0.34]], R - L, cx, matBlackGloss));
-      cabin.add(profile([[-0.64, -0.40], [-0.44, -0.48], [-0.18, -0.54], [-0.18, -0.80], [-0.64, -0.80]], 0.28, cx, matDash));
-      // Crisp red seam ambient LED strip tucked cleanly between black suede shelf & white bar
-      const redSeam = box(R - L - 0.08, 0.0045, 0.006, matAmbient);
-      redSeam.position.set(cx, -0.236, -0.572); cabin.add(redSeam);
-      // Matching white angular left door trim + red seam LED
-      const doorWhite = profile([[-0.95, -0.245], [-0.55, -0.255], [0.28, -0.275], [0.28, -0.355], [-0.95, -0.345]], 0.09, L - 0.045, matDashSoft);
-      cabin.add(doorWhite);
-      const doorDark = profile([[-0.95, -0.345], [0.28, -0.355], [0.28, -0.75], [-0.95, -0.75]], 0.09, L - 0.045, matBlackGloss);
-      cabin.add(doorDark);
-      const doorLed = box(0.005, 0.0045, 1.15, matAmbient);
-      doorLed.position.set(L + 0.004, -0.252, -0.34); cabin.add(doorLed);
-      // Geometric windshield-base defroster cutouts
-      for (let k = -2; k <= 2; k++) {
-        const slot = box(0.16, 0.004, 0.07, matBlackGloss); slot.position.set(cx + k * 0.21, -0.174, -1.04); cabin.add(slot);
-      }
+    } else if (lim) {
+      const at = buildLimitedCabin({ THREE, parent: cabin, id: limId, m: everyday, eyeY, cx, L, R, slab, beam, tube, box });
+      limitedScreens(at);
     } else if (everyday) {
       buildEverydayCabin({ THREE, parent: cabin, m: everyday, sport, eyeY, cx, L, R, roofY: sport ? 0.242 : 0.275, roofZ: sport ? -0.42 : -0.44, slab, beam, tube, box });
     } else if (isRmp4) {
@@ -457,53 +431,12 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
       // Upper dash: windscreen base slopes down from the driver's lip; soft-touch lower face.
       cabin.add(profile([[-1.08, -0.175], [-0.92, -0.178], [-0.76, -0.192], [-0.64, -0.205], [-0.585, -0.225], [-0.565, -0.27], [-0.555, -0.30], [-0.70, -0.31], [-1.08, -0.31]], R - L, cx, matDash));
       cabin.add(profile([[-0.567, -0.272], [-0.552, -0.302], [-0.535, -0.40], [-0.52, -0.58], [-0.70, -0.62], [-0.72, -0.31]], R - L, cx, matDashSoft));
-      if (isFlagship) {          // Flagship limited supercars: dual-tier ice-blue -> violet-magenta ambient ribbon + glowing turbine vents
-        const ledSegs = [
-          [L + 0.06, L + 0.42, matLedViolet],
-          [L + 0.42, cx + 0.04, matLedCyan],
-          [cx + 0.04, cx + 0.38, matLedMid],
-          [cx + 0.38, R - 0.06, matLedViolet],
-        ];
-        for (const [x0, x1, m] of ledSegs) {
-          const amb = box(x1 - x0, 0.006, 0.006, m);
-          amb.position.set((x0 + x1) / 2, -0.276, -0.562); cabin.add(amb);
-        }
-        const trimLine = box(R - L - 0.14, 0.007, 0.005, matTrim);
-        trimLine.position.set(cx, -0.266, -0.564); cabin.add(trimLine);
-        const stitch = box(R - L - 0.1, 0.0015, 0.002, matStitch);
-        stitch.position.set(cx, -0.226, -0.586); cabin.add(stitch);
-        // 5 glowing metallic turbine air vents (Example 1)
-        const addTurbineVent = (vx, vy, vz, ry, glowMat) => {
-          const vg = new THREE.Group(); vg.position.set(vx, vy, vz); vg.rotation.y = ry;
-          vg.add(new THREE.Mesh(new THREE.TorusGeometry(0.029, 0.0045, 8, 24), matTrim));
-          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.0022, 6, 22), glowMat); ring.position.z = -0.001; vg.add(ring);
-          const back = new THREE.Mesh(new THREE.CircleGeometry(0.023, 18), matBlackGloss); back.position.z = -0.004; vg.add(back);
-          const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.008, 10), matTrim); hub.rotation.x = Math.PI / 2; vg.add(hub);
-          for (let k = 0; k < 4; k++) { const b = box(0.040, 0.0025, 0.004, matTrim); b.rotation.z = (k * Math.PI) / 4; vg.add(b); }
-          cabin.add(vg);
-        };
-        addTurbineVent(L + 0.12, -0.244, -0.570, 0.16, matLedViolet);
-        addTurbineVent(cx - 0.09, -0.246, -0.568, -0.04, matLedCyan);
-        addTurbineVent(cx + 0.00, -0.246, -0.568, -0.06, matLedMid);
-        addTurbineVent(cx + 0.09, -0.246, -0.568, -0.08, matLedViolet);
-        addTurbineVent(R - 0.12, -0.244, -0.570, -0.18, matLedViolet);
-      }
       // Centre console rising into the dash (gear selector stalk lives on the column).
       const console = profile([[-0.66, -0.42], [-0.46, -0.50], [-0.20, -0.56], [-0.20, -0.80], [-0.66, -0.80]], 0.26, cx, matBlackGloss);
       cabin.add(console);
-      if (isFlagship) {
-        for (const [sgn, m] of [[-1, matLedCyan], [1, matLedViolet]]) {
-          const rail = beam([cx + sgn * 0.132, -0.42, -0.64], [cx + sgn * 0.132, -0.555, -0.20], 0.006, 0.006, m);
-          cabin.add(rail);
-        }
-      }
       // Driver door top + window line on the left.
       const door = profile([[-0.95, -0.30], [-0.55, -0.31], [0.30, -0.33], [0.30, -0.75], [-0.95, -0.75]], 0.10, L - 0.05, matDashSoft);
       cabin.add(door);
-      if (isFlagship) {
-        const doorLedTop = box(0.006, 0.006, 1.15, matLedViolet); doorLedTop.position.set(L + 0.004, -0.325, -0.34); cabin.add(doorLedTop);
-        const doorLedLow = box(0.005, 0.005, 0.85, matLedCyan); doorLedLow.position.set(L + 0.004, -0.43, -0.28); cabin.add(doorLedLow);
-      }
       // Glossy black windscreen-base trim and speaker grille.
       const grille = box(0.30, 0.002, 0.07, matSatin); grille.position.set(cx + 0.38, -0.176, -0.95); cabin.add(grille);
       for (let k = 0; k < 9; k++) {   // defroster slots along the windscreen base
@@ -514,37 +447,7 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     if (trim === 'standard') buildStandardInstruments(cx);
     else if (sport) buildSportInstruments(cx);
     else if (isRmp4) buildRmp4Instruments(cx);
-    else if (isSuperTruck) {
-      // Super Truck: single large floating horizontal center touchscreen (no cluster behind wheel)
-      const infoW = 0.42, infoH = 0.235;
-      const infoGroup = new THREE.Group();
-      infoGroup.position.set(cx + 0.02, -0.165, -0.62);
-      infoGroup.rotation.set(-0.08, -0.12, 0, 'YXZ');
-      infoGroup.add(slab(infoW + 0.018, infoH + 0.018, 0.022, 0.008, matBlackGloss, 0.003));
-      const inScreen = new THREE.Mesh(new THREE.PlaneGeometry(infoW, infoH), matInfo); inScreen.position.z = 0.0035; infoGroup.add(inScreen);
-      const inGlass = new THREE.Mesh(new THREE.PlaneGeometry(infoW + 0.014, infoH + 0.014), matGlass); inGlass.position.z = 0.0045; infoGroup.add(inGlass);
-      cabin.add(infoGroup);
-    } else if (isFlagship) {
-      // Flagship Limited Supercars: Seamless Floating Panoramic Curved Dual-Screen (Example 2 hero feature)
-      const dispY = -0.132, dispZ = -0.69, dispH = 0.126, clW = 0.31, infoW = 0.32;
-      const pano = new THREE.Group();
-      pano.position.set(0.155, dispY, dispZ);
-      pano.rotation.set(-0.12, -0.07, 0, 'YXZ');
-      // Continuous gloss-black floating glass housing spanning both displays with zero gap
-      pano.add(slab(clW + infoW + 0.028, dispH + 0.020, 0.024, 0.014, matBlackGloss, 0.004));
-      // Subtle neon top accent line spanning the panoramic glass
-      const topBarL = box(clW + 0.004, 0.0035, 0.004, matLedCyan); topBarL.position.set(-infoW * 0.5, dispH * 0.5 + 0.008, 0.006); pano.add(topBarL);
-      const topBarR = box(infoW + 0.004, 0.0035, 0.004, matLedViolet); topBarR.position.set(clW * 0.5, dispH * 0.5 + 0.008, 0.006); pano.add(topBarR);
-      // Seamless left cluster + right live navigation map panes
-      const clScreen = new THREE.Mesh(new THREE.PlaneGeometry(clW, dispH), matCluster);
-      clScreen.position.set(-infoW * 0.5, 0, 0.0048); pano.add(clScreen);
-      const inScreen = new THREE.Mesh(new THREE.PlaneGeometry(infoW, dispH), matInfo);
-      inScreen.position.set(clW * 0.5, 0, 0.0048); pano.add(inScreen);
-      const fullGlass = new THREE.Mesh(new THREE.PlaneGeometry(clW + infoW + 0.020, dispH + 0.014), matGlass);
-      fullGlass.position.z = 0.0058; pano.add(fullGlass);
-      cabin.add(pano);
-      const mount = box(0.24, 0.048, 0.045, matSatin); mount.position.set(0.16, -0.19, -0.73); cabin.add(mount);
-    } else {
+    else if (!lim) {
       // --- School bus dual screens ----
       const dispY = -0.255, dispZ = -0.76, dispH = 0.12, clW = 0.40;
       const clusterGroup = new THREE.Group();
@@ -567,8 +470,8 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     // --- Steering column + wheel --------------------------------------------------------------
     const wc = isBus ? [0, -0.44, -0.50] : isRmp4 ? [0, -0.304, -0.47] : sport ? [0, -0.345, -0.48] : trim === 'standard' ? [0, -0.362, -0.50] : [0, -0.335, -0.50];
     const tilt = isBus ? -1.0 : isRmp4 ? -0.32 : -0.38;
-    const rimR = isBus ? 0.22 : isRmp4 ? 0.182 : sport ? 0.172 : trim === 'standard' ? 0.186 : 0.183;
-    const rimT = isBus ? 0.019 : isRmp4 ? 0.0155 : sport ? 0.019 : 0.0175;
+    const rimR = isBus ? 0.22 : isRmp4 ? 0.182 : sport ? 0.172 : trim === 'standard' ? 0.186 : lim ? lim.rim.r : 0.183;
+    const rimT = isBus ? 0.019 : isRmp4 ? 0.0155 : sport ? 0.019 : lim ? lim.rim.t : 0.0175;
     const colLen = isBus ? 0.34 : 0.20;
     const colGeo = new THREE.CylinderGeometry(0.035, 0.05, colLen, 16); colGeo.rotateX(Math.PI / 2);
     const column = new THREE.Mesh(colGeo, matDash);
@@ -591,14 +494,11 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     buildWheel(wc, tilt, rimR, rimT);
 
     // --- A-pillars, headliner, sun visors -----------------------------------------------------
-    const roofY = isBus ? 0.42 : sport ? 0.242 : isRmp4 ? 0.135 : isSuperTruck ? 0.30 : 0.275, roofZ = isBus ? -0.75 : sport ? -0.42 : isRmp4 ? -0.53 : -0.44;
+    const roofY = isBus ? 0.42 : sport ? 0.242 : isRmp4 ? 0.135 : lim ? lim.roof[0] : 0.275, roofZ = isBus ? -0.75 : lim ? lim.roof[1] : sport ? -0.42 : isRmp4 ? -0.53 : -0.44;
     const baseY = isBus ? -0.36 : -0.18, baseZ = isBus ? -1.30 : isRmp4 ? -1.30 : isSuperTruck ? -1.22 : -1.06;
     for (const [x0, x1] of [[L + 0.02, L + 0.10], [R - 0.02, R - 0.10]]) {
       const p = everyday ? tube([[x0, baseY, baseZ], [(x0 + x1) / 2 + (x0 - x1) * 0.12, (baseY + roofY) / 2 + 0.022, (baseZ + roofZ) / 2 - 0.012], [x1, roofY, roofZ]], 0.036, matPillar, false, 20) : beam([x0, baseY, baseZ], [x1, roofY, roofZ], isBus ? 0.09 : 0.075, 0.06, matPillar);
       cabin.add(p);
-      if (isSuperTruck) {   // rear door-frame mullion forming the signature triangular quarter window
-        cabin.add(beam([x0, baseY - 0.07, -0.62], [x1, roofY, roofZ], 0.036, 0.04, matBlackGloss));
-      }
       // pillar trim edge facing the glass
       const edge = beam([x0 + (x0 < cx ? 0.035 : -0.035), baseY, baseZ - 0.02], [x1 + (x0 < cx ? 0.035 : -0.035), roofY, roofZ - 0.02], 0.01, 0.03, matRubber);
       cabin.add(edge);
@@ -705,34 +605,18 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     wheelPivot.rotation.x = tilt;
     cabin.add(wheelPivot);
     const wheel = new THREE.Group(); wheelPivot.add(wheel);
-    const rimPts = [];
-    for (let i = 0; i < 48; i++) {
+    const rimPts = lim ? limitedRim(lim.rim) : [];
+    if (!lim) for (let i = 0; i < 48; i++) {
       const a = (i / 48) * Math.PI * 2;
-      let x, y;
-      if (isSuperTruck) {
-        const ca = Math.cos(a), sa = Math.sin(a);
-        x = Math.sign(ca) * Math.pow(Math.abs(ca), 2 / 4.2) * (rimR * 1.06);
-        y = Math.sign(sa) * Math.pow(Math.abs(sa), 2 / 4.2) * (rimR * 0.78);
-      } else {
-        x = Math.cos(a) * rimR; y = Math.sin(a) * rimR;
-        const flatBottom = isFlagship || sport || isRmp4, flatTop = sport;
-        if (flatBottom && y < -rimR * 0.80) { y = -rimR * 0.80 - (y + rimR * 0.80) * 0.12; x *= 1.04; }
-        if (flatTop && y > rimR * 0.88) { y = rimR * 0.88 + (y - rimR * 0.88) * 0.15; x *= 1.03; }
-      }
+      let x = Math.cos(a) * rimR, y = Math.sin(a) * rimR;
+      const flatBottom = sport || isRmp4, flatTop = sport;
+      if (flatBottom && y < -rimR * 0.80) { y = -rimR * 0.80 - (y + rimR * 0.80) * 0.12; x *= 1.04; }
+      if (flatTop && y > rimR * 0.88) { y = rimR * 0.88 + (y - rimR * 0.88) * 0.15; x *= 1.03; }
       rimPts.push([x, y, 0]);
     }
     wheel.add(tube(rimPts, rimT, matLeather, true, 120));
+    if (lim) { dressLimitedWheel({ THREE, wheel, m: everyday, id: limId, rimR, rimT, slab, beam, tube, box, rimPts }); return; }
     if (everyday) { dressWheel({ THREE, wheel, m: everyday, sport, rimR, rimT, slab, beam, tube, box, rimPts }); return; }
-    if (isSuperTruck) {
-      // Minimalist trapezoidal matte-black center hub + silver lower trim + thumb pods
-      const pad = slab(0.13, 0.105, 0.028, 0.016, matDash, 0.005); pad.position.set(0, -0.005, 0.026); wheel.add(pad);
-      const low = slab(0.082, 0.016, 0.018, 0.005, matTrim, 0.003); low.position.set(0, -rimR * 0.62, 0.008); wheel.add(low);
-      for (const sgn of [-1, 1]) {
-        const pod = slab(0.056, 0.044, 0.018, 0.008, matBlackGloss, 0.003);
-        pod.position.set(sgn * 0.115, 0.005, 0.014); pod.rotation.z = sgn * -0.14; wheel.add(pod);
-      }
-      return;
-    }
     for (const sgn of [-1, 1]) {   // thumb rests
       wheel.add(tube([[sgn * rimR * 0.97, 0.05, 0], [sgn * rimR * 1.0, 0, 0.002], [sgn * rimR * 0.97, -0.05, 0]], rimT * 1.18, matLeather, false, 12));
     }
@@ -838,23 +722,6 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
       }
       return;
     }
-    if (isFlagship) {
-      // Flagship supercar: glowing cyan 12-o'clock marker, brushed silver twin horizontal spokes, metallic paddles
-      wheel.add(tube([[-0.012, rimR, 0], [0, rimR + 0.001, 0], [0.012, rimR, 0]], rimT * 1.08, matLedCyan, false, 6));
-      for (const sgn of [-1, 1]) {
-        const spTop = slab(rimR * 0.60, 0.013, 0.014, 0.005, matTrim, 0.002);
-        spTop.position.set(sgn * rimR * 0.54, 0.013, 0.004); wheel.add(spTop);
-        const spBot = slab(rimR * 0.60, 0.013, 0.014, 0.005, matTrim, 0.002);
-        spBot.position.set(sgn * rimR * 0.54, -0.016, 0.004); wheel.add(spBot);
-        const paddle = slab(0.040, 0.072, 0.004, 0.010, matTrim, 0.002);
-        paddle.position.set(sgn * 0.115, 0.025, -0.032); paddle.rotation.z = sgn * -0.32; wheel.add(paddle);
-        wheel.add(beam([sgn * 0.024, -0.048, 0.0], [sgn * 0.042, -rimR * 0.78, -0.004], 0.013, 0.012, matTrim));
-      }
-      const hubGeo = new THREE.CylinderGeometry(0.052, 0.056, 0.030, 26); hubGeo.rotateX(Math.PI / 2);
-      const hub = new THREE.Mesh(hubGeo, matLeather); hub.position.set(0, -0.006, 0.020); wheel.add(hub);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.0032, 8, 28), matTrim); ring.position.set(0, -0.006, 0.036); wheel.add(ring);
-      return;
-    }
     // Bus: satin side spokes with button pads, slim lower double spoke.
     for (const sgn of [-1, 1]) {
       const spoke = slab(rimR * 0.62, isBus ? 0.04 : 0.05, 0.018, 0.012, matDash, 0.004);
@@ -887,6 +754,18 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     }
     cabin.add(face);
     centreScreen(cx - 0.03, 0.17, 0.106);
+  }
+
+  // Limited cars: the live faces for the housings built in limited-cabin.js.
+  function limitedScreens(at) {
+    const pane = (mat, [w, h, x, y, z, rx, ry = 0], lift) => {
+      const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.set(rx, ry, 0, 'YXZ'); cabin.add(g);
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); face.position.z = lift; g.add(face);
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(w, h), matGlass); glass.position.z = lift + 0.0012; g.add(glass);
+    };
+    if (lim.face) pane(matCluster, lim.face, 0.0045);
+    pane(matInfo, [lim.info[0], lim.info[1], ...at.screen], 0.0045);
+    if (at.clock) { const [r, x, y, z, rx, ry] = at.clock, f = new THREE.Mesh(new THREE.CircleGeometry(r, 36), matChrono); f.position.set(x, y, z); f.rotation.set(rx, ry, 0, 'YXZ'); f.translateZ(0.0012); cabin.add(f); }
   }
 
   // Small centre screen set into the dash face (ordinary and sports cars).
@@ -1093,6 +972,7 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     else if (trim === 'standard') drawStandardCluster(s);
     else if (sport) { drawSportCluster(s); drawPods(s); }
     else if (isRmp4) { drawRmp4Cluster(s); drawChrono(s.clock); }
+    else if (lim) { if (lim.face) drawLimitedCluster(limId, cluster.canvas, s, eng, odo, { dial, signBadge }); drawChrono(s.clock); }
     else drawModernCluster(s);
     cluster.tex.needsUpdate = true;
   }
@@ -1507,19 +1387,19 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
     else if (isEV) target = 0;
     else if (gear === 'P' || gear === 'N') { eng.gear = 1; target = 820 + throttle * (isRmp4 ? 2400 : 1800); }
     else {
-      const up = isRmp4 ? (throttle > 0.4 ? 8400 : 4200) : sport ? (throttle > 0.4 ? 7300 : 3800) : (throttle > 0.5 ? 4800 : 2300);
-      const down = isRmp4 ? 2900 : sport ? 2600 : 1250;
+      const up = isRmp4 ? (throttle > 0.4 ? 8400 : 4200) : sport || lim ? (throttle > 0.4 ? 7300 : 3800) : (throttle > 0.5 ? 4800 : 2300);
+      const down = isRmp4 ? 2900 : sport || lim ? 2600 : 1250;
       const ratio = gear === 'R' ? 90 : RATIOS[eng.gear];
       if (gear !== 'R') {
         if (kmh * ratio > up && eng.gear < 6) eng.gear++;
         else if (kmh * RATIOS[eng.gear] < down && eng.gear > 1) eng.gear--;
       }
-      target = Math.max(780 + throttle * 600, kmh * (gear === 'R' ? 90 : RATIOS[eng.gear]) + throttle * (isRmp4 ? 1200 : sport ? 900 : 450));
-      target = Math.min(isRmp4 ? 9150 : sport ? 8600 : 6800, target);
+      target = Math.max(780 + throttle * 600, kmh * (gear === 'R' ? 90 : RATIOS[eng.gear]) + throttle * (isRmp4 ? 1200 : sport || lim ? 900 : 450));
+      target = Math.min(isRmp4 ? 9150 : sport || lim ? 8600 : 6800, target);
     }
-    eng.rpm += (target - eng.rpm) * Math.min(1, dt * (isRmp4 ? 12 : sport ? 10 : 6));
-    eng.waterT += (((sport || isRmp4) ? 92 : 88) + throttle * 4 - eng.waterT) * Math.min(1, dt * 0.05);
-    eng.oilT += (((sport || isRmp4) ? 102 : 94) + throttle * 10 - eng.oilT) * Math.min(1, dt * 0.03);
+    eng.rpm += (target - eng.rpm) * Math.min(1, dt * (isRmp4 ? 12 : sport || lim ? 10 : 6));
+    eng.waterT += (((sport || lim || isRmp4) ? 92 : 88) + throttle * 4 - eng.waterT) * Math.min(1, dt * 0.05);
+    eng.oilT += (((sport || lim || isRmp4) ? 102 : 94) + throttle * 10 - eng.oilT) * Math.min(1, dt * 0.03);
     odo.km += kmh * dt / 3600; odo.trip += kmh * dt / 3600;
   }
   const motion = { pitch: 0, roll: 0, shift: 0, t: 0 };
@@ -1583,7 +1463,7 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
 
     // Night: ambient strip glows, displays dim slightly, cabin light softer.
     cabinLight.intensity = st.night ? 0.6 : 1.0;
-    if (ambientGlowLight) ambientGlowLight.intensity = st.night ? 0.78 : 0.34;
+    if (ambientGlowLight) ambientGlowLight.intensity = (st.night ? 0.78 : 0.34) * (isSuperTruck ? 0.15 : lim ? 0.4 : 1);
     if (isRmp4) {
       // Warm champagne-gold ambient shifts smoothly to crimson red as RPM nears 9000 redline
       const redFrac = Math.max(0, Math.min(1, (eng.rpm - 7200) / 1600));
@@ -1591,12 +1471,12 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
       if (ambientGlowLight) ambientGlowLight.color.copy(matAmbient.color);
     } else if (everyday) {
       everyday.setNight(st.night);
-    } else if (!isSuperTruck && !isFlagship) {
+    } else {
       matAmbient.color.setHex(st.night ? 0xe4b896 : 0x8e7e70);
     }
     const trimTone = st.night ? 0.45 : 1;   // light trim (headliner / pillars / soft-touch) darkens at night
     if (!everyday) { matHeadliner.color.setScalar(trimTone); matPillar.color.setScalar(trimTone); }
-    if (!isSuperTruck && !everyday) matDashSoft.color.setScalar(st.night ? 0.6 : 1);
+    if (!everyday) matDashSoft.color.setScalar(st.night ? 0.6 : 1);
     const dispTone = st.night ? 0.85 : 1;
     matCluster.color.setScalar(dispTone); if (matInfo) matInfo.color.setScalar(dispTone); if (matPods) matPods.color.setScalar(dispTone); if (matChrono) matChrono.color.setScalar(dispTone); if (matPassenger) matPassenger.color.setScalar(dispTone);
 
@@ -1606,7 +1486,7 @@ export function createCockpit(THREE, spec, colorHex = 0x5c6f78, opts = {}) {
       const key = `${Math.round(eng.rpm / 60)}|${eng.gear}|${Math.round(st.accel)}|${Math.round(st.lateral)}|${st.kmh}|${st.limit}|${st.autopilot}|${st.gear}|${st.roadName}|${st.night}|${st.laneKeep}|${st.clock}|${st.next}|${st.remain}|${Math.round(st.power * 20)}`;
       const mapDue = mapAt >= 0.25;
       if (key !== lastKey) { drawCluster(st); drawHud(st); }
-      if (key !== lastKey || mapDue) { drawInfo(st, mapDue || !lastKey); if (isRmp4 && mapDue) drawChrono(st.clock); if (mapDue) mapAt = 0; }
+      if (key !== lastKey || mapDue) { drawInfo(st, mapDue || !lastKey); if (chrono && mapDue) drawChrono(st.clock); if (mapDue) mapAt = 0; }
       lastKey = key;
     }
   }

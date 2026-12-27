@@ -10,7 +10,7 @@ export function createZxCabin(THREE, mesh) {
   return {
     group: new THREE.Group(), own: true, trim: 'zx', mirrors: [],
     update() {}, dispose() { mesh.remove(driver.group); mesh.userData.driver = null; },
-    renderMirrors(renderer, scene, { enabled = true } = {}) { if (enabled) mesh.userData.renderMirror(renderer, scene); },
+    renderMirrors(renderer, scene, { enabled = true } = {}) { mesh.userData.renderMirror(renderer, scene, enabled); },
   };
 }
 

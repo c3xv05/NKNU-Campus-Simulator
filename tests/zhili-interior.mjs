@@ -14,7 +14,7 @@ for(const [i,f] of d.floors.entries()){
  if(f.label==='8F'){assert.deepEqual(f.stairs.map(s=>s.id),['803 講台','803 階梯教室']);continue;}
  const cores=f.stairs.filter(s=>!s.tiers);assert.deepEqual(cores.map(s=>s.id).sort(),['丁梯','丙梯','乙梯','甲梯'].sort(),f.label+' four cores');
  // B1 also carries the 理學院階梯教室 rake (double-height B1+1F auditorium).
- if(f.label==='B1'){const r=f.stairs.find(s=>s.tiers);assert(r&&r.id==='理學院階梯教室'&&r.treads.length===11);assert(Math.abs(Math.max(...r.treads.map(t=>t.height))-d.floorHeight)<1e-3,'rake reaches 1F');}
+ if(f.label==='B1'){const r=f.stairs.find(s=>s.tiers);assert(r&&r.id==='理學院階梯教室'&&new Set(r.treads.map(t=>t.height)).size===25);assert(Math.abs(Math.max(...r.treads.map(t=>t.height))-d.floorHeight*12.5/13)<1e-3,'the last half step is one half riser below 1F');}
  for(const s of cores){const h=s.treads.map(t=>t.height);assert.equal(s.treads.filter(t=>!t.bay).length,23);  // 1F-7F 乙梯: extra half-landing strips run into the glazed bay (bay:true, 2026-11-24)
   if(s.id==='乙梯'&&f.label!=='B1')assert(s.treads.some(t=>t.bay&&t.rect[2]>66.4),'乙梯 landing reaches the bay glass '+f.label);
   assert(Math.abs(Math.max(...h)-d.floorHeight)<1e-3,'flight reaches next floor');
@@ -139,7 +139,7 @@ for(const f of d.floors)for(const q of f.sills)if(q.top<2.0&&q.rect[0]>20&&q.rec
   const rails=fl.furniture.filter(q=>q.wc==='loop').map(mid),seats=fl.furniture.filter(q=>q.wc==='seat').map(mid),bars=fl.furniture.filter(q=>q.wc==='grab').map(mid),near=(p,l,r)=>l.filter(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<r).length;
   for(const q of fl.furniture)if(q.wc==='urinal-a')assert.equal(near(mid(q),rails,.45),2,'handrails on both sides of the accessible urinal '+fl.label);
   for(const s of seats)assert.equal(near(s,bars,.75),2,'handrails on both sides of the seat toilet '+fl.label);
-  const st=.1,q=fl.label==='B1'?[[575,565],[72,175]]:[[560,570]],seen=new Set(q.map(String)),y=fl.level+.08,left=new Set(goal.map((_,i)=>i));
+  const st=.1,q=fl.label==='B1'?[[600,565],[72,175]]/* the 乙梯 hall: B01 beside it is closed (user 2026-12-27) */:[[560,570]],seen=new Set(q.map(String)),y=fl.level+.08,left=new Set(goal.map((_,i)=>i));
   for(let i=0;i<q.length&&left.size;i++){const[a,b]=q[i];for(const k of left)if(Math.hypot(a*st-goal[k][0],b*st-goal[k][1])<.35)left.delete(k);
    for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const c=a+dx,e=b+dy,k=c+','+e;if(seen.has(k))continue;seen.add(k);const[x,z]=W(c*st,e*st),h=surf.supportAt(x,z,y);if(h===null||Math.abs(h-y)>.02||surf.blocked(x,z,.3,h))continue;q.push([c,e]);}}
   assert.equal(left.size,0,fl.label+' toilets reachable, missing '+[...left].map(k=>goal[k]));

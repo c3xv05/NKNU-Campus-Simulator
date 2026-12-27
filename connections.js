@@ -20,7 +20,9 @@ export function addConnections(THREE,group,campus,terrain,network,tileMaterial){
  const teaching=(link.stairs||[]),cutPieces=(ring,cuts)=>cuts.reduce((pieces,cut)=>pieces.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),cut).map(q=>q.map(([x,,z])=>[x,z]))),[ring]);
  // With Gauss's drawing-based interior the former Zhili–Gauss bridge sits inside Gauss: no stand-in foundation.
  for(const [i,piece] of (link.insideGauss?[]:cutPieces(linkRing,teaching.map(s=>stairRing(s)))).entries())prism(piece,bridgeLevel-.25,foundation,brick,i?'zhili-gauss-solid-foundation-'+i:'zhili-gauss-solid-foundation');
- if(campus.teachingAccess){const landing=campus.teachingAccess.lowerLanding,base=Math.min(...landing.map(([x,z])=>terrain.height(x,z)-1));for(const [i,piece]of cutPieces(landing,[linkRing,...teaching.map(s=>stairRing(s))]).entries())blockers.push(prism(piece,bridgeLevel-.25,base,brick,'compact-teaching-landing-foundation-'+i));}
+ if(campus.teachingAccess){const landing=campus.teachingAccess.lowerLanding,base=Math.min(...landing.map(([x,z])=>terrain.height(x,z)-1));for(const [i,piece]of cutPieces(landing,[linkRing,...teaching.map(s=>stairRing(s))]).entries()){// Over Zhili's B1 rooms the base stops inside the slab: it used to run down through B02 / B03 as a brick wall (black at night, user 2026-12-24).
+   const b1=campus.zhiliInterior?.floors.find(q=>q.key==='B')?.outline,T=campus.zhiliInterior?.transform,over=b1&&piece.every(([x,z])=>ringDistance(T.a*(x-T.tx)+T.b*(z-T.tz),-T.b*(x-T.tx)+T.a*(z-T.tz),b1)<.5);
+   blockers.push(prism(piece,bridgeLevel-.12,over?bridgeLevel-.18:base,brick,'compact-teaching-landing-foundation-'+i));}}
  campus.plazaTileMaterial=tileMaterial;// shared with the plan interiors: Gauss's exposed roofs at plaza level are drawn with the plaza tiles (user 2026-11-23)
  const plaza=addTeachingCourtyard(THREE,group,campus,terrain,tileMaterial);blockers.push(...plaza.blockers);
  const corridors=addCampusCorridors(THREE,group,campus,terrain,network,tileMaterial);blockers.push(...corridors.blockers);

@@ -29,4 +29,10 @@ const framed=framedWindows(data);assert(framed.length>150&&framed.every(w=>w.flo
  assert(at(16.6,1,62,'concrete')&&at(19,1,66.4,'concrete')&&at(19,1,58,'concrete')&&at(21.1,1,62,'concrete'),'beams on all four sides');assert(at(19,1,60,'cream')&&!at(19,1,60,'concrete'),'open up to the soffit');
  const tiers=campus.courtyard.planters.filter(p=>p.source==='zhili');assert.equal(tiers.length,3);assert(tiers.every(p=>p.above===undefined)&&tiers[0].top>tiers[1].top&&tiers[1].top>tiers[2].top,'three level tiers');
  for(const r of campus.courtyard.floorRegions.lower)for(const p of r[0].map(D))assert(!(p[0]>16&&p[0]<26.5&&p[1]>63&&p[1]<67),'plaza floor over the steps '+p);}
+// B1 after dark (user 2026-12-24): the lecture hall has its own ceiling, no basement part is lit by daylight only, and the store landing's
+// brick base stops inside the slab instead of standing in B02 / B03.
+{const T=data.transform,D=p=>[T.a*(p[0]-T.tx)+T.b*(p[1]-T.tz),-T.b*(p[0]-T.tx)+T.a*(p[1]-T.tz)],inTri=(p,t)=>{const c=(a,b)=>(b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]),q=[c(t[0],t[1]),c(t[1],t[2]),c(t[2],t[0])];return q.every(v=>v>=0)||q.every(v=>v<=0);},tiles=data.floors[1].ceilingTriangles.map(t=>t.map(D));
+ for(const q of [[8,22],[14,30],[20,39],[3,28],[4,34]])assert(tiles.some(t=>inTri(q,t)),'ceiling over B05 at '+q);
+ const src=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8');assert(/for\(const k of \['frame','steel','trim'\]\)/.test(src('buildings/zhili/interior.js')),'basement frames and rails keep their own light');
+ assert(/over\?bridgeLevel-\.18:base/.test(src('connections.js')),'landing base stops in the slab over B1');}
 console.log(`PASS: Zhili facade (${windows} windows clear, ${framed.length} framed, ${Math.round(tris)} triangles)`);
