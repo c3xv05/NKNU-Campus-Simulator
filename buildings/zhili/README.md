@@ -198,3 +198,7 @@
 ## 2026-12-25：門框與廁所夜間亮度
 
 - 1F 以上的 `frame`、`steel` 與各樓廁所材質入夜時以自身顏色補光（`nightGlow`＋`dayFill`），白天不變；踢腳線維持黑色。測試 `tests/zhili-night.mjs`。
+
+## 2026-12-27：關著門的房間
+
+使用者要求關閉的房間不出現在找教室、窗戶不透明、裡面不畫擺設。名單與作法見 `scripts/close_rooms.py`；重建 interior 時會自動套用。要重新開放某間，先把它從名單移除並還原資料，再移除門扇。`tests/closed-rooms.mjs` 檢查。
