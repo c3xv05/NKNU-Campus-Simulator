@@ -36,7 +36,7 @@ export function buildRoomIndex(campus,terrain){
   for(const fl of surface.floors){
    if(!fl.spaces)continue;
    for(const s of fl.spaces){
-    if(!s.anchor||SKIP_TYPES.has(s.type))continue;
+    if(!s.anchor||s.closed||SKIP_TYPES.has(s.type))continue;   // closed: behind a permanently shut door (scripts/close_rooms.py)
     add({osm,building:nameOf(osm),floor:fl.label,num:s.num??null,name:s.name,type:s.type,x:s.anchor[0],z:s.anchor[1],floorY:fl.y,surface});
    }
   }
@@ -47,7 +47,8 @@ export function buildRoomIndex(campus,terrain){
   const floors=[...library.floors].sort((a,b)=>a.level-b.level);
   for(const l of library.labels||[]){
    const fl=floors.filter(f=>f.level<=l.y-1).pop()??floors[0];
-   add({osm:LIB,building:nameOf(LIB),floor:fl.label,num:l.n,name:l.t?l.n+' '+l.t:l.n,type:'room',x:l.at[0],z:l.at[1],floorY:libSurface.base+fl.level,surface:libSurface});
+   const up=LIB===TECHNOLOGY_OSM?Math.max(0,l.y-fl.level-2.45):0;   // rooms on a raised floor (214 / 323) are entered on it, not under it
+   add({osm:LIB,building:nameOf(LIB),floor:fl.label,num:l.n,name:l.t?l.n+' '+l.t:l.n,type:'room',x:l.at[0],z:l.at[1],floorY:libSurface.base+fl.level+up,surface:libSurface});
   }
  }
  const dorm=campus.dormInterior,dormSurface=createDormSurface(campus,terrain);
@@ -102,9 +103,23 @@ export function prepareIndex(index){
  return index;
 }
 
-// A walkable point near the anchor on the entry's own floor (furniture and walls are avoided).
+// Can somebody standing here walk about, or is it a pocket between a desk and its chair?
+function roomy(s,x0,z0,y0){
+ const st=.25,seen=new Set(['0,0']),queue=[[0,0,y0]];
+ while(queue.length&&seen.size<60){const[i,j,h]=queue.shift();
+  for(const[u,v]of[[1,0],[-1,0],[0,1],[0,-1]]){const k=`${i+u},${j+v}`;if(seen.has(k))continue;const x=x0+(i+u)*st,z=z0+(j+v)*st,g=s.supportAt(x,z,h+.3);
+   if(g===null||h-g>.6||s.blocked(x,z,.3,g,false))continue;seen.add(k);queue.push([i+u,j+v,g]);}}
+ return seen.size>=60;
+}
+// No wall between the room's anchor and the spot, so a better spot is never in the room next door (furniture does not count: prism
+// buildings are looked at above it, the others tell walls and furniture apart).
+function sameRoom(s,entry,x,z,h){
+ const n=Math.max(1,Math.ceil(Math.hypot(x-entry.x,z-entry.z)/.1)),wall=s.wallAt??((X,Z)=>s.blocked(X,Z,.05,h+2.2,false));
+ for(let i=0;i<=n;i++)if(wall(entry.x+(x-entry.x)*i/n,entry.z+(z-entry.z)*i/n,h))return false;return true;
+}
+// A walkable point near the anchor on the entry's own floor (furniture and walls are avoided), rather one with room to walk away from.
 export function roomSpot(entry){
- const s=entry.surface,probe=entry.floorY+.15;
+ const s=entry.surface,probe=entry.floorY+.15;let first=null;
  for(let r=0;r<=4;r+=.35){
   const n=r?Math.max(8,Math.round(r*10)):1;
   for(let i=0;i<n;i++){
@@ -112,10 +127,11 @@ export function roomSpot(entry){
    const h=s.supportAt(x,z,probe);
    if(h===null||Math.abs(h-entry.floorY)>.7)continue;
    if(s.blocked(x,z,.4,h,false)||s.elevators?.carAt(s.frame.toDrawing(x,z))||s.inLift?.(x,z))continue;   // never inside a lift car
-   return{x,y:h,z};
+   if(!first){first={x,y:h,z};if(roomy(s,x,z,h))return first;continue;}
+   if(r<=2.8&&sameRoom(s,entry,x,z,h)&&roomy(s,x,z,h))return{x,y:h,z};
   }
  }
- return null;
+ return first;
 }
 
 export function findRoom(index,id){return index.find(e=>e.id===id)??null;}

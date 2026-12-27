@@ -22,7 +22,8 @@
     "name": "球場長條建築",
     "height": 4.2,
     "floors": 1,
-    "floorHeight": 4.2
+    "floorHeight": 4.2,
+    "platformOffset": 5
   },
   "appearance": {
     "id": "osm-444902480",

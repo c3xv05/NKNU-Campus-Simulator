@@ -3,5 +3,5 @@ const read=p=>JSON.parse(fs.readFileSync(new URL('../'+p,import.meta.url))),c=re
 for(const q of[p.world((lo+hi)/2,left-.5),p.world(hi+.5,(left+right)/2)])assert(Math.abs(ground.floorAt(...q)-(p.floor-.06))<.002,'Expose the full parking-storey wall at its base');
 let seams=0;for(let d=.5;d<9;d+=.5)for(const q of[p.world(hi,right+d),p.world(lo-d,left)]){const lower=ground.floorAt(...q),high=upper.floorAt(...q);if(lower!==null&&high!==null){assert(Math.abs(lower-high)<.003,'Corner must blend back to retained upper soil');seams++;}}assert(seams>3);
 for(const column of p.columns)assert(ringDistance(...column.position,p.entrance.ring)>.65,'Driveway must remain clear of columns');
-assert(!a.surfaces.some(s=>s.id==='basketball-east-ramp'));assert.equal(a.surfaces.find(s=>s.id==='basketball-east-stairs').steps,6);assert.equal(a.surfaces.find(s=>s.id==='basketball-east-ground-stairs').steps,18);
+assert(!a.surfaces.some(s=>s.id==='basketball-east-ramp'));assert.equal(a.surfaces.find(s=>s.id==='basketball-east-stairs').steps,6);assert.equal(a.surfaces.find(s=>s.id==='basketball-east-ground-path').kind,'ramp')/* 2026-12-27: level with the 清心路 sidewalk */;
 console.log('PASS: full storey exposed, corner heights continuous, new driveway clear of columns, direct east stairs',{seams});

@@ -1,7 +1,7 @@
 """Ground round 科技大樓 (user photos 2012/3, 2017/10, 2026/4 + the B1 and 1F sheets), called by scripts/build-technology-interior.py.
 
 Levels relative to 1F: west tiled parking and north yard 0, east terrace -1.2 (eight risers of the drawn stair), brick forecourt about
--2.4, light wells and the yard at the glass stair tower -4.2 (B1). Everything between these areas and the untouched terrain is one
+-1.95, light wells and the yard at the glass stair tower -4.2 (B1). Everything between these areas and the untouched terrain is one
 smooth (harmonic) lawn / forecourt surface that carries the terrain's own heights along its outer edge. Roads are never changed.
 """
 import json, math, subprocess
@@ -15,7 +15,7 @@ import technology_drawing as TD
 import technology_rooms as R
 from technology_rooms import H, P, parts, trect
 
-B1, TERRACE, FORE, RISE = -H, -1.2, -2.4, .15
+B1, TERRACE, FORE, RISE = -H, -1.2, -1.95, .15
 A1, B1P, B0, A0 = (68.0, 52.55), (73.75, 55.9), (63.75, 72.0), (58.6, 68.95)            # covered slope to the lobby: outer end, inner end
 E_ = ((B1P[0] - A1[0]) / math.dist(A1, B1P), (B1P[1] - A1[1]) / math.dist(A1, B1P)); N_ = (E_[1], -E_[0])
 def loc(s, n): return (A1[0] + E_[0] * s + N_[0] * n, A1[1] + E_[1] * s + N_[1] * n)
@@ -46,7 +46,7 @@ def build(c):
     tiles = unary_union([box(4.9, 49.3, 10.45, 61.7), box(10.3, 51.3, 24.6, 61.7), Polygon([(-2.6, 97.9), P(55.95, 86.0), P(55.95, 57.0), (20.2, 73), (19.9, 71.3), (4.9, 71.3), (4.9, 85.2)]), Point(R.RC).buffer(9.9, 32).intersection(box(-9, 50, 5, 85))])
     strip = lambda p: TERRACE * min(1, max(0, (p[1] - 9) / 13))
     top = min(terrain(x, 26.6) for x in (5.2, 7.6, 10.1)); west = lambda p: top * min(1, max(0, (49.3 - p[1]) / 22.0))
-    PLAT = lrect(-.25, 0, 12.2, 1.3).union(lrect(6.6, -2.4, 12.2, .1)); n_steps = 7
+    PLAT = lrect(-.25, 0, 12.2, 1.3).union(lrect(6.6, -2.4, 12.2, .1)); n_steps = 4
     head = terrain(RAMP_X[1], 116.8); run = RAMP_X[1] - RAMP_X[0]
     def drive(p):                                                   # eased at both ends
         t = min(1, max(0, (p[0] - RAMP_X[0]) / run)); e = .07; k = 1 / (1 - e)
@@ -73,7 +73,7 @@ def build(c):
 
     # ---------------------------------------------------------------- the smooth surface in between
     fore_area = Polygon([(60.5, 25.1), (64, 24.2), (70, 21), (76, 17.5), (81, 15.5), (95, 15.5), (95, 71.9), (60.5, 71.9)])
-    window = unary_union([unary_union([core, PAD]).buffer(8.5), fore_area.buffer(.2), box(76, 71, 95, 110)]).intersection(box(-8.4, 2.5, 95, 121.6)).difference(ROAD)
+    window = unary_union([unary_union([core, PAD]).buffer(8.5), fore_area.buffer(.2), box(76, 71, 95, 110), box(60, 2.5, 95, 30)]).intersection(box(-8.4, 2.5, 95, 121.6)).difference(ROAD)
     window = max(parts(window.buffer(-.4).buffer(.4).intersection(window)), key=lambda p: p.area); window = Polygon(window.exterior).simplify(.05); window = max(parts(window.difference(ROAD)), key=lambda p: p.area); window = Polygon(window.exterior)
     bank = unary_union([p for p in parts(window.difference(unary_union([core_solid, PAD]).buffer(.003))) if p.area > .3]).buffer(-.004, join_style=2).buffer(.004, join_style=2)
     bank = unary_union([p for p in parts(bank) if p.area > .3])
@@ -152,21 +152,24 @@ def build(c):
         for k in range(n): q = l.interpolate(l.length * k / n); y = h + (h1 - h) * k / n; rod((q.x, q.y, y), (q.x, q.y, y + .95), .014, 'rail')
         prism(l.buffer(.06, cap_style=2), min(h, h1) - .1, max(h, h1) + 1.2, None)
     open_ = unary_union([R.STAIR_E.buffer(.05), LineString([(RAMP_X[1], RAMP_Y[0] + .3), (RAMP_X[1], RAMP_Y[1] - .3)]).buffer(.2)])
+    mouth = LineString([A1, B1P]).buffer(.3)
     def meet(a, b, hi, lo, guard=True):
         """Tiled wall from the lower level up to the higher one, on the line a-b, with a curb and railing above a real drop."""
         if hi - lo < .04: return
+        if mouth.contains(Point((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)): guard = False      # never a curb or railing across the entrance
         l = LineString([a, b]); drop = hi - lo; prism(l.buffer(.1, cap_style=1, quad_segs=3), lo - .4, hi + (.12 if drop > .55 and guard else -.006), 'outer')
         if drop > .55 and guard: prism(l.buffer(.13, cap_style=1, quad_segs=3), hi + .12, hi + .2, 'trim', False); rail(a, b, hi + .2)
+    fronts = [g for g, _ in fixed_lines[-2:]]
     for a, b in edges:
         mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); L = math.dist(a[:2], b[:2])
         if L < .02 or outer.distance(Point(mid)) < .02: continue
         n = ((b[1] - a[1]) / L, -(b[0] - a[0]) / L); hit = next((z for s in (.07, -.07) for z in [at((mid[0] + n[0] * s, mid[1] + n[1] * s))] if z), None)
         if hit is None or open_.contains(Point(mid)): continue
         h = max(a[2], b[2]); lo_h = min(a[2], b[2]); lv = hit[1]
-        if hit[0] == 'step': meet(a[:2], b[:2], max(h, lv) + .35, min(lo_h, lv), False) if abs(h - lv) > .06 else None
+        if hit[0] == 'step' and any(f.distance(Point(mid)) < .05 for f in fronts): meet(a[:2], b[:2], max(h, lv), lo_h, False)      # foot of a flight: a plain riser, nothing in the way
+        elif hit[0] == 'step': meet(a[:2], b[:2], max(h, lv) + .35, min(lo_h, lv), False) if abs(h - lv) > .06 else None
         elif h > lv: meet(a[:2], b[:2], h, lv)
         else: meet(a[:2], b[:2], lv, lo_h)
-    done = []
     for i, (na, ga, pa, la) in enumerate(prepped):
         for nb, gb, pb, lb in prepped[i + 1:]:
             if na == nb == 'step' or ga.distance(gb) > .02: continue
@@ -192,6 +195,7 @@ def build(c):
     for k in range(20):
         t0, t1 = k / 20, (k + 1) / 20; p = [(*f(t0, A0, A1), TERRACE * t0), (*f(t1, A0, A1), TERRACE * t1), (*f(t1, B0, B1P), TERRACE * t1), (*f(t0, B0, B1P), TERRACE * t0)]; q += [[p[0], p[1], p[2]], [p[0], p[2], p[3]]]
         for u, v in ((p[0], p[1]), (p[3], p[2])): lo = min(u[2], v[2]); hi = max(u[2], v[2]); l = LineString([u[:2], v[:2]]); prism(l.buffer(.09, cap_style=2), lo - .45, hi + .3, 'outer'); rail(u[:2], v[:2], u[2] + .3, v[2] + .3)
+    lip = (.12 / math.dist(A0, A1)); u, v = f(-lip, A0, A1), f(-lip, B0, B1P); q += [[(*u, 0.), (*A0, 0.), (*B0, 0.)], [(*u, 0.), (*B0, 0.), (*v, 0.)]]      # laps over the lobby floor: no slit at the doors
     slope(q, 'paving', 'site', .3)
     cut = unary_union([window, core_solid, PAD]); cut = Polygon(max(parts(cut.buffer(.01).buffer(-.01)), key=lambda p: p.area).exterior)
     # hidden strip below the outer rim: no gap of sky between lawn and terrain at a flat angle
