@@ -263,13 +263,13 @@ export function createRoute(data, { terrain = null, network = false } = {}) {
       const e = lateral(j.i, g.x + g.dx * t0, g.z + g.dz * t0), side = e.u > 0 ? 1 : -1;
       const sn = Math.max(0.42, Math.abs(g.dx * -tz[e.i] + g.dz * tx[e.i])), cn = g.dx * tx[e.i] + g.dz * tz[e.i];
       if (!g.start) boxHalf = Math.max(boxHalf, Math.abs(s[e.i] - raw.s) + g.half / sn + 0.5);
-      j.legsGeo.push({ corner: g.corner, rel: raw.legs[raw.legSpec.indexOf(g)], side, dx: g.dx, dz: g.dz, x0: g.x, z0: g.z, t0, sn, cn, len: g.len, crossHalf: g.half, mouth: g.mouth || 0, plain: !!g.plain, oneway: g.oneway || 0 });
+      j.legsGeo.push({ corner: g.corner, rel: raw.legs[raw.legSpec.indexOf(g)], side, dx: g.dx, dz: g.dz, x0: g.x, z0: g.z, t0, sn, cn, len: g.len, crossHalf: g.half, mouth: g.mouth || 0, plain: !!g.plain, skip: !!g.undrawn, oneway: g.oneway || 0 });
       for (let k = Math.max(0, j.i - 40); k <= Math.min(n - 1, j.i + 40); k++) for (const sd of [1, -1]) {
         const u = sd > 0 ? cs.outer[k] + 1.75 : cs.left[k] - 1.75, px = x[k] - tz[k] * u, pz = z[k] + tx[k] * u;
         const al = (px - g.x) * g.dx + (pz - g.z) * g.dz, la = Math.abs((px - g.x) * -g.dz + (pz - g.z) * g.dx);
         if (al > 0 && al < g.len && la < g.half + (g.corner ?? CROSS_WALK)) (sd > 0 ? fl.noWalkR : fl.noWalkL)[k] = 1;
       }
-      if (raw.skipStub) continue;
+      if (raw.skipStub || g.undrawn) continue;
       for (let t = t0; t < t0 + g.len + 2; t += 6) addPoint(g.x + g.dx * t, g.z + g.dz * t, g.half + CROSS_WALK + 1);
     }
     // right-turn slip lanes past the corner islands (raw.slips): our sidewalk opens where they leave

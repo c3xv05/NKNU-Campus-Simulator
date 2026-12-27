@@ -1220,7 +1220,8 @@ CITY_JUNCTIONS = [{'at': (-9112.7, 14044.7), 'drop': 30.0, 'box': 22.0, 'half': 
                              {'from': (-9195.61, 14955.58), 'to': (-9256.31, 14963.28), 'half': 12.5, 'len': 90, 'mouth': 7.0}]},
                   {'at': (-8853.4, 16850.0), 'drop': 30.0, 'box': 25.0, 'half': [17.5, 12.5], 'len': 90, 'rels': [-65.0, 115.0]}]
 # Shared by all four routes (user 2026-12-27): 橫山路 at the 樹德科大 gate (4.3 km), a T (5.08 km) and where 嘉保路 leaves it
-# (5.18 km). The arm there is the road of the other routes, which draw it; 義大路 stays undrawn (user 2026-12-21).
+# (5.18 km). The arm there is the road of the other routes, which draw it (`undrawn`); 義大路 is one straight divided
+# road, 300 m of it (user 2026-12-27; never the short stubs removed on 2026-12-21).
 SHUDE_GATE = {'at': (-3002.62, 1872.93), 'drop': 30.0, 'box': 23.0, 'half': 0, 'len': 60, 'rels': [],
               'extra': [{'from': (-3000.95, 1871.84), 'to': (-2973.55, 1913.67), 'half': 12.0, 'len': 60, 'mouth': 5.0}]}
 # the signalled T just before it (5.08 km)
@@ -1228,7 +1229,8 @@ HENGSHAN_T = {'at': (-3640.0, 2284.4), 'drop': 12.0, 'box': 16.5, 'half': 0, 'le
               'extra': [{'from': (-3637.47, 2282.79), 'to': (-3610.22, 2324.69), 'half': 7.0, 'len': 64, 'mouth': 0.0, 'plain': True}]}
 def jiabao_junction(dx, dz):
     return {'at': (-3723.0, 2340.0), 'drop': 30.0, 'box': 22.0, 'half': 0, 'len': 60, 'rels': [],
-            'extra': [{'from': (-3723.0, 2338.0), 'to': (-3723.0 + dx * 50, 2338.0 + dz * 50), 'half': 9.0, 'len': 60, 'mouth': 0.0, 'plain': True}]}
+            'extra': [{'from': (-3723.0, 2338.0), 'to': (-3723.0 + dx * 50, 2338.0 + dz * 50), 'half': 9.0, 'len': 60, 'mouth': 0.0, 'plain': True, 'undrawn': True},
+                      {'from': (-3727.85, 2337.68), 'to': (-3821.85, 1940.66), 'half': 10.0, 'len': 300, 'mouth': 0.0}]}
 HENGSHAN_ON, JIABAO = (-0.835, 0.55), (0.234, 0.972)
 REVIEWED_JUNCTIONS = {
     'highway': [SHUDE_GATE, HENGSHAN_T, jiabao_junction(*HENGSHAN_ON)],
@@ -1266,7 +1268,7 @@ def reviewed_junctions(route_id, junctions, out, s, bearing_at):
         for e in J.get('extra', []):   # a street with its own axis (from -> to, away from the junction)
             dx, dz = e['to'][0] - e['from'][0], e['to'][1] - e['from'][1]
             l = math.hypot(dx, dz)
-            spec.append({'x': e['from'][0], 'z': e['from'][1], 'dx': round(dx / l, 5), 'dz': round(dz / l, 5), 'half': e['half'], 'len': e['len'], 'mouth': e['mouth'], **({'plain': True} if e.get('plain') else {})})
+            spec.append({'x': e['from'][0], 'z': e['from'][1], 'dx': round(dx / l, 5), 'dz': round(dz / l, 5), 'half': e['half'], 'len': e['len'], 'mouth': e['mouth'], **{k: True for k in ('plain', 'undrawn') if e.get(k)}})
             legs.append(round((math.degrees(math.atan2(dx, -dz)) - bearing_at(i) + 180) % 360 - 180, 1))
         junctions.append({'s': round(s[i], 1), 'kind': 'urban', 'legs': legs, 'legSpec': spec, 'size': len(spec) + 2,
                           'signal': True, 'box': J['box'], 'divided': True, 'slips': [{'pts': q, 'half': 2.75} for q in J.get('slips', [])], **({'paintBefore': J['paintBefore']} if J.get('paintBefore') else {})})
