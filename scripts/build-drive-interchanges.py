@@ -432,7 +432,10 @@ def build():
         for a, b in zip(P[:-1], P[1:]):
             dn.append(dn[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
         scale = L / (dn[-1] or 1)
-        def tags_at(t):
+        # (bound now: a closure over the loop's P / dn / node_way read the LAST chain's tags for every
+        # chain, so no bridge or layer was ever seen and the 鼎金 國10 viaducts lay on the ground,
+        # user 2026-12-27)
+        def tags_at(t, P=P, dn=dn, scale=scale, node_way=node_way):
             t /= scale
             k = max(0, min(len(P) - 2, next((k for k in range(len(dn) - 1) if dn[k + 1] >= t), len(dn) - 2)))
             return node_way[k + 1]
@@ -503,6 +506,7 @@ def build():
         if not c['inSpan'](s_) and abs(u_ - uo) < 5.0:
             target[k] = route_y(r, i_, V[k]['x'], V[k]['z']); wt[k] = W_ANCHOR; anchored[k] = c['bypass']['route']
     # anchors: along a freeway route or its own ramp
+    pre = {}
     for k in range(nV):
         if k in bypass_v:
             continue
@@ -511,8 +515,22 @@ def build():
             par = abs(tangent[k][0] * r['tx'][i] + tangent[k][1] * r['tz'][i])
             raised = r['y'][i] - r['gy'][i] > 3.0
             if dist < r['half'][i] + 0.5 and par > 0.94 and (raised == bool(bridge[k]) or not is_link[k]):
+                pre[k] = (target[k], wt[k])
                 target[k] = route_y(r, i, V[k]['x'], V[k]['z']); wt[k] = W_ANCHOR; anchored[k] = rid
                 break
+    # anchors along one strip that disagree by more than MAX_GRADE are not one road: where the twin
+    # routes overlap, one's opposite lanes may stand ~1 m off the other driven there (whose own ramp
+    # is no anchor, STRIP_RAMPS), and a ramp anchored to both by turns dived to the ground (鼎金
+    # 93838305, user 2026-12-27); the first run holds, the later ones are released
+    for c in chains:
+        last = None
+        for t_, k in c['solve']:
+            if k not in pre:
+                continue
+            if last and abs(target[k] - last[1]) > MAX_GRADE * (t_ - last[0]) + 0.1 and anchored[k] != last[2]:
+                target[k], wt[k] = pre.pop(k); del anchored[k]
+                continue
+            last = (t_, target[k], anchored[k])
     # mainline beside a freeway route (merge / diverge areas): the route's viaduct clearance
     for k in range(nV):
         if is_link[k] or k in anchored or k in bypass_v:

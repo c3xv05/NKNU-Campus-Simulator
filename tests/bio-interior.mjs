@@ -161,6 +161,10 @@ for(const [surf,d] of [[surfA,bioA],[surfB,bioB]]){
   assert(c.floor===fi&&c.open===1,`${d.key} lift reaches ${fi+1}F`);
   for(let k=0;k<=20;k++){const v=mid[1]+k*.08,[px,pz]=toWorld(d.transform,mid[0],v);assert(!surf.blocked(px,pz,.25,y)&&surf.supportAt(px,pz,y)!==null,`${d.key} ${fi+1}F into the car at v ${v.toFixed(2)}`);}}
 }
+// 6b. The stair-house doors to the open roof stay closed (user 2026-12-27) and the roof is not offered by room search.
+for(const [surf,d,us] of [[surfA,bioA,[[-16.95,-.85],[-26.8,-30.55]]],[surfB,bioB,[[26.15,-.85],[37.7,-30.65]]]]){
+ const rf=d.floors[3],y=surf.base+rf.level+ZHILI_CLEARANCE;assert.equal(rf.doorLeaves.length,2,d.key+' roof door leaves');assert(rf.spaces.every(s=>s.closed),d.key+' roof not in room search');
+ for(const [u,v] of us){const [x,z]=toWorld(d.transform,u,v);assert(surf.blocked(x,z,.28,y),`${d.key} roof door closed at ${u},${v}`);}}
 // 7. Outer windows stand behind the drawn 0.8 m bays, and closed outer doors keep blocking.
 for(const [surf,d,us] of [[surfA,bioA,[[-36.262,-29.7],[-26.5,-31.054]]],[surfB,bioB,[[36.05,-29.6],[47.05,-29.7]]]]){
  const y=surf.base+ZHILI_CLEARANCE;for(const [u,v] of us){const [x,z]=toWorld(d.transform,u,v);assert(surf.blocked(x,z,.28,y),`${d.key} closed outer door at ${u},${v}`);}}

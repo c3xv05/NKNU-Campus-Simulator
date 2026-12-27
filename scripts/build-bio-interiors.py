@@ -380,10 +380,13 @@ def build(cfg):
     # Roof (12.5 m, user 2026-12-04: three storeys, open roof with stair houses); layout of the houses is a model approximation around the drawn stairs.
     rh = cfg['roof_houses']; slab = tower.difference(B(HOLES[key]['RF'])).buffer(0); rw = [box(*r) for r in rh['walls']]; cutw = B([r for r, _ in rh['doors']])
     rwalls = decompose(unary_union(rw).difference(cutw)) + [cfg['lift']['solid']]; shed = B(rh['rings']); r0, r1 = [ring(box(*r)) for r in rh['rings']]
-    floors.append({'label': 'RF', 'level': LEVEL['RF'], 'height': HEIGHT['RF'], 'roof': True, 'outline': ring(tower), 'wallOutline': r0 + [r0[0]] + r1 + [r1[0], r0[0]], 'slab': regions(slab), 'slabTriangles': tris(slab), 'tileTriangles': tris(slab.intersection(shed)), 'ceilingTriangles': [],
+    shut = []   # user 2026-12-27: nobody normally goes up, so the doors from the stair houses to the open roof stay closed
+    for r, _ in rh['doors']:
+        o = 1 if r[2] - r[0] > r[3] - r[1] else 0; q, c = list(r), (r[o] + r[o + 2]) / 2; q[o], q[o + 2] = c - .025, c + .025; shut.append(R(*q))
+    floors.append({'label': 'RF', 'level': LEVEL['RF'], 'height': HEIGHT['RF'], 'roof': True, 'outline': ring(tower), 'wallOutline': r0 + [r0[0]] + r1 + [r1[0], r0[0]], 'slab': regions(slab), 'slabTriangles': tris(slab), 'tileTriangles': tris(slab.intersection(shed)), 'ceilingTriangles': tris(shed.buffer(-.1, join_style=2)), 'ceilingHeight': 2.95,
                    'walls': [R(*r) for r in rwalls], 'sills': [{'rect': R(*r), 'top': 1.1, 'low': True} for r in decompose(tower.difference(tower.buffer(-.22, join_style=2)))] + [{'rect': R(*r), 'top': 1.0, 'low': True} for r in rh['guards']], 'heads': [], 'windows': [],
-                   'lintels': [R(*r) for r, _ in rh['doors']], 'doors': [{'name': '', 'label': '', 'kind': 'room', 'to': 'outside', 'line': [world(q) for q in l], 'frame': [.2, 0], 'out': [0, 1]} for _, l in rh['doors']], 'exits': [], 'stairs': [], 'furniture': [], 'furnitureBlocks': [],
-                   'spaces': [{'name': '頂樓（RF）', 'type': 'rooftop', 'anchor': world(rh['anchor'])}]})
+                   'lintels': [R(*r) for r, _ in rh['doors']], 'doors': [{'name': '', 'label': '', 'kind': 'room', 'to': 'outside', 'line': [world(q) for q in l], 'frame': [.2, 0], 'out': [0, 1]} for _, l in rh['doors']], 'doorLeaves': shut, 'leafStyles': ['steel'] * len(shut), 'exits': [], 'stairs': [], 'furniture': [], 'furnitureBlocks': [],
+                   'spaces': [{'name': '頂樓（RF）', 'type': 'rooftop', 'anchor': world(rh['anchor']), 'closed': True}]})
 
     # Outside: concrete floor bands, plinth, parapet coping and pilasters (NKNU 97-99 report photos); the 1F room under the open roof gets a kerb.
     M = lambda r, y0, y1, m, block=False: boxes.append({'r': R(*r), 'y': [y0, y1], 'm': m, **({'block': True} if block else {})})
