@@ -1,7 +1,7 @@
-// 霽遠樓平面圖編輯：在原圖上拖曳房間／浴室／走廊角點，匯出調整檔交由 scripts/apply-plan-edits.py 套用。
+// 霽遠樓平面圖編輯：在重繪圖上拖曳房間／浴室／走廊角點，匯出調整檔交由 scripts/apply-plan-edits.py 套用。
 // 座標單位 = 原圖在 180dpi 下的 1 像素（與 buildings/foresight/plan.json 相同）。
 const PLAN_URL='buildings/foresight/plan.json';
-const IMAGE_URL='buildings/foresight/source/plan-page2-180dpi.png';
+const IMAGE_URL='buildings/foresight/editor/standard-floor.png';
 const STORE_KEY='nknu-floorplan-edits-foresight-v1';
 const DRAWING_M=0.0443; // 原圖上緣標註 1353/810/400 公分量得：約 4.43 公分／單位
 const KINDS={

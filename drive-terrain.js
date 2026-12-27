@@ -48,6 +48,7 @@ export function createTerrain(data) {
   }
   const at = (c, r) => grid[Math.max(0, Math.min(nz - 1, r)) * nx + Math.max(0, Math.min(nx - 1, c))];
   const w = t => [((-0.5 * t + 1) * t - 0.5) * t, (1.5 * t - 2.5) * t * t + 1, ((-1.5 * t + 2) * t + 0.5) * t, (0.5 * t - 0.5) * t * t];
+  const valleys = [];   // stream valleys (carve)
   const pads = [];   // level grounds laid into the grid (flatten)
   function gridAt(x, z) {
     const gx = (x - x0) / cell, gz = (z - z0) / cell;
@@ -69,6 +70,7 @@ export function createTerrain(data) {
       const t = d / p.blend, w1 = t * t * (3 - 2 * t);
       h = p.y + (h - p.y) * w1;
     }
+    for (const v of valleys) if (x > v.box[0] && x < v.box[1] && z > v.box[2] && z < v.box[3]) h = Math.min(h, v.level(x, z));
     return h;
   }
   // Level the ground inside `poly` (and `margin` m around it) at y, easing back to the grid over `blend` m.
@@ -76,6 +78,21 @@ export function createTerrain(data) {
     const xs = poly.map(p => p[0]), zs = poly.map(p => p[1]), r = margin + blend;
     pads.push({ poly, y, margin, blend, box: [Math.min(...xs) - r, Math.max(...xs) + r, Math.min(...zs) - r, Math.max(...zs) + r] });
   }
+  // Cut a stream's valley into the ground: `line` the stream, `bed` its level, `bank` [[m from it, rise]], and from
+  // `far[0]` m off `centre` on the bed rises by far[1] per metre (scripts/drive_gate_link.py bank(), same formula).
+  function carve({ line, bed, bank, centre, far }) {
+    const xs = line.map(p => p[0]), zs = line.map(p => p[1]), r = bank[bank.length - 1][0];
+    valleys.push({ box: [Math.min(...xs) - r, Math.max(...xs) + r, Math.min(...zs) - r, Math.max(...zs) + r], level(x, z) {
+      let d = Infinity;
+      for (let i = 1; i < line.length; i++) {
+        const [ax, az] = line[i - 1], dx = line[i][0] - ax, dz = line[i][1] - az, f = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+        d = Math.min(d, Math.hypot(x - ax - dx * f, z - az - dz * f));
+      }
+      let k = 1; while (k < bank.length - 1 && d > bank[k][0]) k++;
+      const [a, ya] = bank[k - 1], [b, yb] = bank[k];
+      return bed + ya + (yb - ya) * (d - a) / (b - a) + Math.max(0, Math.hypot(x - centre[0], z - centre[1]) - far[0]) * far[1];
+    } });
+  }
   for (const p of data.pads || []) flatten(p.poly, p.y, p.margin, p.blend);
-  return { heightAt, flatten, cell, origin: data.origin };
+  return { heightAt, flatten, carve, cell, origin: data.origin };
 }

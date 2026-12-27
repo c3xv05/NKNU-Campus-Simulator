@@ -1772,6 +1772,8 @@ out = {
              'walk': site_walk, 'boxes': site_boxes, 'cuts': site_cuts}
 }
 
+from close_rooms import apply_swallow   # rooms behind closed doors (user 2026-12-27)
+out = apply_swallow(json.loads(json.dumps(out)))
 (root / 'buildings/swallow-restaurant/interior.json').write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
 print('Swallow interior:', ', '.join(
     f"{f['label']}(walls={len(f['walls'])}, doors={len(f['doors'])}, wins={len(f['windows'])}, exits={len(f['exits'])}, stairs={len(f['stairs'])}, furn={len(f['furniture'])})"

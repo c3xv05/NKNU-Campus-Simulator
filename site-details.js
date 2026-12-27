@@ -10,6 +10,7 @@ import {addBasketballParking} from './facilities/basketball-parking/renderer.js'
 import {createCourtAccess} from './facilities/sports-courts/access-surface.js';
 import {addCourtAccess} from './facilities/sports-courts/access-renderer.js';
 import {addPlayingCourts,addSportsGardens} from './facilities/sports-courts/renderer.js';
+import {addSportsHalls} from './facilities/sports-courts/halls.js';
 import {addHuanyuPlatform} from './facilities/huanyu-platform/renderer.js';
 import {createSidewalkSurface} from './sidewalk-surface.js';
 import {sidewalkPlan} from './data/sidewalk-plan.js';
@@ -21,10 +22,9 @@ import {ringDistance} from './terrain.js';
 export function addSiteDetails(THREE,scene,campus,terrain,network){
  const group=new THREE.Group();group.name='campus-site-details';scene.add(group);
  const blockers=[],columns=[],waterMeshes=[];const material=(color)=>new THREE.MeshStandardMaterial({color,roughness:.9,side:THREE.DoubleSide});
- const cream=material(0xd4cfbf),steel=material(0x8fabb1),lineWhite=new THREE.LineBasicMaterial({color:0xffffff}),glass=new THREE.MeshStandardMaterial({color:0x7fa6b4,transparent:true,opacity:.35,side:THREE.DoubleSide});
+ const cream=material(0xd4cfbf),steel=material(0x8fabb1),glass=new THREE.MeshStandardMaterial({color:0x7fa6b4,transparent:true,opacity:.35,side:THREE.DoubleSide});
  function box(w,h,d,x,y,z,mat,angle=0){const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);mesh.position.set(x,y,z);mesh.rotation.y=angle;mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);return mesh;}
  function meshPositions(positions,mat,name){const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.computeVertexNormals();const mesh=new THREE.Mesh(geometry,mat);mesh.name=name;mesh.receiveShadow=true;group.add(mesh);return mesh;}
- function quad(p,positions){positions.push(...p[0],...p[2],...p[1],...p[1],...p[2],...p[3]);}
  // The curb face behind the paving reaches up to the ground; beside Zhili's stepped planters that ground is cut away, so no face may rise there.
  const tierRings=(campus.courtyard?.planters||[]).filter(p=>p.source==='zhili').map(p=>p.ring),curbGround=(x,z)=>tierRings.some(r=>ringDistance(x,z,r)<.35)?Math.min(terrain.height(x,z),network.surfaceHeight(x,z)-.3):terrain.height(x,z);
  const sidewalks=(sidewalkPlan.footprints||sidewalkPlan.triangles).map(points=>({points})),sidewalkSurface=createSidewalkSurface(network,sidewalkPlan,curbGround);
@@ -63,40 +63,17 @@ export function addSiteDetails(THREE,scene,campus,terrain,network){
   const mat=new THREE.MeshPhysicalMaterial({color:0x2c83ab,roughness:.24,metalness:.16,transparent:true,opacity:.83,bumpMap:bump,bumpScale:.11,clearcoat:.8,side:THREE.DoubleSide});
   const water=new THREE.Mesh(geometry,mat);water.position.y=terrain.platformHeight(lake)+.05;water.name='lake-'+lake.name;water.receiveShadow=true;group.add(water);waterMeshes.push(water);
  }
- // Court roofs, structural columns and playable court markings.
- const facilityLabels=[],courtRoofs=[];
+ // Court markings; roofs, columns and solar panels come from facilities/sports-courts/halls.js.
+ const facilityLabels=[],halls=addSportsHalls(THREE,group,campus,terrain);blockers.push(...halls.blockers);columns.push(...halls.columns);
  for(const court of campus.courts){
-  const ring=court.ring,cx=ring.reduce((s,p)=>s+p[0],0)/ring.length,cz=ring.reduce((s,p)=>s+p[1],0)/ring.length,base=terrain.platformHeight(court);
-  const dx=ring[1][0]-ring[0][0],dz=ring[1][1]-ring[0][1],length=Math.hypot(dx,dz),ux=dx/length,uz=dz/length,vx=-uz,vz=ux;
-  const projections=ring.map(([x,z])=>[(x-cx)*ux+(z-cz)*uz,(x-cx)*vx+(z-cz)*vz]);
-  const margin=court.roofMargin??1,minU=Math.min(...projections.map(p=>p[0]))-margin,maxU=Math.max(...projections.map(p=>p[0]))+margin,minV=Math.min(...projections.map(p=>p[1]))-margin,maxV=Math.max(...projections.map(p=>p[1]))+margin;
-  const world=(u,v,y)=>[cx+u*ux+v*vx,y,cz+u*uz+v*vz],roofY=base+court.canopyHeight;
-  for(const u of [minU,maxU])for(const v of [minV,maxV]){const [x,,z]=world(u,v,0);box(.25,court.canopyHeight,.25,x,base+court.canopyHeight/2,z,steel);columns.push({x,z,radius:.2});}
-  const midV=(minV+maxV)/2,roof=[];
-  quad([world(minU,minV,roofY),world(maxU,minV,roofY),world(minU,midV,roofY+1.1),world(maxU,midV,roofY+1.1)],roof);
-  quad([world(minU,midV,roofY+1.1),world(maxU,midV,roofY+1.1),world(minU,maxV,roofY),world(maxU,maxV,roofY)],roof);
-  const canopy=meshPositions(roof,steel.clone(),'canopy-'+court.facility+'-'+court.osm);canopy.castShadow=true;blockers.push(canopy);courtRoofs.push({mesh:canopy,roofY});
-  if(court.playingCourts){addPlayingCourts(THREE,group,court,base);facilityLabels.push({name:court.name,x:cx,z:cz,y:roofY+2});continue;}
-  const line=[];const courtU=Math.min((maxU-minU)/2-2,court.sport==='basketball'?14:court.sport==='tennis'?11.8:9),courtV=Math.min((maxV-minV)/2-2,court.sport==='basketball'?7.5:court.sport==='tennis'?5.5:4.5);
-  const corners=[[-courtU,-courtV],[courtU,-courtV],[courtU,courtV],[-courtU,courtV]];
-  for(let i=0;i<4;i++){line.push(...world(...corners[i],base+.12),...world(...corners[(i+1)%4],base+.12));}line.push(...world(0,-courtV,base+.12),...world(0,courtV,base+.12));
-  const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(line,3));group.add(new THREE.LineSegments(geometry,lineWhite));
-  if(court.sport!=='basketball'){
-   const netHeight=court.sport==='volleyball'?2.43:.95;
-   for(const v of [-courtV,courtV]){const [x,,z]=world(0,v,0);box(.08,netHeight+.2,.08,x,base+(netHeight+.2)/2,z,steel);}
-   for(let row=0;row<5;row++){const p=[...world(0,-courtV,base+netHeight-row*.15),...world(0,courtV,base+netHeight-row*.15)],g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));group.add(new THREE.Line(g,lineWhite));}
-  }else for(const side of [-1,1]){
-   const u=side*(courtU-.6),[x,,z]=world(u,0,0);box(.15,3.3,.15,x,base+1.65,z,steel);
-   const board=box(.12,1.05,1.8,x,base+3.5,z,cream,Math.atan2(-uz,ux));
-   const hoop=new THREE.Mesh(new THREE.TorusGeometry(.225,.025,5,20),new THREE.MeshBasicMaterial({color:0xea7036}));hoop.rotation.x=Math.PI/2;hoop.position.set(x-ux*side*.45,base+3.05,z-uz*side*.45);group.add(hoop);
-  }
-  facilityLabels.push({name:court.name,x:cx,z:cz,y:roofY+2});
+  const ring=court.ring,base=terrain.platformHeight(court);addPlayingCourts(THREE,group,court,base);
+  facilityLabels.push({name:court.name,x:ring.reduce((s,p)=>s+p[0],0)/ring.length,z:ring.reduce((s,p)=>s+p[1],0)/ring.length,y:base+court.canopyHeight+2});
  }
  addGrassParking(THREE,group,campus,terrain);
  addWencuiLot(THREE,group,terrain);addWencuiCanopy(THREE,group,terrain);const wencuiStair=addWencuiStair(THREE,group,terrain,network);
  const gaussStop=addGaussStop(THREE,group,campus,terrain,sidewalkSurface);blockers.push(...gaussStop.blockers);
  const parking=addBasketballParking(THREE,group,campus,terrain,network);blockers.push(...parking.blockers);
- const courtAccess=createCourtAccess(campus,terrain,network,sidewalkSurface);const courtAccessRendering=addCourtAccess(THREE,group,campus,terrain,courtAccess);blockers.push(...courtAccessRendering.blockers);
+ const courtAccess=createCourtAccess(campus,terrain,network,sidewalkSurface);const courtAccessRendering=addCourtAccess(THREE,group,campus,terrain,courtAccess,network);blockers.push(...courtAccessRendering.blockers);
  const sportsGardens=addSportsGardens(THREE,group,campus,terrain);
  const perimeterWalls=addPerimeterWalls(THREE,group,campus,terrain,network);blockers.push(...perimeterWalls.blockers);
  const sidegate=addSidegate(THREE,group,campus,network);blockers.push(...sidegate.blockers);
@@ -111,5 +88,5 @@ export function addSiteDetails(THREE,scene,campus,terrain,network){
  const gaussWest=addGaussWest(THREE,group,campus,terrain,network);blockers.push(...gaussWest.blockers);   // 2026-12-23: grass from the road down to the drawn 1F level at the west door
  // Guardhouse touches the flowerbed tip; the two barrier arms sit in separate lanes.
  const guard=campus.gatehouse;if(guard){const [x,z]=guard.center,y=network.surfaceHeight(x,z);box(guard.width,guard.height,guard.depth,x,y+guard.height/2,z,cream).name='entrance-guardhouse';box(guard.width+.8,.25,guard.depth+.8,x,y+guard.height,z,steel);for(const side of [-1,1])box(.04,1.35,guard.depth-2,x+side*(guard.width/2+.025),y+2,z,glass);for(const [gx,gz] of guard.gates){const gy=network.surfaceHeight(gx,gz);box(.35,1.1,.35,gx-2.8,gy+.55,gz,steel);for(let i=0;i<6;i++)box(.9,.12,.13,gx-2.25+i*.9,gy+1.1,gz,i%2?cream:material(0xb74732));}}
- return{group,corridorGroundAt:(x,z)=>connections.corridorGroundAt(x,z)??gaussWest.heightAt(x,z)??bioSite.heightAt(x,z),bioSiteFootprints:[...bioSite.footprints,...gaussWest.footprints],shoulderCuts:gaussWest.footprints,gaussStop,perimeterWalls,parking,courtAccess,sidewalks,blockers,columns,bridgeLevel,courtyardLevel,bioLevel,facilityLabels,waterMeshes,sidewalkSurface,roadsidePlanters,sidewalkAt(x,z){return sidewalkSurface.heightAt(x,z);},planterAt:(x,z)=>xiangyangPlanter.heightAt(x,z)??s06Planter.heightAt(x,z)??roadsidePlanters.heightAt(x,z),planterFootprints:[...(xiangyangPlanter.footprints||[]),...s06Planter.footprints,...roadsidePlanters.footprints],update(now,camera,focus){roadsidePlanters.updateView(camera,focus);gaussStop.update(camera);for(const {mesh,roofY}of courtRoofs){const above=camera&&camera.y>roofY+1;mesh.material.transparent=!!above;mesh.material.opacity=above ? .16 : 1;mesh.material.depthWrite=!above;mesh.castShadow=!above;}bump.offset.set(now*.000006,Math.sin(now*.0001)*.05);},blocked(x,z,r,y){return wencuiStair.blocked(x,z,r,y)||gaussStop.blocked(x,z,r,y)||perimeterWalls.blocked(x,z,r,y)||parking.blocked(x,z,r,y)||courtAccess.blocked(x,z,r,y)||sportsGardens.blocked(x,z,r)||huanyu.blocked(x,z,r,y)||xiangyangPlanter.blocked(x,z,r)||roadsidePlanters.blocked(x,z,r)||sidegate.blocked(x,z,r)||connections.solidBlocked(x,z,r,y)||bioSite.blocked(x,z,r,y)||(campus.gatehouse&&Math.abs(x-campus.gatehouse.center[0])<campus.gatehouse.width/2+r&&Math.abs(z-campus.gatehouse.center[1])<campus.gatehouse.depth/2+r)||columns.some(p=>Math.hypot(p.x-x,p.z-z)<r+p.radius);}};
+ return{group,corridorGroundAt:(x,z)=>connections.corridorGroundAt(x,z)??gaussWest.heightAt(x,z)??bioSite.heightAt(x,z),bioSiteFootprints:[...bioSite.footprints,...gaussWest.footprints],shoulderCuts:gaussWest.footprints,gaussStop,perimeterWalls,parking,courtAccess,sidewalks,blockers,columns,bridgeLevel,courtyardLevel,bioLevel,facilityLabels,waterMeshes,sidewalkSurface,roadsidePlanters,sidewalkAt(x,z){return sidewalkSurface.heightAt(x,z);},planterAt:(x,z)=>xiangyangPlanter.heightAt(x,z)??s06Planter.heightAt(x,z)??roadsidePlanters.heightAt(x,z),planterFootprints:[...(xiangyangPlanter.footprints||[]),...s06Planter.footprints,...roadsidePlanters.footprints],update(now,camera,focus){roadsidePlanters.updateView(camera,focus);gaussStop.update(camera);halls.update(camera);bump.offset.set(now*.000006,Math.sin(now*.0001)*.05);},blocked(x,z,r,y){return wencuiStair.blocked(x,z,r,y)||gaussStop.blocked(x,z,r,y)||perimeterWalls.blocked(x,z,r,y)||parking.blocked(x,z,r,y)||courtAccess.blocked(x,z,r,y)||sportsGardens.blocked(x,z,r)||huanyu.blocked(x,z,r,y)||xiangyangPlanter.blocked(x,z,r)||roadsidePlanters.blocked(x,z,r)||sidegate.blocked(x,z,r)||connections.solidBlocked(x,z,r,y)||bioSite.blocked(x,z,r,y)||(campus.gatehouse&&Math.abs(x-campus.gatehouse.center[0])<campus.gatehouse.width/2+r&&Math.abs(z-campus.gatehouse.center[1])<campus.gatehouse.depth/2+r)||columns.some(p=>Math.hypot(p.x-x,p.z-z)<r+p.radius);}};
 }

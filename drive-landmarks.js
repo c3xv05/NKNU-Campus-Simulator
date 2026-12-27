@@ -65,7 +65,7 @@ export function addCampusLandmarks(data, campuses, reach = 1400) {
     const j = Math.min(n - 1, bi + 1), k = j - 1, tx = S.x[j] - S.x[k], tz = S.z[j] - S.z[k];
     const side = Math.sign((cx - S.x[bi]) * -tz + (cz - S.z[bi]) * tx) || 1;
     let sb = 0; for (let i = 1; i <= bi; i++) sb += Math.hypot(S.x[i] - S.x[i - 1], S.z[i] - S.z[i - 1]);
-    out.push({ id: 'campus:' + c.id, name: c.name, label: c.label, kind: 'university', s: sb, side, dist: Math.round(best), levels: 0, poly: c.outline, buildings: c.buildings, grounds: c.grounds, gate: c.gate, sheds: c.sheds });
+    out.push({ id: 'campus:' + c.id, name: c.name, label: c.label, kind: 'university', s: sb, side, dist: Math.round(best), levels: 0, poly: c.outline, buildings: c.buildings, grounds: c.grounds, gate: c.gate, gateAt: c.gateAt, sheds: c.sheds });
   }
   // the single landmarks of the campus and of its buildings (OSM way ids) are part of it now
   const own = new Set(out.flatMap(o => o.buildings.filter(b => b.osm).map(b => 'w' + b.osm)));
@@ -93,6 +93,7 @@ export function hepingCampus(data, offset) {
 
 export function indexLandmarks(route) {
   const list = (route.data.landmarks || []).map(l => {
+    if (l.kind === 'station' && l.at && route.clearance) l = { ...l, at: stationSpot(route, l) };
     const pts = l.poly || [l.at], pad = l.poly ? 0 : 16;
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const [x, z] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
@@ -171,6 +172,18 @@ function flagTexture(THREE) {
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }); m.userData.ownMap = true;
   return m;
+}
+
+// A station's map point is often the middle of an underground station, on a road or in a cross street:
+// its entrance stands beside our road at the nearest corner clear of both (model approximation).
+export function stationSpot(route, l) {
+  const [px, pz] = l.at, p = route.project(px, pz, l.s);
+  for (let k = 0; k <= 80; k++) {
+    const f = route.frame(p.s + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 2), side = Math.abs(p.u) < 1 ? l.side : Math.sign(p.u);
+    const u = side > 0 ? Math.max(p.u, f.outer + 8) : Math.min(p.u, f.left - 8), x = f.x - f.tz * u, z = f.z + f.tx * u;
+    if ([-4.5, 0, 4.5].every(w => route.clearance(x + f.tx * w, z + f.tz * w) > 3)) return [x, z];
+  }
+  return [px, pz];
 }
 
 export function createLandmarkBuilder(THREE, route, mats) {
@@ -321,7 +334,7 @@ export function createLandmarkBuilder(THREE, route, mats) {
       }
     }
     if (l.gate === false) return;   // the route ends in the campus gate itself
-    const [gx0, gz0] = nearestEdgePoint(l.poly), [gx, gz] = clearOf(l, gx0, gz0, 2.5), dir = toRoad(l, gx, gz);
+    const [gx0, gz0] = l.gateAt || nearestEdgePoint(l.poly), [gx, gz] = clearOf(l, gx0, gz0, 2.5), dir = toRoad(l, gx, gz);
     const g = new THREE.Group(); g.position.set(gx - ox, H(gx, gz), gz - oz); g.rotation.y = yawFacing(dir); group.add(g);
     mesh(unit, M.stone, -3.6, -0.5, 0, 0.8, 3.1, 0.8, g); mesh(unit, M.stone, 3.6, -0.5, 0, 0.8, 3.1, 0.8, g);
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.25), signTexture(THREE, l.label || l.name, SIGN_COLOURS[l.kind]));
@@ -478,7 +491,7 @@ export function createLandmarkBuilder(THREE, route, mats) {
     return pre + l.name + (l.name.endsWith('站') ? '' : '站');
   }
   function station(group, l, ox, oz) {
-    let [x, z] = l.at || l.centre; [x, z] = clearOf(l, x, z, 3);
+    const [x, z] = l.at || l.centre;
     const dir = toRoad(l, x, z), g = new THREE.Group(); g.position.set(x - ox, 0, z - oz); g.rotation.y = yawFacing(dir); group.add(g);
     mesh(unit, M.stone, 0, 0, 0, 9, 0.2, 5, g);
     mesh(unit, M.glass, 0, 0.2, 0.4, 7, 2.8, 3.4, g);
@@ -516,6 +529,7 @@ export function createLandmarkBuilder(THREE, route, mats) {
   }
 
   function addSignatureAccent(g, l, ox, oz) {
+    if (l.kind === 'station') return;   // 捷運文化中心站 is not the cultural centre: it stood across 中正路
     const [cx, cz] = l.centre, dir = toRoad(l, cx, cz), yaw = yawFacing(dir);
     const acc = new THREE.Group(); acc.position.set(cx - ox, 0, cz - oz); acc.rotation.y = yaw;
     if (l.name.includes('文藻')) {
@@ -549,9 +563,10 @@ export function createLandmarkBuilder(THREE, route, mats) {
   }
 
   const culture = route.data?.culture;   // 高雄市文化中心 has its own plan (routes/culture-center.json)
-  return function addLandmarks(chunk, group, ox, oz, rand) {
+  return function* addLandmarks(chunk, group, ox, oz, rand) {   // (in steps: drive-world.js buildSteps)
     const list = byChunk.get(chunk); if (!list) return 0;
     for (const l of list) {
+      yield;
       if (culture?.inside.includes(l.id)) continue;   // a room of the main building
       if (l.view) guideSign(group, l, ox, oz);
       const other = (x, z) => { const h = route.landmarkOnly(x, z, 2, l); return !!h && h.kind !== 'park' && h.area < l.area; };

@@ -139,7 +139,7 @@ for(const f of d.floors)for(const q of f.sills)if(q.top<2.0&&q.rect[0]>20&&q.rec
   const rails=fl.furniture.filter(q=>q.wc==='loop').map(mid),seats=fl.furniture.filter(q=>q.wc==='seat').map(mid),bars=fl.furniture.filter(q=>q.wc==='grab').map(mid),near=(p,l,r)=>l.filter(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<r).length;
   for(const q of fl.furniture)if(q.wc==='urinal-a')assert.equal(near(mid(q),rails,.45),2,'handrails on both sides of the accessible urinal '+fl.label);
   for(const s of seats)assert.equal(near(s,bars,.75),2,'handrails on both sides of the seat toilet '+fl.label);
-  const st=.1,q=fl.label==='B1'?[[575,565],[72,175]]:[[560,570]],seen=new Set(q.map(String)),y=fl.level+.08,left=new Set(goal.map((_,i)=>i));
+  const st=.1,q=fl.label==='B1'?[[600,565],[72,175]]/* the 乙梯 hall: B01 beside it is closed (user 2026-12-27) */:[[560,570]],seen=new Set(q.map(String)),y=fl.level+.08,left=new Set(goal.map((_,i)=>i));
   for(let i=0;i<q.length&&left.size;i++){const[a,b]=q[i];for(const k of left)if(Math.hypot(a*st-goal[k][0],b*st-goal[k][1])<.35)left.delete(k);
    for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const c=a+dx,e=b+dy,k=c+','+e;if(seen.has(k))continue;seen.add(k);const[x,z]=W(c*st,e*st),h=surf.supportAt(x,z,y);if(h===null||Math.abs(h-y)>.02||surf.blocked(x,z,.3,h))continue;q.push([c,e]);}}
   assert.equal(left.size,0,fl.label+' toilets reachable, missing '+[...left].map(k=>goal[k]));

@@ -1,5 +1,7 @@
 # 致理大樓
 
+> 2026-12-26：學校未公開的原始圖面已移出儲存庫，下文提到的這些 `source/` 檔案只留在使用者本機。B1、1F的重繪示意圖在 `plans/`，見 [平面圖來源](../../docs/floor-plan-sources.md)。
+
 修改 `building.json` 的 geometry 與 appearance 後，於專案根目錄執行 `python scripts/build-building-catalog.py`。
 
 ## 2026-11-17：外殼改依平面圖、北側路距貼近現實
@@ -192,3 +194,11 @@
 ## 2026-12-24：B05 理學院演講廳
 
 取代上文的 12 階／11 階座位與 B04 厚牆。量測自兩張現行圖頁：踢面線 x 11.24–23.24（間距 1.0 m，13 階，每階 27.7 cm）、走道半階踏步 0.25 × 0.6 m（y 21.0、26.5、33.6、39.2 起）、座位三區 10／13／10 席、14 排。資料由 `scripts/zhili_hall.py` 寫入 `interior.json` 的 B1／1F（`hallBoxes`、`hallDiags`、`soffit`、`skirtCuts`、`site.blocks`），牆的第五個數值是牆頂高度。x 21.24 以後的兩階懸在停車場上，底面 2.76 m 為推估。
+
+## 2026-12-25：門框與廁所夜間亮度
+
+- 1F 以上的 `frame`、`steel` 與各樓廁所材質入夜時以自身顏色補光（`nightGlow`＋`dayFill`），白天不變；踢腳線維持黑色。測試 `tests/zhili-night.mjs`。
+
+## 2026-12-27：關著門的房間
+
+使用者要求關閉的房間不出現在找教室、窗戶不透明、裡面不畫擺設。名單與作法見 `scripts/close_rooms.py`；重建 interior 時會自動套用。要重新開放某間，先把它從名單移除並還原資料，再移除門扇。`tests/closed-rooms.mjs` 檢查。

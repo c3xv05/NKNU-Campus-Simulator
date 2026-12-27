@@ -1551,5 +1551,7 @@ w_, p_, b_, c_ = arcade_site(); c_ = [world(q) for q in c_]
 out['site'].update({'walk': w_, 'paving': p_, 'boxes': b_, 'cuts': [[c_[0], c_[1], c_[2]], [c_[0], c_[2], c_[3]], [c_[0], c_[3], c_[4]], [c_[0], c_[4], c_[5]]], 'sidewalkCut': c_})
 from zhili_hall import apply as build_hall   # B05: 13 risers, 14 seat rows, aisle steps, open void (2026-12-24)
 out = build_hall(json.loads(json.dumps(out)))
+from close_rooms import apply_zhili   # rooms behind closed doors (user 2026-12-27)
+out = apply_zhili(out)
 (root / 'buildings/zhili/interior.json').write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
 print('Zhili interior:', ', '.join(f"{f['label']} walls {len(f['walls'])} doors {len(f['doors'])} windows {len(f['windows'])} exits {len(f['exits'])} stairs {len(f['stairs'])}" for f in floors_out), '| facade windows', {k: len(v) for k, v in facade.items()})
