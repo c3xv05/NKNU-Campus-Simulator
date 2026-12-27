@@ -72,10 +72,12 @@ export function createPlanSurface(campus,terrain,osm){
   }
   return false;
  }
+ // Is there a wall here (furniture left out)? Used by room-search.js to stay in the same room.
+ const wallAt=(x,z,y)=>{const p=f.toDrawing(x,z);for(const fl of floors){if(y<under(fl)||y>fl.y+fl.h-.7)continue;if(fl.walls.some(w=>rectDistance(p,w)<.06)||(fl.sills||[]).some(s=>rectDistance(p,s.wc?panelBlock(s):s.rect)<.06))return true;}return false;};
  // B1 garage concrete (driveway and lanes) counts as road for scooter speed; any other supported indoor floor is tile.
  function triContains(t,x,z){const d=(t[1][1]-t[2][1])*(t[0][0]-t[2][0])+(t[2][0]-t[1][0])*(t[0][1]-t[2][1]);if(!d)return false;const a=((t[1][1]-t[2][1])*(x-t[2][0])+(t[2][0]-t[1][0])*(z-t[2][1]))/d,b=((t[2][1]-t[0][1])*(x-t[2][0])+(t[0][0]-t[2][0])*(z-t[2][1]))/d;return a>=0&&b>=0&&a+b<=1;}
  function groundKind(x,z,y){const h=supportAt(x,z,y);if(h===null)return null;const p=f.toDrawing(x,z);if(siteHeight(p)!==null&&ringDistance(p[0],p[1],data.outline)!==0)return'road';for(const fl of floors){if(Math.abs(h-fl.y)>1.3)continue;if(fl.ramp&&inRect(p,fl.ramp.rect))return'road';for(const t of fl.garageTriangles||[])if(triContains(t,x,z))return'road';}return'tile';}
- const result={base,floors,frame:f,elevators,supportAt,blocked,groundKind,contains:(x,z)=>{const p=f.toDrawing(x,z);return ringDistance(p[0],p[1],data.outline)===0;}};result.osm=osm;cache.set(osm,result);return result;
+ const result={base,floors,frame:f,elevators,supportAt,blocked,wallAt,groundKind,contains:(x,z)=>{const p=f.toDrawing(x,z);return ringDistance(p[0],p[1],data.outline)===0;}};result.osm=osm;cache.set(osm,result);return result;
 }
 export function zhiliSupportAt(x,z,y,campus,terrain){for(const s of planSurfaces(campus,terrain)){const h=s.supportAt(x,z,y);if(h!==null)return h;}return null;}
 // Meshes: slabs, walls with real window openings, lintels, stair halls and treads, entrances, plan facade for 3F+.
@@ -248,8 +250,13 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   const all={x0:out([r[0]-.15,cy]),x1:out([r[2]+.15,cy]),y0:out([cx,r[1]-.15]),y1:out([cx,r[3]+.15])},dx=r[2]-r[0],dz=r[3]-r[1],
    long=dx>=dz*1.5?{y0:all.y0,y1:all.y1}:dz>=dx*1.5?{x0:all.x0,x1:all.x1}:all,caps=Object.keys(all).filter(k=>all[k]),
    sides=paintWalls&&caps.length===1&&!long[caps[0]]?{[caps[0]]:true}:long,n=Object.values(sides).filter(Boolean).length;
-  const outerTop=top>=y+fh-SLAB-.01?y+fh-(paintWalls&&y<base-1?.02:0):top;   // basement walls end just under the 1F tiles (the open forecourt runs over them)
+  const outerFull=(t,yy,h)=>t>=yy+h-SLAB-.01?yy+h-(paintWalls&&yy<base-1?.02:0):t,outerTop=outerFull(top,y,fh);   // basement walls end just under the 1F tiles (the open forecourt runs over them)
   if(!fin){rectBox(r,y0,n?outerTop:top,n?'outer':'inner');return;}
+  // 2026-12-27: the middle of a face decided for all of it, so a partition running on past a corner of the outline stood outdoors in wall paint and
+  // skirting (113-2 south wall). Every stretch of such a face that looks outdoors gets a brick skin in front.
+  if(paintWalls&&osm===ZHILI_OSM)for(const k of Object.keys(long)){if(all[k])continue;const ax=k[0]==='x'?1:0,o1=1-ax,lo=k[1]==='0',f0=lo?r[o1]:r[o1+2],L=r[ax+2]-r[ax],m=Math.max(1,Math.round(L/.05));let from=null;
+   for(let i=0;i<=m;i++){const p=[0,0];p[ax]=r[ax]+(i+.5)*L/m;p[o1]=f0+(lo?-.15:.15);const show=i<m&&out(p);if(show&&from===null)from=i;
+    if(!show&&from!==null){const b=[0,0,0,0];b[ax]=r[ax]+from*L/m;b[ax+2]=r[ax]+i*L/m;const deep=Math.min(.1,r[o1+2]-r[o1]-.01);b[o1]=lo?f0-.018:f0-deep;b[o1+2]=lo?f0+deep:f0+.018;if(from===0)b[ax]-=.012;if(i===m)b[ax+2]+=.012;if(b[ax+2]-b[ax]>.3){rectBox(b,y0,outerFull(top,y,fh),'outer');}from=null;}}}
   const back=q=>paintWalls?[q[0]+(all.x0?.03:0),q[1]+(all.y0?.03:0),q[2]-(all.x1?.03:0),q[3]-(all.y1?.03:0)]:q;   // indoor paint skins stop 3 cm short of an outside face, else their edge shows as a white line
   let inner=r;
   if(n===1){const k=Object.keys(sides).find(q=>sides[q]),lim=paintWalls?.1:Infinity,   // brick is only the outer 0.1 m, so a column standing into a room shows no brick on its sides
