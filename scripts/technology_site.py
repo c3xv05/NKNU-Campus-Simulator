@@ -1,7 +1,7 @@
 """Ground round 科技大樓 (user photos 2012/3, 2017/10, 2026/4 + the B1 and 1F sheets), called by scripts/build-technology-interior.py.
 
 Levels relative to 1F: west tiled parking and north yard 0, east terrace -1.2 (eight risers of the drawn stair), brick forecourt about
--2.4, light wells and the yard at the glass stair tower -4.2 (B1). Everything between these areas and the untouched terrain is one
+-1.95, light wells and the yard at the glass stair tower -4.2 (B1). Everything between these areas and the untouched terrain is one
 smooth (harmonic) lawn / forecourt surface that carries the terrain's own heights along its outer edge. Roads are never changed.
 """
 import json, math, subprocess
@@ -15,7 +15,7 @@ import technology_drawing as TD
 import technology_rooms as R
 from technology_rooms import H, P, parts, trect
 
-B1, TERRACE, FORE, RISE = -H, -1.2, -2.4, .15
+B1, TERRACE, FORE, RISE = -H, -1.2, -1.95, .15
 A1, B1P, B0, A0 = (68.0, 52.55), (73.75, 55.9), (63.75, 72.0), (58.6, 68.95)            # covered slope to the lobby: outer end, inner end
 E_ = ((B1P[0] - A1[0]) / math.dist(A1, B1P), (B1P[1] - A1[1]) / math.dist(A1, B1P)); N_ = (E_[1], -E_[0])
 def loc(s, n): return (A1[0] + E_[0] * s + N_[0] * n, A1[1] + E_[1] * s + N_[1] * n)
@@ -46,7 +46,7 @@ def build(c):
     tiles = unary_union([box(4.9, 49.3, 10.45, 61.7), box(10.3, 51.3, 24.6, 61.7), Polygon([(-2.6, 97.9), P(55.95, 86.0), P(55.95, 57.0), (20.2, 73), (19.9, 71.3), (4.9, 71.3), (4.9, 85.2)]), Point(R.RC).buffer(9.9, 32).intersection(box(-9, 50, 5, 85))])
     strip = lambda p: TERRACE * min(1, max(0, (p[1] - 9) / 13))
     top = min(terrain(x, 26.6) for x in (5.2, 7.6, 10.1)); west = lambda p: top * min(1, max(0, (49.3 - p[1]) / 22.0))
-    PLAT = lrect(-.25, 0, 12.2, 1.3).union(lrect(6.6, -2.4, 12.2, .1)); n_steps = 7
+    PLAT = lrect(-.25, 0, 12.2, 1.3).union(lrect(6.6, -2.4, 12.2, .1)); n_steps = 4
     head = terrain(RAMP_X[1], 116.8); run = RAMP_X[1] - RAMP_X[0]
     def drive(p):                                                   # eased at both ends
         t = min(1, max(0, (p[0] - RAMP_X[0]) / run)); e = .07; k = 1 / (1 - e)
