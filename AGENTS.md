@@ -164,3 +164,7 @@ User: rooms behind permanently closed doors must not be offered by 找教室, th
 ## Ball courts (2026-12-24)
 
 User: basketball has THREE full courts (supersedes the four of 2026-11-13), tennis four, volleyball four under one roof; the tennis works are finished, so never copy the broken floor in the 2023 orthophoto. The basketball hall runs 10.8 m further north (south edge fixed), and the garden and tennis courts moved north with it. Plans, roofs, columns and solar panels live in facilities/sports-courts/layout.json; run build-sports-courts.py then build-court-access.py (the garage entrance is kept while the south edge stays), then build-stadium.py. Roof heights, the tennis roof and the volleyball arrangement are estimates. Read the README there; tests/sports-halls.mjs and tests/sports-browser.mjs guard it.
+
+## 清心路 on the real heights (2026-12-27)
+
+User approved the whole of 清心路 on its real heights and cancelled the 4.68 m drop of the junction southwest of the basketball courts; never restore that drop. qingxin-grade.js is ONE additive field used by both terrain.js and roads.js (never only one of them), built by scripts/build-qingxin-grade.py from facilities/qingxin-road/contours.json; S01, S04, S05, S13 and the 燕窩 junction are held. The courts and the long building are raised with it (platformOffset). The library's NW drive now goes down to the lot at one even grade of about 22 %. Read facilities/qingxin-road/README.md for the rebuild order; tests/qingxin-road.mjs guards it.

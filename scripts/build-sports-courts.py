@@ -11,7 +11,7 @@ for kind in KINDS:
  config=a[kind];ids=config.get('osms',[config.get('osm')]);zones=[r for r in c['courts']if r['osm']in ids];lo,hi,left,right=config['bounds'];mid=config.get('split',(left+right)/2)
  for zone in zones:
   zone.setdefault('sourceRing',zone['ring']);l,r=(left,right)if kind!='tennis'else((left,mid)if zone['osm']==ids[0]else(mid,right));zone['ring']=[point(x,z)for x,z in[(lo,l),(hi,l),(hi,r),(lo,r)]]
-  zone['platformAnchor']=config.get('platformAnchor',a['tennisAnchor']);zone['roofMargin']=a['perimeter']['roofMargin']
+  zone['platformAnchor']=config.get('platformAnchor',a['tennisAnchor']);zone['roofMargin']=a['perimeter']['roofMargin'];zone['platformOffset']=config.get('platformOffset',0)   # 2026-12-27: raised with 清心路 (facilities/qingxin-road)
 for kind in KINDS:
  config=a[kind];ids=config.get('osms',[config.get('osm')]);zones=[r for r in c['courts']if r['osm']in ids];lo,hi,left,right=config['bounds'];midU=(lo+hi)/2;midV=config.get('centerAcross',(left+right)/2)
  # rows run along the axis, columns across it; one row unless the layout gives a grid
