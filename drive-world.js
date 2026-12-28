@@ -263,13 +263,13 @@ export function createRoute(data, { terrain = null, network = false } = {}) {
       const e = lateral(j.i, g.x + g.dx * t0, g.z + g.dz * t0), side = e.u > 0 ? 1 : -1;
       const sn = Math.max(0.42, Math.abs(g.dx * -tz[e.i] + g.dz * tx[e.i])), cn = g.dx * tx[e.i] + g.dz * tz[e.i];
       if (!g.start) boxHalf = Math.max(boxHalf, Math.abs(s[e.i] - raw.s) + g.half / sn + 0.5);
-      j.legsGeo.push({ corner: g.corner, rel: raw.legs[raw.legSpec.indexOf(g)], side, dx: g.dx, dz: g.dz, x0: g.x, z0: g.z, t0, sn, cn, len: g.len, crossHalf: g.half, mouth: g.mouth || 0, oneway: g.oneway || 0 });
+      j.legsGeo.push({ corner: g.corner, rel: raw.legs[raw.legSpec.indexOf(g)], side, dx: g.dx, dz: g.dz, x0: g.x, z0: g.z, t0, sn, cn, len: g.len, crossHalf: g.half, mouth: g.mouth || 0, plain: !!g.plain, skip: !!g.undrawn, oneway: g.oneway || 0 });
       for (let k = Math.max(0, j.i - 40); k <= Math.min(n - 1, j.i + 40); k++) for (const sd of [1, -1]) {
         const u = sd > 0 ? cs.outer[k] + 1.75 : cs.left[k] - 1.75, px = x[k] - tz[k] * u, pz = z[k] + tx[k] * u;
         const al = (px - g.x) * g.dx + (pz - g.z) * g.dz, la = Math.abs((px - g.x) * -g.dz + (pz - g.z) * g.dx);
         if (al > 0 && al < g.len && la < g.half + (g.corner ?? CROSS_WALK)) (sd > 0 ? fl.noWalkR : fl.noWalkL)[k] = 1;
       }
-      if (raw.skipStub) continue;
+      if (raw.skipStub || g.undrawn) continue;
       for (let t = t0; t < t0 + g.len + 2; t += 6) addPoint(g.x + g.dx * t, g.z + g.dz * t, g.half + CROSS_WALK + 1);
     }
     // right-turn slip lanes past the corner islands (raw.slips): our sidewalk opens where they leave
@@ -290,6 +290,8 @@ export function createRoute(data, { terrain = null, network = false } = {}) {
     });
     j.boxHalf = raw.box || boxHalf;
     if (!raw.minor) mark(fl.box, raw.s - j.boxHalf, raw.s + j.boxHalf);   // minor: the planted median stays closed
+    // where the planted island only begins behind the junction, its taper is not planted before it: yellow line
+    if (raw.paintBefore) { fl.paintIsland = fl.paintIsland || new Uint8Array(n); mark(fl.paintIsland, raw.s - raw.paintBefore, raw.s - j.boxHalf); }
     j.stopS = raw.s - j.boxHalf - 4.5;
     j.oppStopS = raw.s + j.boxHalf + 4.5;
   }
@@ -714,7 +716,8 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
   const elevated = i => clr(i) > (isSwitchRamp ? 0.15 : 0.8);
   const skipSurf = i => !!f.skipSurface[i];
   // surface (bridgeSkip closes 1-sample seam gaps under host roads)
-  ribbon(opt.under ? B.under : (r.kind[i0] === 2 || isSwitchRamp ? B.roadFreeway : B.road), r, i0, i1, i => dL[i], i => dO[i], 0.02 + (isSwitchRamp ? -0.003 : (r.roadOffset || 0)), ox, oz, skipSurf, false, true);
+  // (an OSM freeway carriageway strip has the freeway's asphalt: beside our route at an exit it shows next to ours)
+  ribbon(opt.under ? B.under : (r.kind[i0] === 2 || isSwitchRamp || r.strip?.kind === 'mainline' ? B.roadFreeway : B.road), r, i0, i1, i => dL[i], i => dO[i], 0.02 + (isSwitchRamp ? -0.003 : (r.roadOffset || 0)), ox, oz, skipSurf, false, true);
   // sidewalks & curbs
   const noWalkR = i => cs.sidewalk[i] < 0.6 || f.noWalkR[i] || (trimR && trimR[i]) || elevated(i) || skipSurf(i);
   const noWalkL = i => cs.sidewalk[i] < 0.6 || f.noWalkL[i] || (trimL && trimL[i]) || elevated(i) || skipSurf(i);
@@ -734,7 +737,7 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
   const atBox = i => inBox(i) && !(zone(i) && f.rampBox[i] && !(opt.markFrom && r.s[i] < opt.markFrom));
   // (and only on the side of the ramp)
   const innerBox = (i, dir) => zone(i) && !atBox(i) ? r.rampLanes.some(q => q.dir === dir && Math.abs(r.s[i] - (q.kind === 'enter' ? q.s1 : q.s0)) < 60) && inBox(i) : inBox(i);
-  const hasIsland = i => cs.island && cs.island[i] > 0.6 && !(noOpp && noOpp[i]);
+  const hasIsland = i => cs.island && cs.island[i] > 0.6 && !(f.paintIsland && f.paintIsland[i]) && !(noOpp && noOpp[i]);
   const isFreeway = i => cs.median[i] > 0.5 || hasIsland(i);   // divided: edge lines instead of the yellow centre line
   const narrowWedge = i => dO[i] - dL[i] < 1.05;
   // beside an acceleration lane (drive-network.js ACCEL_LANES) the edge line is a thick 穿越虛線
@@ -861,10 +864,12 @@ function buildRoadBody(B, r, i0, i1, ox, oz, inst, opt = {}) {
   line(B.yellow, () => -0.12, false, i => !twoWay(i) || isFreeway(i) || inBox(i));
 
   // planted median island (divided arterials): raised kerbed strip, open across junctions and bridge ramp mouths
-  const noIsland = i => !hasIsland(i) || f.box[i] || (f.noIsland && f.noIsland[i]) || skipSurf(i) || !!(r.underRamp && r.underRamp[i]);
+  const cutAt = (i, k) => r.islandCut && f.rampBox[i] ? r.islandCut[k][i] : Infinity;   // beside a ramp (drive-network.js cutIsland)
+  const closed = i => f.box[i] && !(f.rampBox[i] && r.islandCut && Math.min(cs.island[i] / 2, cutAt(i, 0)) + Math.min(cs.islandOpp[i] / 2, cutAt(i, 1)) > 3);
+  const noIsland = i => !hasIsland(i) || closed(i) || (f.noIsland && f.noIsland[i]) || skipSurf(i) || !!(r.underRamp && r.underRamp[i]);
   if (cs.island) {
     // (where a one-way stretch begins the far kerb cuts the island: it starts at that kerb)
-    const half = i => cs.island[i] / 2, halfOpp = i => cs.islandOpp[i] / 2, near = i => Math.max(-halfOpp(i), cs.left[i]);
+    const half = i => Math.min(cs.island[i] / 2, cutAt(i, 0)), halfOpp = i => Math.min(cs.islandOpp[i] / 2, cutAt(i, 1)), near = i => Math.max(-halfOpp(i), cs.left[i]);
     ribbon(B.island, r, i0, i1, near, half, 0.2, ox, oz, noIsland);
     wall(B.curb, r, i0, i1, half, i => Y[i], i => Y[i] + 0.2, ox, oz, 1, noIsland);
     wall(B.curb, r, i0, i1, near, i => Y[i], i => Y[i] + 0.2, ox, oz, -1, i => noIsland(i) || cs.left[i] > -halfOpp(i));
@@ -1447,7 +1452,7 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
         const markFrom = leg.t0 - t0 + (spec && !j.signal ? 0 : 1.5) + (leg.mouth || 0), walkFrom = spec ? 0 : markFrom + CROSS_WALK / leg.sn;
         if (spec) {   // own width; its sidewalks stop at our road, at the other streets here and at other routes
           strip.cs.outer.fill(ch); strip.cs.left.fill(-ch);
-          if (j.divided) {   // planted median, lanes shared out between it and the kerb
+          if (j.divided && !leg.plain) {   // planted median, lanes shared out between it and the kerb
             const w = (ch - 1.85) / strip.lanes[0];
             strip.cs.island.fill(2); strip.cs.ownA.fill(1.35); strip.cs.ownB.fill(ch - 0.5); strip.cs.laneW.fill(w);
             strip.underDeck = new Uint8Array(strip.n);
