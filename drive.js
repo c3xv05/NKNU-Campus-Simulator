@@ -28,6 +28,7 @@ import { createCockpit, driverEyeHeight } from './drive-cockpit.js';
 import { createZxCabin, tickZx, toggleZxRoof } from './vehicles/zx/zx-cabin.js';
 import { mountDriveSettings, mountSteeringWheel } from './drive-controls.js';
 import { mountStats } from './dev-stats.js';
+import { mountContextGuard } from './webgl-guard.js';
 import { mountAdaptiveQuality, pixelRatioRange } from './adaptive-quality.js';
 
 const MULTIPLIERS = [1, 2, 5, 10, 20];
@@ -174,6 +175,7 @@ function setupStart() {
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 const perfStats = mountStats(renderer);
 const quality = mountAdaptiveQuality(renderer, pixelRatioRange(1.5));
+const contextGuard = mountContextGuard(renderer);
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 $('scene').append(renderer.domElement);
@@ -1436,6 +1438,7 @@ const now = () => performance.now();
 
 function loop(t) {
   const realDt = Math.min(0.1, (t - last) / 1000); last = t;
+  if (contextGuard.lost()) { requestAnimationFrame(loop); return; }   // the trip waits until the picture is back
   if (aerial.on) stepAerial(realDt);
   else if (!car.done) {
     // above ~160 km/h by hand (ZX): split the frame so one step never jumps past a car, kerb or ramp
@@ -2076,8 +2079,9 @@ function render(realDt) {
   camera.lookAt(camLook);
   // Live rear-view / side mirrors (one per frame, low resolution; skipped at the lowest quality).
   if (showCockpit && car.cockpit) car.cockpit.renderMirrors(renderer, scene, { heading: car.heading, show: [car.mesh], enabled: renderer.getPixelRatio() > 0.76 });
+  quality.tick(performance.now());   // before render: a new resolution clears the canvas
   renderer.render(scene, camera);
-  perfStats(); quality.tick(performance.now());
+  perfStats();
   if (aerial.on) updateAerialHud(); else updateHud(f);
   drawMinimap();
 }
