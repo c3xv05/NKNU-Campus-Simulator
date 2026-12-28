@@ -41,6 +41,24 @@ body.phone-hud #hudThumbSlot{display:none}body.phone-hud #rideToggle,body.phone-
 <dialog id="mapDialog" aria-labelledby="mapTitle"><div class="map-heading"><div><h2 id="mapTitle">燕巢校園地圖</h2><p>北方朝上 · ▲ 目前位置 · 點建築或清單查看位置</p></div><button id="mapClose" type="button" aria-label="關閉地圖">✕</button></div><div class="map-tabs" role="group" aria-label="地圖顯示模式"><button id="buildingsMode" type="button" aria-pressed="true">建築地圖</button><button id="zonesMode" type="button" aria-pressed="false" hidden>道路植被分區</button><a id="vegetationEditorLink" href="./zones.html" hidden>開啟校正工作頁 ↗</a></div><div class="map-layout"><div class="map-drawing"><svg id="largeMap" viewBox="-455 -580 940 1160" role="img" aria-label="燕巢校區建築與目前位置"></svg></div><div class="map-sidebar"><p id="mapSelection" role="status">選擇建築，在地圖上標示位置</p><div id="buildingList"></div><div class="map-sources"><span id="mapKey">藍色：未探索 · 綠色：已探索<br>底色深淺表示近似高低起伏。</span><br>地形：<a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen Terrain Tiles</a> / USGS SRTM。衛星高程約 30 公尺級，道路、建築與場地平台經簡化平整及現場回饋校正，非測量成果。<br>建築位置參考 <a href="https://w3.nknu.edu.tw/images/files/yt_01_map.pdf" target="_blank" rel="noopener">高師大官方校區圖</a>及 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>。</div></div></div></dialog>
 <dialog id="roomDialog" aria-labelledby="roomTitle"><div class="room-head"><h2 id="roomTitle">🔍 找教室</h2><button id="roomClose" type="button" aria-label="關閉">✕</button></div><input id="roomQuery" type="search" placeholder="例：致理 B01、高斯 110、廁所" autocomplete="off" enterkeyhint="search" aria-label="輸入大樓與房號"><p id="roomHint"></p><ul id="roomResults"></ul></dialog>
 <div id="start"><div id="panel"><div style="font-size:44px">🏫</div><h2>燕巢校園模擬器</h2><p>從校門出發，沿山坡走訪 13 個地標。<span class="wide-guide"><br>電腦：WASD 移動、滑鼠拖曳視角、Shift 奔跑、V 第一／第三人稱、C 視角跟隨／自訂、E 互動、M 地圖、R 騎車／下車、F 找教室、G 自動導覽、P 拍照模式、1～5 傳送；左側「❓ 操作說明」可再看新手引導；進入室內會自動切換第一人稱。<br>手機：左手拖曳搖桿，右手滑動畫面調整視角；點小地圖查看全校，左上可傳送或切換騎車。騎車時向前推搖桿加速、左右推轉向。</span><span class="phone-guide"><br>左手拖曳搖桿，右手滑動畫面看四周。<br>右上小地圖看全校，左上 ☰ 傳送、找教室或切換校區，右下按鈕可跳、跑、騎車與查看；小地圖下方可切換第一／第三人稱與跟隨／自訂視角。</span></p><div id="loadBox"><div class="load-head"><span id="loadLabel">載入校園…</span><span id="loadPct">2%</span></div><div id="loadBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="2" aria-label="校園載入進度"><span id="loadFill"></span></div></div><button id="play" type="button" disabled>載入校園…</button><button id="tourStart" type="button" disabled>🎬 觀看自動導覽</button><p id="notice">校園輪廓源自 OpenStreetMap；地形依 Mapzen／USGS SRTM 高程近似重建並依現場回饋校正，建築高度與場地平台為簡化模型。 <a href="./credits.html" target="_blank" rel="noopener">版權與資料來源</a></p></div></div>
+<script>
+// 載入失敗或停住時要說出原因，不能只停在某個百分比（使用者 2026-12-28：筆電卡在 86%）。
+// 一般 script：主程式模組本身載入失敗時也要能顯示。
+window.campusLoad=(()=>{
+ let idle=0,done=false,shown=false,normal='';const $=id=>document.getElementById(id);
+ function show(title,detail){
+  if(done)return;const notice=$('notice');if(!shown)normal=notice.innerHTML;shown=true;
+  $('loadBox').classList.add('error');$('loadLabel').textContent=title;notice.textContent=detail+' ';
+  const b=document.createElement('button');b.type='button';b.id='loadRetry';b.textContent='重新載入';b.onclick=()=>location.reload();notice.append(document.createElement('br'),b);$('loadBox').scrollIntoView({block:'start'});   // the panel scrolls on short screens
+ }
+ const fail=error=>show('載入失敗','校園載入失敗，請重新載入再試。原因：'+String(error?.message||error||'程式檔案下載失敗').slice(0,200));
+ addEventListener('error',e=>{if(e.target===window)fail(e.error||e.message);else if(e.target.id==='campusMain')fail('程式檔案下載失敗，請檢查網路');},true);
+ addEventListener('unhandledrejection',e=>fail(e.reason));
+ // 只數真正空等的秒數：主執行緒忙著建模型時計時器不會跑。
+ const timer=setInterval(()=>{if(++idle===25&&!shown)show('載入停住了','「'+$('loadLabel').textContent+'」已經 25 秒沒有進展，可能是網路中斷。');},1000);
+ return{progress(){idle=0;if(shown){shown=false;$('loadBox').classList.remove('error');$('notice').innerHTML=normal;}},finish(){this.progress();done=true;clearInterval(timer);}};
+})();
+</script>
 <!-- 大檔提早下載：不必等所有程式模組載完才開始抓資料。 -->
 <link rel="preload" as="fetch" crossorigin href="./data/campus.json"><link rel="preload" as="fetch" crossorigin href="./data/elevation.json"><link rel="preload" as="fetch" crossorigin href="./data/road-tags.json"><link rel="preload" as="fetch" crossorigin href="./buildings/catalog.json">
 <script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js"}}</script>
@@ -50,7 +68,7 @@ import {mountCampusSwitcher} from "./campus-switcher.js";
 mountCampusSwitcher("yanchao",[document.getElementById("tools"),document.getElementById("panel")]);
 </script>
 <script type="module" src="./developer.js"></script>
-<script type="module">
+<script type="module" id="campusMain">
 import * as THREE from './vendor/three/build/three.module.js';
 import {mountStats} from './dev-stats.js';
 import {slideMove} from './walk-slide.js';
@@ -121,6 +139,7 @@ import {registerOffline,offlineSummary} from './offline.js';
 registerOffline();   // offline backup (sw.js): files loaded once stay on this device
 let active=false,loadPctNow=2;
 function setLoadProgress(pct,label){
+ window.campusLoad.progress();
  loadPctNow=Math.max(loadPctNow,Math.min(100,Math.round(pct)));
  const fill=document.getElementById('loadFill'),bar=document.getElementById('loadBar'),pctEl=document.getElementById('loadPct'),labelEl=document.getElementById('loadLabel');
  if(fill)fill.style.width=loadPctNow+'%';
@@ -132,17 +151,18 @@ async function loadingStage(text,pct){
  document.getElementById('play').textContent=text;
  if(pct!=null)setLoadProgress(pct,text);
  // Paint the current stage before the next synchronous geometry batch.
- await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+ // A hidden tab gets no animation frames; the timeout keeps loading there.
+ await new Promise(resolve=>{requestAnimationFrame(()=>requestAnimationFrame(resolve));setTimeout(resolve,300);});
 }
 await loadingStage('讀取校園資料…',5);
-let fetchDone=0,fetchTotal=5;
+let fetchDone=0,fetchTotal=6;
 const bumpFetch=(extraTotal=0)=>{if(extraTotal)fetchTotal+=extraTotal;else fetchDone++;setLoadProgress(5+27*Math.min(1,fetchDone/Math.max(1,fetchTotal)));};
 async function readCampusJSON(path,label){const response=await fetch(path);if(!response.ok)throw new Error(label+'資料載入失敗');const json=await response.json();bumpFetch();return json;}
 let profileTotalAdded=false;
-const [elevationGrid,campus,stadiumSite,roadTags,buildingProfiles]=await Promise.all([
+const [elevationGrid,campus,stadiumSite,roadTags,boardData,buildingProfiles]=await Promise.all([
  readCampusJSON('./data/elevation.json','地形'),readCampusJSON('./data/campus.json','校園'),readCampusJSON('./facilities/stadium/site.json','操場'),
- readCampusJSON('./data/road-tags.json','道路'),loadBuildingProfiles((done,total)=>{if(!profileTotalAdded){profileTotalAdded=true;bumpFetch(total);bumpFetch();}else bumpFetch();})
-]).catch(error=>{document.getElementById('loadBox')?.classList.add('error');const l=document.getElementById('loadLabel');if(l)l.textContent='載入失敗';document.getElementById('notice').textContent='校園資料載入失敗，請重新整理後再試。';document.getElementById('play').textContent='載入失敗';throw error;});
+ readCampusJSON('./data/road-tags.json','道路'),readCampusJSON('./facilities/welcome-board/board.json','迎賓看板'),loadBuildingProfiles((done,total)=>{if(!profileTotalAdded){profileTotalAdded=true;bumpFetch(total);bumpFetch();}else bumpFetch();})
+]);
 campus.stadium=stadiumSite;
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x9bd4ed);scene.fog=new THREE.Fog(0x9bd4ed,220,650);
 const cam=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,900);const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;document.getElementById('scene').append(renderer.domElement);const perfStats=mountStats(renderer);
@@ -334,7 +354,7 @@ gateLabel.position.set(gateX, walkHeight(gateX,gateZ)+6, gateZ);
 labelMeshes.push(gateLabel);
 scene.add(gateLabel);
 
-const welcomeBoard=await addWelcomeBoard(THREE,scene,walkHeight,campus);cameraObstacles.push(...welcomeBoard.blockers);campus.welcomeBoard={ring:welcomeBoard.ring,name:'校門迎賓看板'};
+const welcomeBoard=addWelcomeBoard(THREE,scene,walkHeight,campus,boardData);cameraObstacles.push(...welcomeBoard.blockers);campus.welcomeBoard={ring:welcomeBoard.ring,name:'校門迎賓看板'};
 await loadingStage('準備植栽…',94);
 campus.plantCuts=[...campus.stadium.site.plantCuts,...libraryPaving.map(r=>r.ring),...(campus.technologyInterior?.site?.plantCuts||[]),...PLAN_OSMS.flatMap(o=>buildingProfiles[o]?.interiorData?.site?.cuts||[]),...(siteDetails.bioSiteFootprints||[]),...(buildingProfiles[DORM_OSM]?.interiorData?.site?.plantCuts||[]),LAKE_GARAGE_CUT];   // no plants or lamps in the Swallow loading yard / ramp, nor on the Bio S01 retaining-wall strips
 const landscapeLayout=createLandscapeLayout(campus,roadNetwork,walkHeight);
@@ -1156,7 +1176,7 @@ const storyEvents=mountStoryEvents({campus:'yanchao',getState:()=>({x:player.pos
  onChoice:(id,i)=>{if(id==='YC_29'&&i===1)campusLife.moveMilkFrog(null,.35);}});
 requestAnimationFrame(frame);
 performance.measure('campus-load-ready');
-setLoadProgress(100,'載入完成');
+setLoadProgress(100,'載入完成');window.campusLoad.finish();
 document.getElementById('play').disabled=false;document.getElementById('play').textContent='開始探索';document.getElementById('tourStart').disabled=false;
 document.getElementById('play').onclick=()=>{document.getElementById('start').style.display='none';clearInput();active=true;if(audio.state.enabled)audio.start();applyLinkTarget();onboarding.start({force:tutorialAlways});if(!navigator.onLine)showToast('目前離線：使用這台裝置保留的版本',3200);};
 if(campusArrival){document.getElementById('start').style.display='none';clearInput();active=true;arriveFromDrive();}
