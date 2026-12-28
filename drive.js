@@ -896,7 +896,13 @@ function start(h, developerTest = false) {
 // or an interchange strip to its end and then the road it joins.
 // ---------------------------------------------------------------------------------------------
 const vehicleKind = () => car.spec.scooter ? 'scooter' : car.spec.id === 'school-bus' ? 'bus' : 'car';
-const usable = r => !r.bgOnly && r.allows.includes(vehicleKind());
+// 國1 north of 鼎金 ends at the edge of the model too (user 2026-12-28): the ways onto it are drawn, and other cars
+// use them, but the player's car stays on the road it is on: from 國10 westbound, straight on along 國1
+// northbound (leadNorth), from 大中一路 eastbound.
+for (const id of ['625705852-1090437786', '625705856-493930831', 'cn-2204725409-2289258310', '210397789-2204725409', '210397789-5440443321']) {
+  const r = net.roads.find(q => q.id === 'ix:' + id); if (r) r.closed = true;
+}
+const usable = r => !r.bgOnly && !r.closed && r.allows.includes(vehicleKind());
 const navDir = () => route.full ? car.dir : (car.navDir || 1);
 // Follow route r: HUD, minimap, destination and gates; the address bar names it so a reload resumes it.
 function setNav(r) {
@@ -950,6 +956,25 @@ function wrongWayAhead(R, i, reach = 80) {
   for (let k = i; k >= 0 && R.s[i] - R.s[k] <= reach; k--) if (ow[k]) return true;
   return false;
 }
+function drawnByToEnd(R, i, idx) {
+  for (let k = i; k < R.n - 1; k++) if (R.shadowBy[k] !== idx) return false;
+  return true;
+}
+// (the strip's centre stays on the middle of our own carriageway, whichever road draws it)
+function sameLineToEnd(R, s0) {
+  let near = null;
+  for (let s = s0; ; s = Math.min(R.length, s + 40)) {
+    const g = R.frame(s), q = route.project(g.x, g.z, near), h = route.frame(q.s);
+    if (Math.abs(q.u - (h.ownA + h.ownB) / 2) > 2.5 || h.tx * g.tx + h.tz * g.tz < 0.95) return false;
+    if (s >= R.length) return true;
+    near = q.s + 40;
+  }
+}
+function oneCarriagewayAhead(R, i, reach = 1500) {
+  if (R.kind[i] !== 2) return false;
+  for (let k = i; k >= 0 && R.s[i] - R.s[k] <= reach; k--) if (R.cs.opp[k] < 0.5) return true;
+  return false;
+}
 function findTransfer(x, z, y, off, fi, margin = off ? -0.8 : 1.5, side = 0) {
   const sg = Math.sign(car.v) || 1, fx = -Math.sin(car.heading) * sg, fz = -Math.cos(car.heading) * sg;
   const options = [];
@@ -990,6 +1015,10 @@ function findTransfer(x, z, y, off, fi, margin = off ? -0.8 : 1.5, side = 0) {
     // between the freeway and the ramp the car is being led onto west of 鼎金
     if (off && !c.road.full && dir > 0 && c.s > c.road.length - 1) continue;
     if (off && WEST_EXITS.some(e => ((route === e.main || e.leads.includes(route)) && c.road === e.ramp) || (route === e.ramp && car.s < route.length - 1))) continue;
+    // nor onto a strip that is our own route's carriageway to its very end (a jump into its lane and back)
+    if (off && route.full && !c.road.full && (drawnByToEnd(c.road, c.f.i, route.idx) || sameLineToEnd(c.road, c.s))) continue;
+    // nor onto a route the wrong way where its other carriageway ends ahead (國1 at 鼎金)
+    if (c.road.full && dir < 0 && oneCarriagewayAhead(c.road, c.f.i)) continue;
     if (!usable(c.road)) { blocked = c; continue; }
     options.push({ ...c, dir });
   }
@@ -998,7 +1027,10 @@ function findTransfer(x, z, y, off, fi, margin = off ? -0.8 : 1.5, side = 0) {
   // (at the fork west of 鼎金 the freeway comes first: followWestExit moves the car over to the ramp)
   const rank = o => WEST_EXITS.some(e => e.main === o.road) ? -1 : (o.road.full ? (o.dir > 0 ? 0 : 2) : 1) * 1000 + (o.road.shadow[o.f.i] ? 500 : 0) + o.road.idx;
   options.sort((a, b) => rank(a) - rank(b));
-  if (!options.length && blocked && off && blocked.road.bgOnly && now() - (car.noScooterAt || 0) > 3000) {
+  if (!options.length && blocked && off && blocked.road.closed) {
+    if (now() - (car.noScooterAt || 0) > 3000) { toast('國道1號往北不在模型範圍內，請沿原路行駛', 2600); car.noScooterAt = now(); }
+    lastBump = now();   // (not also the guard rail's message)
+  } else if (!options.length && blocked && off && blocked.road.bgOnly && now() - (car.noScooterAt || 0) > 3000) {
     toast('⛔ 非兩校區通行路線（往大社／旗山，前方空氣牆阻擋）', 2400); car.noScooterAt = now();
   } else if (!options.length && blocked && off && car.spec.scooter && now() - (car.noScooterAt || 0) > 3500) {
     toast('⛔ 機車不得行駛國道及交流道匝道', 2600); car.noScooterAt = now(); car.noScooterWarns++;
@@ -1060,7 +1092,7 @@ function edgeTransfer() {
   }
   if (route.kind[f.i] !== 2 || car.u < f.ownB + EDGE) return false;
   for (const c of net.roadsAt(car.x, car.z, y, { exclude: route, dy: 0.8 })) {
-    if (c.road.full || !usable(c.road) || c.f.tx * f.tx + c.f.tz * f.tz < 0.9 || c.u < c.f.ownA || c.u > c.f.ownB) continue;
+    if (c.road.full || !usable(c.road) || (c.road.strip.kind === 'mainline' && c.road.shadowBy[c.f.i] >= 0) || c.f.tx * f.tx + c.f.tz * f.tz < 0.9 || c.u < c.f.ownA || c.u > c.f.ownB) continue;
     // one that leaves the freeway here (not one that joins it)
     const g = c.road.frame(Math.min(c.road.length, c.s + 90)), q = route.project(g.x, g.z, Math.min(route.length, s + 90));
     const here = route.project(c.f.x, c.f.z, s);
@@ -1175,6 +1207,23 @@ function followWestExit() {
   setRoad(w.e.ramp, p.s, p.u, 1, true); clampToRoad();
   car.westTold = null; toast(`下匝道 · ${w.e.name}`, 2400);
   return true;
+}
+// 國1 northbound at 鼎金: the lanes that go straight on are closed to the player, so a car in them moves over with
+// our route's own left lane as that bends away to 國10.
+const NORTH_LEAD = { route: 'highway-north', from: 6190, to: 6420 };
+const NORTH_STRIP = net.roads.find(r => r.id === 'ix:118106300-1328999858'), NORTH_ROUTE = net.roads.find(r => r.id === NORTH_LEAD.route);
+function leadNorth(dt) {
+  // the slip road beside it is wider than the ramp it ends on: in from its kerb before the end
+  if (route === NORTH_STRIP && car.dir > 0 && car.s > 200) {
+    const q = NORTH_ROUTE.project(car.x, car.z, null), g = NORTH_ROUTE.frame(Math.min(q.s + 25 + car.v * 0.6, 6275)), over = q.u - (g.outer - 1.1);
+    if (over > 0) { const f = route.frame(car.s); car.u -= Math.min(over, (1.5 + 0.09 * car.v + 3 * over) * dt); car.x = f.x - f.tz * car.u; car.z = f.z + f.tx * car.u; }
+    return;
+  }
+  if (route.id !== NORTH_LEAD.route || car.dir < 0 || car.s < NORTH_LEAD.from || car.s > NORTH_LEAD.to || car.u < -12) return;
+  const f = route.frame(car.s), lim = f.ownA + f.laneW / 2 - 0.5;
+  if (car.u >= lim) return;
+  if (now() - (car.northTold || 0) > 20000) { car.northTold = now(); toast('國道1號往北不在模型範圍內，靠右往國道10號', 3200); }
+  car.u = Math.min(lim, car.u + (1.5 + 0.09 * car.v) * dt); car.x = f.x - f.tz * car.u; car.z = f.z + f.tx * car.u;
 }
 // The end of a ramp onto a road outside the model.
 function deadEnd() {
@@ -1697,8 +1746,10 @@ function step(realDt) {
   car.s = p.s; car.u = u;
   // in a sharp corner a car still on the paving stays where it drove to: put back from (s, u) it was held at the
   // corner's pivot, or thrown back at each bend of the line, while the wheels turned (user 2026-12-27, 民族大中路口)
-  if (u === p.u && !ramp && !round && (uc !== u || Math.abs(f.curv) > 0.01)) { car.x = nx; car.z = nz; }
+  // (everywhere, user 2026-12-28: at a slight bend of the line too a slow car was put back as far as it drove)
+  if (u === p.u && !ramp && !round) { car.x = nx; car.z = nz; }
   else { car.x = f.x - f.tz * uc; car.z = f.z + f.tx * uc; }
+  leadNorth(realDt);
   if (followWestExit() || exitLaneTransfer(sBefore) || bypassTransfer(sBefore) || edgeTransfer()) { p = { s: car.s, u: car.u }; f = route.frame(clampS(car.s)); }
   car.distance += Math.hypot(car.x - xBefore, car.z - zBefore);
   car.maxKmh = Math.max(car.maxKmh, Math.abs(car.v) * 3.6);

@@ -50,6 +50,36 @@ async function west(){
   for(const r of out){const n=JSON.stringify(r);assert(!r.stuck,'held '+n);assert(r.ramp,'not led onto the ramp '+n);assert(r.end==='surface-n10','not down on 大中一路 '+n);assert(r.side<0.5,'thrown sideways '+n);}
   assert(!p.errors.length,p.errors.join('\n'));await p.context().close();return out.length;
 }
+// 國1 north of 鼎金 is the edge of the model (user 2026-12-28): no car gets onto it, whichever way it steers.
+async function north(){
+  const p=await open('highway','sedan');
+  const out=await p.evaluate(()=>{
+    const d=driveDebug,c=d.car,res=[],road=id=>d.net.roads.find(r=>r.id===id),closed=d.net.roads.filter(r=>r.closed);
+    const cases=[];
+    for(const v of [10,28,50])for(const k of ['','KeyA','KeyD']){
+      for(const u of [-6,-3])cases.push(['highway',16330,u,v,k,16900,1]);              // 國10 westbound → 國1 southbound
+      for(const u of [3.4,7.2,10.8])cases.push(['highway-north',5950,u,v,k,6700,1]);    // 國1 northbound → 國10 eastbound
+      cases.push(['ix:bp-dazhong-east',20,0,v,k,500,1]);                                // 大中一路 eastbound
+    }
+    for(const u of [3.4,7.2,14])cases.push(['highway-north',5950,u,25,'auto',6700,1]);
+    for(const [id,s0,u0,v,k,to] of cases){
+      put(road(id),s0,u0,v);held.at=null;held.t=0;if(k==='auto'){d.setAutopilot(true,true);d.setMultiplier(1);}
+      let stuck=false,side=0,at='',bad='',t=0;const seen=[];
+      for(let i=0;i<60*130&&!stuck&&!bad&&!(c.s>to&&d.route.id===id);i++){
+        const h=c.heading,x=c.x,z=c.z,r0=d.route;stuck=oneStep(k==='auto'?{}:{KeyW:c.v<v,...(k&&i%60<20?{[k]:true}:{})});t+=1/60;
+        if(d.route.id!==seen.at(-1))seen.push(d.route.id);
+        if(closed.includes(d.route))bad=d.route.id;
+        const q=Math.abs((c.x-x)*Math.cos(h)-(c.z-z)*Math.sin(h));if(q>side){side=q;at=d.route.id+'@'+Math.round(c.s);}
+        if(seen.length>1&&d.route.full&&d.route.id!==id)break;
+      }
+      res.push({id,u0,v,k,bad,stuck,side:+side.toFixed(2),at,seen,s:Math.round(c.s),dir:c.dir,t:Math.round(t)});
+    }
+    return res;
+  });
+  if(process.env.SHOW)console.log(out.map(r=>JSON.stringify(r)).join('\n'));
+  for(const r of out){const n=JSON.stringify(r);assert(!r.bad,'on the closed 國1 '+n);assert(!r.stuck,'held '+n);assert(r.dir>0,'turned round '+n);assert(r.side<1,'thrown sideways '+n);}
+  assert(!p.errors.length,p.errors.join('\n'));await p.context().close();return out.length;
+}
 // Corner: hold the wheel to `side` from s0 until the car faces the way of the road at `to`.
 async function corner(route,vehicle,from,to,side,starts,us){
   const p=await open(route,vehicle);
@@ -72,5 +102,5 @@ async function corner(route,vehicle,from,to,side,starts,us){
 const steps=(a,b,d)=>Array.from({length:Math.floor((b-a)/d)+1},(_,k)=>a+k*d);
 const mz=v=>corner('surface-n10',v,17885,18000,'KeyA',steps(17920,17968,4),[3.4,6.8,10.2]);
 const n=await Promise.all([west(),mz('sedan'),mz('scooter'),
-  corner('highway','sedan',22230,22320,'KeyD',steps(22250,22286,6),[1.8,5]),corner('highway-north','sedan',2280,2370,'KeyA',steps(2318,2336,3),[3,6.5])]);
-await b.close();console.log(`west-exit-corner-browser: ok ${n[0]} drives west of 鼎金, ${n[1]+n[2]} turns at 大中／民族, ${n[3]+n[4]} in the other two sharp corners`);
+  corner('highway','sedan',22230,22320,'KeyD',steps(22250,22286,6),[1.8,5]),corner('highway-north','sedan',2280,2370,'KeyA',steps(2318,2336,3),[3,6.5]),north()]);
+await b.close();console.log(`west-exit-corner-browser: ok ${n[0]} drives west of 鼎金, ${n[1]+n[2]} turns at 大中／民族, ${n[3]+n[4]} in the other two sharp corners, ${n[5]} past the closed 國1 north`);
