@@ -1746,9 +1746,9 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
           panel.position.set(mx - ox + Math.sin(yaw) * fwdOff, f.y + topY - 0.05, mz - oz + Math.cos(yaw) * fwdOff);
           panel.rotation.y = yaw; sgn.add(panel);
         } else if (g.kind === 'hw-advance' || g.kind === 'hw-exit') {
-          const w = Math.min(span * 0.44, 5.0), h = 2.8;
-          const uMain = dir > 0 ? f.ownA + (f.ownB - f.ownA) * 0.32 : -(f.oppA + (f.oppB - f.oppA) * 0.32);
-          const uExit = dir > 0 ? f.ownB - 1.4 : -(f.oppB - 1.4);
+          const uMain = oneWay ? a + span * 0.27 : (dir > 0 ? f.ownA + (f.ownB - f.ownA) * 0.32 : -(f.oppA + (f.oppB - f.oppA) * 0.32));
+          const uExit = oneWay ? b - span * 0.27 : (dir > 0 ? f.ownB - 1.4 : -(f.oppB - 1.4));
+          const w = Math.min(span * 0.44, Math.abs(uExit - uMain) - 0.35, 5.0), h = 2.8;
           mountPanel(sgn, f, uMain, topY + 0.3, yaw, w, h, makeOverheadPanelMat(THREE, g.kind, g, 'main'), mats.signGreen);
           mountPanel(sgn, f, uExit, topY + 0.3, yaw, w, h, makeOverheadPanelMat(THREE, g.kind, g, 'exit'), mats.signGreen);
         } else if (g.kind === 'sf-advance' || g.kind === 'sf-enter') {
@@ -1777,6 +1777,10 @@ export function createChunkBuilder(THREE, route, mats, { roadOnly = false, netwo
           for (let k = k0; k >= 0 && k < route.n && Math.abs(k - k0) < 12; k += dir) if (!off[k]) { at = route.s[k] + 0.5; break; }   // + 0.5: frame() must land on sample k
         }
         const f = route.frame(at), yaw = Math.atan2(-f.tx * dir, -f.tz * dir);
+        if ((sg.kind === 'gantry' || sg.kind === 'exit') && (
+          (dir < 0 && f.opp < 0.5) ||
+          (route.overheadGantries || []).some(g => (g.dir || 1) === dir && Math.abs(g.s - at) < 120)
+        )) continue;
         const sgn = new THREE.Group();
         if (sg.kind === 'gantry' || sg.kind === 'exit') {
           const oneWay = f.opp < 0.5;

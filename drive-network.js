@@ -1136,6 +1136,53 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       ? { kind: 'ramp-exit', s: sMid, dir: 1, title: '仁武出口匝道', sub: '前方匯入 澄觀路（國10下）', note: '減速慢行', speed: 40 }
       : { kind: 'ramp-enter', s: sMid, dir: 1, title: '國道10號 入口匝道', sub: '前方匯入 國10 主線', note: '注意匯流 · 加速併入', shield: '10' }];
   }
+  // Dingjin System Interchange overhead gantries (2026-12-28): dual-panel advance/exit boards, CMS,
+  // and ramp boards at the main freeway splits and Dazhong exits/entrance (model approximation).
+  {
+    const byId = Object.fromEntries(roads.map(r => [r.id, r]));
+    const addG = (id, list) => {
+      const r = byId[id]; if (!r) return;
+      if (!r.overheadGantries) r.overheadGantries = [];
+      for (const g of list) if (g.s > 20 && g.s < r.length - 20) r.overheadGantries.push(g);
+    };
+    // 國10 西向 → 鼎金系統 (highway, dir +1): split to 國1 南下/北上 at ~16170, then 國1 南/北 split at ~16413
+    addG('highway', [
+      { s: 15150, dir: 1, side: 1, kind: 'hw-advance', dist: '1 km', exitNo: '1', shield: '10', mainDest: '左營 · 大中路', mainEn: 'Zuoying / Dazhong', exitTitle: '鼎金系統', exitSub: '國道1號 南下 · 北上' },
+      { s: 15680, dir: 1, side: 1, kind: 'hw-advance', dist: '500 m', exitNo: '1', shield: '10', mainDest: '左營 · 大中路', mainEn: 'Zuoying / Dazhong', exitTitle: '鼎金系統', exitSub: '國道1號 南下 高雄' },
+      { s: 15930, dir: 1, side: 1, kind: 'cms', shield: '10', lines: ['前方 鼎金系統 250 m', '往國1南下請靠右 · 往大中路直行'] },
+      { s: 16165, dir: 1, side: 1, kind: 'hw-exit', exitNo: '1', shield: '10', mainDest: '左營 · 大中路', mainEn: 'Zuoying / Dazhong', exitTitle: '國道1號', exitSub: '高雄 · 楠梓 · 鼎金系統' },
+      { s: 16370, dir: 1, side: 1, kind: 'hw-exit', exitNo: '1A', shield: '1', mainDest: '高雄 · 國1南', mainEn: 'Kaohsiung (Fwy 1 S)', exitTitle: '楠梓 · 台南', exitSub: '國道1號 北上' },
+      // 國1 北上 → 鼎金系統 (highway, dir -1): northbound lanes are drawn by highway up to ~18000
+      { s: 19000, dir: -1, side: 1, kind: 'hw-advance', dist: '1 km', exitNo: '362', shield: '1', mainDest: '楠梓 · 台南', mainEn: 'Nanzi / Tainan', exitTitle: '鼎金系統', exitSub: '國道10號 燕巢 · 左營' },
+      { s: 18500, dir: -1, side: 1, kind: 'hw-advance', dist: '500 m', exitNo: '362', shield: '1', mainDest: '楠梓 · 台南', mainEn: 'Nanzi / Tainan', exitTitle: '鼎金系統', exitSub: '國道10號 東向 燕巢' },
+      { s: 18250, dir: -1, side: 1, kind: 'cms', shield: '1', lines: ['前方 鼎金系統 250 m', '往國10 燕巢／左營 請靠右行駛'] },
+      { s: 18020, dir: -1, side: 1, kind: 'hw-exit', exitNo: '362', shield: '1', mainDest: '楠梓 · 台南', mainEn: 'Nanzi / Tainan', exitTitle: '國道10號', exitSub: '燕巢 · 旗山 · 左營' },
+    ]);
+    // 國1 北上 → 國10 東向匝道 (highway-north, unshadowed elevated ramp)
+    addG('highway-north', [
+      { s: 7150, dir: 1, side: 1, kind: 'ramp-enter', title: '國道10號 東向', sub: '往 仁武 · 燕巢 · 旗山', note: '注意匯流 · 加速併入', shield: '10' },
+    ]);
+    // 國10 西向過鼎金 → 下大中一路 / 大中二路 (interchange strips)
+    addG('ix:625705853-1090437686', [
+      { s: 380, dir: 1, side: 1, kind: 'hw-advance', dist: '300 m', exitNo: '1', shield: '10', mainDest: '左營端', mainEn: 'Zuoying End', exitTitle: '大中一路', exitSub: '民族一路 · 國10下' },
+    ]);
+    addG('ix:564730367-3472884127', [
+      { s: 85, dir: 1, side: 1, kind: 'hw-exit', exitNo: '1', shield: '10', mainDest: '左營端', mainEn: 'Zuoying End', exitTitle: '大中一路', exitSub: '民族一路 · 國10下' },
+    ]);
+    addG('ix:340081689-2984391065', [
+      { s: 110, dir: 1, side: 1, kind: 'ramp-exit', title: '大中一路 出口匝道', sub: '前方銜接 大中一路 · 民族一路', note: '長下坡 · 減速慢行', speed: 40 },
+    ]);
+    addG('ix:340081690-2204725528', [
+      { s: 195, dir: 1, side: 1, kind: 'hw-exit', exitNo: '0', shield: '10', mainDest: '左營端', mainEn: 'Zuoying End', exitTitle: '大中二路', exitSub: '民族一路 · 自由路' },
+    ]);
+    addG('ix:277512777-262678398', [
+      { s: 200, dir: 1, side: 1, kind: 'ramp-exit', title: '大中二路 出口匝道', sub: '前方銜接 大中二路 · 民族一路', note: '減速慢行', speed: 40 },
+    ]);
+    // 大中一路東向 → 上國10 東向入口匝道
+    addG('ix:25303532-261763594', [
+      { s: 160, dir: 1, side: 1, kind: 'ramp-enter', title: '國道10號 入口匝道', sub: '往 仁武 · 燕巢 · 旗山', note: '注意匯流 · 加速併入', shield: '10' },
+    ]);
+  }
 
   // --- shadows: routes on higher-priority routes ---------------------------------------------
   for (const R of roads) {
@@ -1236,6 +1283,38 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
         if (hi - lo < 4) continue;
         for (let i = Q.indexAt(lo - 12); i < Q.n && Q.s[i] <= hi + 12; i++) { Q.flags.box[i] = 1; Q.flags.rampBox[i] = 0; }
       }
+    }
+  }
+  // Minzu/Dazhong merge seam (2026-12-28): surface-n10 turns left from 大中一路 onto 民族一路 and
+  // converges with surface over ~70 m. Shadow the single corner sample where both drew two-way
+  // 民族一路 3.9 m apart, and keep surface-n10's median flush until the centrelines align so it does
+  // not cut into surface's inner lane.
+  {
+    const sfn = roads.find(r => r.id === 'surface-n10'), sf = roads.find(r => r.id === 'surface');
+    if (sfn && sf) {
+      for (let k = sfn.indexAt(17950); k <= sfn.indexAt(17965); k++) {
+        const p = sf.project(sfn.x[k], sfn.z[k], null), i = sf.indexAt(p.s);
+        if (sf.shadow[i] || !sf.shadow[Math.min(sf.n - 1, i + 1)]) continue;
+        if (Math.hypot(sfn.x[k] - sf.x[i], sfn.z[k] - sf.z[i]) < 4.5 && Math.abs(sfn.tx[k] * sf.tx[i] + sfn.tz[k] * sf.tz[i]) > 0.9) {
+          sf.shadow[i] = 1; sf.shadowBy[i] = sfn.idx; sf.flags.skipSurface[i] = 1; sf.flags.noPier[i] = 1;
+        }
+      }
+      for (let i = sfn.indexAt(17980); i <= sfn.indexAt(18020); i++) {
+        if (sfn.cs.island[i] > 0.6) { sfn.flags.box[i] = 1; sfn.flags.rampBox[i] = 0; }
+      }
+    }
+  }
+  // 鼎金 國1 北上過鼎金 (2026-12-28): the northbound mainline past 鼎金 and the ramps feeding only
+  // into it end at the model boundary with no return; keep them drawn for scenery/traffic but block
+  // player entry (N1 northbound main traffic is guided right onto 國10 eastbound in drive.js).
+  const DINGJIN_N1N_BG = new Set([
+    '625705852-1090437786', '210397789-5440443321', '93838306-1090437784',
+    '93838303-1090437788', '625705856-493930831',
+  ]);
+  for (const st of roads) {
+    if (!st.full && DINGJIN_N1N_BG.has(st.strip.id)) {
+      st.bgOnly = true;
+      st.bgOnlyMsg = '⛔ 國1北上過鼎金（往楠梓）不在模型範圍內';
     }
   }
   // --- 燕巢交流道 & 台22×嘉保路 integration (user 2026-12-20): remove broken short stubs at 台22,
