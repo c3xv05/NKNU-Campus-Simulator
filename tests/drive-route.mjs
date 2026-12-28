@@ -693,5 +693,24 @@ for(const [id,s1] of [['ix:155021906-759519562',13070],['ix:155021908-275625586'
   for(let s=6244;s<6900;s+=4){const f=hn.frame(s);for(let u=f.ownA+0.2;u<=f.outer-0.1;u+=1.2)assert(paved(hn,s,u),'鼎金: unpaved at '+s+' '+u.toFixed(1));}
   for(let i=hn.indexAt(6400);i<hn.indexAt(6860);i++){const p=hw.project(hn.x[i],hn.z[i],null),y=hw.frame(p.s).y;if(Math.abs(y-hn.y[i])<1)assert(hn.groundY[i]<y,'鼎金: ground above the paving at '+Math.round(hn.s[i]));}
   assert(!ixr('816123215-7205175048').flags.skipSurface[0],'鼎金: the ramp end is paved');
+  // 鼎金 overhead gantries (2026-12-28): advance/CMS/exit boards on both freeway approaches and Dazhong splits
+  {
+    const djGantries=[hw,hn,ixr('625705853-1090437686'),ixr('564730367-3472884127'),ixr('340081689-2984391065'),ixr('340081690-2204725528'),ixr('277512777-262678398'),ixr('25303532-261763594')]
+      .flatMap(r=>(r.overheadGantries||[]).filter(g=>{const f=r.frame(g.s);return f.x>-9600&&f.x<-6100&&f.z>10200&&f.z<14500;}).map(g=>({r,g})));
+    assert(djGantries.length>=16,'鼎金: expected >=16 overhead gantries, got '+djGantries.length);
+    for(const {r,g} of djGantries){const i=r.indexAt(g.s);assert(!r.shadow[i]&&!r.flags.skipSurface[i],'鼎金 gantry hidden at '+r.id+' s='+g.s);}
+    assert(hw.overheadGantries.some(g=>g.dir===1&&g.kind==='hw-exit'&&g.s>16100&&g.s<16250),'鼎金: missing 國10W exit gantry');
+    assert(hw.overheadGantries.some(g=>g.dir===-1&&g.kind==='hw-exit'&&g.s>17950&&g.s<18150),'鼎金: missing 國1N exit gantry');
+  }
+  // 鼎金 國1 北上過鼎金 (2026-12-28): boundary dead-end strips stay rendered but block player entry
+  for(const id of ['625705852-1090437786','210397789-5440443321','93838306-1090437784','93838303-1090437788','625705856-493930831']){
+    const r=ixr(id);assert(r&&r.bgOnly&&r.bgOnlyMsg,'鼎金 國1N dead-end not bgOnly: '+id);
+  }
+  // 民族大中 merge seam (2026-12-28): no twin corner sample, median flush while centrelines converge
+  {
+    const sfn=net.byId['surface-n10'],sf=net.byId.surface;
+    assert(sf.shadow[sf.indexAt(17548)]&&sf.flags.skipSurface[sf.indexAt(17548)],'民族大中: corner sample not shadowed');
+    for(let s=17984;s<=18016;s+=4)assert(sfn.flags.box[sfn.indexAt(s)],'民族大中: median cuts into surface lane at s='+s);
+  }
 }
 console.log('drive-route: ok highway',Math.round(route.length),'m; highway-north',Math.round(nr.length),'m; surface',Math.round(sr.length),'m',sr.signals.length,'signals; surface-n10',Math.round(n10.length),'m',n10.signals.length,'signals');
