@@ -1686,8 +1686,10 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
           if (sM < -2 || sM > M.length + 2 || Math.abs(R.y[i] - fM.y) > 1.45) continue;
           const cosT = R.tx[i] * fM.tx + R.tz[i] * fM.tz;
           if (Math.abs(cosT) < 0.68) continue;
+          const mL = M.drawLeft ? M.drawLeft[fM.i] : fM.left, mO = M.drawOuter ? M.drawOuter[fM.i] : fM.outer;
+          const rHalf = Math.max(R.cs.outer[i], -R.cs.left[i]);
           const dy = fM.y - R.y[i];
-          if (Math.abs(dy) < 1.1) {
+          if (Math.abs(dy) < 1.1 && uC >= mL - rHalf - 2.0 && uC <= mO + rHalf + 2.0) {
             const ty = Math.abs(dy) / 1.1, wy = 1 - ty * ty * (3 - 2 * ty);
             R.y[i] += dy * wy;
           }

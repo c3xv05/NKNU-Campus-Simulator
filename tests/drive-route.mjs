@@ -693,5 +693,17 @@ for(const [id,s1] of [['ix:155021906-759519562',13070],['ix:155021908-275625586'
   for(let s=6244;s<6900;s+=4){const f=hn.frame(s);for(let u=f.ownA+0.2;u<=f.outer-0.1;u+=1.2)assert(paved(hn,s,u),'鼎金: unpaved at '+s+' '+u.toFixed(1));}
   for(let i=hn.indexAt(6400);i<hn.indexAt(6860);i++){const p=hw.project(hn.x[i],hn.z[i],null),y=hw.frame(p.s).y;if(Math.abs(y-hn.y[i])<1)assert(hn.groundY[i]<y,'鼎金: ground above the paving at '+Math.round(hn.s[i]));}
   assert(!ixr('816123215-7205175048').flags.skipSurface[0],'鼎金: the ramp end is paved');
+  // 鼎金 ramp grade & clearance over 大中一路 (2026-12-28): no 13.8% kink on 340081689, >=4.7m clearance on 25303532 & 277512395
+  {
+    const r340=ixr('340081689-2984391065');
+    for(let i=1;i<r340.n;i++)assert(Math.abs(r340.y[i]-r340.y[i-1])/Math.max(0.1,r340.s[i]-r340.s[i-1])<0.065,'鼎金 340081689 steep kink at i='+i);
+    const sfn=net.byId['surface-n10'];
+    for(const id of ['25303532-261763594','277512395-5440442909']){
+      const r=ixr(id);let minDy=99;
+      for(let i=2;i<r.n-2;i++){if(r.flags.skipSurface[i])continue;const p=sfn.project(r.x[i],r.z[i],null),k=sfn.indexAt(Math.max(0,Math.min(sfn.length,p.s)));
+        if(p.u>=sfn.cs.left[k]&&p.u<=sfn.cs.outer[k]&&Math.hypot(sfn.x[k]-r.x[i],sfn.z[k]-r.z[i])<25){const dy=Math.abs(r.y[i]-sfn.y[k]);if(dy>0.4)minDy=Math.min(minDy,dy);}}
+      assert(minDy>=4.7,'鼎金 low clearance over 大中一路 on '+id+': '+minDy.toFixed(2)+'m');
+    }
+  }
 }
 console.log('drive-route: ok highway',Math.round(route.length),'m; highway-north',Math.round(nr.length),'m; surface',Math.round(sr.length),'m',sr.signals.length,'signals; surface-n10',Math.round(n10.length),'m',n10.signals.length,'signals');
