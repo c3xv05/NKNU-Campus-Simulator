@@ -53,7 +53,7 @@ function readMode() {
 /**
  * @param {THREE.WebGLRenderer} renderer
  * @param {{maxRatio:number, startRatio?:number, minRatio?:number, shadowLight?:THREE.Light|null}} options
- * @returns {{tick:(now:number)=>void, state:()=>object, setMode:(mode:string)=>void}} 每幀 render 之後呼叫 tick(now)
+ * @returns {{tick:(now:number)=>void, state:()=>object, setMode:(mode:string)=>void}} 每幀 render「之前」呼叫 tick(now)：改解析度會清空畫布，之後才呼叫會閃一幀黑畫面
  */
 export function mountAdaptiveQuality(renderer, { maxRatio, startRatio = maxRatio, minRatio = 0.75, shadowLight = null } = {}) {
   let mode = readMode();

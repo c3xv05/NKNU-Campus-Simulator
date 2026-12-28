@@ -56,6 +56,7 @@ import {mountStats} from './dev-stats.js';
 import {slideMove} from './walk-slide.js';
 import {createCameraRay} from './camera-ray.js';
 import {mountAdaptiveQuality,pixelRatioRange,isTablet} from './adaptive-quality.js';
+import {mountContextGuard} from './webgl-guard.js';
 import {gradeTeachingAccess} from './teaching-access-ground.js';
 import {createTerrain, sampleElevation} from './terrain.js';
 import {motorPavementPlan} from './data/motor-pavement-plan.js';
@@ -147,6 +148,7 @@ const scene=new THREE.Scene();scene.background=new THREE.Color(0x9bd4ed);scene.f
 const cam=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,900);const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;document.getElementById('scene').append(renderer.domElement);const perfStats=mountStats(renderer);
 const hemi=new THREE.HemisphereLight(0xffffff,0x65845a,2.1);scene.add(hemi);let sun=new THREE.DirectionalLight(0xfff5d5,2.6);sun.position.set(-60,110,70);sun.castShadow=true;sun.shadow.mapSize.setScalar(matchMedia('(pointer:coarse)').matches&&!isTablet()?1024:2048);sun.shadow.camera.left=-180;sun.shadow.camera.right=180;sun.shadow.camera.top=180;sun.shadow.camera.bottom=-180;scene.add(sun, sun.target);
 const quality=mountAdaptiveQuality(renderer,{...pixelRatioRange(),shadowLight:sun});
+const contextGuard=mountContextGuard(renderer);
 const cameraObstacles=[],cameraRay=new THREE.Raycaster();   // cameraBlock (camera-ray.js) answers the ray from a grid of the fixed obstacles
 const mat=(c)=>new THREE.MeshStandardMaterial({color:c,roughness:.9});const groundMat=mat(0x85bb78);function rect(w,h,d,x,y,z,m){let mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);return mesh}
 
@@ -961,7 +963,7 @@ addEventListener('hashchange',()=>{if(active)applyLinkTarget();});
 let previous=performance.now();
 function frame(now){
  requestAnimationFrame(frame);const dt=Math.max(0,Math.min((now-previous)/1000,.05));previous=now;
- if(document.hidden)return;
+ if(document.hidden||contextGuard.lost())return;
  if(window.campusDeveloper?.isOpen())return;
  if(document.getElementById('mapDialog').open){onboarding.signal('map');campusMap.update();return;}
  if(roomDialog.open)onboarding.signal('room');
@@ -1109,7 +1111,7 @@ function frame(now){
  // faces, roofs and paving a few cm apart flicker from the air. Push the near plane out only once the camera is
  // clearly above the tallest structures (Zhili ~29 m + margin), so nothing within it can be clipped.
  {const clear=cam.position.y-terrainHeight(cam.position.x,cam.position.z),wantNear=THREE.MathUtils.clamp((clear-CAMERA_NEAR_CLEARANCE)*.1,.1,8);if(Math.abs(cam.near-wantNear)>.02){cam.near=wantNear;cam.updateProjectionMatrix();}}const viewFocus=tour.active?tour.focus:photoMode.active?photoMode.focus:focus;
- coordinateDisplay.update(now);siteDetails.update(now,cam.position,viewFocus);buildingRendering.update(viewCenter.x,viewCenter.z,now);garageCars.updateVisibility(cam.position.x,cam.position.z,drivingCar,!!aerial.floorInfo);if(inCarCockpit&&drivingCar&&!drivingCar.spec.ownCockpit)drivingCar.mesh.visible=false;landscapeGroup.userData.updateView?.(cam.position,viewFocus);minimap();campusMap.update();if(view.first&&drivingCar?.mesh.userData.renderMirror&&drivingCar.mesh.visible)drivingCar.mesh.userData.renderMirror(renderer,scene,renderer.getPixelRatio()>.76);renderer.render(scene,cam);photoMode.capture(renderer.domElement);perfStats();quality.tick(now);
+ coordinateDisplay.update(now);siteDetails.update(now,cam.position,viewFocus);buildingRendering.update(viewCenter.x,viewCenter.z,now);garageCars.updateVisibility(cam.position.x,cam.position.z,drivingCar,!!aerial.floorInfo);if(inCarCockpit&&drivingCar&&!drivingCar.spec.ownCockpit)drivingCar.mesh.visible=false;landscapeGroup.userData.updateView?.(cam.position,viewFocus);minimap();campusMap.update();if(view.first&&drivingCar?.mesh.userData.renderMirror&&drivingCar.mesh.visible)drivingCar.mesh.userData.renderMirror(renderer,scene,renderer.getPixelRatio()>.76);quality.tick(now);/* before render: a new resolution clears the canvas */renderer.render(scene,cam);photoMode.capture(renderer.domElement);perfStats();
 campusLife.update(now,dayNight.hour(),player.position);storyEvents.update(now);
 }
 // 2026-12-17 校園事件卡：只在步行／騎車／開車遊玩中觸發，空中觀察、地圖、開發者面板開啟時暫停。
@@ -1161,5 +1163,8 @@ if(campusArrival){document.getElementById('start').style.display='none';clearInp
 document.getElementById('tourStart').onclick=()=>{document.getElementById('start').style.display='none';clearInput();active=true;if(audio.state.enabled)audio.start();startTour();};
 // ?tour=1 plays the tour once on load, ?tour=loop repeats it (exhibition screens); audio waits for a click.
 {const mode=new URLSearchParams(location.search).get('tour');if(mode&&!campusArrival&&!active){document.getElementById('start').style.display='none';clearInput();active=true;startTour({loop:mode==='loop'});}}
-addEventListener('resize',()=>{clearInput();cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+// Resizing clears the canvas and frame() draws nothing while a dialog is open, so draw here too.
+function fitView(){cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);if(!contextGuard.lost())renderer.render(scene,cam);}
+addEventListener('resize',()=>{clearInput();fitView();});
+{const c=renderer.domElement;if(c.style.width!==innerWidth+'px'||c.style.height!==innerHeight+'px')fitView();}   // turned or resized while loading
 </script></body></html>

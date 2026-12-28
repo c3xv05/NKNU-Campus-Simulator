@@ -28,6 +28,7 @@ import { createCockpit, driverEyeHeight } from './drive-cockpit.js';
 import { createZxCabin, tickZx, toggleZxRoof } from './vehicles/zx/zx-cabin.js';
 import { mountDriveSettings, mountSteeringWheel } from './drive-controls.js';
 import { mountStats } from './dev-stats.js';
+import { mountContextGuard } from './webgl-guard.js';
 import { mountAdaptiveQuality, pixelRatioRange } from './adaptive-quality.js';
 
 const MULTIPLIERS = [1, 2, 5, 10, 20];
@@ -174,6 +175,7 @@ function setupStart() {
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 const perfStats = mountStats(renderer);
 const quality = mountAdaptiveQuality(renderer, pixelRatioRange(1.5));
+const contextGuard = mountContextGuard(renderer);
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 $('scene').append(renderer.domElement);
@@ -999,7 +1001,7 @@ function findTransfer(x, z, y, off, fi, margin = off ? -0.8 : 1.5, side = 0) {
   const rank = o => WEST_EXITS.some(e => e.main === o.road) ? -1 : (o.road.full ? (o.dir > 0 ? 0 : 2) : 1) * 1000 + (o.road.shadow[o.f.i] ? 500 : 0) + o.road.idx;
   options.sort((a, b) => rank(a) - rank(b));
   if (!options.length && blocked && off && blocked.road.bgOnly && now() - (car.noScooterAt || 0) > 3000) {
-    toast('⛔ 非兩校區通行路線（往大社／旗山，前方空氣牆阻擋）', 2400); car.noScooterAt = now();
+    toast(blocked.road.bgOnlyMsg || '⛔ 非兩校區通行路線（往大社／旗山，前方空氣牆阻擋）', 2400); car.noScooterAt = now();
   } else if (!options.length && blocked && off && car.spec.scooter && now() - (car.noScooterAt || 0) > 3500) {
     toast('⛔ 機車不得行駛國道及交流道匝道', 2600); car.noScooterAt = now(); car.noScooterWarns++;
   }
@@ -1174,6 +1176,36 @@ function followWestExit() {
   if (!p || (Math.abs(p.u) > 0.8 && w.d < w.e.by)) return false;
   setRoad(w.e.ramp, p.s, p.u, 1, true); clampToRoad();
   car.westTold = null; toast(`下匝道 · ${w.e.name}`, 2400);
+  return true;
+}
+// 國1 northbound past 鼎金 ends at the model boundary (2026-12-28): a car driving north on `highway`
+// (dir -1) is gently led into the outer northbound lane and handed onto `highway-north` (國10 eastbound)
+// before the southbound-only ramp starts around s = 17960.
+const NORTH_EXIT = (() => {
+  const main = net.byId.highway, ramp = net.byId['highway-north'];
+  return main && ramp ? { main, ramp, from: 18240, by: 18020, hand: 18040, end: 17950, tell: '國1北上過鼎金不通，前方靠右轉國道10號' } : null;
+})();
+function northExitLimit(s) {
+  if (!NORTH_EXIT || route !== NORTH_EXIT.main || s > NORTH_EXIT.from || s < NORTH_EXIT.end) return null;
+  const f = route.frame(clampS(s));
+  if (f.opp < 0.5) return null;
+  const t = Math.min(1, (NORTH_EXIT.from - s) / (NORTH_EXIT.from - NORTH_EXIT.by));
+  const target = -(f.oppB - f.laneW / 2);
+  return target + Math.max(0, -f.oppA - target) * (1 - t);   // upper bound on u (u is negative on northbound)
+}
+function followNorthExit() {
+  if (!NORTH_EXIT || route !== NORTH_EXIT.main || car.dir >= 0 || car.v <= 0 || car.s > NORTH_EXIT.from || car.s < NORTH_EXIT.end) return false;
+  if (car.northTold !== NORTH_EXIT) { car.northTold = NORTH_EXIT; toast(NORTH_EXIT.tell, 4200); }
+  const lim = northExitLimit(car.s);
+  if (lim !== null && car.u > lim) {
+    const f = route.frame(clampS(car.s));
+    car.u = lim; car.x = f.x - f.tz * lim; car.z = f.z + f.tx * lim;
+  }
+  if (car.s > NORTH_EXIT.hand) return false;
+  const p = NORTH_EXIT.ramp.project(car.x, car.z, null);
+  if (!p) return false;
+  setRoad(NORTH_EXIT.ramp, p.s, p.u, 1, true); clampToRoad();
+  car.northTold = null; toast('轉入 國道10號 東向', 2400);
   return true;
 }
 // The end of a ramp onto a road outside the model.
@@ -1406,6 +1438,7 @@ const now = () => performance.now();
 
 function loop(t) {
   const realDt = Math.min(0.1, (t - last) / 1000); last = t;
+  if (contextGuard.lost()) { requestAnimationFrame(loop); return; }   // the trip waits until the picture is back
   if (aerial.on) stepAerial(realDt);
   else if (!car.done) {
     // above ~160 km/h by hand (ZX): split the frame so one step never jumps past a car, kerb or ramp
@@ -1606,7 +1639,7 @@ function step(realDt) {
       }
       const uc = route.clampU(g.i, car.u);
       car.x = g.x - g.tz * uc; car.z = g.z + g.tx * uc; car.heading = headingFor(g, car.dir);
-      if (followWestExit()) { car.lane = 0; continue; }
+      if (followWestExit() || followNorthExit()) { car.lane = 0; continue; }
       if (exitLaneTransfer(sBefore)) continue;
       if (bypassTransfer(sBefore)) continue;   // (the signal ahead was the route's)
       if (!route.full && !stripTransfer() && car.s >= route.length - 0.5) { car.s = route.length - 0.5; car.v = 0; }
@@ -1699,7 +1732,7 @@ function step(realDt) {
   // corner's pivot, or thrown back at each bend of the line, while the wheels turned (user 2026-12-27, 民族大中路口)
   if (u === p.u && !ramp && !round && (uc !== u || Math.abs(f.curv) > 0.01)) { car.x = nx; car.z = nz; }
   else { car.x = f.x - f.tz * uc; car.z = f.z + f.tx * uc; }
-  if (followWestExit() || exitLaneTransfer(sBefore) || bypassTransfer(sBefore) || edgeTransfer()) { p = { s: car.s, u: car.u }; f = route.frame(clampS(car.s)); }
+  if (followWestExit() || followNorthExit() || exitLaneTransfer(sBefore) || bypassTransfer(sBefore) || edgeTransfer()) { p = { s: car.s, u: car.u }; f = route.frame(clampS(car.s)); }
   car.distance += Math.hypot(car.x - xBefore, car.z - zBefore);
   car.maxKmh = Math.max(car.maxKmh, Math.abs(car.v) * 3.6);
   // travel direction follows the motion along a true two-way road (never flip on one-way ramps or sharp interchange bends)
@@ -1787,7 +1820,9 @@ function keepLane(dt) {
   // the same lane there: counted from the outer edge where lanes open on the inner side
   const kA = (g.cw && f.cw) || g.grow === 2 ? Math.max(0, k + ahead.length - lanes.length) : Math.min(k, ahead.length - 1);
   const westU = car.dir > 0 ? westExitLimit(sL) : null;   // (being led over to the ramp west of 鼎金)
-  const uc = route.clampU(g.i, westU === null ? ahead[kA] : Math.max(ahead[kA], westU));
+  const northU = car.dir < 0 ? northExitLimit(sL) : null; // (being led right onto 國10 north of 鼎金)
+  const wantU = westU !== null ? Math.max(ahead[kA], westU) : northU !== null ? Math.min(ahead[kA], northU) : ahead[kA];
+  const uc = route.clampU(g.i, wantU);
   const px = g.x - g.tz * uc, pz = g.z + g.tx * uc;
   const want = Math.atan2(-(px - car.x), -(pz - car.z));
   car.heading += Math.atan2(Math.sin(want - car.heading), Math.cos(want - car.heading)) * Math.min(1, dt * 2.6);
@@ -2044,8 +2079,9 @@ function render(realDt) {
   camera.lookAt(camLook);
   // Live rear-view / side mirrors (one per frame, low resolution; skipped at the lowest quality).
   if (showCockpit && car.cockpit) car.cockpit.renderMirrors(renderer, scene, { heading: car.heading, show: [car.mesh], enabled: renderer.getPixelRatio() > 0.76 });
+  quality.tick(performance.now());   // before render: a new resolution clears the canvas
   renderer.render(scene, camera);
-  perfStats(); quality.tick(performance.now());
+  perfStats();
   if (aerial.on) updateAerialHud(); else updateHud(f);
   drawMinimap();
 }
