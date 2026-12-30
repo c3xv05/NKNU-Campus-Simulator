@@ -1,5 +1,5 @@
 import {addHuanyuFacade} from '../huanyu/facade.js';
-import {buildFurniture} from './furniture.js';
+import {buildFurniture,furnitureLod} from './furniture.js';
 import {addZhiliFacade} from './facade.js';
 import {ringDistance} from '../../planar.js';
 import {sidewalkPlan} from '../../data/sidewalk-plan.js';
@@ -414,7 +414,7 @@ for(const[u,v]of[[.021,.055],[.055,.021]])box3([Math.min(cx-sx*.06,cx+sx*u),Math
   };
   if(fl.toilets)toilets.addFloor(fl,y);
   const shut=(px,py)=>(fl.closedRooms||[]).some(r=>ringDistance(px,py,r.ring)===0),pieces=(fl.pieces||[]).filter(q=>!shut(...q.at));   // nobody can enter or look into these rooms: draw nothing in them
-  if(pieces.length)props.add(buildFurniture(THREE,pieces,f,y,key+'-rooms-'+fl.label));   // detailed room furniture, hidden with the details when far away
+  if(pieces.length)props.add((osm===ZHILI_OSM?buildFurniture:furnitureLod)(THREE,pieces,f,y,key+'-rooms-'+fl.label));   // detailed room furniture, hidden with the details when far away
   for(const it of fl.furniture||[]){if(it.wc||shut((it.r[0]+it.r[2])/2,(it.r[1]+it.r[3])/2))continue;if(it.kind==='dispenser')drawDispenser(it.r,y+it.y[0],y+it.y[1],it.face);else if(it.room&&it.room.includes('廁')&&it.m==='white')drawToiletFixture(it.r,y+it.y[0],y+it.y[1]);else rectBox(it.r,y+it.y[0],y+it.y[1],it.m);}
   const railBar=(pa,pb,y1,y2,rad=.05)=>{const wa=f.toWorld(pa[0],pa[1]),wb=f.toWorld(pb[0],pb[1]),dx=wb[0]-wa[0],dz=wb[1]-wa[1],dy=y2-y1,L=Math.hypot(dx,dz,dy);if(L<.02)return;const rk=dimWalls?'steelB1':'steel';if(!batches.has(rk))batches.set(rk,[]);const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1,0,0),new THREE.Vector3(dx,dy,dz).normalize());batches.get(rk).push({w:L,h:rad,d:rad,x:(wa[0]+wb[0])/2,y:(y1+y2)/2,z:(wa[1]+wb[1])/2,quaternion:q});};
   const railRun=(pa,pb,y1,y2,nPosts=6)=>{for(let i=0;i<=nPosts;i++){const u=i/nPosts,px=pa[0]+(pb[0]-pa[0])*u,py=pa[1]+(pb[1]-pa[1])*u,hy=y1+(y2-y1)*u;rectBox([px-.022,py-.022,px+.022,py+.022],hy,hy+.92,'steel');}railBar(pa,pb,y1+.94,y2+.94,.055);railBar(pa,pb,y1+.48,y2+.48,.032);};

@@ -21,7 +21,7 @@ from shapely.ops import unary_union
 from shapely import constrained_delaunay_triangles
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from furnish import furnish_floor
+from furnish_pieces import footprint, furnish as furnish_pieces, mask_polygon, seat_blocks
 
 root = Path(__file__).resolve().parents[1]
 walls_vec_data = json.loads((root / 'buildings/huanyu/walls.json').read_text())
@@ -623,24 +623,21 @@ def cut_window(w, O, walls):
 
 def lecture_hall():
     """101: desks and seats on every row facing the south front (aisles at both walls and in the middle), lectern and blackboard; the pit's side walls."""
-    fix, blocks = [], []
-    def F(r, y0, y1, m, block=False):
-        r = [round(v, 3) for v in r]; fix.append({'r': r, 'y': [round(y0, 3), round(y1, 3)], 'm': m, 'room': '101 視聽階梯教室'})
-        if block: blocks.append(r)
+    fix, items = [], []
+    def put(p, x, y, f, z, w, d, h): items.append({'p': p, 'at': [round(x, 3), round(y, 3)], 'f': f, 'w': w, 'd': d, 'h': h, 'z': round(z, 3), 'room': '101 視聽階梯教室'})
     for x0, y0, x1, y1, h in HALL_TREADS[:9]:
-        F([HALL[0], y1 - .05, HALL[2], y1], h, h + .004, 'metal')
+        fix.append({'r': [HALL[0], round(y1 - .05, 3), HALL[2], round(y1, 3)], 'y': [round(h, 3), round(h + .004, 3)], 'm': 'metal', 'room': '101 視聽階梯教室'})
         for a, b in ((.75, 5.55), (6.95, 11.75)):
-            F([a, y1 - .40, b, y1 - .05], h + .70, h + .74, 'wood'); F([a, y1 - .09, b, y1 - .05], h, h + .70, 'wood')
-            for i in range(8):
-                c = a + .3 + i * .6; F([c - .23, y0 + .12, c + .23, y0 + .52], h + .40, h + .45, 'fabric'); F([c - .23, y0 + .08, c + .23, y0 + .13], h + .45, h + .88, 'fabric'); F([c - .04, y0 + .28, c + .04, y0 + .36], h, h + .40, 'metal')
-            blocks.append([a, round(y0 + .08, 3), b, round(y1 - .05, 3)])
-    f = -HALL_DROP
-    F([3.2, 14.66, 9.2, 14.73], f + .9, f + 2.15, 'board'); F([9.8, 12.9, 10.5, 13.45], f, f + 1.1, 'wood', True); F([5.2, 12.75, 7.2, 13.4], f, f + .78, 'wood', True)
+            put('hallbench', (a + b) / 2, y1 - .225, 'y0', h, round(b - a, 3), .35, .75)
+            for i in range(8): put('theatre', a + .3 + i * .6, y0 + .3, 'y1', h, .52, .46, .95)
+    f = -HALL_DROP; at = (HALL[0] + HALL[2]) / 2
+    put('board', at, HALL[3] - .075, 'y0', f + .9, 6.0, .08, 1.25); put('roller', at, HALL[3] - .1, 'y0', 2.6, 3.6, .1, .1); put('projector', at, 9.2, 'y1', 2.85, .38, .34, .3)
+    put('podium', 10.15, 13.2, 'y0', f, 1.1, .6, 1.0); put('folding', 6.2, 13.1, 'y1', f, 1.8, .6, .74); put('clock', 3.4, 2.44, 'y1', 2.6, .3, .04, .3)
     side = [[HALL[0], 2.4, HALL[0] + .03, SIDE_DOOR[0][1]], [HALL[0], SIDE_DOOR[1][1], HALL[0] + .03, HALL[3]], [HALL[2] - .03, 2.4, HALL[2], HALL[3]], [HALL[0], HALL[3] - .03, HALL[2], HALL[3]]]
     boxes = [{'r': [round(v, 3) for v in r], 'y': [f, 0], 'm': 'inner'} for r in side]
     boxes += [{'r': r, 'y': [f - .4, 0], 'm': 'outer'} for r in ([-3.33, 9.42, -3.18, 14.97], [-3.33, 14.82, -.95, 14.97])]
     boxes += [{'r': [-3.47, 9.38, -3.33, 14.98], 'y': [f - .4, 0], 'm': 'trim'}]     # kerb closing the 12 cm slot between the plaza paving and this wall (2026-12-24)
-    return fix, blocks, {'depth': HALL_DROP, 'rects': [HALL], 'boxes': boxes}
+    return fix, items, {'depth': HALL_DROP, 'rects': [HALL], 'boxes': boxes}
 
 
 INNER_WINDOW = (1.1, 2.25)   # corridor windows as at Zhili (the sheets give no heights)
@@ -780,25 +777,13 @@ for k in ALL_FLOORS:
     if k in 'B1':
         store, store_doors = under_stairs(k); under_ = store_doors + [{'r': q['rect'], 'y': [0, q['top']], 'm': 'inner', 'room': '梯下儲藏室'} for q in store]
 
-    # Room furniture from room names (scripts/furnish.py); 1.4 m kept clear around all doors, corridor openings, exits and stair halls.
     def to_drawing(p):
         return [T['a'] * (p[0] - T['tx']) + T['b'] * (p[1] - T['tz']), -T['b'] * (p[0] - T['tx']) + T['a'] * (p[1] - T['tz'])]
-    keep = np.zeros((H, W), np.uint8)
-    for dr in door_list:
-        a, b = to_drawing(dr['line'][0]), to_drawing(dr['line'][1])
-        keep |= rect_mask([min(a[0], b[0]) - .2, min(a[1], b[1]) - .2, max(a[0], b[0]) + .2, max(a[1], b[1]) + .2])
-    # Also protect every real open doorway where a corridor touches a non-corridor room
-    corr_mask = np.zeros((H, W), np.uint8)
-    for idx, sp in enumerate(spaces):
-        if sp['type'] in OPEN_TO: corr_mask |= (lab == (idx + 1)).astype(np.uint8)
-    keep |= (cv2.dilate(corr_mask, np.ones((5, 5), np.uint8)) & (lab > 0) & (1 - corr_mask) & (1 - walls_final)).astype(np.uint8)
-    for e in exits:
-        for r in e['rect']: keep |= rect_mask(r)
-    for hr in STAIRS.values(): keep |= rect_mask(hr['rect'])
-    rad_px = int(round(1.4 / CELL))
-    keep = cv2.dilate(keep, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * rad_px + 1, 2 * rad_px + 1)))
-    spaces_with_mask = [{**sp, 'mask': (lab == (idx + 1)).astype(np.uint8)} for idx, sp in enumerate(spaces) if sp['type'] not in ('toilet', 'stair') and sp['num'] != '101' and k != 'B']
-    furniture, fblocks = furnish_floor(spaces_with_mask, walls_final, keep, O, H, W, CELL, ox, oy, CELL)
+    # Room furniture from the room names (scripts/furnish_pieces.py, user 2026-12-30): detailed pieces drawn by buildings/zhili/furniture.js.
+    ways = [[to_drawing(p) for p in d['line']] for d in door_list + exits]
+    named = [(sp['name'], mask_polygon(m, ox, oy, CELL, sp['anchor'])) for idx, sp in enumerate(spaces) if sp['type'] not in ('toilet', 'stair') and sp['num'] != '101' and k != 'B' for m in [(lab == (idx + 1)).astype(np.uint8)] if m.any()]
+    pieces, fblocks, remarks = furnish_pieces('huanyu', k, named, ways, [(w['a'], w['b']) for w in glass]); furniture = []
+    for q in remarks: print(k, 'furniture', q)
     if k == 'B':
         plant, plant_blocks = basement_plant(); furniture += plant; fblocks += plant_blocks
         furniture += [{'r': [a[0] - .1, y - .12, b[0] + .1, y + .12], 'y': [2.26, 2.62], 'm': 'steel', 'room': '捲門'} for a, b in SHUTTERS for y in (a[1] + (-.2 if a[1] < -10 else .2),)]   # shutter boxes on the room side
@@ -809,7 +794,7 @@ for k in ALL_FLOORS:
     extra = {}
     if k == 'R': extra = {'height': ROOF_H, 'ceilingHeight': ROOF_H - SLAB - .1, 'wallRings': [ring_coords(box(*r)) for r in ROOF_HALLS.values()], 'plainOutdoor': True}
     if k == '1':
-        hall, hall_blocks, pit = lecture_hall(); furniture += hall; fblocks += hall_blocks
+        hall_fix, hall, pit = lecture_hall(); furniture += hall_fix; pieces += hall; fblocks += seat_blocks(hall)
         heads.append({'rect': [-1.0, SIDE_DOOR[0][1] - .045, -.7, SIDE_DOOR[1][1] + .03], 'bottom': round(2.25 - HALL_DROP, 3)})
         door_list.append({'name': '101 側門', 'label': '101 側門', 'kind': 'exit', 'to': 'outside', 'line': [world(SIDE_DOOR[0]), world(SIDE_DOOR[1])], 'frame': [.24, 0], 'out': [-1, 0], 'raise': -HALL_DROP})
 
@@ -836,7 +821,7 @@ for k in ALL_FLOORS:
         'lintels': rects(lintel_mask.astype(np.uint8)),
         'sills': sills, 'heads': heads, 'windows': glass,
         'doors': door_list, 'exits': exits, 'swingDoors': swing, 'doorPosts': posts, 'stairs': stairs,
-        'furniture': furniture, 'furnitureBlocks': fblocks, **({'pit': pit} if pit else {}), **({'doorLeaves': leaves, 'leafStyles': ['steel'] * len(leaves)} if leaves else {}),
+        'furniture': furniture, 'furnitureBlocks': fblocks, 'pieces': pieces, **({'pit': pit} if pit else {}), **({'doorLeaves': leaves, 'leafStyles': ['steel'] * len(leaves)} if leaves else {}),
         **({'closedRooms': [{'name': 'B1', 'ring': ring_coords(Pk)}]} if k == 'B' and B1_SHUT else {}),
         'spaces': [{'name': s['name'], 'num': s.get('num'), 'type': s['type'], 'anchor': world(s['anchor']), **({'closed': True} if s['num'] == 'B106' or k == 'B' and B1_SHUT else {})} for s in spaces if k != 'R']
     })

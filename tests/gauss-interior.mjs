@@ -15,7 +15,7 @@ assert(Math.abs(base+3.6-zhiliBase)<1e-3,'Gauss 2F = Zhili 1F = lower plaza');
 const toD=(x,z)=>[t.a*(x-t.tx)+t.b*(z-t.tz),-t.b*(x-t.tx)+t.a*(z-t.tz)],toW=(x,y)=>[t.a*x-t.b*y+t.tx,t.b*x+t.a*y+t.tz];
 const flights=f=>f.stairs.filter(s=>!s.tiers);
 for(const [i,f] of d.floors.entries()){
- assert(Math.abs(f.level-(i-1)*3.6)<1e-9,f.label+' level');assert(f.ceilingTriangles?.length>10,f.label+' ceilingTriangles');assert(f.furniture?.length>=50,f.label+' furnished');
+ assert(Math.abs(f.level-(i-1)*3.6)<1e-9,f.label+' level');assert(f.ceilingTriangles?.length>10,f.label+' ceilingTriangles');assert(f.furniture.length+f.pieces.length>=200,f.label+' furnished');
  for(const it of f.furniture)assert(it.y[0]>=0&&it.y[1]>it.y[0]&&it.y[1]<=3.15,`${f.label} furniture out of floor bounds: ${it.room} y=${it.y}`);
  for(const q of f.sills)if(q.low)assert(q.top<=2.1,'low partitions stay in their storey');
  for(const dr of f.doors)assert(dr.frame&&dr.out,f.label+' door frame/out for '+dr.name);

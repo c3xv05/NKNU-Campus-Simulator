@@ -30,7 +30,7 @@ for(const [i,f] of d.floors.entries()){
  assert(Math.abs(f.level-i*3.6)<1e-9,f.label+' level');
  if(i===7){assert.equal(f.stairs.length,0);assert.equal(f.furniture.length,0);continue;}
  assert(f.ceilingTriangles?.length>10,f.label+' ceilingTriangles');
- assert(f.furniture?.length>=(i?50:20),f.label+' furnished rooms ('+(f.furniture?.length||0)+')');
+ assert(f.furniture.length+f.pieces.length>=(i?200:20),f.label+' furnished rooms');
  for(const it of f.furniture){assert(it.y[0]>=(it.room.startsWith('101')?-1.6:0)&&it.y[1]>it.y[0]&&it.y[1]<=(it.room.endsWith('梯')?3.4:3.15),`${f.label} furniture out of floor bounds: ${it.room} y=${it.y}`);}
  for(const dr of f.doors){assert(dr.frame&&dr.out,f.label+' door frame/out for '+dr.name);}
  assert.deepEqual(flights(f).map(s=>s.id).sort(),i?ALL:['中梯','西南梯'].sort());
