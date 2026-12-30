@@ -725,6 +725,11 @@ for(const [id,s1] of [['ix:155021906-759519562',13070],['ix:155021908-275625586'
   for(const [id,lim] of [['625705848-453417955',0.035],['625705853-1090437686',0.045],['bp-dazhong-east',0.06]]){
     const r=ixr(id);for(let i=1;i<r.n;i++)assert(Math.abs(r.y[i]-r.y[i-1])/Math.max(0.1,r.s[i]-r.s[i-1])<lim,'鼎金 steep spike on '+id+' at i='+i);
   }
+  // 鼎金 branch exit/merge markings (2026-12-30): dashes and gore wedges on 大中一路/二路 exits & 國10E merge
+  for(const id of ['340081690-2984391065','277512778-262678398','277512395-5440442909']){
+    const r=ixr(id);
+    assert((r.accelDashes||[]).length>0&&(r.goreFills||[]).length>0,'鼎金 branch markings missing on '+id);
+  }
   // 民族大中 merge seam (2026-12-28): no twin corner sample, median flush while centrelines converge
   {
     const sfn=net.byId['surface-n10'],sf=net.byId.surface;

@@ -1858,6 +1858,42 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
     drawLaneMerges(laneMergeList);
     drawLaneExits(laneExitList);
     closeSeams(roads);
+    // Dingjin branch exits & merge (2026-12-30): exit/merge dashes, painted gore wedges and open
+    // rail throats on 國10W→大中一路, 國10W→大中二路 and 大中一路E→國10E (model approximation).
+    {
+      const strip = id => roads.find(r => r.id === 'ix:' + id);
+      const openRail = (r, arr, s0, s1) => {
+        if (!r) return;
+        for (let i = r.indexAt(s0); i <= r.indexAt(s1) && i < r.n; i++) arr[i] = 1;
+      };
+      const addGore = (M, s0, s1, w0, w1) => {
+        if (!M) return;
+        const i0 = M.indexAt(s0), i1 = Math.min(M.n - 1, M.indexAt(s1));
+        if (i1 <= i0) return;
+        if (!M.drawOuter) M.drawOuter = Float32Array.from(M.cs.outer);
+        const span = Math.max(1, i1 - i0);
+        const wAt = i => {
+          const t = Math.max(0, Math.min(1, (i - i0) / span));
+          return w0 + (w1 - w0) * t;
+        };
+        for (let i = i0; i <= i1; i++) M.drawOuter[i] = Math.max(M.drawOuter[i], M.cs.ownB[i] + 0.1 + wAt(i) + 0.25);
+        (M.goreFills ||= []).push({ i0, i1, L: i => M.cs.ownB[i] + 0.1, R: i => M.cs.ownB[i] + 0.1 + wAt(i) });
+      };
+      // 1. 國10W → 大中一路 exit
+      const lead1 = strip('564730367-3472884127'), m1 = strip('340081690-2984391065'), r1 = strip('340081689-2984391065');
+      if (lead1) (lead1.accelDashes ||= []).push({ s0: 40, s1: lead1.length + 1, side: 1 });
+      if (m1) { (m1.accelDashes ||= []).push({ s0: 0, s1: 64, side: 1 }); addGore(m1, 64, 100, 0, 2.0); openRail(m1, m1.flags.noRailR, 0, 84); }
+      if (r1) openRail(r1, r1.flags.noRailL, 0, 84);
+      // 2. 國10W → 大中二路 exit
+      const lead2 = strip('340081690-2204725528'), m2 = strip('277512778-262678398'), r2 = strip('277512777-262678398');
+      if (lead2) (lead2.accelDashes ||= []).push({ s0: 160, s1: lead2.length + 1, side: 1 });
+      if (m2) { (m2.accelDashes ||= []).push({ s0: 0, s1: 92, side: 1 }); addGore(m2, 92, 164, 0, 2.5); openRail(m2, m2.flags.noRailR, 0, 144); }
+      if (r2) openRail(r2, r2.flags.noRailL, 0, 144);
+      // 3. 大中一路E → 國10E merge
+      const m3 = strip('277512395-5440442909'), r3 = strip('25303532-261763594');
+      if (m3) { addGore(m3, 468, 516, 2.0, 0); (m3.accelDashes ||= []).push({ s0: 516, s1: m3.length + 1, side: 1 }); openRail(m3, m3.flags.noRailR, 480, m3.length); }
+      if (r3) openRail(r3, r3.flags.noRailL, 290, r3.length);
+    }
     for (const id of Object.keys(HOST_LANES)) {   // where such a strip takes over from a route: a little overlap, no gap
       const H = roads.find(r => r.id === 'ix:' + id); if (!H) continue;
       const f = H.flags.skipSurface; let a = 0; while (a < H.n && f[a]) a++;
