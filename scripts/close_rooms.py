@@ -36,6 +36,12 @@ GAUSS = {
     '6F': {'601': 'wood', '619': 'wood', '儲藏間': 'wood'},
     '7F': {'701': 'wood', '719': 'wood', '儲藏間': 'wood'},
 }
+# 寰宇 (user 2026-12-30: 「檢視一下有哪些是比較不適合學生進入的地方」, the choice is the developer's): chemicals, gas, plant and stores,
+# the projection booth, prep rooms (副室), measuring instruments and the professors' research laboratories. Lecture rooms, teaching
+# laboratories, 專題研究室, the reading room, the department office, the student association and (user, same day) the professors' rooms stay open. The plate over a closed door shows the number only.
+HUANYU_WOOD = {'2F': '202 206 213 214', '3F': '309 310 311 313', '4F': '401 402 403 404 405 406 407 408 409 410 413 414',
+               '5F': '502 506 509 510 514 516 519', '6F': '602 606 609 610 614 616 619'}
+HUANYU_STEEL = {'1F': '102 109 110 111 112 113 114 115 116', '2F': '210 216 217', '3F': '314 315', '4F': '415 416', '5F': '521 522', '6F': '621 622'}
 B01_EAST = [59.025, 55.31, 59.115, 57.6]   # B01's second pair of doors, on the 乙梯 side: shut with the room
 
 
@@ -78,6 +84,31 @@ def apply_zhili(data):
     return data
 
 
+def apply_huanyu(data):
+    for floor in data['floors']:
+        style = {n: s for table, s in ((HUANYU_WOOD, 'wood'), (HUANYU_STEEL, 'steel')) for n in table.get(floor['label'], '').split()}
+        if not style: continue
+        floor.setdefault('doorLeaves', []); styles = floor.setdefault('leafStyles', []); lines = []
+        for d in floor['doors']:
+            a, b = (to_drawing(data, *p) for p in d['line']); ax = 0 if abs(b[0] - a[0]) > abs(b[1] - a[1]) else 1; c = (a[1 - ax] + b[1 - ax]) / 2
+            q = [0, 0, 0, 0]; q[ax], q[ax + 2] = sorted((a[ax], b[ax])); q[1 - ax], q[3 - ax] = c - .025, c + .025; q = [round(v, 3) for v in q]
+            lines.append(box(q[0] - .08, q[1] - .08, q[2] + .08, q[3] + .08))
+            if d['name'] not in style: continue
+            d['closed'], d['label'] = True, d['name']
+            if q not in floor['doorLeaves']: floor['doorLeaves'].append(q); styles.append(style[d['name']])
+        solid = [box(*w[:4]) for k in ('walls', 'lintels') for w in floor[k]] + [box(*s['rect']) for k in ('sills', 'heads') for s in floor[k] if not s.get('wc')] + lines
+        solid += [LineString([w['a'], w['b']]).buffer(.12, cap_style=3) for w in floor['windows']]
+        free = Polygon(floor['outline']).difference(unary_union(solid).buffer(.03, join_style=2)); shapes = []
+        for n in style:
+            s = next(s for s in floor['spaces'] if s['num'] == n); s['closed'] = True; at = Point(to_drawing(data, *s['anchor']))
+            shapes.append((s['name'], next(g for g in getattr(free, 'geoms', [free]) if g.buffer(.05).contains(at))))
+        floor['closedRooms'] = [{'name': n, 'ring': [[round(x, 2), round(y, 2)] for x, y in g.exterior.simplify(.05).coords[:-1]]} for n, g in shapes]
+        for w in floor['windows']:
+            mid = [(w['a'][i] + w['b'][i]) / 2 for i in (0, 1)]
+            if any(g.buffer(.05).contains(Point(mid[0] + w['normal'][0] * s, mid[1] + w['normal'][1] * s)) for s in (.35, -.35) for _, g in shapes): w['opaque'] = True
+    return data
+
+
 def apply_swallow(data):
     for floor in data['floors'] + data.get('upperFloors', []):
         whole = floor['label'] == 'B1'
@@ -114,10 +145,10 @@ def apply_gauss(data):
 
 
 if __name__ == '__main__':
-    for key, apply in (('zhili', apply_zhili), ('gauss', apply_gauss), ('swallow-restaurant', apply_swallow)):
+    for key, apply in (('zhili', apply_zhili), ('gauss', apply_gauss), ('swallow-restaurant', apply_swallow), ('huanyu', apply_huanyu)):
         path = ROOT / f'buildings/{key}/interior.json'; data = apply(json.loads(path.read_text()))
         path.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')))
         for f in data['floors'] + data.get('upperFloors', []):
             for c in f.get('closedRooms', []): print(key, f['label'], c['name'], round(Polygon(c['ring']).area, 1), 'm2')
-            if f.get('closedRooms'): print('  opaque windows', sum(1 for w in f['windows'] if w.get('opaque')), 'leaves', f['leafStyles'])
+            if f.get('closedRooms'): print('  opaque windows', sum(1 for w in f['windows'] if w.get('opaque')), 'leaves', f.get('leafStyles'))
             print('  not in room search', [s['name'] for s in f['spaces'] if s.get('closed')]) if any(s.get('closed') for s in f['spaces']) else None

@@ -2,7 +2,7 @@
 // and the marked areas never cover a place that can be walked to.
 import assert from 'node:assert/strict';import fs from 'node:fs';
 import {createTerrain} from '../terrain.js';
-import {createZhiliSurface,ZHILI_OSM,SWALLOW_OSM} from '../buildings/zhili/interior.js';
+import {createZhiliSurface,createPlanSurface,ZHILI_OSM,SWALLOW_OSM} from '../buildings/zhili/interior.js';
 import {ringDistance} from '../planar.js';
 import {buildRoomIndex,findRoom} from '../room-search.js';
 const read=p=>JSON.parse(fs.readFileSync(new URL('../'+p,import.meta.url))),c=read('data/campus.json');
@@ -38,4 +38,19 @@ for(const[l,at]of[['1F','門廳'],['2F','走廊'],['B1','門廳']]){const f=floo
   if(Math.abs(g-y)<.3){const p=s.frame.toDrawing(x,z);for(const r of f.closedRooms)assert(ringDistance(p[0],p[1],r.ring)>0,`${l} ${r.name} covers a reachable place ${p.map(v=>v.toFixed(1))}`);}
   for(const[u,v]of[[1,0],[-1,0],[0,1],[0,-1]])q.push([i+u,j+v,g]);}
  assert(n>1000,`${l} flood covers the floor (${n})`);}
+// 寰宇 (user 2026-12-30): rooms students do not enter have a leaf in every door, opaque windows, a plate with the number only, and are not offered by 找教室.
+{const h=read('buildings/huanyu/interior.json'),H=444867694;c.planInteriors={[H]:h};const surf=createPlanSurface(c,terrain,H),rooms=buildRoomIndex(c,terrain).filter(e=>e.osm===H);
+ for(const l of ['1F','2F','3F','4F','5F','6F']){const f=floor(h,l),shut=new Set(f.spaces.filter(s=>s.closed).map(s=>s.num)),y=surf.base+f.level;assert(shut.size>=6&&f.closedRooms.length===shut.size,l+' closed rooms');
+  assert.equal(f.leafStyles.length,f.doorLeaves.length);assert(!rooms.some(e=>e.floor===l&&shut.has(e.num)),l+' search');
+  for(const s of f.spaces)if(s.num&&!['toilet','stair'].includes(s.type))assert(f.doors.some(d=>d.name===s.num),`${l} ${s.num} has a door with its number`);
+  for(const d of f.doors){if(!/^\d/.test(d.name))continue;assert(d.label.startsWith(d.name));assert.equal(Boolean(d.closed),shut.has(d.name));if(d.closed)assert.equal(d.label,d.name,'number only');
+   if(d.closed){const[a,b]=d.line;for(let t=.05;t<1;t+=.1)assert(surf.blocked(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,.25,y+.05,false),`${l} ${d.name} is shut`);}}
+  for(const w of f.windows){const n=[.35,-.35].some(s=>f.closedRooms.some(r=>ringDistance((w.a[0]+w.b[0])/2+w.normal[0]*s,(w.a[1]+w.b[1])/2+w.normal[1]*s,r.ring)===0));if(w.opaque||n)assert(w.opaque,`${l} window ${w.a}`);}
+  const at=f.spaces.find(s=>s.type==='corridor').anchor,seen=new Set(),q=[[Math.round(at[0]/st),Math.round(at[1]/st),y]];
+  while(q.length){const[i,j,g0]=q.pop(),k=i+','+j;if(seen.has(k))continue;seen.add(k);const x=i*st,z=j*st,g=surf.supportAt(x,z,g0+.45);if(g===null||g===undefined||Math.abs(g-y)>.5||surf.blocked(x,z,.25,g,false))continue;
+   const p=surf.frame.toDrawing(x,z);for(const r of f.closedRooms)assert(ringDistance(p[0],p[1],r.ring)>0,`${l} ${r.name} can be entered at ${p.map(v=>v.toFixed(1))}`);
+   for(const[u,v]of[[1,0],[-1,0],[0,1],[0,-1]])q.push([i+u,j+v,g]);}
+  // the open rooms are still all reachable
+  for(const s of f.spaces)if(!s.closed&&s.num&&s.num!=='101'){const p=[Math.round(s.anchor[0]/st),Math.round(s.anchor[1]/st)];let ok=false;for(let u=-7;u<8;u++)for(let v=-7;v<8;v++)ok||=seen.has((p[0]+u)+','+(p[1]+v))&&!surf.blocked((p[0]+u)*st,(p[1]+v)*st,.25,y,false);assert(ok,`${l} ${s.name} stays open`);}}
+ assert(floor(h,'3F').doors.some(d=>d.name==='302'));}
 console.log('Closed rooms passed: search, opaque windows, unreachable, door styles.');
