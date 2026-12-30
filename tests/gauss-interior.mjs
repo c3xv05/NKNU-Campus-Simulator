@@ -123,5 +123,5 @@ walk([[-30.3,59],[-30.3,68],[-29.3,69.9]],base+3.6+ZHILI_CLEARANCE,'2F 露台');
 {const src=fs.readFileSync(new URL('../buildings/zhili/interior.js',import.meta.url),'utf8');assert(src.includes('u?deck[0]-.12:y1'),'walls under the plaza floors end inside the slab');}
 // Terrain is cut under the whole 1F, also where no basement lies below it (grass came up through the floor, 2026-12-30).
 {const cuts=planGroundCuts(d),hit=(x,z)=>cuts.some(t=>ringDistance(x,z,t)<1e-6);for(const t of d.floors.find(f=>f.label==='1F').slabTriangles){const c=[0,1].map(k=>(t[0][k]+t[1][k]+t[2][k])/3);assert(hit(...c),'terrain cut under 1F at '+c);}}
-assert(Math.max(...d.floors.find(f=>f.label==='1F').slab.flatMap(p=>p[0]).filter(p=>p[0]>-33&&p[0]<-26).map(p=>p[1]))<66.75,'the east porch stops at the S05 sidewalk, which is higher');
+assert(Math.max(...d.floors.find(f=>f.label==='1F').slab.flatMap(p=>p[0]).filter(p=>p[0]>-34&&p[0]<-25.2).map(p=>p[1]))<66.75,'the east porch stops at the S05 sidewalk, which is higher');
 console.log('PASS: Gauss B1–7F vector-PDF interior, every space, door, stair and lift walkable, 101 stepped, plaza floors joined');
