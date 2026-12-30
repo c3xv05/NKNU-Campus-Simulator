@@ -77,7 +77,7 @@ def teaching_wall(R, fr, wide=4.4):
 # ---------------------------------------------------------------- rooms
 def classroom(R, o):
     """Seats in groups with aisles, so that everybody can reach a seat."""
-    fr = o.get('front') or R.front(); at, a, b, L = R.frame(fr); back = OPP[fr]; teaching_wall(R, fr); P = .66; A = .72
+    fr = o.get('front') or R.front(); at, a, b, L = R.frame(fr); back = OPP[fr]; teaching_wall(R, fr); P = .66; A = .9   # wide enough for 找教室 to set somebody down (room-search.js roomSpot)
     best = max(((g * k, g, k) for g in (1, 2, 3) for k in range(1, 9) if g * k * P + (k - 1) * A <= b - a - 1.2), default=(1, 1, 1)); _, g, k = best; w0 = g * k * P + (k - 1) * A; v0 = 2.9 if L > 7.5 else 2.55
     for r in range(max(1, int((L - v0 - 1.0 + (.4 if L < 7.5 else 0)) / 1.25) + 1)):
         for c in range(k):
