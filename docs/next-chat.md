@@ -12,6 +12,18 @@
   - 高斯、寰宇、歸燕食巢等樓梯間牆上懸空的黑色踢腳板：沒有樓板的地方不畫。
   - 找教室移除不能站的「挑空」與致理 2F 廣場，1F「理學院階梯教室」併入 B05；1007 筆全部可抵達。
 - 測試：Node 測試只剩 `tests/known-failures.txt` 的 `photo-buildings`、`jiyuan-interior`。
+
+## 2026-12-30（操作介面整理與 C 方案全螢幕開始／加載畫面）
+
+- 使用者同意依盤點結果改善三頁操作介面，並在預覽桌機、平板與手機橫向截圖後採用 C 方案開始／加載畫面，指定燕巢改用空拍底圖、和平改用校門圓環望向行政大樓截圖。
+- 新增 `ui-polish.js`：
+  - **桌機側欄收合**（`mountDesktopCollapse`）：燕巢／和平桌機版可一鍵收合左側 `#tools`（記憶於 `localStorage`），放寬展開時可用高度減少捲動。
+  - **三頁共用快捷鍵一覽**（`mountShortcutsModal`）：左側／工具列新增 `⌨ 快捷鍵` 按鈕，隨時按 `?` 可開啟；燕巢保留 `#helpOpen` 重播新手引導，並於快捷鍵視窗底部提供重播入口。
+  - **C 方案全螢幕開始／加載畫面**（`mountCinematicStart`）：開始畫面顯示期間自動隱藏背景 HUD（`body.start-visible`），頂部浮動品牌與「校區切換＋開發者入口」，底部大標題、輪播小提示與全寬流光進度帶（100% 轉打勾）。燕巢底圖為 `assets/loading-yanchao.jpg`（高空俯瞰）、和平為 `assets/loading-heping.jpg`（校門望向行政大樓），皆加 `<link rel="preload" as="image">`；校際路程為暮色快速道路 SVG。
+- **設定整合與色系一致**：`drive-controls.js` 新增 `inline: true` 選項，燕巢／和平將「時間與音效」與「畫質／開車操作」整合進單一 `⚙ 設定與環境`（保留原有 `#envMenu` 與各控制項 ID）；方向盤與踏板改用莫蘭迪配色；修正 `heping.css` 按下按鈕的白字低對比問題。
+- **手機／平板與開車模式 HUD**：`mobile-hud.js` 點擊 `#envMenu`／`#driveSettingsMenu` 內按鈕時不再自動關閉 `☰` 抽屜；`view-controls.js` 手機版按鈕放大至 `36px`；`drive.html`／`drive.css`／`drive.js` 新增 `#hudToolsToggle`（`⚙ 工具`）折疊抽屜（手機／平板預設收合、展開改兩欄 `36px` 大按鈕），並統一空中觀察 `Q / E` 升降鍵（保留 `R / F` 相容）。
+- 測試：`tests/cockpit-and-wheel.mjs`、`tests/heping.mjs` 通過；以本機 Chrome 實測桌機（1280×760）、平板（1024×768 觸控）與手機橫向（844×390）三頁截圖與互動無誤。
+
 ## 2026-12-30（平面圖原檔全部改讀雲端硬碟）
 
 - 使用者要求連同公開的平面圖也刪掉，以後讀雲端硬碟裡的。剩下的 45 份 PDF、圖資檢視圖已移除，致理各層編輯頁底圖改為重繪。取回方式：`docs/floor-plan-sources.md`、`scripts/restore-floor-plans.py`。

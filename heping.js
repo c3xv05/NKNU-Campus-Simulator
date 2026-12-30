@@ -28,6 +28,7 @@ import {buildVehicleMesh,SCHOOL_BUS} from './vehicles/garage-cars.js';
 import {createCockpit} from './drive-cockpit.js';
 import {createZxCabin,tickZx,toggleZxRoof} from './vehicles/zx/zx-cabin.js';
 import {mountDriveSettings,mountSteeringWheel} from './drive-controls.js';
+import {mountDesktopCollapse,mountShortcutsModal,mountCinematicStart} from './ui-polish.js';
 import {CAMPUS_ARRIVAL,ROUTES,HEPING_SHUTTLE_STOP,SHUTTLE_READER_RADIUS,routeAllows,gateSide,withinGate,departCampus,readFresh,saveTimePref,readTimePref,saveAudioPref,readAudioPref,formatTripSummary} from './campus-link.js';
 import {mountShuttleUI} from './shuttle-ui.js';
 import {addHepingShuttleStop} from './heping-shuttle-stop.js';
@@ -36,6 +37,7 @@ const $=id=>document.getElementById(id);
 const INTERIOR_OSMS=[179221556,179221553,179221555];
 const MAJOR_IDS=new Set(['179221556','179221553','179221555','179221946','179221838','art-building','179163373','340553026']);
 mountCampusSwitcher('heping',[$('top'),$('panel')]);
+mountCinematicStart({mode:'heping'});
 let loadPctNow=5;
 function setLoadProgress(pct,label){
  loadPctNow=Math.max(loadPctNow,Math.min(100,Math.round(pct)));
@@ -193,10 +195,12 @@ async function start(){
  let runToggle=false;
  const actionPad=mountActionPad($('touchright'),{jump:()=>jump(),run:()=>{if(!active||aerial)return;runToggle=!runToggle;actionPad.setRun(runToggle);},act:()=>interact(),ride:()=>{if(active)toggleRide();},roof:()=>toggleRoof()});actionPad.setMode('walk');
  mountMobileHud({tools:$('tools'),touchRight:$('touchright'),mobileControls:[],sheetItems:[$('top').querySelector('.campus-switcher')],travelMenu:$('travelMenu')});
+ mountDesktopCollapse({tools:$('tools'),pageClass:'heping-page'});
+ mountShortcutsModal({mode:'heping',trigger:$('shortcutsOpen')});
  window.addEventListener('campus-developer-dialog',()=>stop());
 
  let carCockpit=null;
- const driveSettings=mountDriveSettings($('tools'),{quality});
+ const driveSettings=mountDriveSettings($('envMenu'),{quality,inline:true});
  const steeringWheel=mountSteeringWheel({showPedals:true});
  const useCampusWheel=()=>driveSettings.getSettings().campus==='wheel';
  function disposeCarCockpit(){if(!carCockpit)return;scene.remove(carCockpit.group);carCockpit.dispose();carCockpit=null;}

@@ -27,9 +27,11 @@ import { createAmbientAudio } from './ambient-audio.js';
 import { createCockpit, driverEyeHeight } from './drive-cockpit.js';
 import { createZxCabin, tickZx, toggleZxRoof } from './vehicles/zx/zx-cabin.js';
 import { mountDriveSettings, mountSteeringWheel } from './drive-controls.js';
+import { mountShortcutsModal, mountCinematicStart } from './ui-polish.js';
 import { mountStats } from './dev-stats.js';
 import { mountContextGuard } from './webgl-guard.js';
 import { mountAdaptiveQuality, pixelRatioRange } from './adaptive-quality.js';
+mountCinematicStart({ mode: 'drive' });
 
 const MULTIPLIERS = [1, 2, 5, 10, 20];
 const KMH = 1 / 3.6;
@@ -1418,6 +1420,17 @@ if ($('roofButton')) $('roofButton').onclick = toggleRoof;
 if ($('laneButton')) $('laneButton').onclick = () => { if (started && !car.passenger) toggleLaneKeep(); };
 try { if (sessionStorage.getItem('nknu-drive-lanekeep') === '0') car.laneKeep = false; } catch {}
 if ($('exitButton')) $('exitButton').onclick = exitToCampus;
+if ($('hudToolsToggle') && $('hud')) {
+  const hudEl = $('hud'), toggleBtn = $('hudToolsToggle');
+  const setDrawer = open => {
+    hudEl.classList.toggle('drawer-collapsed', !open);
+    toggleBtn.setAttribute('aria-expanded', String(open));
+  };
+  const compactMq = matchMedia('(pointer:coarse),(max-width:600px)');
+  setDrawer(!compactMq.matches);
+  toggleBtn.onclick = () => setDrawer(hudEl.classList.contains('drawer-collapsed'));
+}
+mountShortcutsModal({ mode: 'drive', trigger: $('shortcutsButton') });
 const hudToolsEl = document.querySelector('#hud .hud-tools') || $('hud');
 const driveSettings = mountDriveSettings(hudToolsEl, { quality });
 const steeringWheel = mountSteeringWheel({ showPedals: false });
@@ -2762,8 +2775,7 @@ function stepAerial(dt) {
   const fx = -Math.sin(aerial.yaw), fz = -Math.cos(aerial.yaw);
   aerial.x = Math.max(NET_BOX[0], Math.min(NET_BOX[1], aerial.x + (fx * mf - fz * mr) * sp));
   aerial.z = Math.max(NET_BOX[2], Math.min(NET_BOX[3], aerial.z + (fz * mf + fx * mr) * sp));
-  aerial.yaw += ((keys.KeyQ ? 1 : 0) - (keys.KeyE ? 1 : 0)) * 1.3 * dt;
-  const climb = (keys.KeyR || keys.PageUp ? 1 : 0) - (keys.KeyF || keys.PageDown ? 1 : 0);
+  const climb = (keys.KeyE || keys.KeyR || keys.PageUp ? 1 : 0) - (keys.KeyQ || keys.KeyF || keys.PageDown ? 1 : 0);
   if (climb) setAerialHeight(aerial.h * Math.exp(climb * 1.1 * dt));
   if (aerial.only) car.simTime = (car.simTime || 0) + dt;   // signals keep cycling
 }
