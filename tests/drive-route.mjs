@@ -704,12 +704,17 @@ for(const [id,s1] of [['ix:155021906-759519562',13070],['ix:155021908-275625586'
         if(p.u>=sfn.cs.left[k]&&p.u<=sfn.cs.outer[k]&&Math.hypot(sfn.x[k]-r.x[i],sfn.z[k]-r.z[i])<25){const dy=Math.abs(r.y[i]-sfn.y[k]);if(dy>0.4)minDy=Math.min(minDy,dy);}}
       assert(minDy>=4.7,'鼎金 low clearance over 大中一路 on '+id+': '+minDy.toFixed(2)+'m');
     }
+    const r564=ixr('564743833-5440442909'),r253=ixr('25303532-261763594');let c564=99;
+    for(let i=2;i<r564.n-2;i++){if(r564.flags.skipSurface[i])continue;const p=r253.project(r564.x[i],r564.z[i],null);if(!p||p.s<2||p.s>r253.length-2)continue;const k=r253.indexAt(p.s);
+      if(p.u>=r253.cs.left[k]&&p.u<=r253.cs.outer[k]&&Math.hypot(r253.x[k]-r564.x[i],r253.z[k]-r564.z[i])<15){const dy=r564.y[i]-r253.frame(p.s).y;if(dy>0.5)c564=Math.min(c564,dy);}}
+    assert(c564>=4.7,'鼎金 low clearance 564743833 over 25303532: '+c564.toFixed(2)+'m');
   }
   // 鼎金 overhead gantries (2026-12-28): advance/CMS/exit boards on both freeway approaches and Dazhong splits
   {
-    const djGantries=[hw,hn,ixr('625705853-1090437686'),ixr('564730367-3472884127'),ixr('340081689-2984391065'),ixr('340081690-2204725528'),ixr('277512777-262678398'),ixr('25303532-261763594')]
+    const sfn=net.byId['surface-n10'];
+    const djGantries=[hw,hn,sfn,ixr('625705853-1090437686'),ixr('564730367-3472884127'),ixr('340081689-2984391065'),ixr('340081690-2204725528'),ixr('277512777-262678398'),ixr('25303532-261763594')]
       .flatMap(r=>(r.overheadGantries||[]).filter(g=>{const f=r.frame(g.s);return f.x>-9600&&f.x<-6100&&f.z>10200&&f.z<14500;}).map(g=>({r,g})));
-    assert(djGantries.length>=16,'鼎金: expected >=16 overhead gantries, got '+djGantries.length);
+    assert(djGantries.length>=18,'鼎金: expected >=18 overhead gantries, got '+djGantries.length);
     for(const {r,g} of djGantries){const i=r.indexAt(g.s);assert(!r.shadow[i]&&!r.flags.skipSurface[i],'鼎金 gantry hidden at '+r.id+' s='+g.s);}
     assert(hw.overheadGantries.some(g=>g.dir===1&&g.kind==='hw-exit'&&g.s>16100&&g.s<16250),'鼎金: missing 國10W exit gantry');
     assert(hw.overheadGantries.some(g=>g.dir===-1&&g.kind==='hw-exit'&&g.s>17950&&g.s<18150),'鼎金: missing 國1N exit gantry');

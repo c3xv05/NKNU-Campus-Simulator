@@ -7,7 +7,10 @@
 - **解法**（`drive-network.js`）：在所有 `skipSurface`、`drawLeft`/`drawOuter`、`trim` 與 `medianTop` 定案後新增一段護欄總核對：
   - 若護欄邊線落在另一條實際繪製道路（排除 `noOppDraw` 未繪對向）的同高車道內（高差 < 1.2 m）→ 強制收起（`noRail = 1`），全路網擋路護欄由 **33 處 → 0**。
   - 若高架路段邊緣（含 `bp-dazhong-east` 橋梁段，離地 > 0.8 m）為懸空且兩側 2.5 m 內無同高鄰路 → 補回護欄（`noRail = 0`），全路網高架缺護欄由 **1,622 點 → 0**。
-- 測試：`tests/drive-route.mjs` 新增全路網缺護欄與擋路護欄皆為 0 的斷言；`drive-route.mjs`、`drive-inspect.mjs` 通過，並附白天 3D 實景截圖。
+- **補齊收尾**（使用者同意）：
+  - `routes/interchanges.json`：`564743833-5440442909` 中段平滑微抬 2.1 m（兩端點鎖定），跨越 `25303532` 最小淨高由 **3.03 m → 5.30 m**（最大坡度 4.89%）。
+  - `drive-network.js`：`surface-n10` 民族一路北上接近大中一路口（`s=18200`、`18015`）新增 2 座地面藍綠雙牌預告／入口門架（鼎金門架合計 18 座）。
+- 測試：`tests/drive-route.mjs` 新增全路網缺護欄與擋路護欄皆為 0、`564743833` 淨高 ≥ 4.7 m 與 18 座鼎金門架斷言；`drive-route.mjs`、`drive-inspect.mjs` 通過，並附白天 3D 實景截圖。
 
 ## 2026-12-30（鼎金支線分合流槽化線與減速／加速虛線）
 

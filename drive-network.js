@@ -1178,7 +1178,11 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
     addG('ix:277512777-262678398', [
       { s: 200, dir: 1, side: 1, kind: 'ramp-exit', title: '大中二路 出口匝道', sub: '前方銜接 大中二路 · 民族一路', note: '減速慢行', speed: 40 },
     ]);
-    // 大中一路東向 → 上國10 東向入口匝道
+    // 大中一路東向 → 上國10 東向入口匝道（含民族一路北上接近大中一路口的地面藍綠雙牌門架）
+    addG('surface-n10', [
+      { s: 18200, dir: -1, side: 1, kind: 'sf-advance', dist: '250 m', shield: '10', fwTitle: '國道10號 東向', fwSub: '往 仁武 · 燕巢', sfTitle: '大中一路（國10下）', sfSub: '往 澄觀路 · 燕巢' },
+      { s: 18015, dir: -1, side: 1, kind: 'sf-enter', shield: '10', fwTitle: '國道10號 東向', fwSub: '右轉大中一路上匝道', sfTitle: '大中一路（國10下）', sfSub: '右轉平面往燕巢' },
+    ]);
     addG('ix:25303532-261763594', [
       { s: 160, dir: 1, side: 1, kind: 'ramp-enter', title: '國道10號 入口匝道', sub: '往 仁武 · 燕巢 · 旗山', note: '注意匯流 · 加速併入', shield: '10' },
     ]);
