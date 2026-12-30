@@ -1,23 +1,27 @@
-# 平面圖來源與公開範圍
+# 平面圖來源
+
+使用者 2026-12-30：儲存庫是公開的，平面圖原檔不論學校有沒有公開都不放進來，一律讀使用者私人 Google 雲端硬碟的「模擬器平面圖」資料夾。
+
+## 需要對照原圖時
+
+1. 用 Google Drive 連接器把需要的檔案下載到儲存庫外的暫存資料夾。
+2. `python3 scripts/restore-floor-plans.py <暫存資料夾>`：依檔案內容（SHA-256）辨認，放回各棟 `source/`，檔名不拘，`.zip`、`.rar` 會自動解開（`.rar` 需要 `unar`）。
+3. 抽牆腳本照常使用。`.gitignore` 已排除 PDF；不可提交原圖，也不可提交由原圖轉出的圖片。
+
+遊戲執行、目錄建置與測試都不需要原檔（`walls.json`、`plan.json`、`interior.json` 等已保存判讀結果）。
+
+## 各圖來源
 
 2026-12-26 逐位元組比對總務處公開頁面〈各大樓平面圖〉
-（https://c.nknu.edu.tw/affair/Page.aspx?PN=117&SN=16&Kind=maintain ）的燕巢校區檔案。
+（https://c.nknu.edu.tw/affair/Page.aspx?PN=117&SN=16&Kind=maintain ）：
 
-## 公開頁面有、儲存庫保留原檔
+- **公開頁面有**：致理大樓舊版 B1、1F 與 2F～8F，高斯、寰宇、科技、生物 A／B 館、圖資，歸燕食巢 3F、4F 與舊版 B1～2F，燕巢配置圖。
+- **公開頁面沒有**：致理大樓新版 B1、1F，歸燕食巢新版 B1、1F、2F，三棟宿舍（同一份 PDF：霽遠樓第 1、2 頁，詠絮樓第 3、4 頁，燕窩第 5～8 頁）。
 
-致理大樓舊版 B1、1F 與 2F～8F、高斯、寰宇、科技、生物 A／B 館、圖資，歸燕食巢 3F、4F 與舊版 B1～2F，以及燕巢配置圖。
+2026-12-30 已補上歸燕食巢新版三張與燕巢配置圖，雲端資料夾涵蓋上列全部圖面。
 
-## 公開頁面沒有、原檔已移出儲存庫
+## 重繪示意圖
 
-| 建築 | 圖面 | 重繪示意圖 |
-|---|---|---|
-| 致理大樓 | 新版 B1、1F | `buildings/zhili/plans/` |
-| 歸燕食巢 | 新版 B1、1F、2F | `buildings/swallow-restaurant/plans/` |
-| 霽遠樓 | 宿舍圖第 1、2 頁與兩份核對稿 | `buildings/foresight/plans/` |
-| 詠絮樓 | 宿舍圖第 3、4 頁 | `buildings/yongxu/plans/`（遊戲只有外框，沒有室內） |
-| 燕窩 | 宿舍圖第 5～8 頁 | `buildings/swallow-dorm/plans/` |
+`python3 scripts/draw-simulator-plans.py` 依遊戲資料產生各棟 `plans/*.svg` 與兩個編輯頁的底圖，不讀原圖，不標單位名稱與機房、電信、配電等用途。它反映的是遊戲現況，不能拿來檢查遊戲和原圖是否一致。
 
-- 示意圖由 `python3 scripts/draw-simulator-plans.py` 讀取遊戲資料產生，不讀原圖；不標單位名稱與機房、電信、配電等用途。改動室內後重跑即可。
-- 原檔路徑列在 `.gitignore`。要重新量圖時，把自己保存的原檔放回原路徑，抽牆腳本照常可用；不可提交，也不要再把原圖轉成圖片放進儲存庫。
-- 遊戲執行、目錄建置與測試都不需要原檔（各棟 `walls.json`、`plan.json`、`interior.json` 已保存判讀結果）。
-- 刪除只影響目前版本，Git 歷史仍保留舊檔。
+刪除只影響目前版本，Git 歷史仍保留舊檔。
