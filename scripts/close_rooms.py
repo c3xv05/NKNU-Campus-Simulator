@@ -24,10 +24,10 @@ ZHILI = {
 # 歸燕食巢: the whole B1 lies behind closed doors; on the other floors the storerooms, and the halls of 甲梯 / 丙梯 behind their fire doors (search only).
 SWALLOW_STORES = {'1F': '108', '2F': '207', '3F': '307', '4F': '407'}
 # 寰宇 (user 2026-12-30: 「檢視一下有哪些是比較不適合學生進入的地方」, the choice is the developer's): chemicals, gas, plant and stores,
-# the projection booth, prep rooms (副室), measuring instruments, professors' rooms and their research laboratories. Lecture rooms, teaching
-# laboratories, 專題研究室, the reading room, the department office and the student association stay open. The plate over a closed door shows the number only.
+# the projection booth, prep rooms (副室), measuring instruments and the professors' research laboratories. Lecture rooms, teaching
+# laboratories, 專題研究室, the reading room, the department office, the student association and (user, same day) the professors' rooms stay open. The plate over a closed door shows the number only.
 HUANYU_WOOD = {'2F': '202 206 213 214', '3F': '309 310 311 313', '4F': '401 402 403 404 405 406 407 408 409 410 413 414',
-               '5F': '502 503 505 506 508 509 510 511 513 514 515 516 519 520', '6F': '602 603 605 606 608 609 610 611 613 614 615 616 619 620'}
+               '5F': '502 506 509 510 514 516 519', '6F': '602 606 609 610 614 616 619'}
 HUANYU_STEEL = {'1F': '102 109 110 111 112 113 114 115 116', '2F': '210 216 217', '3F': '314 315', '4F': '415 416', '5F': '521 522', '6F': '621 622'}
 B01_EAST = [59.025, 55.31, 59.115, 57.6]   # B01's second pair of doors, on the 乙梯 side: shut with the room
 
