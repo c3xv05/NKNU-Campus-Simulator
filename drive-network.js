@@ -1311,10 +1311,17 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
     '625705852-1090437786', '210397789-5440443321', '93838306-1090437784',
     '93838303-1090437788', '625705856-493930831',
   ]);
+  // 鼎金 往鼎力路／鼎力陸橋 (2026-12-30): 11 m dead-end onto unmodeled surface road; keep rendered, block entry.
+  const DINGJIN_DINGLI_BG = new Set([
+    '361134897-2204725294', '816123215-7205175048',
+  ]);
   for (const st of roads) {
     if (!st.full && DINGJIN_N1N_BG.has(st.strip.id)) {
       st.bgOnly = true;
       st.bgOnlyMsg = '⛔ 國1北上過鼎金（往楠梓）不在模型範圍內';
+    } else if (!st.full && DINGJIN_DINGLI_BG.has(st.strip.id)) {
+      st.bgOnly = true;
+      st.bgOnlyMsg = '⛔ 往鼎力路／鼎力陸橋不在模型範圍內';
     }
   }
   // --- 燕巢交流道 & 台22×嘉保路 integration (user 2026-12-20): remove broken short stubs at 台22,
@@ -1768,7 +1775,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
           const mL = M.drawLeft ? M.drawLeft[fM.i] : fM.left, mO = M.drawOuter ? M.drawOuter[fM.i] : fM.outer;
           const rHalf = Math.max(R.cs.outer[i], -R.cs.left[i]);
           const dy = fM.y - R.y[i];
-          if (Math.abs(dy) < 1.1 && uC >= mL - rHalf - 2.0 && uC <= mO + rHalf + 2.0) {
+          if (cosT > 0 && Math.abs(dy) < 1.1 && uC >= mL - rHalf - 2.0 && uC <= mO + rHalf + 2.0) {
             const ty = Math.abs(dy) / 1.1, wy = 1 - ty * ty * (3 - 2 * ty);
             R.y[i] += dy * wy;
           }

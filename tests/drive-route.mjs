@@ -718,6 +718,13 @@ for(const [id,s1] of [['ix:155021906-759519562',13070],['ix:155021908-275625586'
   for(const id of ['625705852-1090437786','210397789-5440443321','93838306-1090437784','93838303-1090437788','625705856-493930831']){
     const r=ixr(id);assert(r&&r.bgOnly&&r.bgOnlyMsg,'鼎金 國1N dead-end not bgOnly: '+id);
   }
+  // 鼎金 往鼎力路斷頭與對向高程尖峰 (2026-12-30): Dingli dead-end is bgOnly; 國10 主線與大中東繞道無尖峰
+  for(const id of ['361134897-2204725294','816123215-7205175048']){
+    const r=ixr(id);assert(r&&r.bgOnly&&r.bgOnlyMsg,'鼎金 鼎力路 dead-end not bgOnly: '+id);
+  }
+  for(const [id,lim] of [['625705848-453417955',0.035],['625705853-1090437686',0.045],['bp-dazhong-east',0.06]]){
+    const r=ixr(id);for(let i=1;i<r.n;i++)assert(Math.abs(r.y[i]-r.y[i-1])/Math.max(0.1,r.s[i]-r.s[i-1])<lim,'鼎金 steep spike on '+id+' at i='+i);
+  }
   // 民族大中 merge seam (2026-12-28): no twin corner sample, median flush while centrelines converge
   {
     const sfn=net.byId['surface-n10'],sf=net.byId.surface;
