@@ -736,5 +736,37 @@ for(const [id,s1] of [['ix:155021906-759519562',13070],['ix:155021908-275625586'
     assert(sf.shadow[sf.indexAt(17548)]&&sf.flags.skipSurface[sf.indexAt(17548)],'民族大中: corner sample not shadowed');
     for(let s=17984;s<=18016;s+=4)assert(sfn.flags.box[sfn.indexAt(s)],'民族大中: median cuts into surface lane at s='+s);
   }
+  // Guardrail reconciliation (2026-12-30): zero open elevated edges without a parapet, zero guardrails blocking a carriageway
+  {
+    const bp=ixr('bp-dazhong-east');
+    for(let s=400;s<=800;s+=40){const i=bp.indexAt(s);assert(!bp.flags.noRailL[i]&&!bp.flags.noRailR[i],'bp-dazhong-east missing bridge parapet at s='+s);}
+    assert(hw.flags.noRailR[hw.indexAt(16435)],'highway R guardrail still blocks 625705852 at s=16435');
+    let miss=0,block=0;
+    for(const r of net.roads){
+      if(!r.full&&r.strip.kind==='connector')continue;
+      const dL=r.drawLeft||r.cs.left,dO=r.drawOuter||r.cs.outer,thr=r.switchRamp?0.15:0.8;
+      for(let i=1;i<r.n-1;i+=2){
+        if(r.flags.skipSurface[i])continue;
+        const elev=(r.y[i]-(r.groundY?r.groundY[i]:0))>thr;
+        for(const [isR,uEdge,noRail,trim] of [[false,dL[i],r.flags.noRailL[i],r.trimL?r.trimL[i]:0],[true,dO[i],r.flags.noRailR[i],r.trimR?r.trimR[i]:0]]){
+          if(trim||(!isR&&r.medianTop&&r.medianTop[i]))continue;
+          const px=r.x[i]-r.tz[i]*uEdge,pz=r.z[i]+r.tx[i]*uEdge,py=r.y[i];let hasAdj=false,blocks=false;
+          for(const [qi,[k]] of net.nearSamples(px,pz,40)){
+            const o=net.roads[qi];if(o===r)continue;
+            const p=o.project(px,pz,null);if(!p||p.s<-1||p.s>o.length+1)continue;
+            const sC=Math.max(0,Math.min(o.length,p.s)),ok=o.indexAt(sC);if(o.flags.skipSurface[ok])continue;
+            const dy=Math.abs(o.frame(sC).y-py),oL=o.drawLeft?o.drawLeft[ok]:o.cs.left[ok],oO=o.drawOuter?o.drawOuter[ok]:o.cs.outer[ok];
+            if(dy<1.8&&p.u>=oL-2.5&&p.u<=oO+2.5)hasAdj=true;
+            const inOwn=p.u>o.cs.ownA[ok]+0.35&&p.u<o.cs.ownB[ok]-0.35;
+            const inOpp=o.cs.opp[ok]>0.5&&!(o.noOppDraw&&o.noOppDraw[ok])&&p.u<-o.cs.oppA[ok]-0.35&&p.u>-o.cs.oppB[ok]+0.35;
+            if(dy<1.2&&(inOwn||inOpp)){blocks=true;break;}
+          }
+          if(noRail&&elev&&!hasAdj)miss++;
+          if(!noRail&&(elev||r.kind[i]===2||r.kind[i]===1)&&blocks)block++;
+        }
+      }
+    }
+    assert(miss===0&&block===0,'guardrail reconciliation failed: miss='+miss+' block='+block);
+  }
 }
 console.log('drive-route: ok highway',Math.round(route.length),'m; highway-north',Math.round(nr.length),'m; surface',Math.round(sr.length),'m',sr.signals.length,'signals; surface-n10',Math.round(n10.length),'m',n10.signals.length,'signals');

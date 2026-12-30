@@ -1909,6 +1909,43 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
         }
       }
     }
+    // --- Guardrail reconciliation (2026-12-30): after all skipSurface, drawLeft/drawOuter, trim and
+    //     medianTop are final, restore missing parapets on open elevated edges (including elevated
+    //     sections of bypass bridges like bp-dazhong-east) and suppress any guardrail that falls
+    //     inside another drawn road's carriageway at the same height.
+    for (const r of roads) {
+      if (!r.full && r.strip.kind === 'connector') continue;
+      const dL = r.drawLeft || r.cs.left, dO = r.drawOuter || r.cs.outer;
+      const elevThr = r.switchRamp ? 0.15 : 0.8;
+      for (let i = 1; i < r.n - 1; i++) {
+        if (r.flags.skipSurface[i]) continue;
+        const elev = (r.y[i] - (r.groundY ? r.groundY[i] : 0)) > elevThr;
+        for (const [isR, uEdge, arr, trim] of [
+          [false, dL[i], r.flags.noRailL, r.trimL ? r.trimL[i] : 0],
+          [true, dO[i], r.flags.noRailR, r.trimR ? r.trimR[i] : 0],
+        ]) {
+          if (trim || (!isR && r.medianTop && r.medianTop[i])) continue;
+          const px = r.x[i] - r.tz[i] * uEdge, pz = r.z[i] + r.tx[i] * uEdge, py = r.y[i];
+          let hasAdj = false, blocks = false;
+          for (const [qi, [k]] of nearSamples(px, pz, 40)) {
+            const o = roads[qi];
+            if (o === r) continue;
+            const p = o.project(px, pz, null);
+            if (!p || p.s < -1 || p.s > o.length + 1) continue;
+            const sC = Math.max(0, Math.min(o.length, p.s)), ok = o.indexAt(sC);
+            if (o.flags.skipSurface[ok]) continue;
+            const dy = Math.abs(o.frame(sC).y - py);
+            const oL = o.drawLeft ? o.drawLeft[ok] : o.cs.left[ok], oO = o.drawOuter ? o.drawOuter[ok] : o.cs.outer[ok];
+            if (dy < 1.8 && p.u >= oL - 2.5 && p.u <= oO + 2.5) hasAdj = true;
+            const inOwn = p.u > o.cs.ownA[ok] + 0.35 && p.u < o.cs.ownB[ok] - 0.35;
+            const inOpp = o.cs.opp[ok] > 0.5 && !(o.noOppDraw && o.noOppDraw[ok]) && p.u < -o.cs.oppA[ok] - 0.35 && p.u > -o.cs.oppB[ok] + 0.35;
+            if (dy < 1.2 && (inOwn || inOpp)) { blocks = true; break; }
+          }
+          if (blocks) arr[i] = 1;
+          else if (elev && arr[i] && !hasAdj) arr[i] = 0;
+        }
+      }
+    }
   }
 
   // --- shared clearance: distance to the nearest edge of any road of the network --------------
