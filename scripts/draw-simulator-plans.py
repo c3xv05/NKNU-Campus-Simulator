@@ -3,11 +3,11 @@
     python3 scripts/draw-simulator-plans.py          (needs Pillow)
 
 Output
-- buildings/<id>/plans/<floor>.svg: plans of the floors whose original sheets are not published by the
-  school and are therefore kept out of the repository (docs/floor-plan-sources.md).
+- buildings/<id>/plans/<floor>.svg: plans redrawn from what the game builds. The original sheets are
+  kept out of the repository (docs/floor-plan-sources.md).
 - the backdrops of the two editor pages that used to be pictures of those sheets:
-  buildings/foresight/editor/standard-floor.png (plan.json units) and buildings/zhili/editor/{B1,1F}.png
-  (bounds and scale of editor/meta.json). The other Zhili backdrops come from published sheets.
+  buildings/foresight/editor/standard-floor.png (plan.json units) and buildings/zhili/editor/<floor>.png
+  (bounds and scale of editor/meta.json).
 
 Rooms are labelled by number or general use only: no office names, no plant or telecom rooms.
 """
@@ -147,14 +147,12 @@ def main():
     z, meta = load('buildings/zhili/interior.json'), load('buildings/zhili/editor/meta.json')
     k = meta['pxPerMetre']; x0, y0, x1, y1 = meta['bounds']
     for f in z['floors']:
-        if f['label'] not in ('B1', '1F'): continue
         s = framed(z, f, z['elevators'])
         s.svg(ROOT / f'buildings/zhili/plans/{f["label"]}.svg', f'致理大樓 {f["label"]}　模擬器重繪示意圖（非學校原圖）')
         s.png(ROOT / f'buildings/zhili/editor/{f["label"]}.png', ((x1 - x0) * k, (y1 - y0) * k), (x0, y0), k)
     r = load('buildings/swallow-restaurant/interior.json')
     for f in r['floors']:
-        if f['label'] in ('B1', '1F', '2F'):
-            framed(r, f).svg(ROOT / f'buildings/swallow-restaurant/plans/{f["label"]}.svg', f'歸燕食巢 {f["label"]}　模擬器重繪示意圖（非學校原圖）')
+        framed(r, f).svg(ROOT / f'buildings/swallow-restaurant/plans/{f["label"]}.svg', f'歸燕食巢 {f["label"]}　模擬器重繪示意圖（非學校原圖）')
     d = load('buildings/swallow-dorm/interior.json')
     for key, name, num in (('B1', 'B1', 'B'), ('1F', '1F', '1'), ('typ', '2F-6F', '2'), ('7F', '7F', '7')):
         g = next(g for g in d['groups'] if g['key'] == key)

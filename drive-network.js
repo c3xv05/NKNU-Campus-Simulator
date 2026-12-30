@@ -1136,6 +1136,57 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       ? { kind: 'ramp-exit', s: sMid, dir: 1, title: '仁武出口匝道', sub: '前方匯入 澄觀路（國10下）', note: '減速慢行', speed: 40 }
       : { kind: 'ramp-enter', s: sMid, dir: 1, title: '國道10號 入口匝道', sub: '前方匯入 國10 主線', note: '注意匯流 · 加速併入', shield: '10' }];
   }
+  // Dingjin System Interchange overhead gantries (2026-12-28): dual-panel advance/exit boards, CMS,
+  // and ramp boards at the main freeway splits and Dazhong exits/entrance (model approximation).
+  {
+    const byId = Object.fromEntries(roads.map(r => [r.id, r]));
+    const addG = (id, list) => {
+      const r = byId[id]; if (!r) return;
+      if (!r.overheadGantries) r.overheadGantries = [];
+      for (const g of list) if (g.s > 20 && g.s < r.length - 20) r.overheadGantries.push(g);
+    };
+    // 國10 西向 → 鼎金系統 (highway, dir +1): split to 國1 南下/北上 at ~16170, then 國1 南/北 split at ~16413
+    addG('highway', [
+      { s: 15150, dir: 1, side: 1, kind: 'hw-advance', dist: '1 km', exitNo: '1', shield: '10', mainDest: '左營 · 大中路', mainEn: 'Zuoying / Dazhong', exitTitle: '鼎金系統', exitSub: '國道1號 南下 · 北上' },
+      { s: 15680, dir: 1, side: 1, kind: 'hw-advance', dist: '500 m', exitNo: '1', shield: '10', mainDest: '左營 · 大中路', mainEn: 'Zuoying / Dazhong', exitTitle: '鼎金系統', exitSub: '國道1號 南下 高雄' },
+      { s: 15930, dir: 1, side: 1, kind: 'cms', shield: '10', lines: ['前方 鼎金系統 250 m', '往國1南下請靠右 · 往大中路直行'] },
+      { s: 16165, dir: 1, side: 1, kind: 'hw-exit', exitNo: '1', shield: '10', mainDest: '左營 · 大中路', mainEn: 'Zuoying / Dazhong', exitTitle: '國道1號', exitSub: '高雄 · 楠梓 · 鼎金系統' },
+      { s: 16370, dir: 1, side: 1, kind: 'hw-exit', exitNo: '1A', shield: '1', mainDest: '高雄 · 國1南', mainEn: 'Kaohsiung (Fwy 1 S)', exitTitle: '楠梓 · 台南', exitSub: '國道1號 北上' },
+      // 國1 北上 → 鼎金系統 (highway, dir -1): northbound lanes are drawn by highway up to ~18000
+      { s: 19000, dir: -1, side: 1, kind: 'hw-advance', dist: '1 km', exitNo: '362', shield: '1', mainDest: '楠梓 · 台南', mainEn: 'Nanzi / Tainan', exitTitle: '鼎金系統', exitSub: '國道10號 燕巢 · 左營' },
+      { s: 18500, dir: -1, side: 1, kind: 'hw-advance', dist: '500 m', exitNo: '362', shield: '1', mainDest: '楠梓 · 台南', mainEn: 'Nanzi / Tainan', exitTitle: '鼎金系統', exitSub: '國道10號 東向 燕巢' },
+      { s: 18250, dir: -1, side: 1, kind: 'cms', shield: '1', lines: ['前方 鼎金系統 250 m', '往國10 燕巢／左營 請靠右行駛'] },
+      { s: 18020, dir: -1, side: 1, kind: 'hw-exit', exitNo: '362', shield: '1', mainDest: '楠梓 · 台南', mainEn: 'Nanzi / Tainan', exitTitle: '國道10號', exitSub: '燕巢 · 旗山 · 左營' },
+    ]);
+    // 國1 北上 → 國10 東向匝道 (highway-north, unshadowed elevated ramp)
+    addG('highway-north', [
+      { s: 7150, dir: 1, side: 1, kind: 'ramp-enter', title: '國道10號 東向', sub: '往 仁武 · 燕巢 · 旗山', note: '注意匯流 · 加速併入', shield: '10' },
+    ]);
+    // 國10 西向過鼎金 → 下大中一路 / 大中二路 (interchange strips)
+    addG('ix:625705853-1090437686', [
+      { s: 380, dir: 1, side: 1, kind: 'hw-advance', dist: '300 m', exitNo: '1', shield: '10', mainDest: '左營端', mainEn: 'Zuoying End', exitTitle: '大中一路', exitSub: '民族一路 · 國10下' },
+    ]);
+    addG('ix:564730367-3472884127', [
+      { s: 85, dir: 1, side: 1, kind: 'hw-exit', exitNo: '1', shield: '10', mainDest: '左營端', mainEn: 'Zuoying End', exitTitle: '大中一路', exitSub: '民族一路 · 國10下' },
+    ]);
+    addG('ix:340081689-2984391065', [
+      { s: 110, dir: 1, side: 1, kind: 'ramp-exit', title: '大中一路 出口匝道', sub: '前方銜接 大中一路 · 民族一路', note: '長下坡 · 減速慢行', speed: 40 },
+    ]);
+    addG('ix:340081690-2204725528', [
+      { s: 195, dir: 1, side: 1, kind: 'hw-exit', exitNo: '0', shield: '10', mainDest: '左營端', mainEn: 'Zuoying End', exitTitle: '大中二路', exitSub: '民族一路 · 自由路' },
+    ]);
+    addG('ix:277512777-262678398', [
+      { s: 200, dir: 1, side: 1, kind: 'ramp-exit', title: '大中二路 出口匝道', sub: '前方銜接 大中二路 · 民族一路', note: '減速慢行', speed: 40 },
+    ]);
+    // 大中一路東向 → 上國10 東向入口匝道（含民族一路北上接近大中一路口的地面藍綠雙牌門架）
+    addG('surface-n10', [
+      { s: 18200, dir: -1, side: 1, kind: 'sf-advance', dist: '250 m', shield: '10', fwTitle: '國道10號 東向', fwSub: '往 仁武 · 燕巢', sfTitle: '大中一路（國10下）', sfSub: '往 澄觀路 · 燕巢' },
+      { s: 18015, dir: -1, side: 1, kind: 'sf-enter', shield: '10', fwTitle: '國道10號 東向', fwSub: '右轉大中一路上匝道', sfTitle: '大中一路（國10下）', sfSub: '右轉平面往燕巢' },
+    ]);
+    addG('ix:25303532-261763594', [
+      { s: 160, dir: 1, side: 1, kind: 'ramp-enter', title: '國道10號 入口匝道', sub: '往 仁武 · 燕巢 · 旗山', note: '注意匯流 · 加速併入', shield: '10' },
+    ]);
+  }
 
   // --- shadows: routes on higher-priority routes ---------------------------------------------
   for (const R of roads) {
@@ -1236,6 +1287,45 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
         if (hi - lo < 4) continue;
         for (let i = Q.indexAt(lo - 12); i < Q.n && Q.s[i] <= hi + 12; i++) { Q.flags.box[i] = 1; Q.flags.rampBox[i] = 0; }
       }
+    }
+  }
+  // Minzu/Dazhong merge seam (2026-12-28): surface-n10 turns left from 大中一路 onto 民族一路 and
+  // converges with surface over ~70 m. Shadow the single corner sample where both drew two-way
+  // 民族一路 3.9 m apart, and keep surface-n10's median flush until the centrelines align so it does
+  // not cut into surface's inner lane.
+  {
+    const sfn = roads.find(r => r.id === 'surface-n10'), sf = roads.find(r => r.id === 'surface');
+    if (sfn && sf) {
+      for (let k = sfn.indexAt(17950); k <= sfn.indexAt(17965); k++) {
+        const p = sf.project(sfn.x[k], sfn.z[k], null), i = sf.indexAt(p.s);
+        if (sf.shadow[i] || !sf.shadow[Math.min(sf.n - 1, i + 1)]) continue;
+        if (Math.hypot(sfn.x[k] - sf.x[i], sfn.z[k] - sf.z[i]) < 4.5 && Math.abs(sfn.tx[k] * sf.tx[i] + sfn.tz[k] * sf.tz[i]) > 0.9) {
+          sf.shadow[i] = 1; sf.shadowBy[i] = sfn.idx; sf.flags.skipSurface[i] = 1; sf.flags.noPier[i] = 1;
+        }
+      }
+      for (let i = sfn.indexAt(17980); i <= sfn.indexAt(18020); i++) {
+        if (sfn.cs.island[i] > 0.6) { sfn.flags.box[i] = 1; sfn.flags.rampBox[i] = 0; }
+      }
+    }
+  }
+  // 鼎金 國1 北上過鼎金 (2026-12-28): the northbound mainline past 鼎金 and the ramps feeding only
+  // into it end at the model boundary with no return; keep them drawn for scenery/traffic but block
+  // player entry (N1 northbound main traffic is guided right onto 國10 eastbound in drive.js).
+  const DINGJIN_N1N_BG = new Set([
+    '625705852-1090437786', '210397789-5440443321', '93838306-1090437784',
+    '93838303-1090437788', '625705856-493930831',
+  ]);
+  // 鼎金 往鼎力路／鼎力陸橋 (2026-12-30): 11 m dead-end onto unmodeled surface road; keep rendered, block entry.
+  const DINGJIN_DINGLI_BG = new Set([
+    '361134897-2204725294', '816123215-7205175048',
+  ]);
+  for (const st of roads) {
+    if (!st.full && DINGJIN_N1N_BG.has(st.strip.id)) {
+      st.bgOnly = true;
+      st.bgOnlyMsg = '⛔ 國1北上過鼎金（往楠梓）不在模型範圍內';
+    } else if (!st.full && DINGJIN_DINGLI_BG.has(st.strip.id)) {
+      st.bgOnly = true;
+      st.bgOnlyMsg = '⛔ 往鼎力路／鼎力陸橋不在模型範圍內';
     }
   }
   // --- 燕巢交流道 & 台22×嘉保路 integration (user 2026-12-20): remove broken short stubs at 台22,
@@ -1686,8 +1776,10 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
           if (sM < -2 || sM > M.length + 2 || Math.abs(R.y[i] - fM.y) > 1.45) continue;
           const cosT = R.tx[i] * fM.tx + R.tz[i] * fM.tz;
           if (Math.abs(cosT) < 0.68) continue;
+          const mL = M.drawLeft ? M.drawLeft[fM.i] : fM.left, mO = M.drawOuter ? M.drawOuter[fM.i] : fM.outer;
+          const rHalf = Math.max(R.cs.outer[i], -R.cs.left[i]);
           const dy = fM.y - R.y[i];
-          if (Math.abs(dy) < 1.1) {
+          if (cosT > 0 && Math.abs(dy) < 1.1 && uC >= mL - rHalf - 2.0 && uC <= mO + rHalf + 2.0) {
             const ty = Math.abs(dy) / 1.1, wy = 1 - ty * ty * (3 - 2 * ty);
             R.y[i] += dy * wy;
           }
@@ -1770,6 +1862,42 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
     drawLaneMerges(laneMergeList);
     drawLaneExits(laneExitList);
     closeSeams(roads);
+    // Dingjin branch exits & merge (2026-12-30): exit/merge dashes, painted gore wedges and open
+    // rail throats on 國10W→大中一路, 國10W→大中二路 and 大中一路E→國10E (model approximation).
+    {
+      const strip = id => roads.find(r => r.id === 'ix:' + id);
+      const openRail = (r, arr, s0, s1) => {
+        if (!r) return;
+        for (let i = r.indexAt(s0); i <= r.indexAt(s1) && i < r.n; i++) arr[i] = 1;
+      };
+      const addGore = (M, s0, s1, w0, w1) => {
+        if (!M) return;
+        const i0 = M.indexAt(s0), i1 = Math.min(M.n - 1, M.indexAt(s1));
+        if (i1 <= i0) return;
+        if (!M.drawOuter) M.drawOuter = Float32Array.from(M.cs.outer);
+        const span = Math.max(1, i1 - i0);
+        const wAt = i => {
+          const t = Math.max(0, Math.min(1, (i - i0) / span));
+          return w0 + (w1 - w0) * t;
+        };
+        for (let i = i0; i <= i1; i++) M.drawOuter[i] = Math.max(M.drawOuter[i], M.cs.ownB[i] + 0.1 + wAt(i) + 0.25);
+        (M.goreFills ||= []).push({ i0, i1, L: i => M.cs.ownB[i] + 0.1, R: i => M.cs.ownB[i] + 0.1 + wAt(i) });
+      };
+      // 1. 國10W → 大中一路 exit
+      const lead1 = strip('564730367-3472884127'), m1 = strip('340081690-2984391065'), r1 = strip('340081689-2984391065');
+      if (lead1) (lead1.accelDashes ||= []).push({ s0: 40, s1: lead1.length + 1, side: 1 });
+      if (m1) { (m1.accelDashes ||= []).push({ s0: 0, s1: 64, side: 1 }); addGore(m1, 64, 100, 0, 2.0); openRail(m1, m1.flags.noRailR, 0, 84); }
+      if (r1) openRail(r1, r1.flags.noRailL, 0, 84);
+      // 2. 國10W → 大中二路 exit
+      const lead2 = strip('340081690-2204725528'), m2 = strip('277512778-262678398'), r2 = strip('277512777-262678398');
+      if (lead2) (lead2.accelDashes ||= []).push({ s0: 160, s1: lead2.length + 1, side: 1 });
+      if (m2) { (m2.accelDashes ||= []).push({ s0: 0, s1: 92, side: 1 }); addGore(m2, 92, 164, 0, 2.5); openRail(m2, m2.flags.noRailR, 0, 144); }
+      if (r2) openRail(r2, r2.flags.noRailL, 0, 144);
+      // 3. 大中一路E → 國10E merge
+      const m3 = strip('277512395-5440442909'), r3 = strip('25303532-261763594');
+      if (m3) { addGore(m3, 468, 516, 2.0, 0); (m3.accelDashes ||= []).push({ s0: 516, s1: m3.length + 1, side: 1 }); openRail(m3, m3.flags.noRailR, 480, m3.length); }
+      if (r3) openRail(r3, r3.flags.noRailL, 290, r3.length);
+    }
     for (const id of Object.keys(HOST_LANES)) {   // where such a strip takes over from a route: a little overlap, no gap
       const H = roads.find(r => r.id === 'ix:' + id); if (!H) continue;
       const f = H.flags.skipSurface; let a = 0; while (a < H.n && f[a]) a++;
@@ -1782,6 +1910,43 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
         for (const [qi, [k]] of nearSamples(px, pz, 30, (Q, j) => Q !== H && !Q.flags.skipSurface[j] && Math.abs(Q.y[j] - H.y[i]) < 1.5 && Q.tx[j] * H.tx[i] + Q.tz[j] * H.tz[i] < -0.7)) {
           const Q = roads[qi], q = locate(Q, px, pz, k), L = (Q.drawLeft || Q.cs.left)[q.f.i], O = (Q.drawOuter || Q.cs.outer)[q.f.i];
           if (q.u > L - 0.9 && q.u < O + 0.9) H.medianTop[i] = Math.max(H.medianTop[i], 0.85, q.f.y - H.y[i] + 0.85);
+        }
+      }
+    }
+    // --- Guardrail reconciliation (2026-12-30): after all skipSurface, drawLeft/drawOuter, trim and
+    //     medianTop are final, restore missing parapets on open elevated edges (including elevated
+    //     sections of bypass bridges like bp-dazhong-east) and suppress any guardrail that falls
+    //     inside another drawn road's carriageway at the same height.
+    for (const r of roads) {
+      if (!r.full && r.strip.kind === 'connector') continue;
+      const dL = r.drawLeft || r.cs.left, dO = r.drawOuter || r.cs.outer;
+      const elevThr = r.switchRamp ? 0.15 : 0.8;
+      for (let i = 1; i < r.n - 1; i++) {
+        if (r.flags.skipSurface[i]) continue;
+        const elev = (r.y[i] - (r.groundY ? r.groundY[i] : 0)) > elevThr;
+        for (const [isR, uEdge, arr, trim] of [
+          [false, dL[i], r.flags.noRailL, r.trimL ? r.trimL[i] : 0],
+          [true, dO[i], r.flags.noRailR, r.trimR ? r.trimR[i] : 0],
+        ]) {
+          if (trim || (!isR && r.medianTop && r.medianTop[i])) continue;
+          const px = r.x[i] - r.tz[i] * uEdge, pz = r.z[i] + r.tx[i] * uEdge, py = r.y[i];
+          let hasAdj = false, blocks = false;
+          for (const [qi, [k]] of nearSamples(px, pz, 40)) {
+            const o = roads[qi];
+            if (o === r) continue;
+            const p = o.project(px, pz, null);
+            if (!p || p.s < -1 || p.s > o.length + 1) continue;
+            const sC = Math.max(0, Math.min(o.length, p.s)), ok = o.indexAt(sC);
+            if (o.flags.skipSurface[ok]) continue;
+            const dy = Math.abs(o.frame(sC).y - py);
+            const oL = o.drawLeft ? o.drawLeft[ok] : o.cs.left[ok], oO = o.drawOuter ? o.drawOuter[ok] : o.cs.outer[ok];
+            if (dy < 1.8 && p.u >= oL - 2.5 && p.u <= oO + 2.5) hasAdj = true;
+            const inOwn = p.u > o.cs.ownA[ok] + 0.35 && p.u < o.cs.ownB[ok] - 0.35;
+            const inOpp = o.cs.opp[ok] > 0.5 && !(o.noOppDraw && o.noOppDraw[ok]) && p.u < -o.cs.oppA[ok] - 0.35 && p.u > -o.cs.oppB[ok] + 0.35;
+            if (dy < 1.2 && (inOwn || inOpp)) { blocks = true; break; }
+          }
+          if (blocks) arr[i] = 1;
+          else if (elev && arr[i] && !hasAdj) arr[i] = 0;
         }
       }
     }

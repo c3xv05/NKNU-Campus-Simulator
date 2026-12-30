@@ -26,7 +26,7 @@ node tests/jiyuan-interior.mjs
 
 ## 致理大樓牆門編輯（zhili-editor.html，2026-11-28）
 - 致理的牆不是由 `plan.json` 的房間多邊形決定，而是由 PDF 線稿自動辨識，再被 `buildings/zhili/overrides.json` 的人工編輯覆蓋（補牆 wall、開門 door、打通 open、清除範圍 clear、無門 nodoor、無出口 noexit、設備 fixture、窗 window）。所以致理的編輯頁編輯的是這些 overrides，不是房間多邊形。
-- 底圖是各層 PDF 轉到「圖面公尺」座標的點陣圖（`buildings/zhili/editor/<樓層>.png`，24 px/m，與 `meta.json` 的 bounds 對齊），2F～8F 由 `python scripts/render-zhili-editor-backdrops.py` 產生，B1、1F 由 `scripts/draw-simulator-plans.py` 依遊戲資料重繪；頁面另疊遊戲目前已建的牆（`interior.json`，紅色）供核對。目前只開放 B1／1F／2F（3F 以上是實心塔樓）。
+- 底圖是「圖面公尺」座標的點陣圖（`buildings/zhili/editor/<樓層>.png`，24 px/m，與 `meta.json` 的 bounds 對齊），各層由 `scripts/draw-simulator-plans.py` 依遊戲資料重繪；頁面另疊遊戲目前已建的牆（`interior.json`，紅色）供核對。目前只開放 B1／1F／2F（3F 以上是實心塔樓）。
 - 匯出格式 `{format:'nknu-zhili-edits', ops:[{op:'add'|'update',edit}, {op:'delete',id}]}`；套用：
 ```sh
 python scripts/apply-zhili-edits.py 調整檔.json --dry-run

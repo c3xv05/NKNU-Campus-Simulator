@@ -19,9 +19,9 @@ For separate detail-focused conversations, use docs/new-chat-template.md. Read t
 
 The convenience-store communication alias now has a lower staircase of eight steps, a level rest landing, then eight more steps (16 total); the upper small staircase remains eight steps. It stays aligned with Zhili and behind the S05 facade. This supersedes PR71's single lower eight-step flight as well as the old 40/24 and withdrawn seven-step layouts. Read facilities/building-access/README.md and compactAccess in layout.json; rebuild the teaching courtyard and paving after stair changes. Fill the whole gap to the Gauss wall (gapFootprint), not only the former stair footprint. Preserve the restored white paving, full-width sidewalk-grade bottom profile and local terrain blend. Do not restore the withdrawn B1/downset sidewalk or alternate garage entrance.
 
-## Unpublished floor plans (2026-12-26)
+## Floor-plan originals are not in the repository (2026-12-30)
 
-User: original sheets that the school has not published must not be in this public repository. Read docs/floor-plan-sources.md. The dormitory sheets, the newer Zhili B1/1F and the newer 歸燕食巢 B1–2F are listed in .gitignore; never commit them again, nor pictures rendered from them. Paths to them elsewhere in this file mean the user's local copy: ask the user for the sheet when a drawing must be re-read. scripts/draw-simulator-plans.py redraws plans/ and the editor backdrops from game data; rerun it after interior changes there.
+User: no original floor plan, published by the school or not, stays in this public repository; read them from the user's private Google Drive folder 「模擬器平面圖」 instead. Read docs/floor-plan-sources.md. When a drawing must be read, download the files with the Google Drive connector into a scratch folder and run `python3 scripts/restore-floor-plans.py <folder>`: it puts them at the git-ignored source/ paths named elsewhere in this file. Never commit the sheets or pictures rendered from them. "Compare with the PDF" rules still apply: if the Drive folder cannot be read, ask the user instead of guessing. The redrawn plans/ and editor backdrops (scripts/draw-simulator-plans.py; rerun after interior changes there) show what the game builds, so never use them to check the game against the drawing.
 
 ## Multiple campuses
 
@@ -168,3 +168,7 @@ User: basketball has THREE full courts (supersedes the four of 2026-11-13), tenn
 ## 清心路 on the real heights (2026-12-27)
 
 User approved the whole of 清心路 on its real heights and cancelled the 4.68 m drop of the junction southwest of the basketball courts; never restore that drop. qingxin-grade.js is ONE additive field used by both terrain.js and roads.js (never only one of them), built by scripts/build-qingxin-grade.py from facilities/qingxin-road/contours.json; S01, S04, S05, S13 and the 燕窩 junction are held. The courts and the long building are raised with it (platformOffset). The library's NW drive now goes down to the lot at one even grade of about 22 %. Read facilities/qingxin-road/README.md for the rebuild order; tests/qingxin-road.mjs guards it.
+
+## README player guide (2026-12-25)
+
+The top of README.md (above "# 開發者說明") is the player-facing guide sent to the teacher and juniors; its screenshots live in docs/readme/. When a change alters what a described feature looks like or how it works, re-shoot the affected screenshots from the current game and update the text with it (user: the guide must follow game updates). No demo-video link there. Developer-mode instructions do not go in README; they are a separate PDF.

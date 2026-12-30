@@ -1,6 +1,6 @@
 # 燕窩
 
-> 2026-12-26：學校未公開的原始圖面已移出儲存庫，下文提到的這些 `source/` 檔案只留在使用者本機。各樓層的重繪示意圖在 `plans/`，見 [平面圖來源](../../docs/floor-plan-sources.md)。
+> 平面圖原檔不放在儲存庫（2026-12-30），下文提到的 `source/` 圖檔要從使用者的私人雲端硬碟取回，見 [平面圖來源](../../docs/floor-plan-sources.md)。重繪示意圖在 `plans/`。
 
 修改 `building.json` 的 geometry／appearance 後，執行 `python scripts/build-building-catalog.py`。
 
