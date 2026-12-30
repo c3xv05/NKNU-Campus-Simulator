@@ -1178,7 +1178,11 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
     addG('ix:277512777-262678398', [
       { s: 200, dir: 1, side: 1, kind: 'ramp-exit', title: '大中二路 出口匝道', sub: '前方銜接 大中二路 · 民族一路', note: '減速慢行', speed: 40 },
     ]);
-    // 大中一路東向 → 上國10 東向入口匝道
+    // 大中一路東向 → 上國10 東向入口匝道（含民族一路北上接近大中一路口的地面藍綠雙牌門架）
+    addG('surface-n10', [
+      { s: 18200, dir: -1, side: 1, kind: 'sf-advance', dist: '250 m', shield: '10', fwTitle: '國道10號 東向', fwSub: '往 仁武 · 燕巢', sfTitle: '大中一路（國10下）', sfSub: '往 澄觀路 · 燕巢' },
+      { s: 18015, dir: -1, side: 1, kind: 'sf-enter', shield: '10', fwTitle: '國道10號 東向', fwSub: '右轉大中一路上匝道', sfTitle: '大中一路（國10下）', sfSub: '右轉平面往燕巢' },
+    ]);
     addG('ix:25303532-261763594', [
       { s: 160, dir: 1, side: 1, kind: 'ramp-enter', title: '國道10號 入口匝道', sub: '往 仁武 · 燕巢 · 旗山', note: '注意匯流 · 加速併入', shield: '10' },
     ]);
@@ -1906,6 +1910,43 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
         for (const [qi, [k]] of nearSamples(px, pz, 30, (Q, j) => Q !== H && !Q.flags.skipSurface[j] && Math.abs(Q.y[j] - H.y[i]) < 1.5 && Q.tx[j] * H.tx[i] + Q.tz[j] * H.tz[i] < -0.7)) {
           const Q = roads[qi], q = locate(Q, px, pz, k), L = (Q.drawLeft || Q.cs.left)[q.f.i], O = (Q.drawOuter || Q.cs.outer)[q.f.i];
           if (q.u > L - 0.9 && q.u < O + 0.9) H.medianTop[i] = Math.max(H.medianTop[i], 0.85, q.f.y - H.y[i] + 0.85);
+        }
+      }
+    }
+    // --- Guardrail reconciliation (2026-12-30): after all skipSurface, drawLeft/drawOuter, trim and
+    //     medianTop are final, restore missing parapets on open elevated edges (including elevated
+    //     sections of bypass bridges like bp-dazhong-east) and suppress any guardrail that falls
+    //     inside another drawn road's carriageway at the same height.
+    for (const r of roads) {
+      if (!r.full && r.strip.kind === 'connector') continue;
+      const dL = r.drawLeft || r.cs.left, dO = r.drawOuter || r.cs.outer;
+      const elevThr = r.switchRamp ? 0.15 : 0.8;
+      for (let i = 1; i < r.n - 1; i++) {
+        if (r.flags.skipSurface[i]) continue;
+        const elev = (r.y[i] - (r.groundY ? r.groundY[i] : 0)) > elevThr;
+        for (const [isR, uEdge, arr, trim] of [
+          [false, dL[i], r.flags.noRailL, r.trimL ? r.trimL[i] : 0],
+          [true, dO[i], r.flags.noRailR, r.trimR ? r.trimR[i] : 0],
+        ]) {
+          if (trim || (!isR && r.medianTop && r.medianTop[i])) continue;
+          const px = r.x[i] - r.tz[i] * uEdge, pz = r.z[i] + r.tx[i] * uEdge, py = r.y[i];
+          let hasAdj = false, blocks = false;
+          for (const [qi, [k]] of nearSamples(px, pz, 40)) {
+            const o = roads[qi];
+            if (o === r) continue;
+            const p = o.project(px, pz, null);
+            if (!p || p.s < -1 || p.s > o.length + 1) continue;
+            const sC = Math.max(0, Math.min(o.length, p.s)), ok = o.indexAt(sC);
+            if (o.flags.skipSurface[ok]) continue;
+            const dy = Math.abs(o.frame(sC).y - py);
+            const oL = o.drawLeft ? o.drawLeft[ok] : o.cs.left[ok], oO = o.drawOuter ? o.drawOuter[ok] : o.cs.outer[ok];
+            if (dy < 1.8 && p.u >= oL - 2.5 && p.u <= oO + 2.5) hasAdj = true;
+            const inOwn = p.u > o.cs.ownA[ok] + 0.35 && p.u < o.cs.ownB[ok] - 0.35;
+            const inOpp = o.cs.opp[ok] > 0.5 && !(o.noOppDraw && o.noOppDraw[ok]) && p.u < -o.cs.oppA[ok] - 0.35 && p.u > -o.cs.oppB[ok] + 0.35;
+            if (dy < 1.2 && (inOwn || inOpp)) { blocks = true; break; }
+          }
+          if (blocks) arr[i] = 1;
+          else if (elev && arr[i] && !hasAdj) arr[i] = 0;
         }
       }
     }
