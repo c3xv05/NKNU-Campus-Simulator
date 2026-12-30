@@ -1,0 +1,157 @@
+{
+ "7254d6f4a79a038e37b4e6b2a032f3ac9939f51983fab15e5abb01d26ad03b01": [
+  "buildings/bio-a/source/floor-1.pdf"
+ ],
+ "573df12d854b65ca727c04a2565873b691c310bae74b7ab94384ba2d4aca69f7": [
+  "buildings/bio-a/source/floor-2.pdf"
+ ],
+ "14f733ebbef79eedb09e1947a42e9c81e87971a332e5073073f7aa3ad461fed0": [
+  "buildings/bio-a/source/floor-3.pdf"
+ ],
+ "fe01ba2e24c1ae95e818afe90cb7e5ff01a34254ca011c263a4686318e400682": [
+  "buildings/bio-b/source/floor-1.pdf"
+ ],
+ "1c7e6a728b7508d6ed2e5ef987d4b428ad39bb766297c5549ccd599e059b81ac": [
+  "buildings/bio-b/source/floor-2.pdf"
+ ],
+ "5eceb120d21d7fa8c2f98d4271a758736f5cc1e38a9ec28a9f70600c75cdb684": [
+  "buildings/bio-b/source/floor-3.pdf"
+ ],
+ "a6d34e5726a2899e25422b9be1fd10dc64f190b252669aaab5aa6fb6dda574d1": [
+  "buildings/foresight/source/dormitory-plans.pdf",
+  "buildings/swallow-dorm/source/dormitory-escape-plans.pdf",
+  "buildings/yongxu/source/dormitory-escape-plans.pdf"
+ ],
+ "e1daadf4a277004357f0f2626036fad963f86c22e7d92ffd9175477bc7723be8": [
+  "buildings/gauss/source/floor-1.pdf"
+ ],
+ "8f83a0616b1896d1d28cbd0fa448cc1390d56704b6345b03c185e4b47d213082": [
+  "buildings/gauss/source/floor-2.pdf"
+ ],
+ "e4b1bb9739f353f93655f5b9210a5448f838f1e0ccd9aa90299c9d15c97ce976": [
+  "buildings/gauss/source/floor-3.pdf"
+ ],
+ "270ef662079b29f742fedabf526e5f4ef50e76f6d1db3b29bcec00ad891b1e4e": [
+  "buildings/gauss/source/floor-4.pdf"
+ ],
+ "9609e0888d7520cb6df5d3438bf4ee6df59fcba5ede9e23381b2488b23344cc2": [
+  "buildings/gauss/source/floor-5.pdf"
+ ],
+ "1c4e9d215b3298ff209da69c45880c8b871f31480b0e7b95cb99f44097ecfab2": [
+  "buildings/gauss/source/floor-6.pdf"
+ ],
+ "6879f5820d4005db840669e37b2745f1cf1d2a45318193b4ca075e74175141cc": [
+  "buildings/gauss/source/floor-7.pdf"
+ ],
+ "4bac22b671744909fcb96a5d36a4d73ab49ea9ce5947c6f7cb1be384c6a75ae5": [
+  "buildings/gauss/source/floor-B.pdf"
+ ],
+ "510796bf5bf066f684de1bd0e37c0158d431fca62eeddbc90b272a21daca5bb2": [
+  "buildings/huanyu/source/floor-1.pdf"
+ ],
+ "971ba9ea3e79f3f86604027f952b422b2daccd87c8c71dda706909346af32cf1": [
+  "buildings/huanyu/source/floor-2.pdf"
+ ],
+ "eb2c3e3665c7e5a5ff51c638ed8be699b37269e687039559611abb7e13d8efad": [
+  "buildings/huanyu/source/floor-3.pdf"
+ ],
+ "fcd1128fb1a1816b0ea7051026d5bf90315686724cba554dca5e38cb87e62be6": [
+  "buildings/huanyu/source/floor-4.pdf"
+ ],
+ "67cdd826853ca480a5db0e671ba072d9c4bcf98e34ea2985cc38d07e99ef9267": [
+  "buildings/huanyu/source/floor-5.pdf"
+ ],
+ "c0007306faa1492aa1ea6b4bb032f07da8405219e5f749568c72585cb164472e": [
+  "buildings/huanyu/source/floor-6.pdf"
+ ],
+ "30acc839623ef7c3095a37b15ee1494871671717a7757d779bf77fb92b934dcd": [
+  "buildings/huanyu/source/floor-B.pdf"
+ ],
+ "14342b2b7ecc798657d3004eab7ea8af135f61a51e81f1f3580272ff7743ba51": [
+  "buildings/library/source/floor-1F.pdf"
+ ],
+ "3b229f1e42c52cd5af17736339969f228d5289363f2f136922dbd6440e588353": [
+  "buildings/library/source/floor-2F.pdf"
+ ],
+ "fe7849586546f5d49a335a72a5d05d65ab2a9d14b279b99e30a6c51940f0358c": [
+  "buildings/swallow-restaurant/source/floor-1F.pdf"
+ ],
+ "3f146d5b60a8a08b39c721e010e3fde2bac85c4bdc59c0eebb7bf9ec1fb7026f": [
+  "buildings/swallow-restaurant/source/floor-2F.pdf"
+ ],
+ "f1466389b1650a773494b8dec6b689395dc2def65bb292b24ef3b2aca84f14d3": [
+  "buildings/swallow-restaurant/source/floor-3F.pdf"
+ ],
+ "66dd33d77804567203e397d3261b47f2147b6d8650292567af16bf24e80fa962": [
+  "buildings/swallow-restaurant/source/floor-4F.pdf"
+ ],
+ "f58bcd4f30617e639b81ef69555728f66cc7e3c8fa02c87b6d34366d7ff4e00a": [
+  "buildings/swallow-restaurant/source/floor-B1.pdf"
+ ],
+ "09fffb8244cb9854cb4bd380b020329c9d7356a9cd3c30996376e89d07bd399e": [
+  "buildings/swallow-restaurant/source/previous-2026-11/floor-1F.pdf"
+ ],
+ "765cd43b823dc7d22747fe3b3903a8ec6693227c33ed6544012c97a4882a1094": [
+  "buildings/swallow-restaurant/source/previous-2026-11/floor-2F.pdf"
+ ],
+ "39c39659986ae8df7a1b5f517d46d3eaddacff18e054c00f3e675f794fd84090": [
+  "buildings/swallow-restaurant/source/previous-2026-11/floor-B1.pdf"
+ ],
+ "2e147fa30f835b10876a0ceac9d26d50fc4fa7db52423a9864348580976022fa": [
+  "buildings/technology/source/1F.pdf"
+ ],
+ "d7256c7ed5a755055470a467d613159287fd1a7871846f418c19168d99c0191f": [
+  "buildings/technology/source/2F.pdf"
+ ],
+ "ffc603774457d2df86ff1921b7748a7df6aafb4e470d216792137703d0742300": [
+  "buildings/technology/source/3F.pdf"
+ ],
+ "2c0abf03af6799cb427bf630c748acfa92356549b152adf86ec32f31184622c1": [
+  "buildings/technology/source/4F.pdf"
+ ],
+ "cc6a5161189fccf969a26f0397106b57f5b4ed5be1fa6d5fc9b6343f3538e8a6": [
+  "buildings/technology/source/5F.pdf"
+ ],
+ "f7c367794864179f904c379c0ce4228b19c5855bcbb0facdb0c8cd2635818296": [
+  "buildings/technology/source/B1.pdf"
+ ],
+ "dc4590a7ae8cfd08670070527efbe4aa9758dd6221e1ec983528f4ea376fc4f4": [
+  "buildings/technology/source/roof.pdf"
+ ],
+ "40f882b5260dbca84ad17e11aef7769d03586ddc3aa1bb5e07290564f8d28c5e": [
+  "buildings/zhili/source/floor-1F-current.pdf"
+ ],
+ "521629666d96825d34177424aa24c177b06207651b628df9316a3a487a5919fa": [
+  "buildings/zhili/source/floor-1F.pdf"
+ ],
+ "4513426d09914a04009d369c363783a1d5c88d8bf0e31d15508bffb063174bc2": [
+  "buildings/zhili/source/floor-2F.pdf"
+ ],
+ "06ca5d98f93ab1ec6f666842a24eeebf4ab5510b623af1cfde8b99665ec8b24b": [
+  "buildings/zhili/source/floor-3F.pdf"
+ ],
+ "d2230cd8f7db5fcff6552c072f5ba99761ac5c15cc48c6f8569193453f2f0da8": [
+  "buildings/zhili/source/floor-4F.pdf"
+ ],
+ "148eb00561fa9e591c4e765f4a7e8eae36f2ed1547a498c6b4dfab7591d99e94": [
+  "buildings/zhili/source/floor-5F.pdf"
+ ],
+ "c2fb4e73ec8d07f4bea90c694495a1f1c1a2475a84fec37daba175ad1ed02b80": [
+  "buildings/zhili/source/floor-6F.pdf"
+ ],
+ "2cb91ceb6406f155d7c4613e2d7133b55cbce5a95fdb5784d260a10adcc2f908": [
+  "buildings/zhili/source/floor-7F.pdf"
+ ],
+ "fb7549f23a7bf258aed360e22fff78b4404cc92f9064193fc023e530e8658cd1": [
+  "buildings/zhili/source/floor-8F.pdf"
+ ],
+ "a6f742c6993c183fcb5b53e197a566a6fec49c239629adce5b46e433999da9e5": [
+  "buildings/zhili/source/floor-B1-current.pdf"
+ ],
+ "f2762a92e7b3d4856376a023058f553d5290f377f728091a67969f5ef940df6d": [
+  "buildings/zhili/source/floor-B1.pdf"
+ ],
+ "95d15c4b46c23337d8acecaa9b1ec9b08b68533ea11ee6efc3f4da42320d9088": [
+  "docs/research/source/yanchao-site-plan.pdf"
+ ]
+}
