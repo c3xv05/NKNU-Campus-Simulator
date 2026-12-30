@@ -1,5 +1,7 @@
 # 圖資大樓
 
+> 平面圖原檔不放在儲存庫（2026-12-30），下文提到的 `source/` 圖檔要從使用者的私人雲端硬碟取回，見 [平面圖來源](../../docs/floor-plan-sources.md)。
+
 修改 `building.json` 的 geometry／appearance 後，執行 `python scripts/build-building-catalog.py`。
 
 校方圖資大樓工程資料：地上2層、地下1層；行政工作報告記載0與1的外牆設計。
@@ -39,7 +41,7 @@
 - `scripts/build-library-interior.py`：產生 `interior.json`（世界座標棱柱＋行走面，高度相對 B1 地面）並更新 `building.json`（ring＝新外框、`beforeRelocationRing`＝舊 OSM 外框、`terrainRing`／`platformAnchor`／`platformOffset`＝新地台，使地台高度＝B1 地面）。高度以 `scripts/library-heights.mjs` 量 S04 人行道：B1＝人行道 −5.8m（4.5m 層高＋203 平台 0.3m＋202 約 1.0m），目前 B1 約 10.21、1F 約 14.71、S04 人行道約 16.38（2026-11-26 移除步道後 S04 人行道取樣高度略降，B1 由 10.58 變 10.21）。
 - 執行端：`buildings/library/interior.js`（`addLibraryInterior` 渲染、`createLibrarySurface` 支撐／碰撞），透過 `buildings/zhili/interior.js` 的 `planSurfaces` 接入移動與 `site-physics`；`buildings/renderer.js` 以 `interiorKind: 'library'` 取代通用外殼；`index.html` 以 `site.cuts`（凸三角形，road-ground.js 只能減凸多邊形）挖除地形與步道。
 - 房號：`labels.json`（OCR 讀圖面編號框，誤讀已依圖面人工更正）。扇形廣場的 201／202／203／204 是戶外區代號，不顯示號碼牌（使用者 2026-12-19，`OUTDOOR_CODES`）。
-- 檢視圖：`review/plan-review.png`（左 1F、右 2F；紅＝牆、綠＝外框／門、藍＝挑空、紫＝樓梯）。
+- 檢視圖（含原圖線條，2026-12-30 起不放儲存庫）：`review/plan-review.png`（左 1F、右 2F；紅＝牆、綠＝外框／門、藍＝挑空、紫＝樓梯）。
 - 重建：`python scripts/build-library-interior.py` → `python scripts/build-building-catalog.py`；測試 `node tests/library-interior.mjs`。
 
 ### 模型判讀（近似處）

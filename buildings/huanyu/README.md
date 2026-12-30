@@ -1,5 +1,7 @@
 # 寰宇大樓
 
+> 平面圖原檔不放在儲存庫（2026-12-30），下文提到的 `source/` 圖檔要從使用者的私人雲端硬碟取回，見 [平面圖來源](../../docs/floor-plan-sources.md)。
+
 修改 `building.json` 的 geometry／appearance 後，執行 `python scripts/build-building-catalog.py`。
 
 校方實驗室及校園資料確認寰宇大樓位置與樓層用途；依同組教學區作紅磚混凝土構架近似，尚待正面照片校正。

@@ -1,5 +1,7 @@
 # 科技大樓
 
+> 平面圖原檔不放在儲存庫（2026-12-30），下文提到的 `source/` 圖檔要從使用者的私人雲端硬碟取回，見 [平面圖來源](../../docs/floor-plan-sources.md)。
+
 修改 `building.json` 的 geometry／appearance 後，執行 `python scripts/build-building-catalog.py`。
 
 校方影藏歲月70期科技大樓照片：淺粉磁磚、橫向窗組、圓角樓梯塔；以原始幾何近似重建。

@@ -1,15 +1,8 @@
 __pycache__/
 buildings/zhili/review/
 
-# 學校沒有公開的原始平面圖：只留在本機，不可提交（docs/floor-plan-sources.md）
-buildings/foresight/source/dormitory-plans.pdf
-buildings/foresight/source/private-bathroom-review.pdf
-buildings/foresight/source/reviewed-jiyuan-drafts.pdf
+# 平面圖原檔只留在使用者的私人雲端硬碟，不可提交（docs/floor-plan-sources.md）
+*.pdf
+*.rar
 buildings/foresight/source/plan-page2-180dpi.png
-buildings/swallow-dorm/source/dormitory-escape-plans.pdf
-buildings/yongxu/source/dormitory-escape-plans.pdf
-buildings/swallow-restaurant/source/floor-B1.pdf
-buildings/swallow-restaurant/source/floor-1F.pdf
-buildings/swallow-restaurant/source/floor-2F.pdf
-buildings/zhili/source/floor-1F-current.pdf
-buildings/zhili/source/floor-B1-current.pdf
+buildings/library/review/
