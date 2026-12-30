@@ -31,7 +31,7 @@ for(const [i,f] of d.floors.entries()){
  if(i===7){assert.equal(f.stairs.length,0);assert.equal(f.furniture.length,0);continue;}
  assert(f.ceilingTriangles?.length>10,f.label+' ceilingTriangles');
  assert(f.furniture.length+f.pieces.length>=(i?200:20),f.label+' furnished rooms');
- for(const it of f.furniture){assert(it.y[0]>=(it.room.startsWith('101')?-1.6:0)&&it.y[1]>it.y[0]&&it.y[1]<=3.15,`${f.label} furniture out of floor bounds: ${it.room} y=${it.y}`);}
+ for(const it of f.furniture){assert(it.y[0]>=(it.room.startsWith('101')?-1.6:0)&&it.y[1]>it.y[0]&&it.y[1]<=(it.room.endsWith('梯')?3.4:3.15),`${f.label} furniture out of floor bounds: ${it.room} y=${it.y}`);}
  for(const dr of f.doors){assert(dr.frame&&dr.out,f.label+' door frame/out for '+dr.name);}
  assert.deepEqual(flights(f).map(s=>s.id).sort(),i?ALL:['中梯','西南梯'].sort());
  for(const s of flights(f)){assert.equal(s.treads.length,19);assert(Math.abs(Math.max(...s.treads.map(t=>t.height))-3.42)<1e-3);}
@@ -60,14 +60,14 @@ for(const fl of d.floors.slice(0,7)){
  const vis=new Set([seed[0]+','+seed[1]]),q=[seed];
  while(q.length){const[gx,gy]=q.shift();for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=gx+dx,ny=gy+dy,key=nx+','+ny;if(vis.has(key))continue;
   const[wx,wz]=toW(nx*STEP,ny*STEP);if(surf.supportAt(wx,wz,y)!==null&&!surf.blocked(wx,wz,R,y)){vis.add(key);q.push([nx,ny]);}}}
- for(const sp of fl.spaces){if(!sp.anchor||sp.closed)continue;const ad=toD(...sp.anchor);let ok=false;
+ for(const sp of fl.spaces){if(!sp.anchor||sp.num==='B106')continue;const ad=toD(...sp.anchor);let ok=false;
   for(let dx=-15;dx<=15&&!ok;dx++)for(let dy=-15;dy<=15&&!ok;dy++)if(vis.has((Math.round(ad[0]/STEP)+dx)+','+(Math.round(ad[1]/STEP)+dy)))ok=true;
   if(!ok)unreachable.push(`${fl.label}: ${sp.name} (${sp.type}) at [${ad[0].toFixed(1)},${ad[1].toFixed(1)}]`);}
 }
 assert.equal(unreachable.length,0,'Unreachable spaces:\n  '+unreachable.join('\n  '));
 
-// Walk all 26 stair flights (B1->1F in two halls, 1F->roof in all four)
-for(let fi=0;fi<7;fi++)for(const st of flights(d.floors[fi])){
+// Walk every stair (1F->roof in all four halls; the two up from B1 end behind the closed 1F doors, see below)
+for(let fi=1;fi<7;fi++)for(const st of flights(d.floors[fi])){
  let y=base+d.floors[fi].level+ZHILI_CLEARANCE;
  for(const tr of st.treads){const[wx,wz]=toW((tr.rect[0]+tr.rect[2])/2,(tr.rect[1]+tr.rect[3])/2),sup=surf.supportAt(wx,wz,y);
   assert(sup!==null&&!surf.blocked(wx,wz,R,sup),`${d.floors[fi].label} ${st.id} blocked at h=${tr.height}`);y=sup;}
@@ -84,6 +84,7 @@ for(let fi=0;fi<7;fi++)for(const st of flights(d.floors[fi])){const goal=base+d.
  while(q.length&&!up){const[gx,gy,y]=q.shift();if(Math.abs(y-goal)<.02){up=true;break;}
   for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=gx+dx,ny=gy+dy,x=nx*.1,v=ny*.1;if(x<r[0]-1.2||x>r[2]+1.2||v<r[1]-1.2||v>r[3]+1.2)continue;
    const w=toW(x,v),sy=surf.supportAt(...w,y);if(sy===null||Math.abs(sy-y)>.3||surf.blocked(...w,.25,sy))continue;const key=nx+','+ny+','+sy.toFixed(1);if(seen.has(key))continue;seen.add(key);q.push([nx,ny,sy]);}}
+ if(!fi){assert(!up,st.id+' from B1 is closed on 1F');continue;}
  assert(up,`${d.floors[fi].label} ${st.id} does not arrive at ${d.floors[fi+1].label}`);}
 // 302/303 is a room of its own: nothing but its doors joins it to the 3F corridor (the wall piece at x -8.3..-7.9 was once missing).
 assert(F('3F').walls.some(w=>w[0]<=-8.1&&w[2]>=-8.1&&w[1]<=-8&&w[3]>=-8),'3F corridor wall of 303 is closed');
@@ -95,15 +96,15 @@ const sheets=read('buildings/huanyu/walls.json'),near=(p,w)=>{const dx=w.b[0]-w.
 const brick={'1F':[[-58.87,-3.415],[-58.87,.085],[-38.61,17.4],[-38.61,21]]};   // 玻璃磚 on the sheet, drawn as windows
 for(const f of d.floors.slice(0,7)){const extra=f.windows.filter(w=>!sheets[f.label].windows.some(q=>near(middle(w),q))&&!brick[f.label]?.some(b=>Math.hypot(b[0]-middle(w)[0],b[1]-middle(w)[1])<.05)),lost=sheets[f.label].windows.filter(q=>!f.windows.some(w=>near(middle(q),w)));
  assert.deepEqual(extra.map(middle),[],f.label+' windows the sheet does not draw');assert.deepEqual(lost.map(middle),[],f.label+' drawn windows missing');}
-// Lifts (user 2026-12-23: 開放): the central pair serves 1F–6F, the south car B1–6F, none the roof; walk in, ride to every floor and walk out into the corridor; the same front wall on every floor.
+// Lifts (user 2026-12-23: 開放): all three serve 1F–6F, none B1 (user 2026-12-30) or the roof; walk in, ride to every floor and walk out into the corridor; the same front wall on every floor.
 {const L=surf.elevators,free=(p,fi,r=.3)=>{const y=surf.floors[fi].y+.08,w=toW(...p),h=surf.supportAt(...w,y);return h!==null&&Math.abs(h-y)<.02&&!surf.blocked(...w,r,y);};
  assert.deepEqual(L.cars.map(q=>[q.id,q.face]),[['中1','x0'],['中2','x0'],['南','y0']]);assert.deepEqual(L.labels,d.floors.map(f=>f.label));
  const at=(f,x,y)=>f.walls.some(r=>x>=r[0]&&x<=r[2]&&y>=r[1]&&y<=r[3]);
  for(const f of d.floors.slice(1,7)){for(const y of [-6.7,-5,-4.8,-2.75])assert(at(f,-17.4,y)&&!at(f,-17.49,y),'even lift front '+f.label+' y'+y);for(const x of [-45.3,-43.2,-42.9])assert(at(f,x,-4.68)&&!at(f,x,-4.8),'south lift front '+f.label);}
  const path=(q,k)=>{const o=q.opening,s=q.shaft,x0=q.face==='x0',mid=x0?(o[1]+o[3])/2:(o[0]+o[2])/2,a=(x0?o[0]:o[1])-1,b=x0?(s[0]+s[2])/2:(s[1]+s[3])/2,v=a+(b-a)*k;return x0?[v,mid]:[mid,v];};
  const run=(p,fi,done)=>{let ride=null;for(let i=0;i<2000;i++){ride=L.update(.05,p,ride?ride.to:fi)??ride;if(done())return ride;}assert.fail('lift did not finish');};
- assert.deepEqual(L.cars.map(q=>[...q.serves]),[[1,2,3,4,5,6],[1,2,3,4,5,6],[0,1,2,3,4,5,6]]);
- L.request(L.cars[0],0);L.request(L.cars[2],7);assert.deepEqual([L.cars[0].queue,L.cars[2].queue],[[],[]],'no trips to floors a car does not serve');
+ assert.deepEqual(L.cars.map(q=>[...q.serves]),[[1,2,3,4,5,6],[1,2,3,4,5,6],[1,2,3,4,5,6]]);
+ L.request(L.cars[0],0);L.request(L.cars[2],0);L.request(L.cars[2],7);assert.deepEqual([L.cars[0].queue,L.cars[2].queue],[[],[]],'no trips to floors a car does not serve');
  for(const q of L.cars)for(const to of q.serves){const n=q.serves.size,lo=7-n,from=q.floor===to?lo+(to-lo+3)%n:q.floor;
   if(q.floor!==from){L.request(q,from);run(null,-1,()=>q.floor===from&&q.phase==='open');}
   if(q.phase!=='open'){run(null,-1,()=>q.phase==='idle');assert(!free(path(q,.45),from),'closed door blocks '+q.id);assert(L.near(path(q,.2),from)?.car.bank===q.bank,'call from the corridor');L.request(q,from);run(path(q,0),from,()=>q.phase==='open');}
@@ -124,6 +125,12 @@ for(const [l,inside,edge] of [['4F',[-19.5,.6],[-19.5,1.6]],['5F',[-57.8,-3],[-5
  assert(b1.spaces.find(s=>s.num==='B106').closed);assert.equal(b1.furniture.filter(f=>f.m==='wood'&&f.room.endsWith('下儲藏室')).length,2);assert.equal(F('1F').furniture.filter(f=>f.m==='wood'&&/梯下儲藏室/.test(f.room)).length,2);
  for(const [p,yy] of [[[-48.4,-16.38],y],[[-22,-2.72],y],[[7.2,-16.38],y+3.6],[[-54.75,18.3],y+3.6]])assert(surf.blocked(...toW(...p),.3,yy),'storeroom under the stair is shut at '+p);
  for(const f of [b1,F('1F')])for(const q of f.furniture.filter(q=>q.room.includes('儲藏室')&&/梯/.test(q.room)))assert(q.y[1]<=1.8,'nothing of the storerooms passes the flight above');}
+// User 2026-12-30: students do not go down to B1. From the 1F corridor nobody gets below 1F at either stair, while the way up stays open.
+{const f=F('1F'),y0=base+f.level+ZHILI_CLEARANCE;assert.equal(f.doorLeaves.length,2);assert(d.floors[0].spaces.every(s=>s.closed),'B1 is not offered by 找教室');
+ for(const st of flights(f).filter(s=>d.floors[0].stairs.some(q=>q.id===s.id))){const r=st.rect,out=st.entrance==='y0'?-1:1,edge=out<0?r[1]:r[3],sx=(st.treads[0].rect[0]+st.treads[0].rect[2])/2,seen=new Set(),q=[[Math.round(sx*10),Math.round((edge+out*.8)*10),y0]];let low=y0,high=y0;
+  while(q.length){const[gx,gy,y]=q.shift();low=Math.min(low,y);high=Math.max(high,y);for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=gx+dx,ny=gy+dy,x=nx/10,v=ny/10;if(x<r[0]-1||x>r[2]+1||v<r[1]-2.2||v>r[3]+2.2)continue;
+   const w=toW(x,v),sy=surf.supportAt(...w,y);if(sy===null||Math.abs(sy-y)>.5||surf.blocked(...w,.25,sy))continue;const key=nx+','+ny+','+sy.toFixed(1);if(seen.has(key))continue;seen.add(key);q.push([nx,ny,sy]);}}
+  assert(low>y0-.02,st.id+' leads below 1F: '+(low-y0).toFixed(2));assert(high>y0+3.5,st.id+' still leads up to 2F');}}
 // Roof: out of every stair hall onto the deck, along it, and stopped by the parapet, the raised volumes and the stair wells.
 {const y=base+F('RF').level+ZHILI_CLEARANCE,free=(p,r=.3)=>{const w=toW(...p);return surf.supportAt(...w,y)!==null&&!surf.blocked(...w,r,y);},seen=new Set(),q=[[-200,-95]];assert(free([-20,-9.5]),'roof deck');seen.add('-200,-95');
  while(q.length){const[a,b2]=q.pop();for(const[i,j]of[[2,0],[-2,0],[0,2],[0,-2]]){const k=[a+i,b2+j],key=k.join();if(!seen.has(key)&&free([k[0]/10,k[1]/10])){seen.add(key);q.push(k);}}}

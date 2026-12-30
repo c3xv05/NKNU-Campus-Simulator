@@ -72,7 +72,7 @@ NORTH_LANDING = box(-55.05, 28.68, -52.20, 30.25)      # outside stair at the 2F
 SIDE = [-15.95, 33.62, -13.95, 39.25]                   # outside stair up to the upper west door of 101
 OPEN = {
     'B': [],
-    '1': [box(-62.95, 55.05, -59.10, 57.30), box(-33.40, 64.05, -25.25, 67.72), box(*SIDE)],
+    '1': [box(-62.95, 55.05, -59.10, 57.30), box(-33.40, 64.05, -25.25, 66.72), box(*SIDE)],        # the east porch stops at the inner edge of the S05 sidewalk, which lies up to 0.33 m higher (2026-12-30)
     '2': [SW_BALCONY, NORTH_LANDING, box(-39.60, 63.90, -36.50, 66.55), box(-36.65, 61.40, -22.0, 66.55), box(-22.15, 63.90, -18.90, 66.55), box(-32.40, 64.90, -26.30, 70.54)],
     '3': [SW_BALCONY, box(-44.0, 33.55, -39.56, 40.0), box(-52.42, 64.05, -39.58, 66.55), box(-19.10, 64.05, -6.26, 66.55), box(-6.30, 53.10, -3.35, 54.90)],
     '4': [SW_BALCONY, box(-33.40, 45.95, -25.25, 48.40)],
