@@ -693,5 +693,85 @@ for(const [id,s1] of [['ix:155021906-759519562',13070],['ix:155021908-275625586'
   for(let s=6244;s<6900;s+=4){const f=hn.frame(s);for(let u=f.ownA+0.2;u<=f.outer-0.1;u+=1.2)assert(paved(hn,s,u),'鼎金: unpaved at '+s+' '+u.toFixed(1));}
   for(let i=hn.indexAt(6400);i<hn.indexAt(6860);i++){const p=hw.project(hn.x[i],hn.z[i],null),y=hw.frame(p.s).y;if(Math.abs(y-hn.y[i])<1)assert(hn.groundY[i]<y,'鼎金: ground above the paving at '+Math.round(hn.s[i]));}
   assert(!ixr('816123215-7205175048').flags.skipSurface[0],'鼎金: the ramp end is paved');
+  // 鼎金 ramp grade & clearance over 大中一路 (2026-12-28): no 13.8% kink on 340081689, >=4.7m clearance on 25303532 & 277512395
+  {
+    const r340=ixr('340081689-2984391065');
+    for(let i=1;i<r340.n;i++)assert(Math.abs(r340.y[i]-r340.y[i-1])/Math.max(0.1,r340.s[i]-r340.s[i-1])<0.065,'鼎金 340081689 steep kink at i='+i);
+    const sfn=net.byId['surface-n10'];
+    for(const id of ['25303532-261763594','277512395-5440442909']){
+      const r=ixr(id);let minDy=99;
+      for(let i=2;i<r.n-2;i++){if(r.flags.skipSurface[i])continue;const p=sfn.project(r.x[i],r.z[i],null),k=sfn.indexAt(Math.max(0,Math.min(sfn.length,p.s)));
+        if(p.u>=sfn.cs.left[k]&&p.u<=sfn.cs.outer[k]&&Math.hypot(sfn.x[k]-r.x[i],sfn.z[k]-r.z[i])<25){const dy=Math.abs(r.y[i]-sfn.y[k]);if(dy>0.4)minDy=Math.min(minDy,dy);}}
+      assert(minDy>=4.7,'鼎金 low clearance over 大中一路 on '+id+': '+minDy.toFixed(2)+'m');
+    }
+    const r564=ixr('564743833-5440442909'),r253=ixr('25303532-261763594');let c564=99;
+    for(let i=2;i<r564.n-2;i++){if(r564.flags.skipSurface[i])continue;const p=r253.project(r564.x[i],r564.z[i],null);if(!p||p.s<2||p.s>r253.length-2)continue;const k=r253.indexAt(p.s);
+      if(p.u>=r253.cs.left[k]&&p.u<=r253.cs.outer[k]&&Math.hypot(r253.x[k]-r564.x[i],r253.z[k]-r564.z[i])<15){const dy=r564.y[i]-r253.frame(p.s).y;if(dy>0.5)c564=Math.min(c564,dy);}}
+    assert(c564>=4.7,'鼎金 low clearance 564743833 over 25303532: '+c564.toFixed(2)+'m');
+  }
+  // 鼎金 overhead gantries (2026-12-28): advance/CMS/exit boards on both freeway approaches and Dazhong splits
+  {
+    const sfn=net.byId['surface-n10'];
+    const djGantries=[hw,hn,sfn,ixr('625705853-1090437686'),ixr('564730367-3472884127'),ixr('340081689-2984391065'),ixr('340081690-2204725528'),ixr('277512777-262678398'),ixr('25303532-261763594')]
+      .flatMap(r=>(r.overheadGantries||[]).filter(g=>{const f=r.frame(g.s);return f.x>-9600&&f.x<-6100&&f.z>10200&&f.z<14500;}).map(g=>({r,g})));
+    assert(djGantries.length>=18,'鼎金: expected >=18 overhead gantries, got '+djGantries.length);
+    for(const {r,g} of djGantries){const i=r.indexAt(g.s);assert(!r.shadow[i]&&!r.flags.skipSurface[i],'鼎金 gantry hidden at '+r.id+' s='+g.s);}
+    assert(hw.overheadGantries.some(g=>g.dir===1&&g.kind==='hw-exit'&&g.s>16100&&g.s<16250),'鼎金: missing 國10W exit gantry');
+    assert(hw.overheadGantries.some(g=>g.dir===-1&&g.kind==='hw-exit'&&g.s>17950&&g.s<18150),'鼎金: missing 國1N exit gantry');
+  }
+  // 鼎金 國1 北上過鼎金 (2026-12-28): boundary dead-end strips stay rendered but block player entry
+  for(const id of ['625705852-1090437786','210397789-5440443321','93838306-1090437784','93838303-1090437788','625705856-493930831']){
+    const r=ixr(id);assert(r&&r.bgOnly&&r.bgOnlyMsg,'鼎金 國1N dead-end not bgOnly: '+id);
+  }
+  // 鼎金 往鼎力路斷頭與對向高程尖峰 (2026-12-30): Dingli dead-end is bgOnly; 國10 主線與大中東繞道無尖峰
+  for(const id of ['361134897-2204725294','816123215-7205175048']){
+    const r=ixr(id);assert(r&&r.bgOnly&&r.bgOnlyMsg,'鼎金 鼎力路 dead-end not bgOnly: '+id);
+  }
+  for(const [id,lim] of [['625705848-453417955',0.035],['625705853-1090437686',0.045],['bp-dazhong-east',0.06]]){
+    const r=ixr(id);for(let i=1;i<r.n;i++)assert(Math.abs(r.y[i]-r.y[i-1])/Math.max(0.1,r.s[i]-r.s[i-1])<lim,'鼎金 steep spike on '+id+' at i='+i);
+  }
+  // 鼎金 branch exit/merge markings (2026-12-30): dashes and gore wedges on 大中一路/二路 exits & 國10E merge
+  for(const id of ['340081690-2984391065','277512778-262678398','277512395-5440442909']){
+    const r=ixr(id);
+    assert((r.accelDashes||[]).length>0&&(r.goreFills||[]).length>0,'鼎金 branch markings missing on '+id);
+  }
+  // 民族大中 merge seam (2026-12-28): no twin corner sample, median flush while centrelines converge
+  {
+    const sfn=net.byId['surface-n10'],sf=net.byId.surface;
+    assert(sf.shadow[sf.indexAt(17548)]&&sf.flags.skipSurface[sf.indexAt(17548)],'民族大中: corner sample not shadowed');
+    for(let s=17984;s<=18016;s+=4)assert(sfn.flags.box[sfn.indexAt(s)],'民族大中: median cuts into surface lane at s='+s);
+  }
+  // Guardrail reconciliation (2026-12-30): zero open elevated edges without a parapet, zero guardrails blocking a carriageway
+  {
+    const bp=ixr('bp-dazhong-east');
+    for(let s=400;s<=800;s+=40){const i=bp.indexAt(s);assert(!bp.flags.noRailL[i]&&!bp.flags.noRailR[i],'bp-dazhong-east missing bridge parapet at s='+s);}
+    assert(hw.flags.noRailR[hw.indexAt(16435)],'highway R guardrail still blocks 625705852 at s=16435');
+    let miss=0,block=0;
+    for(const r of net.roads){
+      if(!r.full&&r.strip.kind==='connector')continue;
+      const dL=r.drawLeft||r.cs.left,dO=r.drawOuter||r.cs.outer,thr=r.switchRamp?0.15:0.8;
+      for(let i=1;i<r.n-1;i+=2){
+        if(r.flags.skipSurface[i])continue;
+        const elev=(r.y[i]-(r.groundY?r.groundY[i]:0))>thr;
+        for(const [isR,uEdge,noRail,trim] of [[false,dL[i],r.flags.noRailL[i],r.trimL?r.trimL[i]:0],[true,dO[i],r.flags.noRailR[i],r.trimR?r.trimR[i]:0]]){
+          if(trim||(!isR&&r.medianTop&&r.medianTop[i]))continue;
+          const px=r.x[i]-r.tz[i]*uEdge,pz=r.z[i]+r.tx[i]*uEdge,py=r.y[i];let hasAdj=false,blocks=false;
+          for(const [qi,[k]] of net.nearSamples(px,pz,40)){
+            const o=net.roads[qi];if(o===r)continue;
+            const p=o.project(px,pz,null);if(!p||p.s<-1||p.s>o.length+1)continue;
+            const sC=Math.max(0,Math.min(o.length,p.s)),ok=o.indexAt(sC);if(o.flags.skipSurface[ok])continue;
+            const dy=Math.abs(o.frame(sC).y-py),oL=o.drawLeft?o.drawLeft[ok]:o.cs.left[ok],oO=o.drawOuter?o.drawOuter[ok]:o.cs.outer[ok];
+            if(dy<1.8&&p.u>=oL-2.5&&p.u<=oO+2.5)hasAdj=true;
+            const inOwn=p.u>o.cs.ownA[ok]+0.35&&p.u<o.cs.ownB[ok]-0.35;
+            const inOpp=o.cs.opp[ok]>0.5&&!(o.noOppDraw&&o.noOppDraw[ok])&&p.u<-o.cs.oppA[ok]-0.35&&p.u>-o.cs.oppB[ok]+0.35;
+            if(dy<1.2&&(inOwn||inOpp)){blocks=true;break;}
+          }
+          if(noRail&&elev&&!hasAdj)miss++;
+          if(!noRail&&(elev||r.kind[i]===2||r.kind[i]===1)&&blocks)block++;
+        }
+      }
+    }
+    assert(miss===0&&block===0,'guardrail reconciliation failed: miss='+miss+' block='+block);
+  }
 }
 console.log('drive-route: ok highway',Math.round(route.length),'m; highway-north',Math.round(nr.length),'m; surface',Math.round(sr.length),'m',sr.signals.length,'signals; surface-n10',Math.round(n10.length),'m',n10.signals.length,'signals');
