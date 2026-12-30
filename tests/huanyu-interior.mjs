@@ -60,7 +60,7 @@ for(const fl of d.floors.slice(0,7)){
  const vis=new Set([seed[0]+','+seed[1]]),q=[seed];
  while(q.length){const[gx,gy]=q.shift();for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=gx+dx,ny=gy+dy,key=nx+','+ny;if(vis.has(key))continue;
   const[wx,wz]=toW(nx*STEP,ny*STEP);if(surf.supportAt(wx,wz,y)!==null&&!surf.blocked(wx,wz,R,y)){vis.add(key);q.push([nx,ny]);}}}
- for(const sp of fl.spaces){if(!sp.anchor||sp.num==='B106')continue;const ad=toD(...sp.anchor);let ok=false;
+ for(const sp of fl.spaces){if(!sp.anchor||sp.num==='B106'||sp.closed&&fl.label!=='B1')continue;const ad=toD(...sp.anchor);let ok=false;
   for(let dx=-15;dx<=15&&!ok;dx++)for(let dy=-15;dy<=15&&!ok;dy++)if(vis.has((Math.round(ad[0]/STEP)+dx)+','+(Math.round(ad[1]/STEP)+dy)))ok=true;
   if(!ok)unreachable.push(`${fl.label}: ${sp.name} (${sp.type}) at [${ad[0].toFixed(1)},${ad[1].toFixed(1)}]`);}
 }
@@ -74,7 +74,7 @@ for(let fi=1;fi<7;fi++)for(const st of flights(d.floors[fi])){
 }
 // 2026-12-23: every open door can be walked straight through, near its middle, from 0.6 m before to 0.6 m behind the wall.
 for(const fl of d.floors){const shut=[];
- for(const dr of [...fl.doors,...fl.exits.filter(e=>e.forceOpen)]){const y=base+fl.level+(dr.raise||0)+ZHILI_CLEARANCE;const [a,b2]=dr.line.map(p=>toD(...p)),len=Math.hypot(b2[0]-a[0],b2[1]-a[1]),u=[(b2[0]-a[0])/len,(b2[1]-a[1])/len];let ok=false;
+ for(const dr of [...fl.doors.filter(q=>!q.closed),...fl.exits.filter(e=>e.forceOpen&&!fl.doors.some(q=>q.closed&&Math.hypot(q.line[0][0]-e.line[0][0],q.line[0][1]-e.line[0][1])<.3))]){const y=base+fl.level+(dr.raise||0)+ZHILI_CLEARANCE;const [a,b2]=dr.line.map(p=>toD(...p)),len=Math.hypot(b2[0]-a[0],b2[1]-a[1]),u=[(b2[0]-a[0])/len,(b2[1]-a[1])/len];let ok=false;
   for(let s=.32;s<=len-.32+1e-6&&!ok;s+=.04)ok=[-.6,-.4,-.2,0,.2,.4,.6].every(o=>{const [x,z]=toW(a[0]+u[0]*s-u[1]*o,a[1]+u[1]*s+u[0]*o);return !surf.blocked(x,z,.25,y);});
   if(!ok)shut.push(`${dr.label||'exit'} at [${a.map(v=>v.toFixed(1))}] width ${len.toFixed(2)}`);}
  assert.deepEqual(shut,[],fl.label+' blocked doors');}
@@ -126,7 +126,7 @@ for(const [l,inside,edge] of [['4F',[-19.5,.6],[-19.5,1.6]],['5F',[-57.8,-3],[-5
  for(const [p,yy] of [[[-48.4,-16.38],y],[[-22,-2.72],y],[[7.2,-16.38],y+3.6],[[-54.75,18.3],y+3.6]])assert(surf.blocked(...toW(...p),.3,yy),'storeroom under the stair is shut at '+p);
  for(const f of [b1,F('1F')])for(const q of f.furniture.filter(q=>q.room.includes('儲藏室')&&/梯/.test(q.room)))assert(q.y[1]<=1.8,'nothing of the storerooms passes the flight above');}
 // User 2026-12-30: students do not go down to B1. From the 1F corridor nobody gets below 1F at either stair, while the way up stays open.
-{const f=F('1F'),y0=base+f.level+ZHILI_CLEARANCE;assert.equal(f.doorLeaves.length,2);assert(d.floors[0].spaces.every(s=>s.closed),'B1 is not offered by 找教室');
+{const f=F('1F'),y0=base+f.level+ZHILI_CLEARANCE;assert.equal(f.doorLeaves.length,2+f.doors.filter(q=>q.closed).length);assert(d.floors[0].spaces.every(s=>s.closed),'B1 is not offered by 找教室');
  for(const st of flights(f).filter(s=>d.floors[0].stairs.some(q=>q.id===s.id))){const r=st.rect,out=st.entrance==='y0'?-1:1,edge=out<0?r[1]:r[3],sx=(st.treads[0].rect[0]+st.treads[0].rect[2])/2,seen=new Set(),q=[[Math.round(sx*10),Math.round((edge+out*.8)*10),y0]];let low=y0,high=y0;
   while(q.length){const[gx,gy,y]=q.shift();low=Math.min(low,y);high=Math.max(high,y);for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=gx+dx,ny=gy+dy,x=nx/10,v=ny/10;if(x<r[0]-1||x>r[2]+1||v<r[1]-2.2||v>r[3]+2.2)continue;
    const w=toW(x,v),sy=surf.supportAt(...w,y);if(sy===null||Math.abs(sy-y)>.5||surf.blocked(...w,.25,sy))continue;const key=nx+','+ny+','+sy.toFixed(1);if(seen.has(key))continue;seen.add(key);q.push([nx,ny,sy]);}}

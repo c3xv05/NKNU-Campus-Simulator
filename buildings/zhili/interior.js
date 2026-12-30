@@ -207,6 +207,12 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
    for(const l of leaves){const r2=l.base+.1,sg=(Math.cos(r2)*nw[0]-Math.sin(r2)*nw[1])*dir>0?1:-1;l.g.rotation.y=l.base+sg*open*Math.PI*.47;}};
   for(const l of leaves)l.pane.onBeforeRender=tick;
  }
+ // 寰宇 (user 2026-12-30): the room number in large type over every door, the name small below it; a closed room shows its number only
+ function numberPlate(txt,px,y,pz,ang){const[,num,name]=/^(\S+)\s*(.*)$/.exec(txt),c=document.createElement('canvas');c.width=384;c.height=name?208:144;const g=c.getContext('2d');
+  g.fillStyle='#23434b';g.fillRect(0,0,c.width,c.height);g.strokeStyle='#d6c59a';g.lineWidth=6;g.strokeRect(4,4,c.width-8,c.height-8);g.fillStyle='#fff1cc';g.textAlign='center';g.textBaseline='middle';
+  g.font='bold 118px sans-serif';g.fillText(num,192,name?76:78);if(name){g.font=`bold ${Math.min(46,Math.floor(340/name.length))}px sans-serif`;g.fillText(name,192,168);}
+  const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;const w=.8,h=w*c.height/384,m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:tex,side:THREE.FrontSide}));
+  m.name=key+'-number-'+num;m.position.set(px,y+2.31+h/2,pz);m.rotation.y=ang;props.add(m);}
  const slanted=(a,b)=>{const dx=Math.abs(b[0]-a[0]),dy=Math.abs(b[1]-a[1]);return Math.min(dx,dy)>.15*Math.max(dx,dy);};
  function slab(triangles,top,bottom,key,name){const pos=[],edgeCount=new Map(),edgePts=new Map();
   const ek=(a,b)=>`${Math.round(a[0]*1e3)},${Math.round(a[1]*1e3)}>${Math.round(b[0]*1e3)},${Math.round(b[1]*1e3)}`;
@@ -468,6 +474,7 @@ for(const[u,v]of[[.021,.055],[.055,.021]])box3([Math.min(cx-sx*.06,cx+sx*u),Math
    let px=mx,pz=mz,ang=Math.atan2(-(b[1]-a[1]),b[0]-a[0]);
    if(d.out){const o0=f.toWorld(0,0),o1=f.toWorld(d.out[0],d.out[1]),wx=o1[0]-o0[0],wz=o1[1]-o0[1],wl=Math.hypot(wx,wz)||1;
     px=mx+(wx/wl)*wallHalf;pz=mz+(wz/wl)*wallHalf;ang=Math.atan2(wx/wl,wz/wl);}
+   if(osm===HUANYU_OSM){numberPlate(txt,px,y+R,pz,ang);continue;}
    const w=Math.min(1.35,Math.max(.68,txt.length*.125));
    const c=document.createElement('canvas');c.width=512;c.height=144;const g2=c.getContext('2d');g2.fillStyle='#23434b';g2.fillRect(0,0,512,144);g2.strokeStyle='#d6c59a';g2.lineWidth=6;g2.strokeRect(4,4,504,136);g2.fillStyle='#fff1cc';
    const fs=txt.length<=4?72:txt.length<=8?52:38;g2.font=`bold ${fs}px sans-serif`;g2.textAlign='center';g2.textBaseline='middle';g2.fillText(txt,256,76);
