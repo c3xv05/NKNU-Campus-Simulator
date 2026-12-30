@@ -36,26 +36,47 @@ body.phone-hud #hudThumbSlot{display:none}body.phone-hud #rideToggle,body.phone-
 <div id="tourOverlay" hidden><div class="tour-brand">🎬 NKNU 燕巢校園 · 自動導覽</div><div class="tour-caption" aria-live="polite"><div class="tour-step"></div><h3 class="tour-title"></h3><p class="tour-text"></p></div><div class="tour-hint">空白鍵 暫停 · ←／→ 上一站／下一站 · Esc 結束</div><div class="tour-controls"><button class="tour-prev" type="button" aria-label="上一站">⏮</button><button class="tour-pause" type="button" aria-pressed="false">⏸ 暫停</button><button class="tour-next" type="button" aria-label="下一站">⏭</button><button class="tour-exit" type="button">✕ 結束導覽</button></div><div class="tour-bar"><span></span></div></div>
 <div id="top"><h1>🏫 NKNU 燕巢校園探索</h1><small>山坡校園・實地回饋校正地形</small><div id="progress">已探索 0 / 13 個地標</div></div>
 <div id="mapbox"><button id="mapOpen" type="button" aria-label="開啟校園大地圖" aria-haspopup="dialog"><canvas id="map" width="220" height="220"></canvas><span>點擊大地圖 · 雙指縮放</span></button><button id="miniMapReset" type="button" hidden>復原小地圖</button><div id="legend">▲ 你的位置　■ 校園地標<br>藍色：湖泊 · 米白：人行道<br><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></div></div>
-<div id="tools"><details id="travelMenu"><summary>快速傳送</summary><button type="button" data-travel="gate">1 · 大門</button><button type="button" data-travel="canteen">2 · 歸燕食巢</button><button type="button" data-travel="zhili">3 · 致理大樓</button><button type="button" data-travel="library">4 · 圖資大樓</button><button type="button" data-travel="technology">5 · 科技大樓</button><div id="developerTravel" hidden><p>開發者 · 其他建築</p><div id="developerTravelList"></div></div></details><button id="roomSearchOpen" class="tool-button" type="button" aria-haspopup="dialog">🔍 找教室</button><button id="rideToggle" type="button" aria-pressed="false">🛵 騎機車</button><details id="envMenu"><summary>🌗 時間與音效</summary><label>時間<select id="timeMode"><option value="real">跟隨現在時間</option><option value="fixed">自訂時間</option></select></label><div id="timeFixed" hidden><label>時刻 <output id="timeHourValue">14:30</output><input id="timeHour" type="range" min="0" max="24" step="0.25" value="14.5"></label><div class="time-presets"><button type="button" data-hour="6.2">清晨</button><button type="button" data-hour="12">中午</button><button type="button" data-hour="17.7">黃昏</button><button type="button" data-hour="21">夜晚</button></div></div><p id="timeNow" class="env-note"></p><button id="soundToggle" type="button" aria-pressed="true">🔊 音效：開</button><label>音量<input id="soundVolume" type="range" min="0" max="1" step="0.05" value="0.6"></label><p class="env-note">音效由瀏覽器即時合成，路燈位置為示意。</p><p id="offlineNote" class="env-note"></p></details><button id="shareLink" class="tool-button" type="button">🔗 分享目前位置</button><button id="tourOpen" class="tool-button" type="button">🎬 自動導覽</button><button id="photoOpen" class="tool-button" type="button">📷 拍照模式</button><button id="helpOpen" class="tool-button" type="button">❓ 操作說明</button><div id="aerialControls" hidden><button id="aerialToggle" type="button" aria-pressed="false">空中觀察</button><div id="aerialSettings" hidden><label for="aerialHeight">離地高度 <output id="aerialHeightValue">60</output> m</label><input id="aerialHeight" type="range" min="10" max="200" step="1" value="60"><div id="floorCutBox" hidden><label for="floorCut">樓層剖切 <span id="floorCutBuilding"></span></label><select id="floorCut"></select></div><p>搖桿／WASD 平移 · 拖曳環看<br>Q／E 降低／升高 · 再按返回原位</p></div></div><span id="speed" hidden>0 km/h</span></div><div id="travelToast" role="status"></div><div id="departHeping" hidden><button id="departN10Button" type="button">🚦 經平面道路（國10下）前往和平校區</button><button id="departHepingButton" type="button">🛣 經國道前往和平校區</button><button id="departSurfaceButton" type="button">🚦 經平面道路（德民新橋）前往和平校區</button><small id="departHepingNote"></small></div><div id="guide" hidden role="status"><span id="guideArrow" aria-hidden="true">⬆</span><span id="guideText"></span><button id="guideClear" type="button" aria-label="結束導引">✕</button></div><div id="status"></div><div id="info">靠近建築查看資訊</div>
+<div id="tools"><details id="travelMenu"><summary>快速傳送</summary><button type="button" data-travel="gate">1 · 大門</button><button type="button" data-travel="canteen">2 · 歸燕食巢</button><button type="button" data-travel="zhili">3 · 致理大樓</button><button type="button" data-travel="library">4 · 圖資大樓</button><button type="button" data-travel="technology">5 · 科技大樓</button><div id="developerTravel" hidden><p>開發者 · 其他建築</p><div id="developerTravelList"></div></div></details><button id="roomSearchOpen" class="tool-button" type="button" aria-haspopup="dialog">🔍 找教室</button><button id="rideToggle" type="button" aria-pressed="false">🛵 騎機車</button><details id="envMenu"><summary>⚙ 設定與環境</summary><label>時間<select id="timeMode"><option value="real">跟隨現在時間</option><option value="fixed">自訂時間</option></select></label><div id="timeFixed" hidden><label>時刻 <output id="timeHourValue">14:30</output><input id="timeHour" type="range" min="0" max="24" step="0.25" value="14.5"></label><div class="time-presets"><button type="button" data-hour="6.2">清晨</button><button type="button" data-hour="12">中午</button><button type="button" data-hour="17.7">黃昏</button><button type="button" data-hour="21">夜晚</button></div></div><p id="timeNow" class="env-note"></p><button id="soundToggle" type="button" aria-pressed="true">🔊 音效：開</button><label>音量<input id="soundVolume" type="range" min="0" max="1" step="0.05" value="0.6"></label><p class="env-note">音效由瀏覽器即時合成，路燈位置為示意。</p><p id="offlineNote" class="env-note"></p></details><button id="shareLink" class="tool-button" type="button">🔗 分享目前位置</button><button id="tourOpen" class="tool-button" type="button">🎬 自動導覽</button><button id="photoOpen" class="tool-button" type="button">📷 拍照模式</button><button id="shortcutsOpen" class="tool-button" type="button" aria-haspopup="dialog">⌨ 快捷鍵</button><button id="helpOpen" class="tool-button" type="button">❓ 操作說明</button><div id="aerialControls" hidden><button id="aerialToggle" type="button" aria-pressed="false">空中觀察</button><div id="aerialSettings" hidden><label for="aerialHeight">離地高度 <output id="aerialHeightValue">60</output> m</label><input id="aerialHeight" type="range" min="10" max="200" step="1" value="60"><div id="floorCutBox" hidden><label for="floorCut">樓層剖切 <span id="floorCutBuilding"></span></label><select id="floorCut"></select></div><p>搖桿／WASD 平移 · 拖曳環看<br>Q／E 降低／升高 · 再按返回原位</p></div></div><span id="speed" hidden>0 km/h</span></div><div id="travelToast" role="status"></div><div id="departHeping" hidden><button id="departN10Button" type="button">🚦 經平面道路（國10下）前往和平校區</button><button id="departHepingButton" type="button">🛣 經國道前往和平校區</button><button id="departSurfaceButton" type="button">🚦 經平面道路（德民新橋）前往和平校區</button><small id="departHepingNote"></small></div><div id="guide" hidden role="status"><span id="guideArrow" aria-hidden="true">⬆</span><span id="guideText"></span><button id="guideClear" type="button" aria-label="結束導引">✕</button></div><div id="status"></div><div id="info">靠近建築查看資訊</div>
 <div id="touch"><div id="stickArea"><div id="joystick" role="group" aria-label="移動搖桿，拖曳控制方向與速度"><span class="stick-cross">＋</span><div id="stickKnob"></div></div><span id="stickHint">拖曳移動</span></div><div id="touchright"></div></div>
 <dialog id="mapDialog" aria-labelledby="mapTitle"><div class="map-heading"><div><h2 id="mapTitle">燕巢校園地圖</h2><p>北方朝上 · ▲ 目前位置 · 點建築或清單查看位置</p></div><button id="mapClose" type="button" aria-label="關閉地圖">✕</button></div><div class="map-tabs" role="group" aria-label="地圖顯示模式"><button id="buildingsMode" type="button" aria-pressed="true">建築地圖</button><button id="zonesMode" type="button" aria-pressed="false" hidden>道路植被分區</button><a id="vegetationEditorLink" href="./zones.html" hidden>開啟校正工作頁 ↗</a></div><div class="map-layout"><div class="map-drawing"><svg id="largeMap" viewBox="-455 -580 940 1160" role="img" aria-label="燕巢校區建築與目前位置"></svg></div><div class="map-sidebar"><p id="mapSelection" role="status">選擇建築，在地圖上標示位置</p><div id="buildingList"></div><div class="map-sources"><span id="mapKey">藍色：未探索 · 綠色：已探索<br>底色深淺表示近似高低起伏。</span><br>地形：<a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen Terrain Tiles</a> / USGS SRTM。衛星高程約 30 公尺級，道路、建築與場地平台經簡化平整及現場回饋校正，非測量成果。<br>建築位置參考 <a href="https://w3.nknu.edu.tw/images/files/yt_01_map.pdf" target="_blank" rel="noopener">高師大官方校區圖</a>及 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>。</div></div></div></dialog>
 <dialog id="roomDialog" aria-labelledby="roomTitle"><div class="room-head"><h2 id="roomTitle">🔍 找教室</h2><button id="roomClose" type="button" aria-label="關閉">✕</button></div><input id="roomQuery" type="search" placeholder="例：致理 B01、高斯 110、廁所" autocomplete="off" enterkeyhint="search" aria-label="輸入大樓與房號"><p id="roomHint"></p><ul id="roomResults"></ul></dialog>
-<div id="start"><div id="panel"><div style="font-size:44px">🏫</div><h2>燕巢校園模擬器</h2><p>從校門出發，沿山坡走訪 13 個地標。<span class="wide-guide"><br>電腦：WASD 移動、滑鼠拖曳視角、Shift 奔跑、V 第一／第三人稱、C 視角跟隨／自訂、E 互動、M 地圖、R 騎車／下車、F 找教室、G 自動導覽、P 拍照模式、1～5 傳送；左側「❓ 操作說明」可再看新手引導；進入室內會自動切換第一人稱。<br>手機：左手拖曳搖桿，右手滑動畫面調整視角；點小地圖查看全校，左上可傳送或切換騎車。騎車時向前推搖桿加速、左右推轉向。</span><span class="phone-guide"><br>左手拖曳搖桿，右手滑動畫面看四周。<br>右上小地圖看全校，左上 ☰ 傳送、找教室或切換校區，右下按鈕可跳、跑、騎車與查看；小地圖下方可切換第一／第三人稱與跟隨／自訂視角。</span></p><div id="loadBox"><div class="load-head"><span id="loadLabel">載入校園…</span><span id="loadPct">2%</span></div><div id="loadBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="2" aria-label="校園載入進度"><span id="loadFill"></span></div></div><button id="play" type="button" disabled>載入校園…</button><button id="tourStart" type="button" disabled>🎬 觀看自動導覽</button><p id="notice">校園輪廓源自 OpenStreetMap；地形依 Mapzen／USGS SRTM 高程近似重建並依現場回饋校正，建築高度與場地平台為簡化模型。 <a href="./credits.html" target="_blank" rel="noopener">版權與資料來源</a></p></div></div>
+<div id="start"><div id="panel"><div style="font-size:44px">🏫</div><h2>燕巢校園模擬器</h2><p>從校門出發，沿山坡走訪 13 個地標。</p><div class="start-guide-grid wide-guide"><div class="start-guide-card"><strong>🚶 移動與視角</strong><kbd>WASD</kbd> 移動 · <kbd>Shift</kbd> 奔跑<br>滑鼠拖曳環看 · <kbd>V</kbd> 人稱 · <kbd>C</kbd> 跟隨</div><div class="start-guide-card"><strong>🧭 探索與工具</strong><kbd>E</kbd> 互動 · <kbd>R</kbd> 騎車 · <kbd>M</kbd> 地圖 · <kbd>F</kbd> 找教室<br><kbd>1–5</kbd> 傳送 · <kbd>G</kbd> 導覽 · <kbd>P</kbd> 拍照 · <kbd>?</kbd> 快捷鍵</div></div><div class="start-guide-grid phone-guide"><div class="start-guide-card"><strong>🕹 移動與視角</strong>左手拖曳搖桿移動，右手滑動畫面環看；小地圖下方可切換人稱與跟隨。</div><div class="start-guide-card"><strong>☰ 工具與操作</strong>左上 ☰ 傳送、找教室與設定；右下按鈕可跳、跑、騎車與互動。</div></div><div id="loadBox"><div class="load-head"><span id="loadLabel">載入校園…</span><span id="loadPct">2%</span></div><div id="loadBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="2" aria-label="校園載入進度"><span id="loadFill"></span></div></div><button id="play" type="button" disabled>載入校園…</button><button id="tourStart" type="button" disabled>🎬 觀看自動導覽</button><p id="notice">校園輪廓源自 OpenStreetMap；地形依 Mapzen／USGS SRTM 高程近似重建並依現場回饋校正，建築高度與場地平台為簡化模型。 <a href="./credits.html" target="_blank" rel="noopener">版權與資料來源</a></p></div></div>
+<script>
+// 載入失敗或停住時要說出原因，不能只停在某個百分比（使用者 2026-12-28：筆電卡在 86%）。
+// 一般 script：主程式模組本身載入失敗時也要能顯示。
+window.campusLoad=(()=>{
+ let idle=0,done=false,shown=false,normal='';const $=id=>document.getElementById(id);
+ function show(title,detail){
+  if(done)return;const notice=$('notice');if(!shown)normal=notice.innerHTML;shown=true;
+  $('loadBox').classList.add('error');$('loadLabel').textContent=title;notice.textContent=detail+' ';
+  const b=document.createElement('button');b.type='button';b.id='loadRetry';b.textContent='重新載入';b.onclick=()=>location.reload();notice.append(document.createElement('br'),b);$('loadBox').scrollIntoView({block:'start'});   // the panel scrolls on short screens
+ }
+ const fail=error=>show('載入失敗','校園載入失敗，請重新載入再試。原因：'+String(error?.message||error||'程式檔案下載失敗').slice(0,200));
+ addEventListener('error',e=>{if(e.target===window)fail(e.error||e.message);else if(e.target.id==='campusMain')fail('程式檔案下載失敗，請檢查網路');},true);
+ addEventListener('unhandledrejection',e=>fail(e.reason));
+ // 只數真正空等的秒數：主執行緒忙著建模型時計時器不會跑。
+ const timer=setInterval(()=>{if(++idle===25&&!shown)show('載入停住了','「'+$('loadLabel').textContent+'」已經 25 秒沒有進展，可能是網路中斷。');},1000);
+ return{progress(){idle=0;if(shown){shown=false;$('loadBox').classList.remove('error');$('notice').innerHTML=normal;}},finish(){this.progress();done=true;clearInterval(timer);}};
+})();
+</script>
 <!-- 大檔提早下載：不必等所有程式模組載完才開始抓資料。 -->
-<link rel="preload" as="fetch" crossorigin href="./data/campus.json"><link rel="preload" as="fetch" crossorigin href="./data/elevation.json"><link rel="preload" as="fetch" crossorigin href="./data/road-tags.json"><link rel="preload" as="fetch" crossorigin href="./buildings/catalog.json">
+<link rel="preload" as="image" href="./assets/loading-yanchao.jpg"><link rel="preload" as="fetch" crossorigin href="./data/campus.json"><link rel="preload" as="fetch" crossorigin href="./data/elevation.json"><link rel="preload" as="fetch" crossorigin href="./data/road-tags.json"><link rel="preload" as="fetch" crossorigin href="./buildings/catalog.json">
 <script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js"}}</script>
 <link rel="modulepreload" href="./vendor/three/build/three.module.js"><link rel="modulepreload" href="./data/motor-pavement-plan.js"><link rel="modulepreload" href="./data/sidewalk-plan.js"><link rel="modulepreload" href="./site-details.js"><link rel="modulepreload" href="./buildings/renderer.js"><link rel="modulepreload" href="./landscape.js">
 <script type="module">
 import {mountCampusSwitcher} from "./campus-switcher.js";
+import {mountCinematicStart} from "./ui-polish.js";
 mountCampusSwitcher("yanchao",[document.getElementById("tools"),document.getElementById("panel")]);
+mountCinematicStart({mode:"yanchao"});
 </script>
 <script type="module" src="./developer.js"></script>
-<script type="module">
+<script type="module" id="campusMain">
 import * as THREE from './vendor/three/build/three.module.js';
 import {mountStats} from './dev-stats.js';
 import {slideMove} from './walk-slide.js';
 import {createCameraRay} from './camera-ray.js';
 import {mountAdaptiveQuality,pixelRatioRange,isTablet} from './adaptive-quality.js';
+import {mountContextGuard} from './webgl-guard.js';
 import {gradeTeachingAccess} from './teaching-access-ground.js';
 import {createTerrain, sampleElevation} from './terrain.js';
 import {motorPavementPlan} from './data/motor-pavement-plan.js';
@@ -66,7 +87,7 @@ import {addRoads} from './road-renderer.js';
 import {cutRoadsFromGround} from './road-ground.js';
 import {findDestinations,findBuildingDestinations,stepScooter} from './travel.js';
 import {createJiyuanSurface,JIYUAN_OSM} from './buildings/foresight/surface.js';
-import {createZhiliSurface,ZHILI_OSM,planSurfaces,PLAN_OSMS} from './buildings/zhili/interior.js';
+import {createZhiliSurface,ZHILI_OSM,planSurfaces,PLAN_OSMS,planGroundCuts} from './buildings/zhili/interior.js';
 import {LIBRARY_OSM} from './buildings/library/interior.js';
 import {TECHNOLOGY_OSM,createTechnologySurface} from './buildings/technology/interior.js';
 import {DORM_OSM,createDormSurface} from './buildings/swallow-dorm/interior.js';
@@ -116,10 +137,12 @@ import {mountShuttleUI} from './shuttle-ui.js';
 import {createCampusTour} from './campus-tour.js';
 import {createOnboarding} from './onboarding.js';
 import {createPhotoMode} from './photo-mode.js';
+import {mountDesktopCollapse,mountShortcutsModal} from './ui-polish.js';
 import {registerOffline,offlineSummary} from './offline.js';
 registerOffline();   // offline backup (sw.js): files loaded once stay on this device
 let active=false,loadPctNow=2;
 function setLoadProgress(pct,label){
+ window.campusLoad.progress();
  loadPctNow=Math.max(loadPctNow,Math.min(100,Math.round(pct)));
  const fill=document.getElementById('loadFill'),bar=document.getElementById('loadBar'),pctEl=document.getElementById('loadPct'),labelEl=document.getElementById('loadLabel');
  if(fill)fill.style.width=loadPctNow+'%';
@@ -131,22 +154,24 @@ async function loadingStage(text,pct){
  document.getElementById('play').textContent=text;
  if(pct!=null)setLoadProgress(pct,text);
  // Paint the current stage before the next synchronous geometry batch.
- await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+ // A hidden tab gets no animation frames; the timeout keeps loading there.
+ await new Promise(resolve=>{requestAnimationFrame(()=>requestAnimationFrame(resolve));setTimeout(resolve,300);});
 }
 await loadingStage('讀取校園資料…',5);
-let fetchDone=0,fetchTotal=5;
+let fetchDone=0,fetchTotal=6;
 const bumpFetch=(extraTotal=0)=>{if(extraTotal)fetchTotal+=extraTotal;else fetchDone++;setLoadProgress(5+27*Math.min(1,fetchDone/Math.max(1,fetchTotal)));};
 async function readCampusJSON(path,label){const response=await fetch(path);if(!response.ok)throw new Error(label+'資料載入失敗');const json=await response.json();bumpFetch();return json;}
 let profileTotalAdded=false;
-const [elevationGrid,campus,stadiumSite,roadTags,buildingProfiles]=await Promise.all([
+const [elevationGrid,campus,stadiumSite,roadTags,boardData,buildingProfiles]=await Promise.all([
  readCampusJSON('./data/elevation.json','地形'),readCampusJSON('./data/campus.json','校園'),readCampusJSON('./facilities/stadium/site.json','操場'),
- readCampusJSON('./data/road-tags.json','道路'),loadBuildingProfiles((done,total)=>{if(!profileTotalAdded){profileTotalAdded=true;bumpFetch(total);bumpFetch();}else bumpFetch();})
-]).catch(error=>{document.getElementById('loadBox')?.classList.add('error');const l=document.getElementById('loadLabel');if(l)l.textContent='載入失敗';document.getElementById('notice').textContent='校園資料載入失敗，請重新整理後再試。';document.getElementById('play').textContent='載入失敗';throw error;});
+ readCampusJSON('./data/road-tags.json','道路'),readCampusJSON('./facilities/welcome-board/board.json','迎賓看板'),loadBuildingProfiles((done,total)=>{if(!profileTotalAdded){profileTotalAdded=true;bumpFetch(total);bumpFetch();}else bumpFetch();})
+]);
 campus.stadium=stadiumSite;
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x9bd4ed);scene.fog=new THREE.Fog(0x9bd4ed,220,650);
 const cam=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,900);const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;document.getElementById('scene').append(renderer.domElement);const perfStats=mountStats(renderer);
 const hemi=new THREE.HemisphereLight(0xffffff,0x65845a,2.1);scene.add(hemi);let sun=new THREE.DirectionalLight(0xfff5d5,2.6);sun.position.set(-60,110,70);sun.castShadow=true;sun.shadow.mapSize.setScalar(matchMedia('(pointer:coarse)').matches&&!isTablet()?1024:2048);sun.shadow.camera.left=-180;sun.shadow.camera.right=180;sun.shadow.camera.top=180;sun.shadow.camera.bottom=-180;scene.add(sun, sun.target);
 const quality=mountAdaptiveQuality(renderer,{...pixelRatioRange(),shadowLight:sun});
+const contextGuard=mountContextGuard(renderer);
 const cameraObstacles=[],cameraRay=new THREE.Raycaster();   // cameraBlock (camera-ray.js) answers the ray from a grid of the fixed obstacles
 const mat=(c)=>new THREE.MeshStandardMaterial({color:c,roughness:.9});const groundMat=mat(0x85bb78);function rect(w,h,d,x,y,z,m){let mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);return mesh}
 
@@ -287,11 +312,12 @@ siteDetails=addSiteDetails(THREE,scene,campus,terrain,roadNetwork);cameraObstacl
 await loadingStage('準備路面…',68);
 // Footpaths are not drawn inside buildings with walkable interiors or on the central plaza floors (user 2026-11-19).
 campus.pathCuts=[...['lower','upper','gaussCourt','gaussGarden'].flatMap(k=>(campus.courtyard?.floorRegions?.[k]||[]).map(r=>r[0])),...PLAN_OSMS.map(o=>buildingProfiles[o]?.interiorData?.site?.groundOutline).filter(Boolean),...(buildingProfiles[LIBRARY_OSM]?.interiorData?.site?.cuts||[]),...(buildingProfiles[TECHNOLOGY_OSM]?.interiorData?.site?.cuts||[]),...(buildingProfiles[DORM_OSM]?.interiorData?.site?.cuts||[]),...(campus.zhiliCurbCuts?[campus.zhiliCurbCuts.driveway.ramp,campus.zhiliCurbCuts.driveway.open,campus.zhiliCurbCuts.ada.ring]:[]),...(sidewalkPlan.curbCuts||[]).map(c=>c.ring),...(sidewalkPlan.curbRamps||[]).map(c=>c.ring)];
-campus.skirtCuts=siteDetails.bioSiteFootprints||[];campus.shoulderCuts=[...(siteDetails.shoulderCuts||[]),...(campus.technologyInterior?.site?.cuts||[]).filter(r=>r.some(p=>(roadNetwork.nearest(p[0],p[1],true)?.d??99)<7.5))];   // the S01 shoulder beside the Bio retaining wall is an exact surface, no earth skirt
+const libraryPaving=(campus.libraryInterior?.walks||[]).filter(w=>w.k==='parking-driveway'||w.k==='parking').flatMap(w=>Array.from({length:w.t.length/6},(_,i)=>({k:w.k,ring:[0,2,4].map(j=>[w.t[6*i+j],w.t[6*i+j+1]])})));   // 圖資 lot and drive: no road shoulder and no plants on them
+campus.skirtCuts=siteDetails.bioSiteFootprints||[];campus.shoulderCuts=[...(siteDetails.shoulderCuts||[]),...(campus.technologyInterior?.site?.cuts||[]).filter(r=>r.some(p=>(roadNetwork.nearest(p[0],p[1],true)?.d??99)<7.5)),...libraryPaving.filter(r=>r.k==='parking-driveway').map(r=>r.ring)];   // the S01 shoulder beside the Bio retaining wall is an exact surface, no earth skirt
 const roadRendering=addRoads(THREE,scene,roadNetwork,terrainHeight,campus);
 await loadingStage('整理地表…',76);
 // Hide existing ground only inside the enlarged interior; the height field and exterior terrain stay unchanged.
-const jiyuanGroundCuts=[...(buildingProfiles[JIYUAN_OSM]?.interiorData?.floors[0].floorTriangles||[]),...PLAN_OSMS.flatMap(o=>buildingProfiles[o]?.interiorData?.floors[0].slabTriangles||[]),...PLAN_OSMS.map(o=>buildingProfiles[o]?.interiorData?.site?.groundOutline).filter(Boolean),...(buildingProfiles[LIBRARY_OSM]?.interiorData?.site?.cuts||[]),...(buildingProfiles[TECHNOLOGY_OSM]?.interiorData?.site?.cuts||[]),...(buildingProfiles[DORM_OSM]?.interiorData?.site?.cuts||[]),...PLAN_OSMS.flatMap(o=>buildingProfiles[o]?.interiorData?.site?.cuts||[])];
+const jiyuanGroundCuts=[...(buildingProfiles[JIYUAN_OSM]?.interiorData?.floors[0].floorTriangles||[]),...PLAN_OSMS.flatMap(o=>buildingProfiles[o]?.interiorData?planGroundCuts(buildingProfiles[o].interiorData):[]),...PLAN_OSMS.map(o=>buildingProfiles[o]?.interiorData?.site?.groundOutline).filter(Boolean),...(buildingProfiles[LIBRARY_OSM]?.interiorData?.site?.cuts||[]),...(buildingProfiles[TECHNOLOGY_OSM]?.interiorData?.site?.cuts||[]),...(buildingProfiles[DORM_OSM]?.interiorData?.site?.cuts||[]),...PLAN_OSMS.flatMap(o=>buildingProfiles[o]?.interiorData?.site?.cuts||[])];
 const cutGround=cutRoadsFromGround(terrain.mesh,[...campus.stadium.site.cuts,...jiyuanGroundCuts,wencuiStair.footprint,...(siteDetails.bioSiteFootprints||[]),...(siteDetails.planterFootprints||[]),...(campus.zhiliCurbCuts?[campus.zhiliCurbCuts.driveway.cut,campus.zhiliCurbCuts.ada.ring,...campus.zhiliCurbCuts.driveway.walls]:[]),...(sidewalkPlan.curbCuts||[]).flatMap(c=>c.triangles),...(sidewalkPlan.curbRamps||[]).flatMap(c=>c.triangles),...(campus.courtParking?.entrance?.groundCuts||[]),...campus.courts.filter(a=>a.playingCourts).map(a=>a.ring),...(campus.sportsAccess?.footprints||[]),...(campus.campusTransitions||[]).flatMap(a=>[...a.footprints,...(a.groundBlendPlan?.footprints||[])]),...(campus.bioConnection.corridor?.triangles||[]),...roadRendering.footprints,...siteDetails.sidewalks.map(s=>s.points),...(campus.courtyard.footprints||[]),...(campus.huanyuAccess?.footprints||[]),campus.bioConnection.stairs.ring,...(campus.bioConnection.sewageRoom?.undercroftTriangles||[]),...(campus.bioConnection.sideStairs||[]).flatMap(s=>[...s.pieces.map(p=>p.ring),s.outerWall]),...[...(campus.levelLink.stairs||[]),...(campus.courtyard.stairs||[])].map(s=>s.ring),LAKE_GARAGE_CUT],terrainGeometry.getAttribute('normal').array);
 const cutGeometry=new THREE.BufferGeometry();
 // Clipping preserves the original triangle interpolation. Resampling new cut points
@@ -331,9 +357,9 @@ gateLabel.position.set(gateX, walkHeight(gateX,gateZ)+6, gateZ);
 labelMeshes.push(gateLabel);
 scene.add(gateLabel);
 
-const welcomeBoard=await addWelcomeBoard(THREE,scene,walkHeight,campus);cameraObstacles.push(...welcomeBoard.blockers);campus.welcomeBoard={ring:welcomeBoard.ring,name:'校門迎賓看板'};
+const welcomeBoard=addWelcomeBoard(THREE,scene,walkHeight,campus,boardData);cameraObstacles.push(...welcomeBoard.blockers);campus.welcomeBoard={ring:welcomeBoard.ring,name:'校門迎賓看板'};
 await loadingStage('準備植栽…',94);
-campus.plantCuts=[...campus.stadium.site.plantCuts,...(campus.technologyInterior?.site?.plantCuts||[]),...PLAN_OSMS.flatMap(o=>buildingProfiles[o]?.interiorData?.site?.cuts||[]),...(siteDetails.bioSiteFootprints||[]),...(buildingProfiles[DORM_OSM]?.interiorData?.site?.plantCuts||[]),LAKE_GARAGE_CUT];   // no plants or lamps in the Swallow loading yard / ramp, nor on the Bio S01 retaining-wall strips
+campus.plantCuts=[...campus.stadium.site.plantCuts,...libraryPaving.map(r=>r.ring),...(campus.technologyInterior?.site?.plantCuts||[]),...PLAN_OSMS.flatMap(o=>buildingProfiles[o]?.interiorData?.site?.cuts||[]),...(siteDetails.bioSiteFootprints||[]),...(buildingProfiles[DORM_OSM]?.interiorData?.site?.plantCuts||[]),LAKE_GARAGE_CUT];   // no plants or lamps in the Swallow loading yard / ramp, nor on the Bio S01 retaining-wall strips
 const landscapeLayout=createLandscapeLayout(campus,roadNetwork,walkHeight);
 const landscapeGroup=addLandscape(THREE,scene,landscapeLayout,walkHeight);
 const retainingWall=landscapeGroup.getObjectByName('A1-retaining-wall');if(retainingWall)cameraObstacles.push(retainingWall);
@@ -404,7 +430,7 @@ function arriveFromDrive(){const a=campusArrival;if(!a)return false;sessionStora
  enterCar(car);motion.speed=Math.min(car.spec.topSpeed,Math.max(0,a.speed||0));showToast('已駛入燕巢校區：'+car.label+(sum?' · '+sum:''),sum?5200:2600);return true;}
 function showToast(text,ms=2200){const toast=document.getElementById('travelToast');toast.textContent=text;toast.classList.add('visible');toastUntil=performance.now()+ms;}
 let carCockpit=null;
-const driveSettings=mountDriveSettings(document.getElementById('tools'),{quality,onChange(){if(typeof updateInstructions==='function')updateInstructions();}});
+const driveSettings=mountDriveSettings(document.getElementById('envMenu'),{quality,inline:true,onChange(){if(typeof updateInstructions==='function')updateInstructions();}});
 const steeringWheel=mountSteeringWheel({showPedals:true});
 const useCampusWheel=()=>driveSettings.getSettings().campus==='wheel';
 function disposeCarCockpit(){if(!carCockpit)return;scene.remove(carCockpit.group);carCockpit.dispose();carCockpit=null;}
@@ -515,7 +541,10 @@ const tour=createCampusTour({THREE,campus,heightAt:(x,z)=>walkHeight(x,z),overla
 const tutorialAlways=new URLSearchParams(location.search).get('tutorial')==='always';
 const onboarding=createOnboarding({root:document.getElementById('onboarding'),touch:()=>mobile.matches});
 const onboardTrack={x:0,z:0,yaw:0,pitch:0,set:false};
-document.getElementById('helpOpen').onclick=()=>{document.body.classList.remove('hud-open');window.campusStoryEvents?.close();onboarding.start({force:true});};
+const reopenOnboarding=()=>{document.body.classList.remove('hud-open');window.campusStoryEvents?.close();onboarding.start({force:true});};
+document.getElementById('helpOpen').onclick=reopenOnboarding;
+mountDesktopCollapse({tools:document.getElementById('tools')});
+mountShortcutsModal({mode:'yanchao',trigger:document.getElementById('shortcutsOpen'),onReplayOnboarding:reopenOnboarding});
 function startTour(options={}){
  if(!active||tour.active||photoMode.active)return false;
  if(drivingCar||motion.riding||zxBoard.busy()){showToast('請先下車，再開始自動導覽');return false;}
@@ -960,7 +989,7 @@ addEventListener('hashchange',()=>{if(active)applyLinkTarget();});
 let previous=performance.now();
 function frame(now){
  requestAnimationFrame(frame);const dt=Math.max(0,Math.min((now-previous)/1000,.05));previous=now;
- if(document.hidden)return;
+ if(document.hidden||contextGuard.lost())return;
  if(window.campusDeveloper?.isOpen())return;
  if(document.getElementById('mapDialog').open){onboarding.signal('map');campusMap.update();return;}
  if(roomDialog.open)onboarding.signal('room');
@@ -1034,7 +1063,7 @@ function frame(now){
   actionPad.setAction(aerial.enabled?null:lifts.near()?(lifts.near().inside?'開門':'電梯'):(!gateVehicle()&&nearShuttleReader())?'刷卡搭車':lakeGarage.nearKeypad(player.position)?'密碼':(!motion.riding&&!drivingCar&&lakeGarage.nearClue(player.position))?'閱讀':nearCar?(lakeGarage.canDrive(nearCar)?'上車':null):near&&!drivingCar?'查看':null);
   if(now>interactMsgUntil){const action=mobile.matches?'點右下角亮起的按鈕':'按 E';
    const lift=lifts.near();
-   if(lift){info.innerHTML=lifts.moving()?`<strong>${lift.car.bank}</strong> · 前往 ${lifts.lifts.labels[lift.car.queue[0]]}`:lift.inside?`<strong>${lift.car.bank}</strong> · 選樓層${mobile.matches?'':`（數字鍵 1–${parseInt(lifts.lifts.labels.at(-1))}${lifts.lifts.labels[0]==='B1'?'，B 為 B1':''}）`}`:`<strong>${lift.car.bank}</strong> · ${action} 叫電梯`;info.classList.remove('idle');}
+   if(lift){info.innerHTML=lifts.moving()?`<strong>${lift.car.bank}</strong> · 前往 ${lifts.lifts.labels[lift.car.queue[0]]}`:lift.inside?`<strong>${lift.car.bank}</strong> · 選樓層${mobile.matches?'':`（數字鍵 1–${parseInt(lifts.lifts.labels[Math.max(...lift.car.serves)])}${lifts.lifts.labels[Math.min(...lift.car.serves)]==='B1'?'，B 為 B1':''}）`}`:`<strong>${lift.car.bank}</strong> · ${action} 叫電梯`;info.classList.remove('idle');}
    else if(lakeGarage.nearKeypad(player.position)){info.innerHTML=`<strong>抽水站</strong> · 鐵門深鎖，${action} 輸入門禁密碼`;info.classList.remove('idle');}
    else if(drivingCar){info.innerHTML=`駕駛中：<strong>${drivingCar.label}</strong> · V 切換車內視角 · ${action} 或 R 下車`;info.classList.remove('idle');}
    else if(!motion.riding&&lakeGarage.nearClue(player.position)){info.innerHTML=`地上插著一張紙條，${action} 閱讀`;info.classList.remove('idle');}
@@ -1108,7 +1137,7 @@ function frame(now){
  // faces, roofs and paving a few cm apart flicker from the air. Push the near plane out only once the camera is
  // clearly above the tallest structures (Zhili ~29 m + margin), so nothing within it can be clipped.
  {const clear=cam.position.y-terrainHeight(cam.position.x,cam.position.z),wantNear=THREE.MathUtils.clamp((clear-CAMERA_NEAR_CLEARANCE)*.1,.1,8);if(Math.abs(cam.near-wantNear)>.02){cam.near=wantNear;cam.updateProjectionMatrix();}}const viewFocus=tour.active?tour.focus:photoMode.active?photoMode.focus:focus;
- coordinateDisplay.update(now);siteDetails.update(now,cam.position,viewFocus);buildingRendering.update(viewCenter.x,viewCenter.z,now);garageCars.updateVisibility(cam.position.x,cam.position.z,drivingCar,!!aerial.floorInfo);if(inCarCockpit&&drivingCar&&!drivingCar.spec.ownCockpit)drivingCar.mesh.visible=false;landscapeGroup.userData.updateView?.(cam.position,viewFocus);minimap();campusMap.update();if(view.first&&drivingCar?.mesh.userData.renderMirror&&drivingCar.mesh.visible)drivingCar.mesh.userData.renderMirror(renderer,scene,renderer.getPixelRatio()>.76);renderer.render(scene,cam);photoMode.capture(renderer.domElement);perfStats();quality.tick(now);
+ coordinateDisplay.update(now);siteDetails.update(now,cam.position,viewFocus);buildingRendering.update(viewCenter.x,viewCenter.z,now);garageCars.updateVisibility(cam.position.x,cam.position.z,drivingCar,!!aerial.floorInfo);if(inCarCockpit&&drivingCar&&!drivingCar.spec.ownCockpit)drivingCar.mesh.visible=false;landscapeGroup.userData.updateView?.(cam.position,viewFocus);minimap();campusMap.update();if(view.first&&drivingCar?.mesh.userData.renderMirror&&drivingCar.mesh.visible)drivingCar.mesh.userData.renderMirror(renderer,scene,renderer.getPixelRatio()>.76);quality.tick(now);/* before render: a new resolution clears the canvas */renderer.render(scene,cam);photoMode.capture(renderer.domElement);perfStats();
 campusLife.update(now,dayNight.hour(),player.position);storyEvents.update(now);
 }
 // 2026-12-17 校園事件卡：只在步行／騎車／開車遊玩中觸發，空中觀察、地圖、開發者面板開啟時暫停。
@@ -1153,12 +1182,15 @@ const storyEvents=mountStoryEvents({campus:'yanchao',getState:()=>({x:player.pos
  onChoice:(id,i)=>{if(id==='YC_29'&&i===1)campusLife.moveMilkFrog(null,.35);}});
 requestAnimationFrame(frame);
 performance.measure('campus-load-ready');
-setLoadProgress(100,'載入完成');
+setLoadProgress(100,'載入完成');window.campusLoad.finish();
 document.getElementById('play').disabled=false;document.getElementById('play').textContent='開始探索';document.getElementById('tourStart').disabled=false;
 document.getElementById('play').onclick=()=>{document.getElementById('start').style.display='none';clearInput();active=true;if(audio.state.enabled)audio.start();applyLinkTarget();onboarding.start({force:tutorialAlways});if(!navigator.onLine)showToast('目前離線：使用這台裝置保留的版本',3200);};
 if(campusArrival){document.getElementById('start').style.display='none';clearInput();active=true;arriveFromDrive();}
 document.getElementById('tourStart').onclick=()=>{document.getElementById('start').style.display='none';clearInput();active=true;if(audio.state.enabled)audio.start();startTour();};
 // ?tour=1 plays the tour once on load, ?tour=loop repeats it (exhibition screens); audio waits for a click.
 {const mode=new URLSearchParams(location.search).get('tour');if(mode&&!campusArrival&&!active){document.getElementById('start').style.display='none';clearInput();active=true;startTour({loop:mode==='loop'});}}
-addEventListener('resize',()=>{clearInput();cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+// Resizing clears the canvas and frame() draws nothing while a dialog is open, so draw here too.
+function fitView(){cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);if(!contextGuard.lost())renderer.render(scene,cam);}
+addEventListener('resize',()=>{clearInput();fitView();});
+{const c=renderer.domElement;if(c.style.width!==innerWidth+'px'||c.style.height!==innerHeight+'px')fitView();}   // turned or resized while loading
 </script></body></html>

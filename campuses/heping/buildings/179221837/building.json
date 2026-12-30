@@ -6,7 +6,7 @@
   "height": 15.15,
   "levels": 4,
   "color": "#cbc3b4",
-  "confidence": "綜合館西側；平面、窗位依校方平面圖，位置依正射影像，高度依舊圖書館照片（總務處電子報 34 期）反算，約 ±0.5m；西側＝特教大樓依平面圖，待使用者確認",
+  "confidence": "綜合館西側；平面、窗位依校方平面圖，位置依正射影像，高度依舊圖書館照片（總務處電子報 34 期）反算，約 ±0.5m；西側＝特教大樓（使用者 2026-12-30 確認）",
   "source": "https://www.openstreetmap.org/way/179221837",
   "beforePlanRing": [[-73.304, 48.536], [-69.718, 56.795], [-32.511, 42.19], [-35.82, 34.198]],
   "planSource": "https://c.nknu.edu.tw/affair/Page.aspx?PN=117&SN=16&Kind=maintain",

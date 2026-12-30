@@ -1,5 +1,7 @@
 # 詠絮樓
 
+> 平面圖原檔不放在儲存庫（2026-12-30），下文提到的 `source/` 圖檔要從使用者的私人雲端硬碟取回，見 [平面圖來源](../../docs/floor-plan-sources.md)。重繪示意圖在 `plans/`。
+
 修改 `building.json` 的 geometry／appearance 後，執行 `python scripts/build-building-catalog.py`。
 
 校方影藏歲月70期詠絮樓初貌：下部紅磚、上部淺色牆、外廊及欄杆。

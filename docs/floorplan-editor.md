@@ -18,7 +18,7 @@ node tests/jiyuan-interior.mjs
 - 調整檔格式：`{format:'nknu-plan-edits', building:'foresight', edits:[{kind,id,polygon,door|doors}]}`，kind＝rooms／bathrooms／corridors／publicSpaces；座標是圖面單位（原圖 180dpi 的 1 像素）。腳本會檢查多邊形數量、面積與圖面範圍，找不到的 ID 直接報錯。
 - 改了浴室多邊形時，`layout` 內設備座標不會跟著動，需重跑 `scripts/build-jiyuan-bath-layouts.py` 並核對。
 - 規則仍適用：浴室只能由寢室進入、房間浴室不可侵入走廊保留區、XYZ 1.1 倍、樓層隔離。編輯頁只做「新增的侵入走廊」提示，不能取代測試。
-- 底圖 `buildings/foresight/source/plan-page2-180dpi.png` 由 `dormitory-plans.pdf` 第 2 頁以 180dpi 輸出（`pymupdf`），圖面單位與此圖像素一致。
+- 底圖 `buildings/foresight/editor/standard-floor.png` 由 `scripts/draw-simulator-plans.py` 依遊戲資料重繪；圖面單位仍等於此圖像素（原圖第 2 頁 180dpi）。
 - `tests/jiyuan-interior-geometry.py` 需設定 README 所述的基準環境變數；在未設定時連原始資料也會在「Non-Jiyuan campus data must remain identical」失敗，與編輯無關。
 
 ## 尺度核對（2026-11-28）
@@ -26,7 +26,7 @@ node tests/jiyuan-interior.mjs
 
 ## 致理大樓牆門編輯（zhili-editor.html，2026-11-28）
 - 致理的牆不是由 `plan.json` 的房間多邊形決定，而是由 PDF 線稿自動辨識，再被 `buildings/zhili/overrides.json` 的人工編輯覆蓋（補牆 wall、開門 door、打通 open、清除範圍 clear、無門 nodoor、無出口 noexit、設備 fixture、窗 window）。所以致理的編輯頁編輯的是這些 overrides，不是房間多邊形。
-- 底圖是各層 PDF 轉到「圖面公尺」座標的點陣圖（`buildings/zhili/editor/<樓層>.png`，24 px/m，與 `meta.json` 的 bounds 對齊），由 `python scripts/render-zhili-editor-backdrops.py` 產生；頁面另疊遊戲目前已建的牆（`interior.json`，紅色）供核對。目前只開放 B1／1F／2F（3F 以上是實心塔樓）。
+- 底圖是「圖面公尺」座標的點陣圖（`buildings/zhili/editor/<樓層>.png`，24 px/m，與 `meta.json` 的 bounds 對齊），各層由 `scripts/draw-simulator-plans.py` 依遊戲資料重繪；頁面另疊遊戲目前已建的牆（`interior.json`，紅色）供核對。目前只開放 B1／1F／2F（3F 以上是實心塔樓）。
 - 匯出格式 `{format:'nknu-zhili-edits', ops:[{op:'add'|'update',edit}, {op:'delete',id}]}`；套用：
 ```sh
 python scripts/apply-zhili-edits.py 調整檔.json --dry-run

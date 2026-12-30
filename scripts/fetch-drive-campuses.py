@@ -24,6 +24,9 @@ CAMPUSES = {
 TILE = 0.004
 
 
+# name plate beside the entrance (NLSC 2024 orthophoto), where it is not the point closest to the road
+GATES = {'stu': [-2971.57, 1872.89]}
+
 def get(url):
     for attempt in range(7):
         try:
@@ -132,7 +135,7 @@ def main(cache=None):
                 continue
             blds.append({'id': x['id'], 'name': t.get('name', ''), 'levels': levels(t, a), 'levelsOsm': 'building:levels' in t, 'poly': poly})
         blds.sort(key=lambda b: b['id'])
-        out.append({'id': cid, 'name': osm_name, 'label': label, 'osm': campus['id'] if campus else None, 'outline': outline, 'buildings': blds})
+        out.append({'id': cid, 'name': osm_name, 'label': label, **({'gateAt': GATES[cid]} if cid in GATES else {}), 'osm': campus['id'] if campus else None, 'outline': outline, 'buildings': blds})
         print(cid, osm_name, len(outline), 'outline pts,', len(blds), 'buildings', file=sys.stderr)
     doc = {'version': 1, 'frame': {'origin': FRAME_ORIGIN, 'note': 'x east, z south, metres (common drive frame)'},
            'source': f'api.openstreetmap.org /api/0.6/map ({date.today().isoformat()}), (c) OpenStreetMap contributors, ODbL 1.0',

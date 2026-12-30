@@ -214,7 +214,7 @@ def complex_():
     for u in (4.1, 8.2, 12.3, 16.3):
         for v in (1.0, 20.4): o.column(u, v, .3, .6, BOT, "#d8d2c4", False)
     for i in range(12): o.part(box(-1.2, 8.3 + i * .42, .0, 8.42 + i * .42), BOT, TOP + .2, "#e3dfd4")          # upright fins in the west recess
-    out["179221837"] = o.spec("特教大樓", 4, up, "綜合館西側；平面、窗位依校方平面圖，位置依正射影像，高度依舊圖書館照片（總務處電子報 34 期）反算，約 ±0.5m；西側＝特教大樓依平面圖，待使用者確認", "#cbc3b4")
+    out["179221837"] = o.spec("特教大樓", 4, up, "綜合館西側；平面、窗位依校方平面圖，位置依正射影像，高度依舊圖書館照片（總務處電子報 34 期）反算，約 ±0.5m；西側＝特教大樓（使用者 2026-12-30 確認）", "#cbc3b4")
     e = Outer("179221837", -84.6, 11.4)
     low = box(20.3, 1.3, 38, 20.1); up = e.floor("3F").intersection(box(20.3, -1, 40, 22)); BOT, TOP = 5.17, 15.05
     e.terrace(box(20.35, .4, 39.4, 21.1), .6, 3); e.tier(low, .6, BOT, "#c8bfae"); e.roofed(up, BOT, TOP, "#cbc3b4")
@@ -223,7 +223,7 @@ def complex_():
         for a, b in e.project(key, up, s, h, only=lambda u, v: u > 20.3): hood(e, a, b, s, h)
     for u in (23.5, 28.3, 33.1, 37.8):
         for v in (.9, 20.6): e.column(u, v, .28, .6, BOT, "#d8d2c4", False)
-    out["179221841"] = e.spec("愛閱館", 4, up, "綜合館東側（舊圖書館、電算中心）；平面、窗位依校方平面圖，位置依正射影像，高度依舊圖書館照片（總務處電子報 34 期）反算，約 ±0.5m；東側＝愛閱館依平面圖，待使用者確認", "#cbc3b4")
+    out["179221841"] = e.spec("愛閱館", 4, up, "綜合館東側（舊圖書館、電算中心）；平面、窗位依校方平面圖，位置依正射影像，高度依舊圖書館照片（總務處電子報 34 期）反算，約 ±0.5m；東側＝愛閱館（使用者 2026-12-30 確認）", "#cbc3b4")
     return out
 
 
@@ -264,7 +264,11 @@ def activity():
     small_arc = f6.intersection(box(-1, -1, 22, 26.1))
     six = unary_union([small_arc, wing, bay, f6.intersection(box(7, -1, 52.2, 14.6)), f6.intersection(box(6, 62, 38, 78))]); banded(six, 4, 5)
     lean = box(39.5, 14.6, 49, 27); o.tier(lean, z(6), z(6) + 3.2, "#d9d5cc"); o.part(box(39, 14.4, 51.5, 27.4), z(6) + 3.2, z(6) + 3.45, "#7f8a83")
-    slab = f8.intersection(box(7, -1, 44.4, 78)); banded(slab, 1, 3); banded(box(7.2, 26, 21.8, 62), 4, 4)
+    # North wing: 7F with the parapet round the 8F roof terrace (band 1). The long slab (7F + 8F) spans the open 6F and stands one band higher:
+    # its roof measures 30.9 m on 120 期圖7 (camera solved from the pier and the east block), so 8F = 27.4-31.2 m and the drum is 8F + 9F.
+    slab = f8.intersection(box(7, -1, 44.4, 78)); long = slab.intersection(box(7, 14.2, 22, 78)); banded(slab.difference(long), 1, 3)
+    o.tier(long, z(5), z(2), DEEP); o.tier(long, z(2), z(1), LIGHT); o.tier(long, z(1), z(1) + B, DEEP)
+    o.tier(box(9.6, 62.2, 17.4, 69), z(1) + B, z(1) + 2 * B + .3, DEEP)                    # 9F: the room on the roof at the south end
     tower = Point(14.5, 13.9).buffer(7.35, quad_segs=8); o.tier(tower, z(1), z(1) + 6.5, "#aab0b5")
     lift = box(15, 14.5, 24.2, 26); [o.tier(lift, z(1) + i * B, z(1) + (i + 1) * B, LIGHT if i % 2 == 0 else DEEP) for i in range(4)]
     stair = box(40.3, 9.8, 50.9, 14.5); banded(stair, 1, 3); o.tier(stair, z(1), z(1) + B, LIGHT); o.tier(box(40.3, 11.5, 45, 14.5), z(1) + B, z(1) + 2 * B, DEEP)
@@ -275,8 +279,9 @@ def activity():
     o.ribbon(bay, z(4) - B, z(4), lambda u, v, nu, nv: u > 44.2 and v < 9.7, .05)
     for k in (12, 10, 8): o.ribbon(f4 if k == 8 else south, z(k) - B, z(k), lambda u, v, nu, nv: u > 45.6 and 37.4 < v < 71 and nu > .2, .05)
     for k in (2, 4):
-        o.pane((16.6, 0), (44, 0), z(k) - B, z(k), slab); o.ribbon(slab, z(k) - B, z(k), lambda u, v, nu, nv: 26 < v < 69 and nu > .9 and u > 21, 1.) if k == 2 else None
-    o.ribbon(slab, z(2) - B, z(2), lambda u, v, nu, nv: nu < -.9 and v > 26, 27.5)
+        o.pane((16.6, 0), (44, 0), z(k) - B, z(k), slab)
+    o.pane((21.7, 26), (21.7, 60), z(2), z(1), long); o.pane((21.7, 65.5), (21.7, 68.5), z(2), z(1), long)   # 8F east windows (photo)
+    o.pane((7.2, 26), (7.2, 62), z(2), z(1), long)                                       # west side: not photographed
     o.ribbon(tower, z(1) + 1.9, z(1) + 3.5, lambda *a: True)
     for a, b in (((41.2, 23.), (41.2, 36.5)), ((10.1, 27.), (10.1, 36.5)), ((50, 38), (50, 61)), ((16.5, 10.4), (38.8, 10.4))): o.pane(a, b, 1., 4.2, ground)
     for u, v in ((44.5, 26), (44.5, 31), (44.5, 36), (50.8, 13), (50.8, 19.5), (50.8, 26), (53.5, 46), (53.5, 51), (53.5, 56)): o.column(u, v, .42, .9, Z0, LIGHT)
@@ -284,7 +289,7 @@ def activity():
     for v in (7, 13, 19): o.column(2.6, v, .42, .9, Z0, LIGHT)
     for i, c in enumerate("活動中心"): o.sign(c, 11.2, 0, 0, -1, round(z(4 + 2 * i) - B / 2, 3), 1.75)
     foot = unary_union([north, south, f4, wing, hall5])
-    return o.spec("活動中心", 9, foot, "各層外框依校方 1F–9F 平面圖，位置依 NLSC 2024 正射影像；橫帶、窗帶、圓塔、波浪凸窗、立體字與高度（每條橫帶 1.9m、層高 3.8m，約 ±0.3m）依總務處電子報 95、120 期照片；照片上圓塔以下是七層，與平面圖編到 8F 不同，待確認", LIGHT)
+    return o.spec("活動中心", 9, foot, "各層外框依校方 1F–9F 平面圖，位置依 NLSC 2024 正射影像；橫帶、窗帶、圓塔、波浪凸窗、立體字與高度（每條橫帶 1.9m、層高 3.8m，約 ±0.3m）依總務處電子報 95、120 期照片；共九層（使用者 2026-12-30 確認電梯到 9F）：北側最上面一條橫帶是 8F 露台的女兒牆，圓塔＝8F＋9F，長條樓 7F–8F 屋頂 31.2m", LIGHT)
 
 
 def gym():
@@ -336,7 +341,7 @@ def research():
                    (54.3, -181), (56, -181), (58, -183), (65, -183), (69, -178.7), (73.9, -178.7), (73.9, -172.5), (69, -167.8), (62.6, -167.8), (57.5, -173), (56.3, -174.6), (48.2, -174.6), (43.2, -179.2)])
     p.roofed(old, 0, 14.4, "#c3bfb6", [3.6, 7.2, 10.8]); p.stand(old)
     for i in range(4): p.ribbon(old, 3.6 * i + .9, 3.6 * i + 2.5, lambda *a: True, .5)
-    prev = p.spec("研究大樓旁舊棟", 4, old, "OSM 舊「研究大樓」輪廓的西半，正射影像上仍在；現在的名稱與樓層待使用者確認，層高、窗為估計", "#c3bfb6")
+    prev = p.spec("研究生宿舍", 4, old, "OSM 舊「研究大樓」輪廓的西半，正射影像上仍在；名稱依使用者 2026-12-30：研究生宿舍，即舊研究大樓；樓層、層高、窗為估計", "#c3bfb6")
     return {"179222424": new, "research-old": prev}
 
 

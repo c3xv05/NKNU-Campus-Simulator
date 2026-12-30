@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';import fs from 'node:fs';
 import {createTerrain} from '../terrain.js';
-import {createPlanSurface,GAUSS_OSM,ZHILI_OSM,ZHILI_CLEARANCE} from '../buildings/zhili/interior.js';
+import {createPlanSurface,planGroundCuts,GAUSS_OSM,ZHILI_OSM,ZHILI_CLEARANCE} from '../buildings/zhili/interior.js';
 import {ringDistance} from '../planar.js';
 // Gauss (物理系館) B1–7F read from its own sheets (2026-12-23, B1 2026-12-24): every room, door, stair and lift walkable, plaza floors joined without gaps.
 const read=p=>JSON.parse(fs.readFileSync(new URL('../'+p,import.meta.url))),d=read('buildings/gauss/interior.json'),b=read('buildings/gauss/building.json'),c=read('data/campus.json'),elev=read('data/elevation.json');
@@ -121,4 +121,8 @@ walk([[-30.3,59],[-30.3,68],[-29.3,69.9]],base+3.6+ZHILI_CLEARANCE,'2F 露台');
  for(const g of d.foundations.filter(q=>q.level===0))for(const [x,z] of g.ring)assert(ringDistance(x,z,f.outline)>-1e-9&&ringDistance(x,z,d.floors[1].outline)<.06,'1F base follows the rooms without a basement');}
 // No brick of a storey below shows in either plaza floor (user 2026-12-24): the shared runtime stops it 12 cm lower wherever paving covers it.
 {const src=fs.readFileSync(new URL('../buildings/zhili/interior.js',import.meta.url),'utf8');assert(src.includes('u?deck[0]-.12:y1'),'walls under the plaza floors end inside the slab');}
+// No hillside inside 1F (2026-12-30): B1 lies under a part of it only, and a sheet of grass hung in 104.
+{const f=d.floors.find(q=>q.label==='1F'),T=d.transform,cuts=planGroundCuts(d),left=[],xs=f.outline.map(p=>p[0]),ys=f.outline.map(p=>p[1]);
+ for(let x=Math.min(...xs);x<Math.max(...xs);x+=.5)for(let y=Math.min(...ys);y<Math.max(...ys);y+=.5)if(ringDistance(x,y,f.outline)===0){const w=[T.a*x-T.b*y+T.tx,T.b*x+T.a*y+T.tz];if(!cuts.some(q=>ringDistance(...w,q)<.01))left.push([x,y]);}
+ assert.deepEqual(left,[],'terrain left inside 1F');}
 console.log('PASS: Gauss B1–7F vector-PDF interior, every space, door, stair and lift walkable, 101 stepped, plaza floors joined');

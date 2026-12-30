@@ -3,6 +3,7 @@ import * as THREE from './vendor/three/build/three.module.js';
 import {mountStats} from './dev-stats.js';
 import {registerOffline} from './offline.js';
 registerOffline();   // offline backup: pages opened once keep working without network (sw.js)
+import {mountContextGuard} from './webgl-guard.js';
 import {mountAdaptiveQuality,pixelRatioRange} from './adaptive-quality.js';
 import {createAvatar} from './avatar.js';
 import {createScooter} from './scooter.js';
@@ -29,6 +30,7 @@ import {buildVehicleMesh,SCHOOL_BUS} from './vehicles/garage-cars.js';
 import {createCockpit} from './drive-cockpit.js';
 import {createZxCabin,tickZx,toggleZxRoof} from './vehicles/zx/zx-cabin.js';
 import {mountDriveSettings,mountSteeringWheel} from './drive-controls.js';
+import {mountDesktopCollapse,mountShortcutsModal,mountCinematicStart} from './ui-polish.js';
 import {CAMPUS_ARRIVAL,ROUTES,HEPING_SHUTTLE_STOP,SHUTTLE_READER_RADIUS,routeAllows,gateSide,withinGate,departCampus,readFresh,saveTimePref,readTimePref,saveAudioPref,readAudioPref,formatTripSummary} from './campus-link.js';
 import {mountShuttleUI} from './shuttle-ui.js';
 import {addHepingBuilding} from './heping-facades.js';
@@ -38,6 +40,7 @@ const $=id=>document.getElementById(id);
 const INTERIOR_OSMS=[179221556,179221553,179221555];
 const MAJOR_IDS=new Set(['179221556','179221553','179221555','179221946','179221838','art-building','179163373','340553026']);
 mountCampusSwitcher('heping',[$('top'),$('panel')]);
+mountCinematicStart({mode:'heping'});
 let loadPctNow=5;
 function setLoadProgress(pct,label){
  loadPctNow=Math.max(loadPctNow,Math.min(100,Math.round(pct)));
@@ -73,7 +76,7 @@ async function start(){
  await loadingStage('準備地面與道路…',52);
  const scene=new THREE.Scene();scene.background=new THREE.Color('#a4d8ec');scene.fog=new THREE.Fog('#a4d8ec',380,1000);
  const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,1300);
- const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;$('scene').append(renderer.domElement);const perfStats=mountStats(renderer);const quality=mountAdaptiveQuality(renderer,pixelRatioRange(1.5));
+ const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;$('scene').append(renderer.domElement);const perfStats=mountStats(renderer);const quality=mountAdaptiveQuality(renderer,pixelRatioRange(1.5));const contextGuard=mountContextGuard(renderer);
  const hemi=new THREE.HemisphereLight(0xffffff,0x6c8560,2.5);scene.add(hemi);
  const sun=new THREE.DirectionalLight(0xfff3d9,2.3);sun.position.set(-180,300,100);scene.add(sun);
  const material=color=>new THREE.MeshStandardMaterial({color,roughness:.9}),obstacles=[];
@@ -194,10 +197,12 @@ async function start(){
  let runToggle=false;
  const actionPad=mountActionPad($('touchright'),{jump:()=>jump(),run:()=>{if(!active||aerial)return;runToggle=!runToggle;actionPad.setRun(runToggle);},act:()=>interact(),ride:()=>{if(active)toggleRide();},roof:()=>toggleRoof()});actionPad.setMode('walk');
  mountMobileHud({tools:$('tools'),touchRight:$('touchright'),mobileControls:[],sheetItems:[$('top').querySelector('.campus-switcher')],travelMenu:$('travelMenu')});
+ mountDesktopCollapse({tools:$('tools'),pageClass:'heping-page'});
+ mountShortcutsModal({mode:'heping',trigger:$('shortcutsOpen')});
  window.addEventListener('campus-developer-dialog',()=>stop());
 
  let carCockpit=null;
- const driveSettings=mountDriveSettings($('tools'),{quality});
+ const driveSettings=mountDriveSettings($('envMenu'),{quality,inline:true});
  const steeringWheel=mountSteeringWheel({showPedals:true});
  const useCampusWheel=()=>driveSettings.getSettings().campus==='wheel';
  function disposeCarCockpit(){if(!carCockpit)return;scene.remove(carCockpit.group);carCockpit.dispose();carCockpit=null;}
@@ -476,10 +481,10 @@ async function start(){
  let joystickPointer=null;const joystick=$('joystick');
  function updateStick(event){const r=joystick.getBoundingClientRect(),dx=(event.clientX-r.left-r.width/2)/(r.width*.35),dy=(event.clientY-r.top-r.height/2)/(r.height*.35),length=Math.max(1,Math.hypot(dx,dy));stick.x=dx/length;stick.y=-dy/length;$('knob').style.transform=`translate(${stick.x*r.width*.28}px,${-stick.y*r.height*.28}px)`;}
  joystick.onpointerdown=event=>{if(!active||mapDialog.open)return;joystickPointer=event.pointerId;joystick.setPointerCapture(event.pointerId);updateStick(event);};joystick.onpointermove=event=>{if(event.pointerId===joystickPointer)updateStick(event);};for(const name of ['pointerup','pointercancel','lostpointercapture'])joystick.addEventListener(name,()=>{joystickPointer=null;stick.x=stick.y=0;$('knob').style.transform='';});
- addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+ const fitView=()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);};addEventListener('resize',fitView);fitView();   // also when turned or resized while loading
 
  const ray=new THREE.Raycaster(),target=new THREE.Vector3(),cameraTarget=new THREE.Vector3();
- function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-previous)/1000,.05);previous=now;
+ function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-previous)/1000,.05);previous=now;if(contextGuard.lost())return;
   let walkSpeed=0;
   if(active&&!mapDialog.open&&!roomDialog.open&&!window.campusDeveloper?.isOpen()&&!document.hidden){
    let forward=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0)+stick.y,side=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0)+stick.x;
@@ -602,7 +607,7 @@ async function start(){
   $('speed').textContent=aerial?`飛行 ${Math.round(aerialHeight)} m`:driving||riding?`${Math.abs(speed*3.6).toFixed(0)} km/h`:firstPerson()?'第一人稱':'步行';
   // Aerial depth precision (see index.html): move the near plane out only once the camera is clear of the tallest roofs (~40 m on the shared flat baseline).
   {const wantNear=THREE.MathUtils.clamp((camera.position.y-45)*.1,.1,8);if(Math.abs(camera.near-wantNear)>.02){camera.near=wantNear;camera.updateProjectionMatrix();}}
-  coordinates.update(now);drawMaps();if(inCarCockpit&&carCockpit?.own)carCockpit.renderMirrors(renderer,scene,{enabled:renderer.getPixelRatio()>.76});renderer.render(scene,camera);perfStats();quality.tick(now);
+  coordinates.update(now);drawMaps();if(inCarCockpit&&carCockpit?.own)carCockpit.renderMirrors(renderer,scene,{enabled:renderer.getPixelRatio()>.76});quality.tick(now);/* before render: a new resolution clears the canvas */renderer.render(scene,camera);perfStats();
   campusLife.update(now,dayNight.hour(),player.position);storyEvents.update(now);
  }
  // 2026-12-17 校園事件卡（和平）：從燕巢抵達時可出現 YC_12；空中觀察與對話框開啟時暫停。

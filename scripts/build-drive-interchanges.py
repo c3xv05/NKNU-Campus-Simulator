@@ -40,6 +40,7 @@ SEPARATION = 5.4        # m road surface to road surface where strips cross (dec
 MAX_GRADE = 0.065
 CONNECT_MAX = 900.0     # m: longest surface-street connector from a ramp end to a route (user 2026-12-20)
 CONNECT_OFFSET = 1.9    # m: a one-way connector keeps to its own (right) half of the street
+CONNECT_NEAR = 6.0      # m beyond a route's half width (lanes only): drive-network.js joins a ramp end within 4.5 m of the paved edge
 W_ANCHOR, W_BRIDGE, W_GROUND, W_CURVE, W_GRADE = 400.0, 1.0, 0.08, 100000.0, 0.5
 W_MERGE = 20.0   # overlapping pavement where strips merge: one level (user 2026-12-21)
 MERGE_REACH = 300.0   # m back from the merge node
@@ -210,6 +211,8 @@ def connect_and_prune(src, xy, routes, chains, vid, anchored, y):
         hw = w['tags'].get('highway')
         if hw in ('motorway', 'motorway_link') or hw in NOT_ROADS or hw is None:
             continue
+        if w['tags'].get('name') == '迴轉道':
+            continue   # a median U-turn lane: a connector follows the street itself, never turns round onto it
         nodes = [str(n) for n in w['nodes']]
         ow = w['tags'].get('oneway')
         if ow == '-1':
@@ -237,8 +240,11 @@ def connect_and_prune(src, xy, routes, chains, vid, anchored, y):
         return best
 
     def near_route(nd):
+        # (drive-network.js joins a ramp end to a route within 4.5 m of its paved edge at the same height; one
+        # farther out is left in the open: 鼎金 大中一路 eastbound onto 國10, 9 m beyond the modelled
+        # carriageway, user 2026-12-26, gets a connector along its street like any other)
         x, z = xy[nd]
-        return any(dist < routes[rid]['half'][i] + 15 for rid, i, dist, u in nearest_route(routes, x, z, kinds=['urban']))
+        return any(dist < routes[rid]['half'][i] + CONNECT_NEAR for rid, i, dist, u in nearest_route(routes, x, z))
 
     def search(nd, graph):
         best, prev, pq = {nd: 0.0}, {}, [(0.0, nd)]
@@ -426,7 +432,10 @@ def build():
         for a, b in zip(P[:-1], P[1:]):
             dn.append(dn[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
         scale = L / (dn[-1] or 1)
-        def tags_at(t):
+        # (bound now: a closure over the loop's P / dn / node_way read the LAST chain's tags for every
+        # chain, so no bridge or layer was ever seen and the 鼎金 國10 viaducts lay on the ground,
+        # user 2026-12-27)
+        def tags_at(t, P=P, dn=dn, scale=scale, node_way=node_way):
             t /= scale
             k = max(0, min(len(P) - 2, next((k for k in range(len(dn) - 1) if dn[k + 1] >= t), len(dn) - 2)))
             return node_way[k + 1]
@@ -497,6 +506,7 @@ def build():
         if not c['inSpan'](s_) and abs(u_ - uo) < 5.0:
             target[k] = route_y(r, i_, V[k]['x'], V[k]['z']); wt[k] = W_ANCHOR; anchored[k] = c['bypass']['route']
     # anchors: along a freeway route or its own ramp
+    pre = {}
     for k in range(nV):
         if k in bypass_v:
             continue
@@ -505,8 +515,22 @@ def build():
             par = abs(tangent[k][0] * r['tx'][i] + tangent[k][1] * r['tz'][i])
             raised = r['y'][i] - r['gy'][i] > 3.0
             if dist < r['half'][i] + 0.5 and par > 0.94 and (raised == bool(bridge[k]) or not is_link[k]):
+                pre[k] = (target[k], wt[k])
                 target[k] = route_y(r, i, V[k]['x'], V[k]['z']); wt[k] = W_ANCHOR; anchored[k] = rid
                 break
+    # anchors along one strip that disagree by more than MAX_GRADE are not one road: where the twin
+    # routes overlap, one's opposite lanes may stand ~1 m off the other driven there (whose own ramp
+    # is no anchor, STRIP_RAMPS), and a ramp anchored to both by turns dived to the ground (鼎金
+    # 93838305, user 2026-12-27); the first run holds, the later ones are released
+    for c in chains:
+        last = None
+        for t_, k in c['solve']:
+            if k not in pre:
+                continue
+            if last and abs(target[k] - last[1]) > MAX_GRADE * (t_ - last[0]) + 0.1 and anchored[k] != last[2]:
+                target[k], wt[k] = pre.pop(k); del anchored[k]
+                continue
+            last = (t_, target[k], anchored[k])
     # mainline beside a freeway route (merge / diverge areas): the route's viaduct clearance
     for k in range(nV):
         if is_link[k] or k in anchored or k in bypass_v:
@@ -790,7 +814,9 @@ def build():
         # never below the ground grid away from the routes; eased in over FLOOR_EASE m from a
         # sample that follows a route (whose smoothed road ground may lie below the grid)
         at = [t for t, k in sv if k in anchored or k in beside_route]
-        far = np.array([min([abs(tt - a) for a in at] + [1e9]) for tt in T])
+        # (a sample between two such solve points, SOLVE_STEP apart, still follows the route: measured
+        # from the run, not the nearest point, or every other sample is lifted a few cm, user 2026-12-25)
+        far = np.array([max(0.0, min([abs(tt - a) for a in at] + [1e9]) - SOLVE_STEP) for tt in T])
         f = np.clip(far / FLOOR_EASE, 0, 1)
         Y = Y + f * np.maximum(0, np.array(G) + AT_GRADE - 0.1 - Y)
         if len(T) > 1:

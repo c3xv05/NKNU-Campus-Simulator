@@ -1,2 +1,8 @@
 __pycache__/
 buildings/zhili/review/
+
+# 平面圖原檔只留在使用者的私人雲端硬碟，不可提交（docs/floor-plan-sources.md）
+*.pdf
+*.rar
+buildings/foresight/source/plan-page2-180dpi.png
+buildings/library/review/

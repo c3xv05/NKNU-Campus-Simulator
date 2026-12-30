@@ -1,5 +1,7 @@
 # 燕窩
 
+> 平面圖原檔不放在儲存庫（2026-12-30），下文提到的 `source/` 圖檔要從使用者的私人雲端硬碟取回，見 [平面圖來源](../../docs/floor-plan-sources.md)。重繪示意圖在 `plans/`。
+
 修改 `building.json` 的 geometry／appearance 後，執行 `python scripts/build-building-catalog.py`。
 
 第三學生宿舍施工單位公開專案及校方宿舍資料核對位置用途；窗組、色彩與外廊採保守近似，未當成測量結果。

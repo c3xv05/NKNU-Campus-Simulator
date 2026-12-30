@@ -151,7 +151,7 @@ def adminoffice(R, o):
     R.along('printer', o.get('ps', 'y0'), *R.span(o.get('ps', 'y0')), n=1); R.along('plant', 'y1', *R.span('y1'), n=1); R.along('whiteboard', 'y1', *R.span('y1'), z=1.0, n=1, w=1.8)
 def pantry(R, o): R.wall('backbar', o['s'], sum(R.span(o['s'])) / 2 + o.get('t', 0), o.get('w', 1.6), .5) or R.along('backbar', o['s'], *R.span(o['s']), w=1.1, d=.5, n=1); R.along('fridge', o['s2'], *R.span(o['s2']), w=.65, d=.65, h=1.7, n=1); R.along('bins', o['s2'], *R.span(o['s2']), n=1, w=.64)
 def gallery(R, o):
-    for s in o.get('walls', []): R.along('showcase', s, *[v + q for v, q in zip(R.span(s), (.4, -.4))], step=o.get('step', 1.9))
+    for s in o.get('walls', []): s, *ab = [s] if isinstance(s, str) else s; R.along('showcase', s, *(ab or [v + q for v, q in zip(R.span(s), (.4, -.4))]), step=o.get('step', 1.9))
     for x, y, f in o.get('isle', []): R.put('showcase', x, y, f, 1.4, .7, 1.3)
     for s in o.get('bul', []): R.along('bulletin', s, *[v + q for v, q in zip(R.span(s), (.6, -.6))], z=1.0, step=2.6, w=2.0)
     for x, y, f in o.get('seats', []): R.put('bench', x, y, f)
@@ -179,7 +179,7 @@ ROOMS = {
   ('105', (30.6, 80.5), adminoffice, {'a': 30, 'cols': (64.6, 67.0), 'store': ['x0'], 'dy': -1.1}), ('107', (32, 77.5), storage, {'a': 30, 'rect': (64.0, 49.5, 70.0, 52.95)}),
   ('102', (22.6, 91.3), workshop, {'a': 30, 'rect': (55.9, 56.5, 74.6, 85.6), 'walls': [('toolboard', 'y0', 3), ('cabinet', 'y0', 5), ('drillpress', 'x0', 3), ('bandsaw', 'x0', 4), ('rack', 'x1', 5)],
     'grid': [('tablesaw', 59.2, 60.4, 1, 3, 1, 3.2, 'x1', None), ('lathe', 58.8, 70.6, 1, 4, 1, 2.8, 'x1', None), ('workbench', 63.6, 60.0, 3, 9, 3.0, 2.45, 'y1', 'roundstool')]}),
-  ('127', (70.7, 84.7), power, {'rect': (65.6, 77.5, 76, 85.9)}), ('128', (70, 88), storage, {}), ('129', (74, 88), storage, {'rect': (72.7, 86.3, 76, 90.2)}),
+  ('127', (70.7, 84.7), power, {'rect': (65.6, 77.5, 76, 85.9)}), ('128', (70, 88), storage, {}), ('129', (74, 88), storage, {'rect': (70.45, 86.3, 75.5, 90.3)}),
   ('130', (66.7, 97.4), workshop, {'rect': (57.4, 90, 76, 107.3), 'walls': [('kiln', 'y0', 4, 62.6, 68.8), ('rack', 'x1', 5)], 'grid': [('sinkrow', 57.85, 92.2, 1, 2, 1, 2.45, 'x1', None), ('sinkrow', 75.6, 103.2, 1, 2, 1, 2.45, 'x0', None), ('wheel', 60.6, 93.0, 2, 6, 1.6, 1.7, 'x1', 'roundstool'), ('workbench', 65.4, 93.4, 3, 6, 3.0, 2.2, 'y1', 'roundstool')]}),
   ('', (62, 88), workshop, {'rect': (57.4, 86.5, 62, 90), 'walls': [('rack', 'x0', 2)]}),
   ('120', (44, 78), gallery, {'a': 30, 'rect': (74, 38, 92, 50), 'seats': [(77.0, 47.9, 'y0'), (79.2, 47.9, 'y0')], 'plants': []}), ('111', (61.8, 83), pantry, {'s': 'x1', 's2': 'y1', 'w': 1.2, 'rect': (59, 81, 62.9, 84.2)}),
@@ -202,7 +202,7 @@ ROOMS = {
   ('', (16.1, 95.3), workshop, {'a': 30, 'walls': [('toolboard', 'y0', 2), ('cabinet', 'y0', 6), ('rack', 'y1', 2)], 'grid': [('workbench', 58.6, 71.0, 3, 4, 3.1, 2.2, 'y1', 'roundstool')]}),
   ('303', (8.5, 100), storage, {'a': 30, 'rect': (55, 79.6, 59.6, 86)}), ('', (14, 102.5), storage, {'a': 30, 'rect': (60, 79.5, 71.0, 83), 'p': 'rack'}), ('304', (20.5, 109), storage, {'a': 30, 'rect': (71.6, 80, 74.6, 86)}),
   ('', (27.3, 97.4), seminar, {'a': 30, 'w': 3.4}), ('', (25.1, 104.8), seminar, {'a': 30, 'rect': (71.6, 72.5, 76, 79.7), 'w': 3.4}),
-  ('324', (70.4, 78), gallery, {'rect': (65.6, 72, 76, 87.4), 'walls': ['y0', 'x0'], 'step': 1.45, 'isle': [(68.8, 76.8, 'y1'), (72.0, 76.8, 'y1'), (68.8, 80.6, 'y1'), (72.0, 80.6, 'y1')]}),
+  ('324', (70.4, 78), gallery, {'rect': (65.6, 72, 76, 87.4), 'walls': ['y0', ('x0', 72.4, 84.0)], 'step': 1.45, 'isle': [(68.8, 76.8, 'y1'), (72.0, 76.8, 'y1'), (68.8, 80.6, 'y1'), (72.0, 80.6, 'y1')]}),
   ('325', (66, 88.9), storage, {}), ('326', (72.4, 88.9), storage, {}), ('', (71.3, 99), benches, {'front': 'y0', 'seat': 'roundstool', 'w': 1.8, 'step': 1.9}), ('', (61.9, 91.5), gallery, {'walls': ['y0'], 'step': 1.5}), ('', (61.9, 100.6), benches, {'front': 'y0', 'w': 1.8, 'group': 2, 'side': .7, 'step': 1.9}),
  ],
  '4F': [
@@ -225,12 +225,12 @@ ROOMS = {
   ('526', (68.6, 76.4), benches, {'front': 'y0', 'p': 'drafting', 'per': 1, 'group': 2, 'sep': .35, 'aisle': .9, 'side': .8, 'end': 2.8, 'step': 1.75, 'start': 2.5, 'store': []}),
   ('527', (73.5, 77.8), none, {}), ('525', (73.3, 87.1), seminar, {'w': 4.2}), ('518', (62.5, 85.3), storage, {}),
   ('522', (61.7, 97.5), benches, {'rect': (57.4, 90.4, 66.2, 103.8), 'front': 'y0', 'p': 'drafting', 'per': 1, 'group': 3, 'sep': .4, 'aisle': .9, 'side': .6, 'step': 1.75, 'start': 2.9, 'store': []}),
-  ('523', (67.8, 95.7), storage, {}), ('523', (67.8, 101), storage, {'rect': (66.4, 98.3, 69.3, 103.8)}), ('524', (73, 97), benches, {'rect': (69.5, 90.4, 75.4, 103.8), 'front': 'y0', 'p': 'desk', 'seat': 'task', 'per': 1, 'w': 1.25, 'group': 2, 'aisle': .9, 'side': .6, 'step': 1.6, 'start': 2.9, 'store': []}),
+  ('523', (67.8, 95.7), storage, {}), ('523', (67.8, 101), storage, {'rect': (66.4, 98.3, 69.3, 103.8)}), ('524', (73, 97), benches, {'rect': (69.5, 90.4, 75.4, 103.8), 'front': 'y0', 'p': 'desk', 'seat': 'task', 'per': 1, 'w': 1.2, 'group': 2, 'aisle': .75, 'side': 1.0, 'step': 1.6, 'start': 2.9, 'store': []}),
   ('513', (24, 82), benches, {'a': 30, 'rect': (55.9, 50, 69.8, 61.9), 'front': 'x0', 'p': 'desk', 'seat': 'task', 'per': 1, 'w': 1.3, 'group': 2, 'aisle': 1.2, 'step': 1.9, 'start': 2.2, 'plain': 1, 'store': ['x1'], 'sp': 'bookcase', 'sn': 4}),
   ('505', (17.5, 85.5), office, {'a': 30, 'win': 'x0'}), ('507', (21.6, 86.4), office, {'a': 30, 'win': 'y0'}), ('512', (26, 88.9), seminar, {'a': 30, 'w': 2.6}),
   ('504', (17, 96), benches, {'a': 30, 'rect': (56, 68, 71.5, 80), 'front': 'y0', 'w': 1.8, 'group': 2, 'aisle': 1.3, 'step': 2.0, 'start': 2.8, 'store': []}),
   ('', (33, 92), gallery, {'a': 30, 'rect': (70.4, 51, 74.6, 68), 'walls': ['x0'], 'step': 2.4}),
-  *[('502', q, storage, {'a': 30, 'rect': r, 'p': 'medicine'}) for q, r in (((7.5, 101.5), (55.8, 83.2, 60, 86.1)), ((11.5, 104), (60.1, 83.2, 64, 86.1)), ((16.5, 107), (67.2, 83.2, 70.4, 86.1)), ((20, 109.5), (71, 83.2, 74.5, 86.1)))],
+  *[('502', q, storage, {'a': 30, 'rect': r, 'p': 'medicine', 'keep': [(x + k * 9.5, z + k * 5.5) for k in (0, 1) for x, z in ((10.1, 100.5), (11.2, 101.3), (9.4, 103.3))]}) for q, r in (((7.5, 101.5), (55.8, 83.2, 60, 86.1)), ((11.5, 104), (60.1, 83.2, 64, 86.1)), ((16.5, 107), (67.2, 83.2, 70.4, 86.1)), ((20, 109.5), (71, 83.2, 74.5, 86.1)))],
   ('510', (26.8, 60.3), storage, {}), ('511', (30.5, 60.0), pantry, {'s': 'y0', 's2': 'x0', 'w': 1.2}), ('511', (61.6, 83), pantry, {'s': 'x1', 's2': 'y1', 'w': 1.2, 'rect': (59, 81, 62.9, 84.2)}),
  ],
 }
@@ -250,7 +250,7 @@ def furnish(fl, ctx):
             q = affinity.rotate(box(*o['rect']), o.get('a', 0), origin=(0, 0)); c = max((g for p in comps for g in getattr(p.intersection(q), 'geoms', [p.intersection(q)])), key=lambda g: g.area)
             if c.area < 1: miss.append((n, 'rect')); continue
         if c.area > 400: miss.append((n, round(c.area)))
-        near = c.buffer(1); R = Room(c.buffer(0), (ctx['doors'] if kind is pantry else ctx['keep']).intersection(near), o.get('a', 0), ctx['win'].intersection(near)); kind(R, o)
+        near = c.buffer(1); R = Room(c.buffer(0), (ctx['doors'] if kind is pantry else ctx['keep']).intersection(near), o.get('a', 0), ctx['win'].intersection(near)); R.keep = unary_union([R.keep, *[Point(q).buffer(1.) for q in o.get('keep', [])]]); kind(R, o)      # keep: drawn doors without a leaf
         if fl == '5F' and n == '527': room527(R)
         items += R.items; q = c.representative_point(); labels += [(n, (q.x, q.y), 0.)] if n else []
         if len(R.items) < 2: miss.append((n, 'few', len(R.items)))

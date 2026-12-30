@@ -298,6 +298,21 @@ for(const [at,k] of [[12520,'KeyA'],[12560,'KeyA'],[12520,'KeyD']]){
 }
 const sbx=await rideStrip('scooter','surface-n10',155021908,1,10);
 assert(sbx.roads.length===1&&sbx.roads[0]==='surface-n10'&&sbx.warns>0,'scooter entered a freeway ramp '+JSON.stringify(sbx));
+// 大中一路 eastbound → 國10 at 鼎金 (user 2026-12-26): from 平面道路（國10下）along the connector up the
+// on-ramp onto 高雄支線, without dropping back onto 大中一路 where the freeway crosses its junction
+{
+  await drive(`sessionStorage.setItem('nknu-drive-handoff',JSON.stringify({route:'surface-n10',vehicle:'${model}',from:'yanchao',at:Date.now()}))`);
+  await page.goto(base+'drive.html?route=surface-n10');
+  await page.waitForFunction('window.driveDebug&&driveDebug.car.spec',null,{timeout:60000});
+  await drive(`(()=>{const d=driveDebug,r=d.net.roads.find(r=>!r.full&&r.strip.kind==='connector'&&r.strip.to==='261763594');d.jumpTo(17990);d.setAutopilot(false,true);
+    d.setRoad(r,r.s[2],0,1);d.car.v=9;window.__seq=[];window.__low=0;
+    window.__seqTimer=setInterval(()=>{const id=d.route.id;if(window.__seq.at(-1)!==id)window.__seq.push(id);if(/1323923798/.test(id)){const f=d.route.frame(d.car.s);window.__low=Math.min(window.__low,d.car.mesh.position.y-d.route.heightAt(d.car.s,d.car.u));}},16);})()`);
+  await page.keyboard.down('KeyW');
+  await page.waitForFunction("/^ix:(625705848|40667632)/.test(driveDebug.route.id)",null,{timeout:180000,polling:'raf'});
+  await page.keyboard.up('KeyW');
+  const dj=await drive('clearInterval(window.__seqTimer),{seq:window.__seq,low:window.__low}');
+  assert(dj.seq[0].startsWith('ix:cn-')&&dj.seq.some(id=>id.startsWith('ix:25303532'))&&dj.seq.some(id=>id.startsWith('ix:1323923798'))&&!dj.seq.includes('surface-n10')&&dj.low>-0.3,'大中一路 → 國10 at 鼎金 '+JSON.stringify(dj));
+}
 
 assert(!errors.length,errors.join('\n'));
 console.log('drive-route-browser: ok',model,Math.round(st.len),'m round trip; scooter surface round trip',Math.round(sc.len),'m');

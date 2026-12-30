@@ -27,8 +27,11 @@ import { createAmbientAudio } from './ambient-audio.js';
 import { createCockpit, driverEyeHeight } from './drive-cockpit.js';
 import { createZxCabin, tickZx, toggleZxRoof } from './vehicles/zx/zx-cabin.js';
 import { mountDriveSettings, mountSteeringWheel } from './drive-controls.js';
+import { mountShortcutsModal, mountCinematicStart } from './ui-polish.js';
 import { mountStats } from './dev-stats.js';
+import { mountContextGuard } from './webgl-guard.js';
 import { mountAdaptiveQuality, pixelRatioRange } from './adaptive-quality.js';
+mountCinematicStart({ mode: 'drive' });
 
 const MULTIPLIERS = [1, 2, 5, 10, 20];
 const KMH = 1 / 3.6;
@@ -174,6 +177,7 @@ function setupStart() {
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 const perfStats = mountStats(renderer);
 const quality = mountAdaptiveQuality(renderer, pixelRatioRange(1.5));
+const contextGuard = mountContextGuard(renderer);
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 $('scene').append(renderer.domElement);
@@ -749,8 +753,26 @@ const crossCars = Array.from({ length: 6 }, (_, k) => ({
   sigId: -1, side: k % 2 ? -1 : 1, d: -26 - (k % 3) * 10, v: 0, maxV: 9.5 + (k % 3) * 1.4,
 }));
 for (const cc of crossCars) cc.mesh.visible = false;
+// The two arms of a street crossing ours: legsGeo[0] and the one opposite it (null at a turn or a T: there
+// the way across would be our own road). Its line p: > 0 along the first arm, < 0 along the other; arms
+// out of line with each other are joined by an S (21.1 km: 24 m).
+// Where our road is shadowed the junction of the road that draws the place counts; no cars on undrawn arms.
+function crossPair(j) {
+  if (j.crossPair === undefined) {
+    const q = j.shadowed ? j.phaseOf : j, road = j.shadowed ? j.phaseRoad : route;
+    const legs = q && !q.skipStub && !q.shadowed && Math.hypot(road.x[q.i] - route.x[j.i], road.z[q.i] - route.z[j.i]) < 15 ? q.legsGeo.filter(l => !l.skip) : [];
+    const a = legs[0], b = legs.slice(1).sort((p, q) => a.dx * p.dx + a.dz * p.dz - a.dx * q.dx - a.dz * q.dz)[0];
+    j.crossPair = a && b && a.dx * b.dx + a.dz * b.dz < -0.8 ? { legs: [a, b], q, road } : null;
+  }
+  return j.crossPair;
+}
+function crossPoint(j, p) {
+  const { legs: [a, b], q, road } = crossPair(j), o = l => l.x0 !== undefined ? [l.x0, l.z0] : [road.x[q.i], road.z[q.i]];
+  const [ax, az] = o(a), [bx, bz] = o(b), t = Math.max(0, Math.min(1, (p + 24) / 48)), w = t * t * (3 - 2 * t);
+  return [(ax + a.dx * p) * w + (bx - b.dx * p) * (1 - w), (az + a.dz * p) * w + (bz - b.dz * p) * (1 - w)];
+}
 function updateCrossTraffic(simDt) {
-  const nearSigs = route.signals.filter(j => Math.abs(j.s - car.s) < 320 && j.legsGeo.length >= 2).slice(0, 3);
+  const nearSigs = route.signals.filter(j => Math.abs(j.s - car.s) < 320 && crossPair(j)).slice(0, 3);
   const wantKeys = new Set();
   const slotMap = new Map();
   for (const j of nearSigs) for (const side of [1, -1]) { const key = j.i * 2 + (side > 0 ? 1 : 0); wantKeys.add(key); slotMap.set(key, { j, side }); }
@@ -787,14 +809,13 @@ function updateCrossTraffic(simDt) {
     cc.d += cc.v * dt;
     if ((!greenForCross || playerInBox) && cc.d > stopD && cc.d < -13.0 && prevV < 1.5) { cc.d = stopD; cc.v = 0; }
     if (cc.d > 58) { cc.d = -58; cc.v = greenForCross ? cc.maxV * 0.7 : 4; }
-    const leg = j.legsGeo[0], jy = route.y[j.i];
-    const [cx, cz] = leg.x0 !== undefined ? [leg.x0, leg.z0] : [route.x[j.i], route.z[j.i]];
-    const lat = (j.divided ? 3.1 : 2.0) * side;   // beside the cross street's planted median
-    const px = cx + leg.dx * cc.d * side - leg.dz * lat;
-    const pz = cz + leg.dz * cc.d * side + leg.dx * lat;
-    const yaw = Math.atan2(-leg.dx * side, -leg.dz * side);
+    const p = cc.d * side, pair = crossPair(j), leg = pair.legs[p >= 0 ? 0 : 1], jy = route.y[j.i];
+    const [cx, cz] = crossPoint(j, p), [ex, ez] = crossPoint(j, p + side * 0.5), el = Math.hypot(ex - cx, ez - cz) || 1;
+    const hx = (ex - cx) / el, hz = (ez - cz) / el, lat = pair.q.divided && !leg.plain ? 3.1 : 2.0;   // beside the cross street's planted median
+    const px = cx - hz * lat, pz = cz + hx * lat;
+    const yaw = Math.atan2(-hx, -hz);
     cc.mesh.visible = true;
-    cc.mesh.position.set(px - world.ox, (leg.x0 !== undefined && Math.abs(cc.d) > 12 && route.legHeight ? route.legHeight(j, leg, cc.d * side) : jy) + 0.03, pz - world.oz);
+    cc.mesh.position.set(px - world.ox, (leg.x0 !== undefined && Math.abs(cc.d) > 12 && pair.road.legHeight ? pair.road.legHeight(pair.q, leg, Math.abs(cc.d)) : jy) + 0.03, pz - world.oz);
     cc.mesh.rotation.set(0, yaw, 0);
     if (cc.mesh.userData.brake) cc.mesh.userData.brake.material = (cc.v < prevV - 0.04 || (cc.v < 0.3 && !greenForCross)) ? tBrakeBright : tBrakeDim;
   }
@@ -927,6 +948,12 @@ function nearbyExitRamp(r, s, dir) {
 // Another road whose carriageway holds (x, z) at height y, entered in a direction it allows.
 // off: the car has left its own road; otherwise (a strip running on a route) only the road that
 // draws this stretch. Roads drawn by ours, or drawing ours here, are the same carriageway.
+function wrongWayAhead(R, i, reach = 80) {
+  const ow = R.data.samples.oneway;
+  if (!ow) return false;
+  for (let k = i; k >= 0 && R.s[i] - R.s[k] <= reach; k--) if (ow[k]) return true;
+  return false;
+}
 function findTransfer(x, z, y, off, fi, margin = off ? -0.8 : 1.5, side = 0) {
   const sg = Math.sign(car.v) || 1, fx = -Math.sin(car.heading) * sg, fz = -Math.cos(car.heading) * sg;
   const options = [];
@@ -960,15 +987,23 @@ function findTransfer(x, z, y, off, fi, margin = off ? -0.8 : 1.5, side = 0) {
     }
     const dir = c.f.tx * fx + c.f.tz * fz >= 0 ? 1 : -1;
     if (c.f.opp < 0.5 && dir < 0) continue;
+    // a hidden strip crossing a route's junction box is not handed to a route travelled backwards
+    // into a one-way stretch just ahead (鼎金: 國10 eastbound across 大中一路, user 2026-12-26)
+    if (!off && c.road.full && dir < 0 && wrongWayAhead(c.road, c.f.i)) continue;
+    // not back onto a strip that ends here (over the kerb at the start of the next one), nor by the kerb
+    // between the freeway and the ramp the car is being led onto west of 鼎金
+    if (off && !c.road.full && dir > 0 && c.s > c.road.length - 1) continue;
+    if (off && WEST_EXITS.some(e => ((route === e.main || e.leads.includes(route)) && c.road === e.ramp) || (route === e.ramp && car.s < route.length - 1))) continue;
     if (!usable(c.road)) { blocked = c; continue; }
     options.push({ ...c, dir });
   }
   // a route travelled its own way, then a strip, then a route travelled backwards
   // (a route whose stretch here is drawn by another one comes after the one drawing it)
-  const rank = o => (o.road.full ? (o.dir > 0 ? 0 : 2) : 1) * 1000 + (o.road.shadow[o.f.i] ? 500 : 0) + o.road.idx;
+  // (at the fork west of 鼎金 the freeway comes first: followWestExit moves the car over to the ramp)
+  const rank = o => WEST_EXITS.some(e => e.main === o.road) ? -1 : (o.road.full ? (o.dir > 0 ? 0 : 2) : 1) * 1000 + (o.road.shadow[o.f.i] ? 500 : 0) + o.road.idx;
   options.sort((a, b) => rank(a) - rank(b));
   if (!options.length && blocked && off && blocked.road.bgOnly && now() - (car.noScooterAt || 0) > 3000) {
-    toast('⛔ 非兩校區通行路線（往大社／旗山，前方空氣牆阻擋）', 2400); car.noScooterAt = now();
+    toast(blocked.road.bgOnlyMsg || '⛔ 非兩校區通行路線（往大社／旗山，前方空氣牆阻擋）', 2400); car.noScooterAt = now();
   } else if (!options.length && blocked && off && car.spec.scooter && now() - (car.noScooterAt || 0) > 3500) {
     toast('⛔ 機車不得行駛國道及交流道匝道', 2600); car.noScooterAt = now(); car.noScooterWarns++;
   }
@@ -1093,6 +1128,87 @@ function clampToRoad() {
   const f = route.frame(clampS(car.s)), [lo, hi] = roadBounds(f, car.u, car.s);
   car.u = Math.max(lo, Math.min(hi, car.u));
   const uc = route.clampU(f.i, car.u); car.x = f.x - f.tz * uc; car.z = f.z + f.tx * uc;
+}
+// 國10 west of 鼎金 ends at the edge of the model, with no way to turn round (user 2026-12-27): a car going
+// straight on is led over to the ramp down to 大中一路, a little at a time, and drives down it. A car that
+// joins 國10 beyond that ramp (from 國1 northbound) is led onto the 左營端 ramp down to 大中二路 instead.
+// from / by: metres before (-) or along `main` where the leading begins, and where the car is on the ramp.
+const WEST_EXITS = [
+  { main: '340081690-2984391065', ramp: '340081689-2984391065', leads: ['564730367-3472884127', '625705853-1090437686'], from: -190, by: 96, tell: '國道往左營端不通，前方靠右下大中一路', name: '大中一路' },
+  { main: '277512778-262678398', ramp: '277512777-262678398', leads: ['340081690-2204725528'], from: -190, by: 60, tell: '國道往左營端不通，前方靠右下大中二路', name: '大中二路' },
+].map(e => {
+  const strip = id => net.roads.find(r => r.id === 'ix:' + id), leads = e.leads.map(strip);
+  return { ...e, main: strip(e.main), ramp: strip(e.ramp), leads };
+}).filter(e => e.main && e.ramp && e.leads.every(Boolean));
+// Where road r at s lies on such an exit: { e, d } with d as from / by above, or null.
+function westExitAt(r, s) {
+  if (r.full) return null;
+  for (const e of WEST_EXITS) {
+    if (r === e.main) return s <= e.by + 30 ? { e, d: s } : null;
+    let d = s;
+    for (const l of e.leads) { d -= l.length; if (r === l) return { e, d }; }
+  }
+  return null;
+}
+// The ramp's middle, or the outer lane before the ramp has left it, as u of the road the car is on.
+function westExitU(w, s) {
+  const f = route.frame(clampS(s)), lane = f.ownB - f.laneW / 2;
+  if (w.d <= 0) return lane;
+  const g = w.e.ramp.frame(w.d);
+  return Math.max(lane, w.e.main.project(g.x, g.z, w.d).u);
+}
+// How far left the car may still be there (the lanes close one after the other), or null before that.
+function westExitLimit(s) {
+  const w = westExitAt(route, s);
+  if (!w || w.d < w.e.from) return null;
+  const t = Math.min(1, (w.d - w.e.from) / (w.e.by - w.e.from));
+  return westExitU(w, s) - 9.4 * (1 - t);
+}
+function followWestExit() {
+  const w = car.dir > 0 && car.v > 0 ? westExitAt(route, car.s) : null;
+  if (!w) return false;
+  if (car.westTold !== w.e) { car.westTold = w.e; toast(w.e.tell, 4200); }
+  const lim = westExitLimit(car.s);
+  if (lim === null) return false;
+  if (car.u < lim) {
+    const f = route.frame(clampS(car.s));
+    car.u = lim; car.x = f.x - f.tz * lim; car.z = f.z + f.tx * lim;
+  }
+  const p = w.d > 24 ? w.e.ramp.project(car.x, car.z, w.d) : null;
+  if (!p || (Math.abs(p.u) > 0.8 && w.d < w.e.by)) return false;
+  setRoad(w.e.ramp, p.s, p.u, 1, true); clampToRoad();
+  car.westTold = null; toast(`下匝道 · ${w.e.name}`, 2400);
+  return true;
+}
+// 國1 northbound past 鼎金 ends at the model boundary (2026-12-28): a car driving north on `highway`
+// (dir -1) is gently led into the outer northbound lane and handed onto `highway-north` (國10 eastbound)
+// before the southbound-only ramp starts around s = 17960.
+const NORTH_EXIT = (() => {
+  const main = net.byId.highway, ramp = net.byId['highway-north'];
+  return main && ramp ? { main, ramp, from: 18240, by: 18020, hand: 18040, end: 17950, tell: '國1北上過鼎金不通，前方靠右轉國道10號' } : null;
+})();
+function northExitLimit(s) {
+  if (!NORTH_EXIT || route !== NORTH_EXIT.main || s > NORTH_EXIT.from || s < NORTH_EXIT.end) return null;
+  const f = route.frame(clampS(s));
+  if (f.opp < 0.5) return null;
+  const t = Math.min(1, (NORTH_EXIT.from - s) / (NORTH_EXIT.from - NORTH_EXIT.by));
+  const target = -(f.oppB - f.laneW / 2);
+  return target + Math.max(0, -f.oppA - target) * (1 - t);   // upper bound on u (u is negative on northbound)
+}
+function followNorthExit() {
+  if (!NORTH_EXIT || route !== NORTH_EXIT.main || car.dir >= 0 || car.v <= 0 || car.s > NORTH_EXIT.from || car.s < NORTH_EXIT.end) return false;
+  if (car.northTold !== NORTH_EXIT) { car.northTold = NORTH_EXIT; toast(NORTH_EXIT.tell, 4200); }
+  const lim = northExitLimit(car.s);
+  if (lim !== null && car.u > lim) {
+    const f = route.frame(clampS(car.s));
+    car.u = lim; car.x = f.x - f.tz * lim; car.z = f.z + f.tx * lim;
+  }
+  if (car.s > NORTH_EXIT.hand) return false;
+  const p = NORTH_EXIT.ramp.project(car.x, car.z, null);
+  if (!p) return false;
+  setRoad(NORTH_EXIT.ramp, p.s, p.u, 1, true); clampToRoad();
+  car.northTold = null; toast('轉入 國道10號 東向', 2400);
+  return true;
 }
 // The end of a ramp onto a road outside the model.
 function deadEnd() {
@@ -1304,6 +1420,17 @@ if ($('roofButton')) $('roofButton').onclick = toggleRoof;
 if ($('laneButton')) $('laneButton').onclick = () => { if (started && !car.passenger) toggleLaneKeep(); };
 try { if (sessionStorage.getItem('nknu-drive-lanekeep') === '0') car.laneKeep = false; } catch {}
 if ($('exitButton')) $('exitButton').onclick = exitToCampus;
+if ($('hudToolsToggle') && $('hud')) {
+  const hudEl = $('hud'), toggleBtn = $('hudToolsToggle');
+  const setDrawer = open => {
+    hudEl.classList.toggle('drawer-collapsed', !open);
+    toggleBtn.setAttribute('aria-expanded', String(open));
+  };
+  const compactMq = matchMedia('(pointer:coarse),(max-width:600px)');
+  setDrawer(!compactMq.matches);
+  toggleBtn.onclick = () => setDrawer(hudEl.classList.contains('drawer-collapsed'));
+}
+mountShortcutsModal({ mode: 'drive', trigger: $('shortcutsButton') });
 const hudToolsEl = document.querySelector('#hud .hud-tools') || $('hud');
 const driveSettings = mountDriveSettings(hudToolsEl, { quality });
 const steeringWheel = mountSteeringWheel({ showPedals: false });
@@ -1324,6 +1451,7 @@ const now = () => performance.now();
 
 function loop(t) {
   const realDt = Math.min(0.1, (t - last) / 1000); last = t;
+  if (contextGuard.lost()) { requestAnimationFrame(loop); return; }   // the trip waits until the picture is back
   if (aerial.on) stepAerial(realDt);
   else if (!car.done) {
     // above ~160 km/h by hand (ZX): split the frame so one step never jumps past a car, kerb or ramp
@@ -1524,6 +1652,7 @@ function step(realDt) {
       }
       const uc = route.clampU(g.i, car.u);
       car.x = g.x - g.tz * uc; car.z = g.z + g.tx * uc; car.heading = headingFor(g, car.dir);
+      if (followWestExit() || followNorthExit()) { car.lane = 0; continue; }
       if (exitLaneTransfer(sBefore)) continue;
       if (bypassTransfer(sBefore)) continue;   // (the signal ahead was the route's)
       if (!route.full && !stripTransfer() && car.s >= route.length - 0.5) { car.s = route.length - 0.5; car.v = 0; }
@@ -1566,7 +1695,10 @@ function step(realDt) {
   let [lo, hi] = roadBounds(f, car.u, p.s);
   const [baseLo, baseHi] = roadBoundsPlain(f, car.u, car.spec.scooter ? 0.5 : 1.0);
   // leaving our road onto another one (or a strip reaching the route that draws it): change roads
-  const offRoad = p.u < lo || p.u > hi || p.s < -0.5 || p.s > route.length + 0.5;
+  // (a strip ends exactly where the next one begins: with a margin there, a car making less than that in one
+  // frame, i.e. any car below some 100 km/h, was put back to the end for ever, user 2026-12-27)
+  const pastEnd = p.s > route.length + (route.full ? 0.5 : 0);
+  const offRoad = p.u < lo || p.u > hi || p.s < -0.5 || pastEnd;
   const overEdge = p.u < baseLo || p.u > baseHi;
   const diverging = !route.full && p.s < route.length * 0.5 && car.dir * (Math.sign(car.v) || 1) > 0;   // leaving a road along a ramp (stripTransfer)
   // over the lane edge beside an exit ramp: onto it only while the driver holds the wheel that way
@@ -1580,9 +1712,10 @@ function step(realDt) {
     { const fr = route.frame(clampS(car.s)), uc = route.clampU(fr.i, car.u); car.x = fr.x - fr.tz * uc; car.z = fr.z + fr.tx * uc; car.heading = headingFor(fr, 1); car.steerSmooth = 0; }
     p = { s: car.s, u: car.u }; f = route.frame(clampS(p.s)); [lo, hi] = roadBounds(f, car.u, p.s);
   } else if (offRoad || intoRamp || (!route.full && route.shadowBy[f.i] >= 0 && !diverging)) {
-    const atEnd = !route.full && p.s > route.length + 0.5;
-    const edgeSide = p.u < baseLo ? -1 : p.u > baseHi ? 1 : 0;
-    const tr = findTransfer(nx, nz, route.heightAt(clampS(car.s), car.u), offRoad || intoRamp, f.i, atEnd ? -4.5 : (nearEx ? -1.5 : undefined), edgeSide);
+    const atEnd = !route.full && pastEnd;
+    const edgeSide = atEnd ? 0 : p.u < baseLo ? -1 : p.u > baseHi ? 1 : 0;
+    const west = atEnd && WEST_EXITS.find(e => e.leads[0] === route), on = west && west.main.project(nx, nz, 0);   // always onto the freeway there, then led over
+    const tr = west ? { road: west.main, s: Math.max(0, on.s), u: on.u, dir: 1 } : findTransfer(nx, nz, route.heightAt(clampS(car.s), car.u), offRoad || intoRamp, f.i, atEnd ? -4.5 : (nearEx ? -1.5 : undefined), edgeSide);
     if (tr) {
       setRoad(tr.road, tr.s, tr.u, tr.dir);
       p = { s: car.s, u: car.u }; f = route.frame(clampS(p.s)); [lo, hi] = roadBounds(f, car.u, p.s);
@@ -1599,9 +1732,20 @@ function step(realDt) {
     car.heading += Math.atan2(Math.sin(want - car.heading), Math.cos(want - car.heading)) * Math.min(1, realDt * 3.5);
     if (Math.abs(car.v) > 4 && now() - lastBump > 1800) { toast(f.median > 0.5 || f.rail > 0.5 ? '擦撞護欄' : (route.underRamp && route.underRamp[f.i] && Math.abs(u) < 9.5) ? '前方為陸橋引道，請走兩側平面車道' : f.island > 0.6 && Math.abs(u) < f.island ? '前方為分隔島，請在路口迴轉' : '靠近路緣，請回到車道'); lastBump = now(); }
   }
+  // along the inner kerb of a sharp bend the nearest point of the line can stay the same: go on round it
+  // (on a ramp as narrow as its bend is sharp also a little off the kerb)
+  let round = false;
+  if ((u !== p.u || !route.full) && !ramp && Math.abs(f.curv) > 0.01) {
+    const fwd = (-Math.sin(car.heading) * f.tx - Math.cos(car.heading) * f.tz) * car.v * realDt;
+    if ((p.s - sBefore) * Math.sign(fwd) < Math.abs(fwd) * 0.7 && Math.abs(p.s - sBefore) < 8) { p = { ...p, s: clampS(sBefore + fwd * 0.7) }; f = route.frame(p.s); round = true; }
+  }
   const uc = route.clampU(f.i, u);
-  car.s = p.s; car.u = u; car.x = f.x - f.tz * uc; car.z = f.z + f.tx * uc;
-  if (exitLaneTransfer(sBefore) || bypassTransfer(sBefore) || edgeTransfer()) { p = { s: car.s, u: car.u }; f = route.frame(clampS(car.s)); }
+  car.s = p.s; car.u = u;
+  // in a sharp corner a car still on the paving stays where it drove to: put back from (s, u) it was held at the
+  // corner's pivot, or thrown back at each bend of the line, while the wheels turned (user 2026-12-27, 民族大中路口)
+  if (u === p.u && !ramp && !round && (uc !== u || Math.abs(f.curv) > 0.01)) { car.x = nx; car.z = nz; }
+  else { car.x = f.x - f.tz * uc; car.z = f.z + f.tx * uc; }
+  if (followWestExit() || followNorthExit() || exitLaneTransfer(sBefore) || bypassTransfer(sBefore) || edgeTransfer()) { p = { s: car.s, u: car.u }; f = route.frame(clampS(car.s)); }
   car.distance += Math.hypot(car.x - xBefore, car.z - zBefore);
   car.maxKmh = Math.max(car.maxKmh, Math.abs(car.v) * 3.6);
   // travel direction follows the motion along a true two-way road (never flip on one-way ramps or sharp interchange bends)
@@ -1688,7 +1832,10 @@ function keepLane(dt) {
   const g = route.frame(sL), ahead = lanesAt(g, sL);
   // the same lane there: counted from the outer edge where lanes open on the inner side
   const kA = (g.cw && f.cw) || g.grow === 2 ? Math.max(0, k + ahead.length - lanes.length) : Math.min(k, ahead.length - 1);
-  const uc = route.clampU(g.i, ahead[kA]);
+  const westU = car.dir > 0 ? westExitLimit(sL) : null;   // (being led over to the ramp west of 鼎金)
+  const northU = car.dir < 0 ? northExitLimit(sL) : null; // (being led right onto 國10 north of 鼎金)
+  const wantU = westU !== null ? Math.max(ahead[kA], westU) : northU !== null ? Math.min(ahead[kA], northU) : ahead[kA];
+  const uc = route.clampU(g.i, wantU);
   const px = g.x - g.tz * uc, pz = g.z + g.tx * uc;
   const want = Math.atan2(-(px - car.x), -(pz - car.z));
   car.heading += Math.atan2(Math.sin(want - car.heading), Math.cos(want - car.heading)) * Math.min(1, dt * 2.6);
@@ -1769,9 +1916,10 @@ function zxMapLines() {
 }
 
 function render(realDt) {
-  const f = placeMesh(car.mesh, car.s, car.u, car.heading, car.dir * Math.sign(car.v || 1));
+  const placeCar = () => { const f = placeMesh(car.mesh, car.s, car.u, car.heading, car.dir * Math.sign(car.v || 1)); car.mesh.position.x = car.x - world.ox; car.mesh.position.z = car.z - world.oz; return f; };
+  const f = placeCar();
   const viewX = aerial.on ? aerial.x : car.x, viewZ = aerial.on ? aerial.z : car.z;
-  if (Math.hypot(viewX - world.ox, viewZ - world.oz) > 800) { rebase(viewX, viewZ); placeMesh(car.mesh, car.s, car.u, car.heading, car.dir); }
+  if (Math.hypot(viewX - world.ox, viewZ - world.oz) > 800) { rebase(viewX, viewZ); placeCar(); }
   // what the scene follows: the car, or the point under the aerial camera
   const focus = aerial.on ? aerialFocus.set(aerial.x - world.ox, aerialGround(), aerial.z - world.oz) : car.mesh.position;
   const ud = car.mesh.userData, mult = car.autopilot ? car.mult : 1;
@@ -1944,8 +2092,9 @@ function render(realDt) {
   camera.lookAt(camLook);
   // Live rear-view / side mirrors (one per frame, low resolution; skipped at the lowest quality).
   if (showCockpit && car.cockpit) car.cockpit.renderMirrors(renderer, scene, { heading: car.heading, show: [car.mesh], enabled: renderer.getPixelRatio() > 0.76 });
+  quality.tick(performance.now());   // before render: a new resolution clears the canvas
   renderer.render(scene, camera);
-  perfStats(); quality.tick(performance.now());
+  perfStats();
   if (aerial.on) updateAerialHud(); else updateHud(f);
   drawMinimap();
 }
@@ -2626,8 +2775,7 @@ function stepAerial(dt) {
   const fx = -Math.sin(aerial.yaw), fz = -Math.cos(aerial.yaw);
   aerial.x = Math.max(NET_BOX[0], Math.min(NET_BOX[1], aerial.x + (fx * mf - fz * mr) * sp));
   aerial.z = Math.max(NET_BOX[2], Math.min(NET_BOX[3], aerial.z + (fz * mf + fx * mr) * sp));
-  aerial.yaw += ((keys.KeyQ ? 1 : 0) - (keys.KeyE ? 1 : 0)) * 1.3 * dt;
-  const climb = (keys.KeyR || keys.PageUp ? 1 : 0) - (keys.KeyF || keys.PageDown ? 1 : 0);
+  const climb = (keys.KeyE || keys.KeyR || keys.PageUp ? 1 : 0) - (keys.KeyQ || keys.KeyF || keys.PageDown ? 1 : 0);
   if (climb) setAerialHeight(aerial.h * Math.exp(climb * 1.1 * dt));
   if (aerial.only) car.simTime = (car.simTime || 0) + dt;   // signals keep cycling
 }
