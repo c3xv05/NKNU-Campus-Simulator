@@ -1,5 +1,12 @@
 # 新對話接續摘要
 
+## 2026-12-30（大中民族路口合成單一大路口與大中一路西向門架）
+
+- 使用者同意優化大中民族路口並補大中一路西向地面方向門架。
+- **單一審閱路口**：`scripts/build-drive-route.py` 新增 `dazhong_minzu()` 加入 `REVIEWED_JUNCTIONS`（`surface` 與 `surface-n10`），並只將路口資料拼進 `routes/surface/route.json` 與 `routes/surface-n10/route.json`（不重跑全線高程）。原本 40 m 內的 5 個破碎 OSRM 路口合併為 1 座共用號誌的四叉分隔大路口（`surface` 畫西向大中二路、`surface-n10` 畫東向大中一路，彼此標 `undrawn`），消除轉角內凸出的 12 m 人行道與錯位斑馬線；`drive-network.js` 民族大中分隔島平鋪起點同步前移至 `s=17970`。
+- **大中一路西向門架**：`drive-world.js` `makeOverheadPanelMat` 新增 `bothBlue`／`fwNote` 支援雙藍平面幹道門架；`drive-network.js` 於 `surface-n10` `s=17860`（`dir +1`）新增「左轉民族一路南下／直行大中二路西向」雙藍門架（鼎金門架合計 19 座）。
+- 測試：`tests/drive-route.mjs` 新增大中民族單一 `legSpec` 路口與 19 座門架斷言；`drive-route.mjs`、`drive-inspect.mjs`（22 項）通過，並附白天 3D 實景截圖。
+
 ## 2026-12-30（寰宇 B1 不開放、高斯門前平台、樓梯牌、找教室）
 
 - 使用者：「先把B1樓梯間關起來，學生不會到B1」。寰宇 1F 往下的梯口加常閉門、電梯不停、找教室不列（`B1_SHUT`）。高斯 B1 仍可下去，使用者尚未表示要不要關。
