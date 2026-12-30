@@ -699,5 +699,7 @@ out = {
              'boxes': [{'r': [round(v, 3) for v in r], 'y': [0, 2.0], 'm': 'outer', 'block': True} for r in side]
                       + [{'r': r, 'y': [LEVEL[k], round(LEVEL[k] + 1.0, 3)], 'm': 'outer', 'block': True} for k, rs in PARAPET.items() for r in rs] + FRAME}
 }
+from close_rooms import apply_gauss   # closed rooms and door plates (user 2026-12-30)
+out = apply_gauss(out)
 (root / 'buildings/gauss/interior.json').write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
 print('Gauss interior:', ', '.join(f"{f['label']} walls {len(f['walls'])} doors {len(f['doors'])} windows {len(f['windows'])} exits {len(f['exits'])} stairs {len(f['stairs'])}" for f in floors_out))
