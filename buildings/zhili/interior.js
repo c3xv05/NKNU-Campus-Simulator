@@ -79,6 +79,8 @@ export function createPlanSurface(campus,terrain,osm){
  function groundKind(x,z,y){const h=supportAt(x,z,y);if(h===null)return null;const p=f.toDrawing(x,z);if(siteHeight(p)!==null&&ringDistance(p[0],p[1],data.outline)!==0)return'road';for(const fl of floors){if(Math.abs(h-fl.y)>1.3)continue;if(fl.ramp&&inRect(p,fl.ramp.rect))return'road';for(const t of fl.garageTriangles||[])if(triContains(t,x,z))return'road';}return'tile';}
  const result={base,floors,frame:f,elevators,supportAt,blocked,wallAt,groundKind,contains:(x,z)=>{const p=f.toDrawing(x,z);return ringDistance(p[0],p[1],data.outline)===0;}};result.osm=osm;cache.set(osm,result);return result;
 }
+// Terrain is cut away under the lowest floor and, where a basement lies under a part of 1F only (`foundations`: Gauss, Huanyu), under all of 1F: the hillside came up through the other rooms (2026-12-30).
+export const planGroundCuts=data=>data.floors.filter((fl,i)=>!i||data.foundations&&fl.label==='1F').flatMap(fl=>fl.slabTriangles);
 export function zhiliSupportAt(x,z,y,campus,terrain){for(const s of planSurfaces(campus,terrain)){const h=s.supportAt(x,z,y);if(h!==null)return h;}return null;}
 // Meshes: slabs, walls with real window openings, lintels, stair halls and treads, entrances, plan facade for 3F+.
 export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
@@ -546,5 +548,5 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
  // Working lifts share their state with the walking surface (closed doors block).
  const lifts=data.elevators?.length?createPlanSurface(campus,terrain,osm).elevators:null,liftView=lifts?addElevators(THREE,{group,props,frame:f,floors:createPlanSurface(campus,terrain,osm).floors,lifts}):null;if(liftView){(campus.liftViews??={})[osm]=liftView;blockers.push(...liftView.blockers);}
  toilets?.finish(group.children.filter(o=>o.name.startsWith(key+'-paintWall-')||o.name==='zhili-inner'));
- return{group,detail:props,shell,blockers,groundCuts:data.floors[0].slabTriangles};
+ return{group,detail:props,shell,blockers,groundCuts:planGroundCuts(data)};
 }

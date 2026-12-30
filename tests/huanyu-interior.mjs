@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';import fs from 'node:fs';
 import {createTerrain} from '../terrain.js';
-import {createPlanSurface,HUANYU_OSM,ZHILI_OSM,ZHILI_CLEARANCE} from '../buildings/zhili/interior.js';
+import {createPlanSurface,planGroundCuts,HUANYU_OSM,ZHILI_OSM,ZHILI_CLEARANCE} from '../buildings/zhili/interior.js';
 import {ringDistance} from '../planar.js';
 
 // Huanyu (化學系館／寰宇大樓) 1F–6F vector-PDF interior + finish; 2F aligned to Central Plaza upper & S06 huanyuAccess; three lifts; 101 stepped down.
@@ -131,5 +131,7 @@ for(const [l,inside,edge] of [['4F',[-19.5,.6],[-19.5,1.6]],['5F',[-57.8,-3],[-5
  for(const st of F('6F').stairs){const last=st.treads.at(-1).rect,a=st.entrance[0]==='y'?[(last[0]+last[2])/2,st.entrance==='y1'?st.rect[3]+.8:st.rect[1]-.8]:[st.rect[2]+.8,(last[1]+last[3])/2];assert(got(...a),st.id+' reaches the roof deck');}
  for(const k of seen){const[x,yy]=k.split(',').map(v=>v/10);assert(ringDistance(x,yy,F('6F').outline)===0,'nobody walks off the roof at '+k);}
  for(const c2 of L0().cars)assert(free([(c2.opening[0]+c2.opening[2])/2,(c2.opening[1]+c2.opening[3])/2])===(c2.id!=='南'),'no invisible lift door on the roof '+c2.id);}
+// Ground is cut away under every room of 1F and B1 (2026-12-30: with B1 as the lowest floor the hillside came up through 111 and the south corridor).
+{const cuts=[...planGroundCuts(d),...d.site.cuts],free=[];for(let x=-59;x<16;x+=.5)for(let y=-21;y<23;y+=.5)if(ringDistance(x,y,F('1F').outline)===0){const w=toW(x,y);if(!cuts.some(c2=>ringDistance(...w,c2)<.01))free.push([x,y]);}assert.deepEqual(free,[],'terrain left inside 1F');}
 function L0(){return surf.elevators;}
 console.log('PASS: Huanyu B1–roof vector-PDF interior, 2F aligned to the upper plaza & huanyuAccess, every space, door, stair and lift walkable, 101 stepped');
