@@ -23,7 +23,10 @@ const ALIASES={
  179221553:['圖書館','和平圖書館'],
  179221555:['教育','教育大樓'],
 };
-const SKIP_TYPES=new Set(['garage']);
+// A void has no floor and Zhili's 2F plaza belongs to the courtyard, so nobody can be sent there (2026-12-30).
+const SKIP_TYPES=new Set(['garage','void','plaza']);
+// The same room under a second name on the next floor: found by both names, listed once.
+const SAME_ROOM={'444867693:1F:理學院階梯教室':'B05'};
 const norm=s=>String(s??'').toLowerCase().replace(/[\s·・\-_／/]+/g,'');
 
 export function buildRoomIndex(campus,terrain){
@@ -36,7 +39,7 @@ export function buildRoomIndex(campus,terrain){
   for(const fl of surface.floors){
    if(!fl.spaces)continue;
    for(const s of fl.spaces){
-    if(!s.anchor||s.closed||SKIP_TYPES.has(s.type))continue;   // closed: behind a permanently shut door (scripts/close_rooms.py)
+    if(!s.anchor||s.closed||SKIP_TYPES.has(s.type)||SAME_ROOM[osm+':'+fl.label+':'+s.name])continue;   // closed: behind a permanently shut door (scripts/close_rooms.py)
     add({osm,building:nameOf(osm),floor:fl.label,num:s.num??null,name:s.name,type:s.type,x:s.anchor[0],z:s.anchor[1],floorY:fl.y,surface});
    }
   }
@@ -64,7 +67,7 @@ export function buildRoomIndex(campus,terrain){
  for(const e of entries){
   e.aliases=(ALIASES[e.osm]||[e.building]).map(norm);
   e.title=(e.num&&!String(e.name).includes(e.num)?e.num+' ':'')+e.name;
-  e.hay=norm(e.floor+' '+e.title+' '+e.type);
+  e.hay=norm(e.floor+' '+e.title+' '+e.type+' '+Object.entries(SAME_ROOM).filter(([k,num])=>k.startsWith(e.osm+':')&&num===String(e.num)).map(([k])=>k.split(':')[2]).join(' '));
  }
  return entries;
 }

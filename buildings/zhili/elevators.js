@@ -1,5 +1,5 @@
-// Working lifts of 致理 (user 2026-12-23: 開放電梯，四座全通 B1–8F) and 寰宇 (三座, 1F–6F). Shaft and door positions come from interior.json
-// `elevators` (LIFTS in scripts/build-zhili-interior.py and scripts/build-huanyu-interior.py); car fittings, speeds and door timing are model values.
+// Working lifts of 致理 (user 2026-12-23: 開放電梯，四座全通 B1–8F) and 寰宇 (三座, 南側 B1–6F、中央 1F–6F). Shaft and door positions come from interior.json
+// A car with `stops` (floor labels) serves only those floors (寰宇: the central pair does not reach B1). `elevators` (LIFTS in scripts/build-zhili-interior.py and scripts/build-huanyu-interior.py); car fittings, speeds and door timing are model values.
 // createElevators() is the pure logic (positions in the drawing frame, floors by index) that the walking surface asks for closed doors;
 // addElevators() draws it. The car carries its passenger in one step at the end of the trip, while its doors are shut, so no slab needs a hole.
 const DOOR_TIME=.9,DWELL=5,HEAD=2.25;
@@ -19,10 +19,11 @@ export function createElevators(specs,labels){
    if(!inside(c,p)||d<.02)return true;}
   return false;
  }
- function request(c,fi){if(!c.queue.includes(fi))c.queue.push(fi);}
+ const serves=(c,fi)=>!c.stops||c.stops.includes(labels[fi]);
+ function request(c,fi){if(serves(c,fi)&&!c.queue.includes(fi))c.queue.push(fi);}
  // Lobby call: a car already at this floor opens, otherwise the bank's nearest one comes.
  function call(bank,fi){
-  const own=cars.filter(c=>c.bank===bank),coming=own.find(c=>c.queue.includes(fi));if(coming)return coming;
+  const own=cars.filter(c=>c.bank===bank&&serves(c,fi)),coming=own.find(c=>c.queue.includes(fi));if(coming)return coming;
   const cost=c=>Math.abs((c.phase==='moving'?c.queue[0]:c.floor)-fi)+(c.queue.length?3:0);
   const c=own.reduce((a,b)=>cost(b)<cost(a)?b:a);request(c,fi);return c;
  }
@@ -48,11 +49,11 @@ export function createElevators(specs,labels){
  // What a walker can do here: {car,inside} or null. Outside = on the lobby side, within reach of a landing door.
  function near(p,fi){
   if(fi<0)return null;const at=carAt(p);if(at)return{car:at,inside:true};
-  let best=null;for(const c of cars){const o=c.opening,front=c.face==='x0'?o[0]-p[0]:c.face==='y0'?o[1]-p[1]:p[1]-o[3],d=dist(p,o);if(front>0&&d<1.5&&(!best||d<best.d))best={car:c,inside:false,d};}
+  let best=null;for(const c of cars){if(!serves(c,fi))continue;const o=c.opening,front=c.face==='x0'?o[0]-p[0]:c.face==='y0'?o[1]-p[1]:p[1]-o[3],d=dist(p,o);if(front>0&&d<1.5&&(!best||d<best.d))best={car:c,inside:false,d};}
   return best;
  }
  const direction=c=>c.phase==='moving'?Math.sign(c.queue[0]-c.from):0,label=c=>labels[Math.round(c.pos)];
- return{cars,labels,blocked,call,request,update,near,carAt,direction,label};
+ return{cars,labels,serves,blocked,call,request,update,near,carAt,direction,label};
 }
 
 const COLORS={door:0xb4bab6,edge:0x6f7773,frame:0x8b938f,steel:0xb9bdb9,dark:0x3f4544,wall:0xcdc6b9,back:0xc0b8ab,floor:0x8c867c,ceiling:0xe6e2d8,light:0xfffdf4,mirror:0xc3d0d1,button:0xf1e6cf,call:0xe3b98f};
@@ -79,23 +80,23 @@ export function addElevators(THREE,{group,props,frame:f,floors,lifts}){
  const leaf=new THREE.BufferGeometry();leaf.setAttribute('position',new THREE.Float32BufferAttribute(lp,3));leaf.setAttribute('color',new THREE.Float32BufferAttribute(lc,3));
  const leaves=new THREE.InstancedMesh(leaf,basic,lifts.cars.length*floors.length*2);leaves.name='zhili-lift-doors';
  const dummy=new THREE.Object3D(),setLeaves=(c,fi,open)=>{const a=local(c),w=(a.o1-a.o0)/2;for(const k of[0,1]){const s0=k?a.o0+w+open*(w-.02):a.o0-open*(w-.02),r=a.L(s0+.003,s0+w-.003,-WALL+.05,-WALL+.09),[x,z]=f.toWorld((r[0]+r[2])/2,(r[1]+r[3])/2);
-  dummy.position.set(x,floors[fi].y+HEAD/2+.01,z);dummy.rotation.set(0,f.angle+(c.face==='x0'?0:Math.PI/2),0);dummy.scale.set(.04,HEAD,w-.006);dummy.updateMatrix();leaves.setMatrixAt((c.index*floors.length+fi)*2+k,dummy.matrix);}leaves.instanceMatrix.needsUpdate=true;};
+  dummy.position.set(x,floors[fi].y+HEAD/2+.01,z);dummy.rotation.set(0,f.angle+(c.face==='x0'?0:Math.PI/2),0);lifts.serves(c,fi)?dummy.scale.set(.04,HEAD,w-.006):dummy.scale.set(0,0,0);dummy.updateMatrix();leaves.setMatrixAt((c.index*floors.length+fi)*2+k,dummy.matrix);}leaves.instanceMatrix.needsUpdate=true;};
  for(const c of lifts.cars){const a=local(c),W=.02,T=.03,lo=a.lo+W,hi=a.hi-W,D=a.depth-W,top=2.44;
-  for(const[fi,fl]of floors.entries()){const y=fl.y,e=-WALL-.012;
+  for(const[fi,fl]of floors.entries()){if(!lifts.serves(c,fi))continue;const y=fl.y,e=-WALL-.012;
    fixed.push([a.L(a.o0-.06,a.o0+.012,e,-.02),y,y+HEAD+.06,'frame'],[a.L(a.o1-.012,a.o1+.06,e,-.02),y,y+HEAD+.06,'frame'],[a.L(a.o0-.06,a.o1+.06,e,-.02),y+HEAD-.02,y+HEAD+.06,'frame'],[a.L(a.o0,a.o1,-WALL,.03),y+.004,y+.012,'frame']);
    displays.push({car:c,p:(r=>[(r[0]+r[2])/2,(r[1]+r[3])/2])(a.L(a.o0,a.o1,-WALL-.02,-WALL-.02)),n:a.n,y:y+HEAD+.2,w:.5,h:.2});
    setLeaves(c,fi,0);}
   const cab=merged([[a.L(lo,hi,0,D),.006,.016,'floor'],[a.L(lo,hi,0,D),top,top+.03,'ceiling'],[a.L(lo+.25,hi-.25,.35,.75),top-.012,top,'light'],[a.L(lo+.25,hi-.25,D-.75,D-.35),top-.012,top,'light'],
    [a.L(lo,hi,D-T,D),.01,top,'back'],[a.L(lo,lo+T,0,D),.01,top,'wall'],[a.L(hi-T,hi,0,D),.01,top,'wall'],[a.L(lo,a.o0,.005,.04),.01,top,'steel'],[a.L(a.o1,hi,.005,.04),.01,top,'steel'],[a.L(a.o0,a.o1,.005,.04),HEAD-.02,top,'steel'],
    [a.L(lo+.3,hi-.3,D-T-.008,D-T),1.05,2.1,'mirror'],[a.L(lo+T,hi-T,D-T-.07,D-T-.035),.86,.9,'steel'],[a.L(lo+T+.035,lo+T+.07,.5,D-.1),.86,.9,'steel'],[a.L(hi-T-.07,hi-T-.035,.5,D-.1),.86,.9,'steel'],
-   [a.L(hi-T-.012,hi-T,.12,.34),.95,1.6,'dark'],...floors.map((_,i)=>[a.L(hi-T-.02,hi-T-.01,.15+.06*(i%3),.19+.06*(i%3)),1.02+.1*Math.floor(i/3),1.06+.1*Math.floor(i/3),'button'])],'zhili-lift-car-'+c.id);
+   [a.L(hi-T-.012,hi-T,.12,.34),.95,1.6,'dark'],...floors.filter((_,i)=>lifts.serves(c,i)).map((_,i)=>[a.L(hi-T-.02,hi-T-.01,.15+.06*(i%3),.19+.06*(i%3)),1.02+.1*Math.floor(i/3),1.06+.1*Math.floor(i/3),'button'])],'zhili-lift-car-'+c.id);
   const canvas=document.createElement('canvas');canvas.width=160;canvas.height=64;const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;const mat=new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide});
   const mid=a.L((a.o0+a.o1)/2,(a.o0+a.o1)/2,.05,.05);cab.add(signs([{p:[mid[0],mid[1]],n:[-a.n[0],-a.n[1]],y:2.33,w:.36,h:.144}],mat,'zhili-lift-car-display'));
   props.add(signs(displays.filter(d=>d.car===c),mat,'zhili-lift-displays-'+c.id));group.add(cab);cab.userData.moving=true;blockers.push(cab);
   cabs.push({c,cab,canvas,tex,shown:'',open:0,at:-1});}
  // Call plate between the two doors of each bank, beside the door of a single car.
  for(const bank of new Set(lifts.cars.map(c=>c.bank))){const[p,q]=lifts.cars.filter(c=>c.bank===bank),a=local(p),m=q?(a.o1+local(q).o0)/2:a.o1+.25;
-  for(const fl of floors){fixed.push([a.L(m-.06,m+.06,-WALL-.025,-WALL+.02),fl.y+.98,fl.y+1.3,'frame'],[a.L(m-.022,m+.022,-WALL-.032,-WALL),fl.y+1.16,fl.y+1.204,'call'],[a.L(m-.022,m+.022,-WALL-.032,-WALL),fl.y+1.07,fl.y+1.114,'call']);}}
+  for(const[fi,fl]of floors.entries()){if(!lifts.serves(p,fi))continue;fixed.push([a.L(m-.06,m+.06,-WALL-.025,-WALL+.02),fl.y+.98,fl.y+1.3,'frame'],[a.L(m-.022,m+.022,-WALL-.032,-WALL),fl.y+1.16,fl.y+1.204,'call'],[a.L(m-.022,m+.022,-WALL-.032,-WALL),fl.y+1.07,fl.y+1.114,'call']);}}
  props.add(merged(fixed,'zhili-lift-frames'));group.add(leaves);leaves.computeBoundingSphere();leaves.userData.moving=true;blockers.push(leaves);
  function sync(){for(const v of cabs){const{c}=v;
   if(v.at!==c.floor){if(v.at>=0)setLeaves(c,v.at,0);v.at=c.floor;v.cab.position.y=floors[c.floor].y;setLeaves(c,c.floor,c.open);v.open=c.open;}
@@ -113,13 +114,13 @@ export function createElevatorRide({surfaces,views,toast}){
 function rideOf({surface,frame:f,view,toast,id}){
  const lifts=surface.elevators,floorOf=y=>surface.floors.findIndex(fl=>y>fl.y-.3&&y<fl.y+2);
  const box=document.createElement('div');box.id=id;box.className='lift-panel';box.hidden=true;box.setAttribute('role','group');box.setAttribute('aria-label','電梯樓層');
- const style=document.createElement('style');style.textContent=`.lift-panel[hidden]{display:none!important}.lift-panel{position:absolute;left:0;right:0;margin:0 auto;width:fit-content;bottom:84px;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;max-width:min(620px,94vw);padding:9px 12px;border-radius:14px;background:#5f6b66ec;border:1px solid #d9d2c588;z-index:4}.lift-panel output{min-width:64px;padding:8px 6px;border-radius:9px;background:#2d3231;color:#eec39a;font-weight:800;font-size:16px;text-align:center;font-variant-numeric:tabular-nums}.lift-panel button{min-width:44px;min-height:44px;padding:0 6px;border-radius:10px;font-size:15px;background:#6d7a74;color:#f4f1ea}.lift-panel button.on{background:#b49c94;box-shadow:0 0 0 2px #e8cfc2}.lift-panel button:disabled{opacity:.5;cursor:default}
+ const style=document.createElement('style');style.textContent=`.lift-panel[hidden]{display:none!important}.lift-panel{position:absolute;left:0;right:0;margin:0 auto;width:fit-content;bottom:84px;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;max-width:min(620px,94vw);padding:9px 12px;border-radius:14px;background:#5f6b66ec;border:1px solid #d9d2c588;z-index:4}.lift-panel output{min-width:64px;padding:8px 6px;border-radius:9px;background:#2d3231;color:#eec39a;font-weight:800;font-size:16px;text-align:center;font-variant-numeric:tabular-nums}.lift-panel button{min-width:44px;min-height:44px;padding:0 6px;border-radius:10px;font-size:15px;background:#6d7a74;color:#f4f1ea}.lift-panel button.on{background:#b49c94;box-shadow:0 0 0 2px #e8cfc2}.lift-panel button[hidden]{display:none}.lift-panel button:disabled{opacity:.5;cursor:default}
 @media(pointer:coarse) and (orientation:landscape){.lift-panel{bottom:max(58px,calc(env(safe-area-inset-bottom) + 50px));display:grid;grid-template-columns:repeat(5,1fr);max-width:calc(100vw - 400px);gap:5px;padding:7px 8px}.lift-panel button{min-width:42px;min-height:42px}}
 @media(pointer:coarse) and (orientation:portrait){.lift-panel{bottom:270px;display:grid;grid-template-columns:repeat(5,1fr)}}`;
  const shown=document.createElement('output'),buttons=lifts.labels.map((label,i)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{b.blur();pick(i);};return b;});
  box.append(shown,...buttons);document.head.append(style);document.body.append(box);
  let here=null,floor=-1;
- function pick(i){if(!here?.inside)return false;const c=here.car;if(floor!==c.floor){lifts.request(c,floor);return true;}if(c.phase==='moving')return false;c.queue=[];lifts.request(c,i);return true;}
+ function pick(i){if(!here?.inside)return false;const c=here.car;if(floor!==c.floor){lifts.request(c,floor);return true;}if(c.phase==='moving'||!lifts.serves(c,i))return false;c.queue=[];lifts.request(c,i);return true;}
  function act(){
   if(!here)return false;const c=here.car;
   if(here.inside){if(floor!==c.floor)lifts.request(c,floor);else if(c.phase!=='moving')lifts.request(c,c.floor);return true;}   // inside: E holds / reopens the doors
@@ -133,7 +134,7 @@ function rideOf({surface,frame:f,view,toast,id}){
   if(ride){dy=surface.floors[ride.to].y-surface.floors[ride.from].y;floor=ride.to;toast(lifts.labels[ride.to]+' 到了',1500);}
   view.sync();here=lifts.near(p,floor);
   const open=!!here?.inside;if(box.hidden===open)box.hidden=!open;
-  if(open){const c=here.car,d=lifts.direction(c),text=(d>0?'▲ ':d<0?'▼ ':'')+lifts.label(c);if(shown.textContent!==text)shown.textContent=text;buttons.forEach((b,i)=>{const on=c.queue.includes(i)&&i!==c.floor;if(b.classList.contains('on')!==on)b.classList.toggle('on',on);const off=c.phase==='moving';if(b.disabled!==off)b.disabled=off;});}
+  if(open){const c=here.car,d=lifts.direction(c),text=(d>0?'▲ ':d<0?'▼ ':'')+lifts.label(c);if(shown.textContent!==text)shown.textContent=text;buttons.forEach((b,i)=>{const no=!lifts.serves(c,i);if(b.hidden!==no)b.hidden=no;const on=c.queue.includes(i)&&i!==c.floor;if(b.classList.contains('on')!==on)b.classList.toggle('on',on);const off=c.phase==='moving';if(b.disabled!==off)b.disabled=off;});}
   return dy;
  }
  const hide=()=>{box.hidden=true;here=null;};

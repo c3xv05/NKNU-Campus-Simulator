@@ -22,14 +22,15 @@ S = 0.0254 / 72.0 * 300.0  # 0.105833333 m/pt
 CX, CY = 22.921, -34.982
 # Per-floor PDF page offsets (pt) relative to floor-2.pdf, measured from central & south elevator shafts (< 1 cm error).
 OFFSETS = {
+    'B': (+67.56, -103.46),   # line-raster correlation with the 1F sheet (columns, south lift, both stairs; ±2 cm)
     '1': (-2.16, +7.84),
     '2': (0.0, 0.0),
     '3': (-7.76, -6.64),
     '4': (-40.16, -6.14), '5': (-37.32, -3.31), '6': (-14.65, +0.94),   # line-raster correlation with the 2F sheet (±5 cm)
 }
 
-FLOORS = ['1F', '2F', '3F', '4F', '5F', '6F']
-KEY = {f'{k}F': k for k in OFFSETS}
+FLOORS = ['B1', '1F', '2F', '3F', '4F', '5F', '6F']
+KEY = {'B1' if k == 'B' else f'{k}F': k for k in OFFSETS}
 _sp = importlib.util.spec_from_file_location('zhili_walls', root / 'scripts/extract-zhili-walls.py')
 zhili = importlib.util.module_from_spec(_sp); _sp.loader.exec_module(zhili)   # window and door symbol readers
 PAIR_MIN, PAIR_MAX, OVERLAP_MIN = .06, .48, .25
@@ -40,6 +41,9 @@ C = .025  # 2.5 cm extraction grid
 # lift cars, projection-room steps and floor tiles. [x0, y0, x1, y1] per floor.
 TOILETS = [[-56.0, -14.1, -49.3, -11.2], [-56.0, -8.0, -49.3, -5.15], [9.75, -16.0, 11.65, -11.2], [11.85, -16.0, 13.2, -11.0], [13.5, -16.0, 16.3, -11.2]]
 NOT_WALL = {
+    # B1: open door leaves, lettering with its leader lines, the first treads and the 儲藏室 under both stairs (built in build-huanyu-interior.py).
+    'B1': [[-49.12, -12.65, -48.7, -11.4], [-46.45, -12.65, -46.24, -11.4], [-23.95, -7.94, -23.7, -6.6], [-21.45, -7.94, -21.2, -6.6], [-42.42, -7.6, -41.3, -5.3],
+           [-49.12, -17.9, -46.22, -13.8], [-24.38, -5.2, -20.76, -1.6], [-39.6, -5.6, -38.95, -4.0], [-30.9, -16.8, -26.2, -11.4], [-33.9, -7.9, -26.2, -6.7], [-45.5, -4.6, -42.95, -1.95]],
     '1F': [*TOILETS, [6.6, -17.9, 9.5, -12.7], [-49.0, -17.8, -46.25, -12.45], [-24.3, -6.65, -21.1, -1.6], [-55.9, 16.0, -50.65, 18.95],
            [3.35, -5.9, 9.3, -5.0], [-3.2, 9.4, -1.05, 12.6], [-62, -11.0, -53.75, -8.35], [-24.3, -23, -15.2, -18.3], [-54, 19.6, -51.7, 24]],
     '2F': [*TOILETS, [6.6, -17.9, 9.5, -11.4], [-49.0, -17.8, -46.25, -11.4], [-24.3, -7.9, -21.1, -1.6], [-55.9, 16.0, -49.4, 18.95],
@@ -161,7 +165,7 @@ def extract_floor(fl):
         m[max(0, y0):y1 + 1, max(0, x0):x1 + 1] = v
     for _, r in axis_aligned_pairs(s): fill(r, 1)
     for r in NOT_WALL[fl]: fill(r, 0)
-    for r in SHAFTS + ([[-39.8, 15.8, -38.45, 16.75]] if fl in ('3F', '5F', '6F') else []): fill(r, 1)
+    for r in [q for q in SHAFTS if fl != 'B1' or q[0] > -49] + ([[-39.8, 15.8, -38.45, 16.75]] if fl in ('3F', '5F', '6F') else []): fill(r, 1)
     n, cl, st, _ = cv2.connectedComponentsWithStats(m, 8)   # text strokes and fixtures
     for i in range(1, n):
         if st[i, cv2.CC_STAT_AREA] * C * C < .3 and max(st[i, cv2.CC_STAT_WIDTH], st[i, cv2.CC_STAT_HEIGHT]) * C < 1.35: m[cl == i] = 0
