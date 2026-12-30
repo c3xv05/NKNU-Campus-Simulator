@@ -24,17 +24,17 @@ ZHILI = {
 # 歸燕食巢: the whole B1 lies behind closed doors; on the other floors the storerooms, and the halls of 甲梯 / 丙梯 behind their fire doors (search only).
 SWALLOW_STORES = {'1F': '108', '2F': '207', '3F': '307', '4F': '407'}
 # 高斯 (user 2026-12-30: ordinary players stay out of the places students do not belong in; the choice was left to the developer): plant and shelter
-# rooms, stores, the workshop, research laboratories, staff rooms and every 專題研究室 (all of 6F / 7F). Course laboratories, classrooms, the reading
-# room, the department office and the 系學會 stay open. Name = the room number, or the space's name where the sheet gives none.
+# rooms, stores, the workshop, research laboratories and the staff lounge. Course laboratories, classrooms, the reading room, the department office,
+# the 系學會 and the professors' 研究室 (206, 6F, 7F; user: 教授研究室先不用關) stay open. Name = the room number, or the space's name where the sheet gives none.
 GAUSS = {
     'B1': {'B1': 'shutter', 'B2': 'steel', 'B3': 'steel', 'B4': 'wood', 'B5': 'shutter', 'B6': 'steel', 'B7': 'wood', 'B8': 'steel', 'B9': 'steel', 'B11': 'wood', '器材室': 'wood', '儲藏間': 'wood'},
     '1F': {'102': 'wood', '儲藏間': 'wood'},
-    '2F': {'205': 'wood', '206': 'wood', '儲藏間': 'wood'},
+    '2F': {'205': 'wood', '儲藏間': 'wood'},
     '3F': {'302': 'wood', '303': 'wood', '306': 'wood', '氦氣回收室': 'steel', '儲藏間': 'wood'},
     '4F': {'401': 'wood', '儲藏間': 'wood'},
     '5F': {'504': 'wood', '507': 'wood', '儲藏室': 'wood', '儲藏間': 'wood'},
-    '6F': {**{str(n): 'wood' for n in range(601, 620)}, '儲藏間': 'wood'},
-    '7F': {**{str(n): 'wood' for n in range(701, 720)}, '儲藏間': 'wood'},
+    '6F': {'601': 'wood', '619': 'wood', '儲藏間': 'wood'},
+    '7F': {'701': 'wood', '719': 'wood', '儲藏間': 'wood'},
 }
 B01_EAST = [59.025, 55.31, 59.115, 57.6]   # B01's second pair of doors, on the 乙梯 side: shut with the room
 
