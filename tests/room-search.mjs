@@ -34,5 +34,7 @@ assert.equal(findRoom(index,first('高斯 110').id),first('高斯 110'));
 // Every indexed room on the searchable floors offers a walkable spot on its own storey.
 const missing=[];
 for(const e of index){const p=roomSpot(e);if(!p){missing.push(e.building+' '+e.floor+' '+e.title);continue;}assert(Math.abs(p.y-e.floorY)<.7,'spot stays on its floor: '+e.title);}
-assert(missing.length<=index.length*.05,'walkable spots missing for: '+missing.join('、'));
+assert.equal(first('致理 理學院階梯教室')?.num,'B05','the upper half of the hall is the same room');
+assert.equal(index.filter(e=>e.type==='void').length,0,'a void is not a room');
+assert.equal(missing.length,0,'walkable spots missing for: '+missing.join('、'));
 console.log(`room-search: ${index.length} rooms, ${missing.length} without a spot${missing.length?' ('+missing.slice(0,12).join('、')+')':''}`);

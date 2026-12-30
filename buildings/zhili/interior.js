@@ -28,6 +28,8 @@ function swingRect(d){const t=.06;return[Math.min(d.a[0],d.b[0])-(d.a[1]===d.b[1
 function grid(rects){const cells=new Map();for(const r of rects)for(let i=Math.floor(r[0]/4);i<=Math.floor(r[2]/4);i++)for(let j=Math.floor(r[1]/4);j<=Math.floor(r[3]/4);j++){const k=i+','+j;if(!cells.has(k))cells.set(k,[]);cells.get(k).push(r);}return(p,m)=>{const out=new Set();for(let i=Math.floor((p[0]-m)/4);i<=Math.floor((p[0]+m)/4);i++)for(let j=Math.floor((p[1]-m)/4);j<=Math.floor((p[1]+m)/4);j++)for(const r of cells.get(i+','+j)||[])out.add(r);return out;};}
 // Gauss 101 (2026-12-23): rows with slanted edges are polygons: `ring` + `tris` in the drawing frame, `rect` is their bounding box.
 const inTri=(p,[a,b,c])=>{const s=(u,v)=>(v[0]-u[0])*(p[1]-u[1])-(v[1]-u[1])*(p[0]-u[0]),x=s(a,b),y=s(b,c),z=s(c,a);return(x>=-1e-9&&y>=-1e-9&&z>=-1e-9)||(x<=1e-9&&y<=1e-9&&z<=1e-9);};
+// Where a storey has no floor: the holes of its slab and the wells of the stairs coming up from the storey below (a well at the outline is no slab hole).
+const voidRings=(data,fl)=>[...(fl.slab||[]).flatMap(p=>p.slice(1)),...(data.floors[data.floors.indexOf(fl)-1]?.stairs||[]).filter(s=>s.hole&&!s.tiers).map(({hole:h})=>[[h[0],h[1]],[h[2],h[1]],[h[2],h[3]],[h[0],h[3]]])];
 export function createZhiliSurface(campus,terrain){return createPlanSurface(campus,terrain,ZHILI_OSM);}
 // The library (buildings/library/interior.js), 科技大樓 (buildings/technology/interior.js) and 燕窩 (buildings/swallow-dorm/interior.js) have their own prism data but the same surface interface.
 export function planSurfaces(campus,terrain){return [...PLAN_OSMS.map(o=>createPlanSurface(campus,terrain,o)),createLibrarySurface(campus,terrain),createTechnologySurface(campus,terrain),createDormSurface(campus,terrain),createStadiumSurface(campus,terrain)].filter(Boolean);}
@@ -291,15 +293,22 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   // corner piers: the remaining outside end of the wall-paint half is brick too (outer 0.1 m)
   if(paintWalls)for(const k of caps){if(sides[k])continue;const i='x0 y0 x1 y1'.split(' ').indexOf(k),o=i%2,lo=i<2,t=Math.min(.1,(inner[o+2]-inner[o])/2),b=[...inner];inner=[...inner];
    if(lo){b[o+2]=inner[o]+t;inner[o]+=t;}else{b[o]=inner[o+2]-t;inner[o+2]-=t;}rectBox(b,y0,outerTop,'outer');}
-  rectBox(inner,y0,top,'inner');const e=.012;if(skirt&&!overPit(inner)){const mx=(inner[0]+inner[2])/2,my=(inner[1]+inner[3])/2,d=(x,yy)=>overVoid(x,yy)?-e:e,k=[inner[0]-d(inner[0]-.35,my),inner[1]-d(mx,inner[1]-.35),inner[2]+d(inner[2]+.35,my),inner[3]+d(mx,inner[3]+.35)],c=skirtCuts.find(c=>k[1]>c[1]&&k[3]<c[3]&&k[0]<c[2]&&k[2]>c[0]);
+  rectBox(inner,y0,top,'inner');if(skirt&&!overPit(inner))for(const part of splitAtVoids(inner))skirting(part,y,inner);}
+ // One wall may run from a corridor into a stair well: its skirting is cut where the floor ends.
+ function splitAtVoids(r){if(!paintWalls)return[r];let parts=[r];
+  for(const ax of[0,1]){const b=1-ax,at=new Set([r[ax],r[ax+2]]);
+   for(const h of voids){const lo=[0,1].map(k=>Math.min(...h.map(p=>p[k]))),hi=[0,1].map(k=>Math.max(...h.map(p=>p[k])));if(lo[b]>r[b+2]+.35||hi[b]<r[b]-.35)continue;for(const v of[lo[ax],hi[ax]])if(v>r[ax]+.02&&v<r[ax+2]-.02)at.add(v);}
+   const c=[...at].sort((p,q)=>p-q);parts=parts.flatMap(w=>c.slice(1).map((v,i)=>{const q=[...w];q[ax]=c[i];q[ax+2]=v;return q;}));}
+  return parts;}
+ function skirting(inner,y,whole){const e=.012,mx=(inner[0]+inner[2])/2,my=(inner[1]+inner[3])/2,near=(v,to)=>v+Math.sign(to-v)*.06,d=(x,yy)=>overVoid(x,yy)||overVoid(x===mx?mx:near(x<mx?inner[0]:inner[2],x),yy===my?my:near(yy<my?inner[1]:inner[3],yy))?-e:e,cut=[0,1,2,3].map(i=>inner[i]!==whole[i]),k=[cut[0]?inner[0]:inner[0]-d(inner[0]-.35,my),cut[1]?inner[1]:inner[1]-d(mx,inner[1]-.35),cut[2]?inner[2]:inner[2]+d(inner[2]+.35,my),cut[3]?inner[3]:inner[3]+d(mx,inner[3]+.35)],c=skirtCuts.find(c=>k[1]>c[1]&&k[3]<c[3]&&k[0]<c[2]&&k[2]>c[0]);
    // behind B05's linings no skirting: its thin top edge flickered through as dark specks
-   for(const q of c?[[k[0],k[1],c[0],k[3]],[c[2],k[1],k[2],k[3]]]:[k])if(q[2]-q[0]>.001)rectBox(q,y,y+fin.skirtingHeight,'skirting');}}
+   for(const q of c?[[k[0],k[1],c[0],k[3]],[c[2],k[1],k[2],k[3]]]:[k])if(q[2]-q[0]>.001)rectBox(q,y,y+fin.skirtingHeight,'skirting');}
  // 2026-12-04 (user): Bio A/B windows whose glass would face the hillside (ground outside above the sill) are built as solid wall.
  const buriedWindows=[BIO_A_OSM,BIO_B_OSM].includes(osm);
  function buriedWindow(w,y,fl){if(!buriedWindows)return false;const [nx,ny]=w.normal,m=[(w.a[0]+w.b[0])/2,(w.a[1]+w.b[1])/2],sg=ringDistance(m[0]+nx*.6,m[1]+ny*.6,fl.outline)>0?1:-1;
   return Math.max(...[w.a,m,w.b].map(p=>{const [wx,wz]=f.toWorld(p[0]+nx*.6*sg,p[1]+ny*.6*sg);return terrain.height(wx,wz);}))>y+w.sill-.05;}
  let shell=null;const toilets=data.floors.some(fl=>fl.toilets)?createToilets(THREE,{group,props,frame:f,night:osm===ZHILI_OSM?.45:0}):null;
- for(const fl of [...data.floors,...(data.upperFloors||[])]){const y=base+fl.level,fh=fl.height??H;dimWalls=Boolean(mats.innerB1&&osm===ZHILI_OSM&&fl.garageTriangles);paintWalls=Boolean(mats.paintWall&&fin.paint.floors.includes(fl.label));paintFloor=fl.label;wallPieces=fl.walls;skirtCuts=fl.skirtCuts||[];voids=osm===ZHILI_OSM?(fl.slab||[]).flatMap(p=>p.slice(1)):[];openings=[...(fl.windows||[]).filter(w=>!w.inner).map(w=>[Math.min(w.a[0],w.b[0]),Math.min(w.a[1],w.b[1]),Math.max(w.a[0],w.b[0]),Math.max(w.a[1],w.b[1])]),...fl.exits.flatMap(e=>e.rect)];
+ for(const fl of [...data.floors,...(data.upperFloors||[])]){const y=base+fl.level,fh=fl.height??H;dimWalls=Boolean(mats.innerB1&&osm===ZHILI_OSM&&fl.garageTriangles);paintWalls=Boolean(mats.paintWall&&fin.paint.floors.includes(fl.label));paintFloor=fl.label;wallPieces=fl.walls;skirtCuts=fl.skirtCuts||[];voids=voidRings(data,fl);openings=[...(fl.windows||[]).filter(w=>!w.inner).map(w=>[Math.min(w.a[0],w.b[0]),Math.min(w.a[1],w.b[1]),Math.max(w.a[0],w.b[0]),Math.max(w.a[1],w.b[1])]),...fl.exits.flatMap(e=>e.rect)];
   // Inner corners of the outline: an L of brick closes the few centimetres between the two outside faces, else the paint behind shows as a white line.
   if(paintWalls&&osm!==ZHILI_OSM)for(const ring of fl.wallRings||[fl.outline])ring.forEach(([cx,cy],k)=>{const A=ring[(k+ring.length-1)%ring.length],B=ring[(k+1)%ring.length],dir=(p,i)=>Math.abs(p[i]-[cx,cy][i])>.002?Math.sign(p[i]-[cx,cy][i]):0,sx=dir(A,0)||dir(B,0),sy=dir(A,1)||dir(B,1);
    if(!sx||!sy||!(ringDistance(cx+sx*.03,cy+sy*.03,ring)>0)||ringDistance(cx-sx*.03,cy-sy*.03,ring)>0)return;if(!wallPieces.some(q=>inRect([cx-sx*.05,cy-sy*.05],q,.04)))return;
@@ -444,7 +453,10 @@ for(const[u,v]of[[.021,.055],[.055,.021]])box3([Math.min(cx-sx*.06,cx+sx*u),Math
      railRun(aIn,bIn,h1,h2,nPosts);railRun(aOut,bOut,h1,h2,nPosts);
      ends.push({aIn,bIn,h1,h2});}
     if(ends.length===2)railBar(ends[0].bIn,ends[1].aIn,ends[0].h2+.94,ends[1].h1+.94,.055);}
-   const r=st.rect,[px,pz]=f.toWorld((r[0]+r[2])/2,(r[1]+r[3])/2);plate(st.id+' '+fl.label+'↑',px,y+2.6,pz,f.angle+({y0:Math.PI,x0:-Math.PI/2,x1:Math.PI/2}[st.entrance]??0),1);}
+   // The sign hangs over the foot of the rising flight; in the middle of the stair it stood in the rail between the flights (2026-12-30).
+   const r=st.divider?st.treads[0].rect:st.rect,[px,pz]=f.toWorld((r[0]+r[2])/2,(r[1]+r[3])/2);const turn=f.angle+({y0:Math.PI,x0:-Math.PI/2,x1:Math.PI/2}[st.entrance]??0);
+   // two faces, or whoever comes down reads the writing mirrored
+   plate(st.id+' '+fl.label+'↑',px,y+2.6,pz,turn,1).material.side=THREE.FrontSide;plate(st.id+' '+fl.label,px,y+2.6,pz,turn+Math.PI,1).material.side=THREE.FrontSide;}
   // Door frames (user 2026-11-24): two jambs and a head round every door opening, as thick as the wall (+2.5 cm each face);
   // jambs stop cleanly under the head (y+R+2.17) and the head stops 2 mm below the lintel (y+R+2.248) so there is zero z-fighting.
   for(const d of fl.doors){if(!d.frame)continue;const A=f.toDrawing(...d.line[0]),B=f.toDrawing(...d.line[1]),L=Math.hypot(B[0]-A[0],B[1]-A[1]);if(L<.3)continue;
