@@ -163,7 +163,7 @@ facilities/stadium (scripts/build-stadium.py → site.json) draws the track, tur
 
 ## Closed rooms (2026-12-27)
 
-User: rooms behind permanently closed doors must not be offered by 找教室, their windows are opaque (nobody may look in) and nothing is drawn inside. scripts/close_rooms.py holds the list (Zhili B1 / 1F / 2F, the whole 歸燕食巢 B1 and its storerooms) and splices flags only (`closed`, `opaque`, `closedRooms`, `leafStyles`); it is idempotent and both interior builders call it last. The windows stay where the sheet draws them: only the glass changes. Never open these doors; to open a room, take it out of the list first. Zhili B01 has a second pair of doors on the 乙梯 side, closed too. Huanyu has its own list there (user 2026-12-30; which rooms is developer judgement): the plate over a closed door shows the number only, an open room the number large and the name small. tests/closed-rooms.mjs guards it.
+User: rooms behind permanently closed doors must not be offered by 找教室, their windows are opaque (nobody may look in) and nothing is drawn inside. scripts/close_rooms.py holds the list (Zhili B1 / 1F / 2F, the whole 歸燕食巢 B1 and its storerooms) and splices flags only (`closed`, `opaque`, `closedRooms`, `leafStyles`); it is idempotent and both interior builders call it last. The windows stay where the sheet draws them: only the glass changes. Never open these doors; to open a room, take it out of the list first. Zhili B01 has a second pair of doors on the 乙梯 side, closed too. Huanyu has its own list there (user 2026-12-30, who confirmed the list): the plate over a closed door shows the number only, an open room the number large and the name small. tests/closed-rooms.mjs guards it.
 
 ## Ball courts (2026-12-24)
 
