@@ -30,8 +30,9 @@ export function mountMobileHud({tools,touchRight,mobileControls=[],sheetItems=[]
     setOpen(false);
   }
   toggle.addEventListener('click',()=>setOpen(!isOpen()));
-  // Any action in the sheet (a destination, aerial view) closes it so the result is visible.
-  tools.addEventListener('click',event=>{if(isOpen()&&event.target.closest('button'))setOpen(false);});
+  // Any action in the sheet (a destination, aerial view) closes it so the result is visible;
+  // keep it open when toggling settings/time/sound controls so users can adjust multiple options.
+  tools.addEventListener('click',event=>{if(isOpen()&&event.target.closest('button')&&!event.target.closest('#envMenu,#driveSettingsMenu,[data-keep-menu]'))setOpen(false);});
   addEventListener('keydown',event=>{if(event.key==='Escape'&&isOpen())setOpen(false);});
   query.addEventListener('change',apply);
   apply();

@@ -1,0 +1,533 @@
+// Shared UI polish for Yanchao, Heping, and Drive pages:
+// 1) Desktop sidebar collapse toggle so the 3D viewport can be viewed unobstructed.
+// 2) Scannable keyboard & control shortcuts dialog accessible from any page (? key or button).
+
+const STYLE = `
+#toolsCollapse{position:absolute;left:16px;top:128px;z-index:5;display:inline-flex;align-items:center;gap:6px;
+ background:#5f6b66e8;color:#f4f1ea;border:1px solid #d9d2c588;border-radius:11px;padding:6px 11px;min-height:34px;
+ font:inherit;font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 3px 12px #0003;transition:background .15s}
+#toolsCollapse:hover{background:#6d7a74}
+body.heping-page #toolsCollapse{left:12px;top:168px}
+body.tools-open #tools{top:168px!important;max-height:calc(100dvh - 188px)}
+body.heping-page.tools-open #tools{top:208px!important;max-height:calc(100dvh - 228px)}
+body.tools-collapsed #tools{display:none!important}
+body.phone-hud #toolsCollapse,body.photo-mode #toolsCollapse,body.touring #toolsCollapse{display:none!important}
+body.phone-hud #tools{top:calc(max(10px,env(safe-area-inset-top)) + 54px)!important;max-height:calc(100dvh - max(10px,env(safe-area-inset-top)) - 66px)}
+
+#shortcutsDialog{color:#f4f1ea;background:#56625d;border:1px solid #a39c8f;border-radius:20px;padding:18px 20px;
+ width:min(600px,95vw);max-height:88dvh;overflow:auto;box-shadow:0 20px 70px #0008;font-family:inherit}
+#shortcutsDialog::backdrop{background:#2a2f2cc8;backdrop-filter:blur(4px)}
+#shortcutsDialog .sc-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+#shortcutsDialog .sc-head h2{margin:0;font-size:19px}
+#shortcutsDialog .sc-close{padding:7px 13px;min-height:38px;border-radius:10px;background:#b49c94;color:#fff;border:0;font:inherit;font-weight:700;cursor:pointer}
+#shortcutsDialog .sc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+#shortcutsDialog .sc-group{background:#626f69;border:1px solid #d9d2c544;border-radius:13px;padding:11px 13px}
+#shortcutsDialog .sc-group h3{margin:0 0 8px;font-size:13px;color:#e8cfc2;letter-spacing:.03em}
+#shortcutsDialog .sc-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+#shortcutsDialog .sc-list li{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;line-height:1.4}
+#shortcutsDialog kbd{display:inline-block;padding:2px 7px;border-radius:6px;background:#444e4a;border:1px solid #d9d2c566;
+ color:#f4f1ea;font:700 12px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:nowrap}
+#shortcutsDialog .sc-foot{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:14px;padding-top:10px;border-top:1px solid #d9d2c544;font-size:12px;color:#d8d2c6}
+#shortcutsDialog .sc-replay{padding:7px 13px;min-height:36px;border-radius:10px;background:#6d7a74;color:#fff;border:1px solid #d9d2c566;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+
+.start-guide-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;text-align:left;margin:10px 0 4px}
+.start-guide-grid.phone-guide{display:none}
+@media(pointer:coarse){.start-guide-grid.wide-guide{display:none}.start-guide-grid.phone-guide{display:grid}}
+.start-guide-card{background:#4d5753cc;border:1px solid #d9d2c544;border-radius:12px;padding:9px 11px;font-size:12.5px;line-height:1.55;color:#ece6da}
+.start-guide-card strong{display:block;font-size:12px;color:#e8cfc2;margin-bottom:4px}
+.start-guide-card kbd{display:inline-block;padding:1px 5px;border-radius:5px;background:#3e4643;border:1px solid #d9d2c555;color:#fff;font:700 11px/1.25 ui-monospace,SFMono-Regular,Menlo,monospace}
+@media(max-width:520px){.start-guide-grid{grid-template-columns:1fr}}
+
+/* Plan C: Full-screen Cinematic Lobby Start Screen & Shimmer Loader */
+@keyframes cinePulse{0%,100%{opacity:.45;transform:scale(.92)}50%{opacity:1;transform:scale(1.08)}}
+@keyframes cineSpin{to{transform:rotate(360deg)}}
+@keyframes cineShimmer{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
+body.cinematic-start.start-visible #top,
+body.cinematic-start.start-visible #tools,
+body.cinematic-start.start-visible #toolsCollapse,
+body.cinematic-start.start-visible #hudMenuButton,
+body.cinematic-start.start-visible #mapbox,
+body.cinematic-start.start-visible #status,
+body.cinematic-start.start-visible #info,
+body.cinematic-start.start-visible #touch,
+body.cinematic-start.start-visible #guide,
+body.cinematic-start.start-visible #speed,
+body.cinematic-start.start-visible #departHeping,
+body.cinematic-start.start-visible #departBox{opacity:0!important;visibility:hidden!important;pointer-events:none!important}
+@keyframes cineZoom{from{transform:scale(1.0)}to{transform:scale(1.06)}}
+body.cinematic-start #start{position:fixed;inset:0;z-index:10;display:block;padding:0;overflow:hidden;
+ background:#1d2624;backdrop-filter:none;-webkit-backdrop-filter:none}
+.cine-bg{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.cine-bg svg,.cine-bg .cine-photo{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover;object-position:center}
+.cine-bg .cine-photo{animation:cineZoom 24s ease-out forwards;filter:saturate(.95) contrast(1.02)}
+.cine-bg::after{content:'';position:absolute;inset:0;
+ background:linear-gradient(180deg,rgba(18,24,22,.46) 0%,rgba(18,24,22,.10) 42%,rgba(16,22,20,.88) 100%)}
+body.cinematic-start #panel{position:relative;z-index:1;width:100%;height:100%;max-width:none;border:0;border-radius:0;box-shadow:none;
+ background:transparent;color:#f4f1ea;text-align:left;display:flex;flex-direction:column;justify-content:space-between;
+ padding:max(20px,env(safe-area-inset-top)) max(26px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(26px,env(safe-area-inset-left));
+ overflow:auto;gap:14px}
+body.cinematic-start #panel>.cine-top{display:flex!important;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.cine-brand{display:inline-flex;align-items:center;gap:9px;font-size:12px;font-weight:800;letter-spacing:.12em;color:#f4f1ea;
+ background:rgba(20,26,24,.52);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+ border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:7px 14px}
+.cine-dot{width:8px;height:8px;border-radius:50%;background:#e8cfc2;animation:cinePulse 2.2s ease-in-out infinite}
+.cine-top-right{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+body.cinematic-start #panel .campus-switcher{margin:0;padding:3px;border-radius:999px;background:rgba(20,26,24,.54);
+ backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.18);gap:3px}
+body.cinematic-start #panel .campus-switcher a{min-height:34px;padding:5px 13px;border:0;border-radius:999px;
+ background:transparent;color:rgba(244,241,234,.86);font-size:12px;font-weight:700}
+body.cinematic-start #panel .campus-switcher a[aria-current]{background:#e8cfc2;color:#232926}
+body.cinematic-start #developerEntry{margin:0;min-height:36px;padding:6px 13px;border-radius:999px;
+ background:rgba(20,26,24,.52);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+ border:1px solid rgba(255,255,255,.22);color:#e6dfd3;font-size:12px;font-weight:700}
+body.cinematic-start #developerEntry:hover{background:rgba(255,255,255,.16)}
+
+.cine-bottom{display:flex;flex-direction:column;gap:14px;width:100%;max-width:1120px;margin:0 auto}
+.cine-hero{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px}
+.cine-title-col{flex:1 1 320px;min-width:0}
+.cine-eyebrow{font-size:12px;font-weight:700;letter-spacing:.08em;color:#e8cfc2;margin-bottom:4px;text-shadow:0 2px 8px rgba(0,0,0,.4)}
+body.cinematic-start #panel h2{margin:0;font-size:clamp(28px,4.4vw,44px);font-weight:900;letter-spacing:.02em;line-height:1.12;
+ text-shadow:0 4px 20px rgba(0,0,0,.5)}
+.cine-tip{margin:8px 0 0;font-size:13.5px;line-height:1.55;color:rgba(244,241,234,.9);max-width:560px;min-height:1.55em;
+ text-shadow:0 1px 6px rgba(0,0,0,.45);transition:opacity .25s ease}
+.cine-tip.fading{opacity:0}
+body.cinematic-start #startText{margin:8px 0 0;font-size:13.5px;line-height:1.6;color:rgba(244,241,234,.9);max-width:600px}
+
+.cine-cta-col{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+body.cinematic-start #play{min-height:48px;padding:12px 28px;border-radius:999px;font-size:15px;font-weight:800;border:0;
+ background:#e8cfc2;color:#232926;box-shadow:0 8px 26px rgba(0,0,0,.35);transition:transform .12s,background .15s,opacity .15s}
+body.cinematic-start #play:not(:disabled):hover{background:#f2dfd4;transform:translateY(-1px)}
+body.cinematic-start #play:disabled{background:rgba(20,26,24,.64);color:rgba(244,241,234,.82);
+ border:1px solid rgba(255,255,255,.26);box-shadow:none;opacity:1;cursor:wait}
+body.cinematic-start #tourStart{margin:0;min-height:48px;padding:11px 20px;border-radius:999px;font-size:14px;font-weight:700;
+ background:rgba(20,26,24,.56);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+ border:1px solid rgba(255,255,255,.26);color:#f4f1ea}
+body.cinematic-start #tourStart:not(:disabled):hover{background:rgba(255,255,255,.16)}
+body.cinematic-start #startActions{justify-content:flex-start}
+body.cinematic-start #startActions button,body.cinematic-start #startActions a{border-radius:999px;padding:10px 22px}
+body.cinematic-start #devPicker{margin-top:6px;background:rgba(20,26,24,.62);border:1px solid rgba(255,255,255,.2);
+ border-radius:12px;max-width:460px}
+
+body.cinematic-start #loadBox{margin:0;max-width:none;width:100%;text-align:left}
+body.cinematic-start #loadBox .load-head{display:flex;justify-content:space-between;align-items:center;gap:10px;
+ font-size:12.5px;color:rgba(244,241,234,.92);margin-bottom:7px}
+.cine-load-left{display:inline-flex;align-items:center;gap:8px;min-width:0}
+.cine-spinner{width:14px;height:14px;border-radius:50%;border:2px solid #e8cfc2;border-top-color:transparent;
+ flex-shrink:0;animation:cineSpin .9s linear infinite}
+body.cinematic-start #loadBox.ready .cine-spinner{animation:none;border-color:#9fc4a6;background:#9fc4a6;position:relative}
+body.cinematic-start #loadBox.ready .cine-spinner::after{content:'';position:absolute;left:3px;top:1px;width:4px;height:7px;
+ border:solid #1b2420;border-width:0 2px 2px 0;transform:rotate(45deg)}
+body.cinematic-start #loadPct{font-size:13px;font-weight:800;color:#e8cfc2;font-variant-numeric:tabular-nums}
+body.cinematic-start #loadBar{height:7px;background:rgba(255,255,255,.18);border:0;border-radius:999px;overflow:hidden}
+body.cinematic-start #loadFill{position:relative;overflow:hidden;
+ background:linear-gradient(90deg,#9aa89b 0%,#e8cfc2 65%,#ffffff 100%);transition:width .2s ease-out}
+body.cinematic-start #loadBox:not(.ready):not(.error) #loadFill::after{content:'';position:absolute;inset:0;width:42%;
+ background:linear-gradient(90deg,transparent,rgba(255,255,255,.65),transparent);animation:cineShimmer 1.6s ease-in-out infinite}
+
+.cine-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;
+ padding-top:8px;border-top:1px solid rgba(255,255,255,.16);font-size:11.5px;color:rgba(244,241,234,.72)}
+.cine-keys{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.cine-keys span{display:inline-flex;align-items:center;gap:4px;background:rgba(20,26,24,.48);
+ border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:3px 9px;font-size:11px;color:#e6dfd3}
+.cine-keys kbd{font:700 10.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:#e8cfc2}
+body.cinematic-start #notice,body.cinematic-start #panel .note{margin:0!important;font-size:11px!important;line-height:1.45;
+ color:rgba(244,241,234,.68);opacity:1;max-width:620px;display:block!important}
+
+@media(pointer:coarse){.cine-keys{display:none}}
+@media(max-height:500px){
+ body.cinematic-start #panel{padding:max(10px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));gap:8px}
+ body.cinematic-start #panel h2{font-size:24px}
+ .cine-bottom{gap:8px}
+ .cine-tip{font-size:12px;margin-top:4px}
+ body.cinematic-start #play,body.cinematic-start #tourStart{min-height:40px;padding:8px 18px;font-size:13px}
+ .cine-foot{display:none}
+}
+`;
+
+function injectStyle() {
+  if (document.getElementById('uiPolishStyle')) return;
+  const style = document.createElement('style');
+  style.id = 'uiPolishStyle';
+  style.textContent = STYLE;
+  document.head.append(style);
+}
+
+const SHORTCUTS = {
+  yanchao: [
+    {
+      title: '移動與視角',
+      items: [
+        ['W A S D / 方向鍵', '移動'],
+        ['滑鼠拖曳', '環顧四周'],
+        ['Shift', '奔跑'],
+        ['Space', '跳躍'],
+        ['V', '第一／第三人稱'],
+        ['C', '視角跟隨／自訂'],
+      ],
+    },
+    {
+      title: '探索與交通',
+      items: [
+        ['E', '互動／上下車／電梯'],
+        ['R', '騎機車／下車'],
+        ['T', '切換敞篷（ZX）'],
+        ['M', '校園大地圖'],
+        ['F', '找教室'],
+        ['1 ～ 5', '快速傳送'],
+      ],
+    },
+    {
+      title: '導覽、拍照與空中',
+      items: [
+        ['G', '自動導覽'],
+        ['P', '拍照模式'],
+        ['Q / E', '空中觀察 降低／升高'],
+        ['?', '開啟此快捷鍵表'],
+        ['Esc', '關閉視窗／離開模式'],
+      ],
+    },
+  ],
+  heping: [
+    {
+      title: '移動與視角',
+      items: [
+        ['W A S D / 方向鍵', '移動'],
+        ['滑鼠拖曳', '環顧四周'],
+        ['Shift', '奔跑'],
+        ['Space', '跳躍'],
+        ['V', '第一／第三人稱'],
+        ['C', '視角跟隨／自訂'],
+      ],
+    },
+    {
+      title: '探索與功能',
+      items: [
+        ['E', '互動／上下車'],
+        ['R', '騎機車／下車'],
+        ['T', '切換敞篷（ZX）'],
+        ['M', '和平校園地圖'],
+        ['F', '找教室與空間'],
+        ['Q / E', '空中觀察 降低／升高'],
+        ['?', '開啟此快捷鍵表'],
+      ],
+    },
+  ],
+  drive: [
+    {
+      title: '駕駛操作',
+      items: [
+        ['W / S', '油門／煞車（停下後倒車）'],
+        ['A / D', '轉向（自駕時換車道）'],
+        ['C', '開關自動駕駛'],
+        ['L', '車道維持輔助'],
+        ['B', '自動駕駛折返'],
+        ['1 ～ 5', '自駕時間倍數'],
+      ],
+    },
+    {
+      title: '視角、地圖與其他',
+      items: [
+        ['V', '切換車內／車外視角'],
+        ['T', '切換敞篷（ZX）'],
+        ['M', '小地圖 全程／附近'],
+        ['O', '空中觀察模式'],
+        ['Q / E 或 滾輪', '空中觀察 降低／升高'],
+        ['?', '開啟此快捷鍵表'],
+        ['Esc', '關閉地圖或說明'],
+      ],
+    },
+  ],
+};
+
+export function mountDesktopCollapse({ tools, storageKey = 'nknu-tools-collapsed', pageClass = '' } = {}) {
+  injectStyle();
+  if (pageClass) document.body.classList.add(pageClass);
+  const btn = document.createElement('button');
+  btn.id = 'toolsCollapse';
+  btn.type = 'button';
+  btn.setAttribute('aria-controls', tools.id);
+  tools.before(btn);
+
+  let collapsed = false;
+  try { collapsed = localStorage.getItem(storageKey) === '1'; } catch {}
+
+  function apply() {
+    document.body.classList.toggle('tools-collapsed', collapsed);
+    document.body.classList.toggle('tools-open', !collapsed);
+    btn.setAttribute('aria-expanded', String(!collapsed));
+    btn.textContent = collapsed ? '☰ 展開選單' : '◂ 收合選單';
+    btn.title = collapsed ? '展開左側工具列' : '收合左側工具列以加大視野';
+  }
+  btn.addEventListener('click', () => {
+    collapsed = !collapsed;
+    try { localStorage.setItem(storageKey, collapsed ? '1' : '0'); } catch {}
+    apply();
+  });
+  apply();
+  return {
+    button: btn,
+    setCollapsed(v) { collapsed = !!v; apply(); },
+    isCollapsed: () => collapsed,
+  };
+}
+
+export function mountShortcutsModal({ mode = 'yanchao', trigger = null, onReplayOnboarding = null } = {}) {
+  injectStyle();
+  let dialog = document.getElementById('shortcutsDialog');
+  if (!dialog) {
+    dialog = document.createElement('dialog');
+    dialog.id = 'shortcutsDialog';
+    dialog.setAttribute('aria-labelledby', 'shortcutsTitle');
+    const groups = SHORTCUTS[mode] || SHORTCUTS.yanchao;
+    const groupsHtml = groups.map(g =>
+      `<section class="sc-group"><h3>${g.title}</h3><ul class="sc-list">` +
+      g.items.map(([k, v]) => `<li><span>${v}</span><kbd>${k}</kbd></li>`).join('') +
+      `</ul></section>`
+    ).join('');
+    dialog.innerHTML =
+      `<div class="sc-head"><h2 id="shortcutsTitle">⌨ 快捷鍵與操作一覽</h2><button type="button" class="sc-close" aria-label="關閉">✕</button></div>` +
+      `<div class="sc-grid">${groupsHtml}</div>` +
+      `<div class="sc-foot"><span>提示：隨時按 <kbd>?</kbd> 可開啟本視窗</span>` +
+      (onReplayOnboarding ? `<button type="button" class="sc-replay">🧭 重新播放新手引導</button>` : '') +
+      `</div>`;
+    document.body.append(dialog);
+    dialog.querySelector('.sc-close').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
+    if (onReplayOnboarding) {
+      dialog.querySelector('.sc-replay').addEventListener('click', () => {
+        dialog.close();
+        onReplayOnboarding();
+      });
+    }
+  }
+
+  const open = () => {
+    document.body.classList.remove('hud-open');
+    if (!dialog.open) dialog.showModal();
+  };
+  if (trigger) trigger.addEventListener('click', open);
+
+  addEventListener('keydown', e => {
+    if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    e.preventDefault();
+    if (dialog.open) dialog.close();
+    else open();
+  });
+
+  return { dialog, open, close: () => { if (dialog.open) dialog.close(); } };
+}
+
+const CINE_META = {
+  yanchao: {
+    brand: 'NKNU CAMPUS SIMULATOR',
+    eyebrow: '高雄師範大學 · 3D 校園探索',
+    title: '燕巢山坡校園',
+    keys: [['WASD', '移動'], ['M', '地圖'], ['F', '找教室'], ['R', '騎車'], ['?', '快捷鍵']],
+    tips: [
+      '小提示：進入致理大樓或霽遠樓會自動切換為第一人稱視角。',
+      '小提示：按 F 可直接搜尋教室房號或廁所，並開啟方向導引。',
+      '小提示：騎車或開車到校門口，可沿國道或平面道路直達和平校區。',
+      '小提示：隨時按 ? 開啟快捷鍵一覽，或點擊左上「◂ 收合選單」獲得完整視野。',
+    ],
+  },
+  heping: {
+    brand: 'NKNU CAMPUS SIMULATOR',
+    eyebrow: '高雄師範大學 · 3D 校園探索',
+    title: '和平城市校園',
+    keys: [['WASD', '移動'], ['M', '地圖'], ['F', '找教室'], ['R', '騎車'], ['?', '快捷鍵']],
+    tips: [
+      '小提示：行政大樓、圖書館與教育大樓之間可走 2F–4F 及 B1 連通空橋。',
+      '小提示：按 F 可直接搜尋辦公室、會議室或圖書館各樓層。',
+      '小提示：按 Q / E 可在空中觀察模式自由調整飛行高度。',
+      '小提示：隨時按 ? 可開啟完整快捷鍵與操作一覽表。',
+    ],
+  },
+  drive: {
+    brand: 'NKNU 校際路程',
+    eyebrow: '燕巢 ⇄ 和平 · 實景路網',
+    title: null, // keeps #startTitle text set dynamically by drive.js
+    keys: [['W / S', '油門煞車'], ['A / D', '轉向'], ['C', '自動駕駛'], ['V', '視角'], ['?', '快捷鍵']],
+    tips: [
+      '小提示：按 C 可開啟自動駕駛，並用 1–5 調整模擬倍數。',
+      '小提示：按 O 可切換空中觀察，以 Q / E 或滾輪調整高度俯瞰交流道。',
+      '小提示：手機與平板可點擊左上「⚙ 工具」展開完整駕駛設定。',
+    ],
+  },
+};
+
+function cineBackdropSvg(mode) {
+  if (mode === 'yanchao') {
+    return `<img src="./assets/loading-yanchao.jpg" alt="" class="cine-photo" decoding="async" fetchpriority="high">`;
+  }
+  if (mode === 'heping') {
+    return `<img src="./assets/loading-heping.jpg" alt="" class="cine-photo" decoding="async" fetchpriority="high">`;
+  }
+  // Drive mode: twilight expressway backdrop
+  return `<svg viewBox="0 0 1440 810" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="cbSkyD" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#192329"/>
+        <stop offset="46%" stop-color="#31434b"/>
+        <stop offset="76%" stop-color="#62706d"/>
+        <stop offset="100%" stop-color="#1f2726"/>
+      </linearGradient>
+      <radialGradient id="cbGlowD" cx="56%" cy="46%" r="44%">
+        <stop offset="0%" stop-color="#efc9ad" stop-opacity=".46"/>
+        <stop offset="52%" stop-color="#b49c94" stop-opacity=".16"/>
+        <stop offset="100%" stop-color="#192329" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <rect width="1440" height="810" fill="url(#cbSkyD)"/>
+    <rect width="1440" height="810" fill="url(#cbGlowD)"/>
+    <path d="M0 470 Q260 390 540 435 T1080 410 T1440 445 L1440 810 L0 810 Z" fill="#2d3b3a"/>
+    <path d="M0 530 Q360 475 740 505 T1440 490 L1440 810 L0 810 Z" fill="#222d2c"/>
+    <path d="M320 810 Q560 615 765 495 L815 495 Q745 630 890 810 Z" fill="#1b2221"/>
+    <path d="M565 810 Q665 620 790 495" stroke="#e8cfc2" stroke-width="3" stroke-dasharray="18 16" fill="none" opacity=".75"/>
+    <g fill="#f6dec9" opacity=".7">
+      <circle cx="742" cy="485" r="3"/><circle cx="705" cy="515" r="4"/><circle cx="655" cy="555" r="5"/><circle cx="585" cy="615" r="6"/><circle cx="835" cy="485" r="3"/><circle cx="868" cy="520" r="4"/><circle cx="912" cy="568" r="5"/>
+    </g>
+  </svg>`;
+}
+
+export function mountCinematicStart({ mode = 'yanchao' } = {}) {
+  injectStyle();
+  const start = document.getElementById('start');
+  const panel = document.getElementById('panel');
+  if (!start || !panel || document.body.classList.contains('cinematic-start')) return;
+  document.body.classList.add('cinematic-start');
+  if (!start.querySelector('.cine-bg')) {
+    const bg = document.createElement('div');
+    bg.className = 'cine-bg';
+    bg.innerHTML = cineBackdropSvg(mode);
+    start.prepend(bg);
+  }
+  const syncStartVisible = () => {
+    const visible = !start.hidden && start.style.display !== 'none';
+    document.body.classList.toggle('start-visible', visible);
+  };
+  syncStartVisible();
+  if (typeof MutationObserver === 'function') {
+    new MutationObserver(syncStartVisible).observe(start, { attributes: true, attributeFilter: ['hidden', 'style'] });
+  }
+
+  const meta = CINE_META[mode] || CINE_META.yanchao;
+
+  // Build top bar
+  const top = document.createElement('div');
+  top.className = 'cine-top';
+  top.innerHTML = `<div class="cine-brand"><span class="cine-dot" aria-hidden="true"></span><span>${meta.brand}</span></div><div class="cine-top-right"></div>`;
+  const topRight = top.querySelector('.cine-top-right');
+
+  // Build bottom hero + loader + footer
+  const bottom = document.createElement('div');
+  bottom.className = 'cine-bottom';
+  const hero = document.createElement('div');
+  hero.className = 'cine-hero';
+  const titleCol = document.createElement('div');
+  titleCol.className = 'cine-title-col';
+  const ctaCol = document.createElement('div');
+  ctaCol.className = 'cine-cta-col';
+  const foot = document.createElement('div');
+  foot.className = 'cine-foot';
+
+  const eyebrow = document.createElement('div');
+  eyebrow.className = 'cine-eyebrow';
+  eyebrow.textContent = meta.eyebrow;
+  titleCol.append(eyebrow);
+
+  const heading = panel.querySelector('h2');
+  if (heading) {
+    if (meta.title) heading.textContent = meta.title;
+    titleCol.append(heading);
+  }
+
+  const startText = panel.querySelector('#startText');
+  if (startText) titleCol.append(startText);
+
+  const tipEl = document.createElement('p');
+  tipEl.className = 'cine-tip';
+  tipEl.textContent = meta.tips[0];
+  titleCol.append(tipEl);
+
+  const playBtn = panel.querySelector('#play');
+  const tourBtn = panel.querySelector('#tourStart');
+  const startActions = panel.querySelector('#startActions');
+  const devPicker = panel.querySelector('#devPicker');
+  if (playBtn) ctaCol.append(playBtn);
+  if (tourBtn) ctaCol.append(tourBtn);
+  if (startActions) ctaCol.append(startActions);
+
+  hero.append(titleCol, ctaCol);
+  bottom.append(hero);
+  if (devPicker) bottom.append(devPicker);
+
+  // Enhance #loadBox with spinning indicator + auto-ready checkmark
+  const loadBox = panel.querySelector('#loadBox');
+  if (loadBox) {
+    const loadHead = loadBox.querySelector('.load-head');
+    const loadLabel = loadBox.querySelector('#loadLabel');
+    if (loadHead && loadLabel) {
+      const left = document.createElement('span');
+      left.className = 'cine-load-left';
+      const spin = document.createElement('span');
+      spin.className = 'cine-spinner';
+      spin.setAttribute('aria-hidden', 'true');
+      left.append(spin, loadLabel);
+      loadHead.prepend(left);
+    }
+    bottom.append(loadBox);
+    const bar = loadBox.querySelector('#loadBar');
+    if (bar && typeof MutationObserver === 'function') {
+      const syncReady = () => {
+        const val = Number(bar.getAttribute('aria-valuenow') || 0);
+        loadBox.classList.toggle('ready', val >= 100 && !loadBox.classList.contains('error'));
+      };
+      new MutationObserver(syncReady).observe(bar, { attributes: true, attributeFilter: ['aria-valuenow'] });
+      syncReady();
+    }
+  }
+
+  const notice = panel.querySelector('#notice') || panel.querySelector('.note');
+  if (notice) foot.append(notice);
+  if (meta.keys?.length) {
+    const keysBar = document.createElement('div');
+    keysBar.className = 'cine-keys';
+    keysBar.innerHTML = meta.keys.map(([k, v]) => `<span><kbd>${k}</kbd> ${v}</span>`).join('');
+    foot.append(keysBar);
+  }
+  bottom.append(foot);
+
+  // Move existing campus switcher / developer entry into topRight
+  const relocateTopControls = () => {
+    for (const sel of ['.campus-switcher', '#developerEntry']) {
+      const el = panel.querySelector(sel);
+      if (el && el.parentElement !== topRight) topRight.append(el);
+    }
+  };
+  relocateTopControls();
+
+  // Replace old center-card filler nodes (emoji icon, old dense guide blocks) cleanly
+  panel.replaceChildren(top, bottom);
+
+  // Catch async appends to #panel (e.g. developer.js appending #developerEntry)
+  if (typeof MutationObserver === 'function') {
+    new MutationObserver(relocateTopControls).observe(panel, { childList: true });
+  }
+
+  // Rotate campus tips gently while start overlay is visible
+  let tipIndex = 0;
+  const tipTimer = setInterval(() => {
+    if (start.hidden || !document.body.contains(start)) {
+      clearInterval(tipTimer);
+      return;
+    }
+    tipEl.classList.add('fading');
+    setTimeout(() => {
+      tipIndex = (tipIndex + 1) % meta.tips.length;
+      tipEl.textContent = meta.tips[tipIndex];
+      tipEl.classList.remove('fading');
+    }, 240);
+  }, 4200);
+}

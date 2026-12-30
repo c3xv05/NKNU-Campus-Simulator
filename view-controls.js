@@ -14,8 +14,8 @@ const STYLE=`#viewControls{display:grid;gap:4px;margin-top:6px}
 #viewControls button+button{border-left:1px solid #d9d2c544}
 #viewControls button[aria-pressed=true]{background:#b49c94;color:#fff}
 #viewControls button:disabled{opacity:.45;cursor:default}
-body.phone-hud #viewControls{margin-top:4px;gap:3px}
-body.phone-hud #viewControls button{min-height:28px;font-size:11px;padding:3px 1px}
+body.phone-hud #viewControls{margin-top:5px;gap:4px}
+body.phone-hud #viewControls button{min-height:36px;font-size:12px;padding:4px 3px}
 body.phone-hud #viewControls .long{display:none}`;
 
 // onPerson(first) and onFollow(on) are called on user clicks; the page decides whether the
