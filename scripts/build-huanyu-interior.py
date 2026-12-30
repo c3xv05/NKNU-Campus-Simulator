@@ -804,6 +804,7 @@ for k in ALL_FLOORS:
             posts.append([round(q, 3) for q in p_])
         if lo is not None: r[ax] = round(lo, 3)
         if hi is not None: r[ax + 2] = round(hi, 3)
+    cut_ = lambda qs: [{**q, 'rect': r} for q in qs for r in split_at_corners([q['rect']], Pk)]; sills, heads = cut_(sills), cut_(heads)   # they take brick or paint the same way
     floors_out.append({
         'key': k, 'label': LABEL[k], 'level': LEVEL[k], 'outline': ring_coords(Pk if k != 'R' else OUTLINE['6']), **extra,
         'walls': wall_rects,
