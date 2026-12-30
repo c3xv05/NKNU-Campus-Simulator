@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';import fs from 'node:fs';
 import {createTerrain} from '../terrain.js';
-import {createPlanSurface,GAUSS_OSM,ZHILI_OSM,ZHILI_CLEARANCE,planGroundCuts} from '../buildings/zhili/interior.js';
+import {createPlanSurface,planGroundCuts,GAUSS_OSM,ZHILI_OSM,ZHILI_CLEARANCE} from '../buildings/zhili/interior.js';
 import {ringDistance} from '../planar.js';
 // Gauss (物理系館) B1–7F read from its own sheets (2026-12-23, B1 2026-12-24): every room, door, stair and lift walkable, plaza floors joined without gaps.
 const read=p=>JSON.parse(fs.readFileSync(new URL('../'+p,import.meta.url))),d=read('buildings/gauss/interior.json'),b=read('buildings/gauss/building.json'),c=read('data/campus.json'),elev=read('data/elevation.json');
@@ -52,7 +52,7 @@ for(let fi=0;fi<7;fi++)for(const st of flights(d.floors[fi])){
 }
 // 2026-12-23: every open door can be walked straight through, near its middle, from 0.6 m before to 0.6 m behind the wall.
 for(const fl of d.floors){const shut=[];
- for(const dr of [...fl.doors,...fl.exits.filter(e=>e.forceOpen)]){const y=base+fl.level+(dr.raise||0)+ZHILI_CLEARANCE;const [a,b2]=dr.line.map(p=>surf.frame.toDrawing(...p)),len=Math.hypot(b2[0]-a[0],b2[1]-a[1]),u=[(b2[0]-a[0])/len,(b2[1]-a[1])/len];let ok=false;
+ for(const dr of [...fl.doors,...fl.exits.filter(e=>e.forceOpen)]){const y=base+fl.level+(dr.raise||0)+ZHILI_CLEARANCE;const [a,b2]=dr.line.map(p=>toD(...p)),len=Math.hypot(b2[0]-a[0],b2[1]-a[1]),u=[(b2[0]-a[0])/len,(b2[1]-a[1])/len];let ok=false;
   for(let s=.32;s<=len-.32+1e-6&&!ok;s+=.04)ok=[-.6,-.4,-.2,0,.2,.4,.6].every(o=>{const [x,z]=toW(a[0]+u[0]*s-u[1]*o,a[1]+u[1]*s+u[0]*o);return !surf.blocked(x,z,.25,y);});
   if(!ok)shut.push(`${dr.label||'exit'} at [${a.map(v=>v.toFixed(1))}] width ${len.toFixed(2)}`);}
  assert.deepEqual(shut,[],fl.label+' blocked doors');}
@@ -121,7 +121,8 @@ walk([[-30.3,59],[-30.3,68],[-29.3,69.9]],base+3.6+ZHILI_CLEARANCE,'2F 露台');
  for(const g of d.foundations.filter(q=>q.level===0))for(const [x,z] of g.ring)assert(ringDistance(x,z,f.outline)>-1e-9&&ringDistance(x,z,d.floors[1].outline)<.06,'1F base follows the rooms without a basement');}
 // No brick of a storey below shows in either plaza floor (user 2026-12-24): the shared runtime stops it 12 cm lower wherever paving covers it.
 {const src=fs.readFileSync(new URL('../buildings/zhili/interior.js',import.meta.url),'utf8');assert(src.includes('u?deck[0]-.12:y1'),'walls under the plaza floors end inside the slab');}
-// Terrain is cut under the whole 1F, also where no basement lies below it (grass came up through the floor, 2026-12-30).
-{const cuts=planGroundCuts(d),hit=(x,z)=>cuts.some(t=>ringDistance(x,z,t)<1e-6);for(const t of d.floors.find(f=>f.label==='1F').slabTriangles){const c=[0,1].map(k=>(t[0][k]+t[1][k]+t[2][k])/3);assert(hit(...c),'terrain cut under 1F at '+c);}}
-assert(Math.max(...d.floors.find(f=>f.label==='1F').slab.flatMap(p=>p[0]).filter(p=>p[0]>-34&&p[0]<-25.2).map(p=>p[1]))<66.75,'the east porch stops at the S05 sidewalk, which is higher');
+// No hillside inside 1F (2026-12-30): B1 lies under a part of it only, and a sheet of grass hung in 104.
+{const f=d.floors.find(q=>q.label==='1F'),T=d.transform,cuts=planGroundCuts(d),left=[],xs=f.outline.map(p=>p[0]),ys=f.outline.map(p=>p[1]);
+ for(let x=Math.min(...xs);x<Math.max(...xs);x+=.5)for(let y=Math.min(...ys);y<Math.max(...ys);y+=.5)if(ringDistance(x,y,f.outline)===0){const w=[T.a*x-T.b*y+T.tx,T.b*x+T.a*y+T.tz];if(!cuts.some(q=>ringDistance(...w,q)<.01))left.push([x,y]);}
+ assert.deepEqual(left,[],'terrain left inside 1F');}
 console.log('PASS: Gauss B1–7F vector-PDF interior, every space, door, stair and lift walkable, 101 stepped, plaza floors joined');

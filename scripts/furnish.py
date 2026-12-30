@@ -25,7 +25,7 @@ KINDS = [  # (keyword, kind) — first match wins
     ('系主任辦公室', 'principal'), ('視聽階梯教室', 'lecture'), ('小型教室', 'classroom'),
     ('實驗室', 'lab'), ('化學實驗', 'lab'), ('光譜儀', 'lab'), ('極譜儀室', 'lab'), ('元素分析', 'lab'), ('教具製作室', 'lab'),
     ('系學會室', 'club'), ('副室', 'office'), ('藥品室', 'storage'), ('加工器材室', 'storage'),
-    ('水處理室', 'equipment'), ('瓦斯存放室', 'equipment'), ('瓦斯間', 'equipment'),
+    ('水處理室', 'equipment'), ('瓦斯存放室', 'equipment'),
     # Huanyu 4F–6F (2026-12-23)
     ('專題研究室', 'club'), ('教授室', 'office'), ('光譜', 'lab'), ('分析室', 'lab'), ('核磁共振', 'lab'), ('磁天平室', 'lab'), ('GC-MS', 'lab'),
     # Gauss / Physics building rooms (2026-12-23)
