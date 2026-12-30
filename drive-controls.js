@@ -35,33 +35,35 @@ export function saveDriveSettings(patch) {
 
 const SETTINGS_STYLE = `
 #driveSettingsMenu{position:relative}
+#driveSettingsMenu.ds-inline{margin-top:10px;padding-top:10px;border-top:1px solid #d9d2c555}
+#driveSettingsMenu.ds-inline .ds-body{padding-top:0;min-width:0}
 .hud-tools #driveSettingsMenu{min-width:0}
 .hud-tools #driveSettingsMenu[open]{grid-column:1/-1}
 .hud-tools #driveSettingsMenu summary{font-size:13px;cursor:pointer}
 #hud:has(.hud-tools #driveSettingsMenu[open]){z-index:8;max-height:calc(100dvh - 20px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;pointer-events:auto}
 #driveSettingsMenu .ds-body{display:grid;gap:8px;padding-top:6px;min-width:190px}
 #driveSettingsMenu label{display:grid;gap:3px;font-size:12px;color:#f4f1ea}
-#driveSettingsMenu select{font:inherit;font-size:12px;padding:4px 7px;border-radius:7px;border:1px solid rgba(255,255,255,.25);background:rgba(32,38,42,.9);color:#f4f1ea}
-#driveSettingsMenu .ds-note{margin:0;font-size:11px;line-height:1.4;opacity:.82;color:#e8e2d8}
+#driveSettingsMenu select{font:inherit;font-size:12px;padding:5px 7px;border-radius:7px;border:1px solid #d9d2c566;background:#444e4a;color:#f4f1ea}
+#driveSettingsMenu .ds-note{margin:0;font-size:11px;line-height:1.4;opacity:.85;color:#e8e2d8}
 `;
 
 const WHEEL_STYLE = `
 #driveControls{position:fixed;inset:0;pointer-events:none;z-index:6}
 #driveControls[hidden]{display:none!important}
 #driveWheelBox{position:fixed;left:max(18px,env(safe-area-inset-left));bottom:max(20px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none;user-select:none;-webkit-user-select:none}
-#driveWheel{position:relative;width:146px;height:146px;border-radius:50%;pointer-events:auto;touch-action:none;cursor:grab;display:grid;place-items:center;background:radial-gradient(circle,rgba(20,24,30,.58),rgba(14,17,22,.78));box-shadow:0 6px 20px rgba(0,0,0,.38),inset 0 0 0 1.5px rgba(255,255,255,.16);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
-#driveWheel.grabbing{cursor:grabbing;box-shadow:0 6px 24px rgba(41,207,255,.32),inset 0 0 0 2px rgba(41,207,255,.65)}
-#driveWheelSvg{width:134px;height:134px;will-change:transform;pointer-events:none;filter:drop-shadow(0 2px 5px rgba(0,0,0,.45))}
-#driveWheelHint{font-size:11px;color:#edf2f7;text-shadow:0 1px 3px rgba(0,0,0,.7);letter-spacing:.03em;pointer-events:none}
+#driveWheel{position:relative;width:146px;height:146px;border-radius:50%;pointer-events:auto;touch-action:none;cursor:grab;display:grid;place-items:center;background:radial-gradient(circle,rgba(78,89,84,.72),rgba(48,56,52,.86));box-shadow:0 6px 20px rgba(0,0,0,.35),inset 0 0 0 1.5px rgba(217,210,197,.35);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#driveWheel.grabbing{cursor:grabbing;box-shadow:0 6px 24px rgba(232,207,194,.32),inset 0 0 0 2px #e8cfc2}
+#driveWheelSvg{width:134px;height:134px;will-change:transform;pointer-events:none;filter:drop-shadow(0 2px 5px rgba(0,0,0,.4))}
+#driveWheelHint{font-size:11px;color:#f4f1ea;text-shadow:0 1px 3px rgba(0,0,0,.7);letter-spacing:.03em;pointer-events:none}
 #drivePedals{position:fixed;right:max(18px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));display:flex;gap:10px;align-items:end;pointer-events:none}
 #drivePedals[hidden]{display:none!important}
-#drivePedals button{pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-radius:14px;border:1.5px solid rgba(255,255,255,.22);color:#f4f7fa;font:inherit;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;box-shadow:0 4px 14px rgba(0,0,0,.35);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);transition:transform .08s,background .12s,border-color .12s}
-#drivePedals button small{font-size:10px;font-weight:500;opacity:.82}
-#driveBrake{width:66px;height:78px;background:rgba(168,54,48,.82);font-size:14px}
-#driveGas{width:72px;height:102px;background:rgba(44,126,92,.86);font-size:15px}
-#drivePedals button.held{transform:scale(.93);border-color:#fff}
-#driveBrake.held{background:rgba(210,64,56,.96)}
-#driveGas.held{background:rgba(52,164,116,.96)}
+#drivePedals button{pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-radius:14px;border:1.5px solid rgba(217,210,197,.42);color:#f4f1ea;font:inherit;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;box-shadow:0 4px 14px rgba(0,0,0,.32);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);transition:transform .08s,background .12s,border-color .12s}
+#drivePedals button small{font-size:10px;font-weight:500;opacity:.85}
+#driveBrake{width:66px;height:78px;background:rgba(154,88,78,.88);font-size:14px}
+#driveGas{width:72px;height:102px;background:rgba(86,122,104,.9);font-size:15px}
+#drivePedals button.held{transform:scale(.93);border-color:#e8cfc2}
+#driveBrake.held{background:rgba(182,102,90,.96)}
+#driveGas.held{background:rgba(104,148,124,.96)}
 @media(pointer:fine){#drivePedals{display:none}}
 body.phone-hud #driveWheelBox{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 54px)}
 body.phone-hud #drivePedals{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 54px)}
@@ -81,23 +83,23 @@ const WHEEL_SVG = `
 <svg id="driveWheelSvg" viewBox="0 0 120 120" aria-hidden="true">
   <defs>
     <linearGradient id="dwRim" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#343a44"/>
-      <stop offset="50%" stop-color="#191c22"/>
-      <stop offset="100%" stop-color="#2c313a"/>
+      <stop offset="0%" stop-color="#48524d"/>
+      <stop offset="50%" stop-color="#2e3532"/>
+      <stop offset="100%" stop-color="#3e4742"/>
     </linearGradient>
     <linearGradient id="dwSpoke" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#c4ccd6"/>
-      <stop offset="100%" stop-color="#6e7784"/>
+      <stop offset="0%" stop-color="#d8d2c6"/>
+      <stop offset="100%" stop-color="#8c9690"/>
     </linearGradient>
   </defs>
   <circle cx="60" cy="60" r="49" fill="none" stroke="url(#dwRim)" stroke-width="11"/>
-  <circle cx="60" cy="60" r="54.2" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1"/>
-  <rect x="56.5" y="5.5" width="7" height="11" rx="2" fill="#29cfff"/>
+  <circle cx="60" cy="60" r="54.2" fill="none" stroke="rgba(232,207,194,0.28)" stroke-width="1"/>
+  <rect x="56.5" y="5.5" width="7" height="11" rx="2" fill="#e8cfc2"/>
   <path d="M16 58 L46 56 L46 65 L16 63 Z" fill="url(#dwSpoke)"/>
   <path d="M104 58 L74 56 L74 65 L104 63 Z" fill="url(#dwSpoke)"/>
   <path d="M54 74 L66 74 L64 106 L56 106 Z" fill="url(#dwSpoke)"/>
-  <circle cx="60" cy="60" r="16" fill="#181b21" stroke="#9aa4b2" stroke-width="2.2"/>
-  <circle cx="60" cy="60" r="7.5" fill="none" stroke="rgba(41,207,255,0.75)" stroke-width="1.6"/>
+  <circle cx="60" cy="60" r="16" fill="#2f3633" stroke="#c9b2a6" stroke-width="2.2"/>
+  <circle cx="60" cy="60" r="7.5" fill="none" stroke="rgba(232,207,194,0.8)" stroke-width="1.6"/>
 </svg>`;
 
 function wrapAngleDelta(delta) {
@@ -108,17 +110,19 @@ function wrapAngleDelta(delta) {
 }
 
 // quality: the page's mountAdaptiveQuality() handle; adds the 畫質 choice (saved for all three pages).
-export function mountDriveSettings(container, { onChange, quality } = {}) {
+// inline: when true, mounts as a section inside an existing settings <details> (e.g. #envMenu).
+export function mountDriveSettings(container, { onChange, quality, inline = false } = {}) {
   if (!document.getElementById('driveSettingsStyle')) {
     const style = document.createElement('style');
     style.id = 'driveSettingsStyle';
     style.textContent = SETTINGS_STYLE;
     document.head.append(style);
   }
-  const details = document.createElement('details');
-  details.id = 'driveSettingsMenu';
-  details.innerHTML =
-    `<summary>⚙ 設定</summary>` +
+  const wrapper = document.createElement(inline ? 'div' : 'details');
+  wrapper.id = 'driveSettingsMenu';
+  if (inline) wrapper.className = 'ds-inline';
+  wrapper.innerHTML =
+    (inline ? '' : `<summary>⚙ 設定</summary>`) +
     `<div class="ds-body">` +
       (quality ? `<label>畫質` +
         `<select id="settingQuality">` +
@@ -141,14 +145,17 @@ export function mountDriveSettings(container, { onChange, quality } = {}) {
           `<option value="wheel">旋轉方向盤（±1.25 圈）</option>` +
         `</select>` +
       `</label>` +
-      `<p class="ds-note">設定於燕巢、和平與校際路程間自動同步；已啟用高速轉向柔和化與跟隨鏡頭強化。</p>` +
+      `<p class="ds-note">設定於燕巢、和平與校際路程間自動同步。</p>` +
     `</div>`;
-  container.append(details);
+  container.append(wrapper);
+  const detailsEl = inline ? container.closest?.('details') : wrapper;
   // 手機橫向很矮：展開後捲到設定內容。
-  details.addEventListener('toggle', () => { if (details.open) details.scrollIntoView({ block: 'nearest' }); });
+  if (detailsEl && !inline) {
+    detailsEl.addEventListener('toggle', () => { if (detailsEl.open) detailsEl.scrollIntoView({ block: 'nearest' }); });
+  }
 
   if (quality) {
-    const sel = details.querySelector('#settingQuality'), now = details.querySelector('#qualityNow');
+    const sel = wrapper.querySelector('#settingQuality'), now = wrapper.querySelector('#qualityNow');
     const refresh = () => {
       const { mode, ratio, shadows } = quality.state();
       sel.value = mode === 'test' ? 'auto' : mode;
@@ -159,11 +166,13 @@ export function mountDriveSettings(container, { onChange, quality } = {}) {
     refresh();
     // 自動模式會隨時調整，選單打開時每秒更新一次。
     let timer = 0;
-    details.addEventListener('toggle', () => { clearInterval(timer); if (details.open) { refresh(); timer = setInterval(refresh, 1000); } });
+    if (detailsEl) {
+      detailsEl.addEventListener('toggle', () => { clearInterval(timer); if (detailsEl.open) { refresh(); timer = setInterval(refresh, 1000); } });
+    }
   }
 
-  const selCampus = details.querySelector('#settingCampusDrive');
-  const selHighway = details.querySelector('#settingHighwayDrive');
+  const selCampus = wrapper.querySelector('#settingCampusDrive');
+  const selHighway = wrapper.querySelector('#settingHighwayDrive');
 
   function syncUI(st) {
     if (selCampus) selCampus.value = st.campus;
@@ -187,7 +196,7 @@ export function mountDriveSettings(container, { onChange, quality } = {}) {
     });
   }
 
-  return { element: details, getSettings: loadDriveSettings };
+  return { element: wrapper, getSettings: loadDriveSettings };
 }
 
 export function mountSteeringWheel({ showPedals = true } = {}) {
