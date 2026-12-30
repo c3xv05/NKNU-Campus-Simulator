@@ -190,11 +190,14 @@ STAIR = {
 }
 # Lifts (user 2026-12-23: 開放): the shaft blocks are solid except for the drawn cars and door gaps, one set for every floor.
 ELEVATORS = [[-17.43, -6.85, -15.25, -2.65], [-45.95, -4.72, -42.55, -1.35]]
+# User 2026-12-30: students do not go down to B1. The way down is walled off on 1F with a permanently closed door, no lift stops there and 找教室
+# leaves its rooms out. B1 itself stays built; set this to False to open it again.
+B1_SHUT = True
 LIFT_STOPS = ['1F', '2F', '3F', '4F', '5F', '6F']   # the central pair ends on 1F, only the south lift is drawn on the B1 sheet
 LIFTS = [
     {'id': '中1', 'bank': '中央電梯', 'face': 'x0', 'stops': LIFT_STOPS, 'shaft': [-17.30, -6.60, -15.60, -4.90], 'opening': [-17.46, -6.24, -17.30, -5.22]},
     {'id': '中2', 'bank': '中央電梯', 'face': 'x0', 'stops': LIFT_STOPS, 'shaft': [-17.30, -4.60, -15.60, -2.90], 'opening': [-17.46, -4.20, -17.30, -3.18]},
-    {'id': '南', 'bank': '南側電梯', 'face': 'y0', 'shaft': [-45.45, -4.60, -42.80, -1.90], 'opening': [-44.90, -4.76, -43.47, -4.60]},
+    {'id': '南', 'bank': '南側電梯', 'face': 'y0', **({'stops': LIFT_STOPS} if B1_SHUT else {}), 'shaft': [-45.45, -4.60, -42.80, -1.90], 'opening': [-44.90, -4.76, -43.47, -4.60]},
 ]
 
 # Doors the swing reader leaves out (double-acting pairs, toilets, leaves lying on a wall), measured on the sheets: [a, b].
@@ -507,6 +510,24 @@ def under_stairs():
     return low, fix
 
 
+def shut_basement():
+    """1F: the flight down to B1 is closed off (B1_SHUT): a wall with a closed steel door across its head, and a wall beside the rising flight that
+    steps up under the second flight, so nobody can look or fall into the well. -> walls, door head, leaf, stepped sides (rect, top), frame pieces."""
+    walls, heads, leaves, sides, frame = [], [], [], [], []
+    for sid, end in (('中梯', -21.0), ('西南梯', -49.02)):                          # end: face of the stair hall wall beside the way down
+        cfg = STAIR[sid]; (t0, t1), (c0, c1) = cfg['treads'], cfg['across']; mid = (c0 + c1) / 2; go = (t1 - t0) / 9; rise = FLOOR_H / 20
+        dn = -1 if cfg['up'] else 1; out = 1 if t0 > t1 else -1                     # dn: side of the way down, out: towards the hall
+        q = lambda x0, y0, x1, y1: [round(v, 3) for v in (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))]
+        y0, y1 = t0, t0 + out * .15; near = mid - dn * .06; c = (near + end) / 2; a, b = c - .46, c + .46
+        lo, hi = sorted((near, end))
+        walls += [q(lo, y0, a, y1), q(b, y0, hi, y1)]; heads.append({'rect': q(a, y0, b, y1), 'bottom': 2.18})
+        ym = (y0 + y1) / 2; leaves.append(q(a, ym - .025, b, ym + .025))
+        for r, y in ((q(a - .05, y0 - .015, a, y1 + .015), [0, 2.23]), (q(b, y0 - .015, b + .05, y1 + .015), [0, 2.23]), (q(a, y0 - .015, b, y1 + .015), [2.18, 2.23])):
+            frame.append({'r': r, 'y': y, 'm': 'steel', 'room': sid})
+        for i in range(9): sides.append((q(mid, t0 + i * go, mid + dn * .1, t0 + (i + 1) * go), round(min((19 - i) * rise - .19, FLOOR_H - SLAB), 3), sid))
+    return walls, heads, leaves, sides, frame
+
+
 def toilet_parts():
     """Stalls, urinals, basins as drawn (identical on every floor; heights are model approximations)."""
     panels, fix = [], []
@@ -750,14 +771,19 @@ for k in ALL_FLOORS:
             posts.append([round(q, 3) for q in p_])
         if lo is not None: r[ax] = round(lo, 3)
         if hi is not None: r[ax + 2] = round(hi, 3)
+    leaves = []
+    if k == '1' and B1_SHUT:
+        shut_walls, shut_heads, leaves, sides, frame = shut_basement(); wall_rects += shut_walls; heads += shut_heads
+        furniture += [{'r': r, 'y': [0, top], 'm': 'inner', 'room': room} for r, top, room in sides] + frame
     floors_out.append({
         'key': k, 'label': LABEL[k], 'level': LEVEL[k], 'outline': ring_coords(Pk),
         'walls': wall_rects,
         'lintels': rects(lintel_mask.astype(np.uint8)),
         'sills': sills, 'heads': heads, 'windows': glass,
         'doors': door_list, 'exits': exits, 'swingDoors': swing, 'doorPosts': posts, 'stairs': stairs,
-        'furniture': furniture, 'furnitureBlocks': fblocks, **({'pit': pit} if pit else {}),
-        'spaces': [{'name': s['name'], 'num': s.get('num'), 'type': s['type'], 'anchor': world(s['anchor'])} for s in spaces]
+        'furniture': furniture, 'furnitureBlocks': fblocks, **({'pit': pit} if pit else {}), **({'doorLeaves': leaves, 'leafStyles': ['steel'] * len(leaves)} if leaves else {}),
+        **({'closedRooms': [{'name': 'B1', 'ring': ring_coords(Pk)}]} if k == 'B' and B1_SHUT else {}),
+        'spaces': [{'name': s['name'], 'num': s.get('num'), 'type': s['type'], 'anchor': world(s['anchor']), **({'closed': True} if k == 'B' and B1_SHUT else {})} for s in spaces]
     })
 
 for i, fl in enumerate(floors_out):
@@ -808,14 +834,15 @@ out = {
         'walls': 'buildings/huanyu/walls.json',
         'basis': 'B1～6F牆、門、窗全部取自各層平面圖線稿（scripts/extract-huanyu-walls.py）。',
         'approximate': '窗台與窗楣高度、門扇材質、廁所隔間高度、欄牆高度、101階梯級高與座位、電梯車廂、家具為模型近似。',
-        'scope': 'B1～6F可步行室內；南側電梯B1～6F，中央兩座1F～6F。'
+        'scope': 'B1～6F可步行室內；' + ('三座電梯1F～6F；B1不開放（1F梯口常閉門）。' if B1_SHUT else '南側電梯B1～6F，中央兩座1F～6F。')
     },
     'floors': floors_out, 'facade': {}, 'roofTriangles': tris(top),
     'roofLevel': LEVEL[ORDER[-1]] + FLOOR_H,
     'solidAbove': None,
     'site': {'cuts': [[world(q) for q in ((r[0], r[1]), (r[2], r[1]), (r[2], r[3]), (r[0], r[3]))] for r in (HALL, SIDE_PIT, DOOR_SILL)],   # terrain under the sunken 101 (no 1F slab there)
              'groundOutline': [world(q) for q in ring_coords(unary_union([OUTLINE['1'], OPEN_1F, OUTLINE['B']]).buffer(.01, join_style=2))],
-             'blocks': [{'r': r, 'y': [LEVEL['B'], round(LEVEL['B'] + h, 3)]} for r, h in [(r, h) for r, h, _ in under_stairs()[0]] + [(f['r'], 1.95) for f in under_stairs()[1] if f['m'] == 'wood']],
+             'blocks': [{'r': r, 'y': [LEVEL['B'], round(LEVEL['B'] + h, 3)]} for r, h in [(r, h) for r, h, _ in under_stairs()[0]] + [(f['r'], 1.95) for f in under_stairs()[1] if f['m'] == 'wood']]
+                      + ([{'r': r, 'y': [LEVEL['1'], round(LEVEL['1'] + h, 3)]} for r, h in [(r, h) for r, h, _ in shut_basement()[3]]] if B1_SHUT else []),
              'boxes': [{'r': r, 'y': [round(LEVEL[k] - (SLAB if k == '3' else 0), 3), round(LEVEL[k] + 1.0, 3)], 'm': 'outer'} for r, k in BALCONY]
                       + [{'r': r, 'y': [round(LEVEL[k] - (HALL_DROP if k == '1' and r[0] > -4 else 0), 3), round(LEVEL[k] + (.02 if k == '1' and r[0] > -4 else 1.0), 3)], 'm': 'outer', 'block': True} for k, rs in PARAPET.items() for r in rs] + FRAME}
 }

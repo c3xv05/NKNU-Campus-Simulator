@@ -29,7 +29,7 @@ for(const [i,f] of d.floors.entries()){
  assert(Math.abs(f.level-i*3.6)<1e-9,f.label+' level');
  assert(f.ceilingTriangles?.length>10,f.label+' ceilingTriangles');
  assert(f.furniture?.length>=(i?50:20),f.label+' furnished rooms ('+(f.furniture?.length||0)+')');
- for(const it of f.furniture){assert(it.y[0]>=(it.room.startsWith('101')?-1.6:0)&&it.y[1]>it.y[0]&&it.y[1]<=(it.m==='tread'?3.4:3.15),`${f.label} furniture out of floor bounds: ${it.room} y=${it.y}`);}
+ for(const it of f.furniture){assert(it.y[0]>=(it.room.startsWith('101')?-1.6:0)&&it.y[1]>it.y[0]&&it.y[1]<=(it.m==='tread'||it.room.endsWith('梯')?3.4:3.15),`${f.label} furniture out of floor bounds: ${it.room} y=${it.y}`);}
  for(const dr of f.doors){assert(dr.frame&&dr.out,f.label+' door frame/out for '+dr.name);}
  if(i===6){assert.equal(f.stairs.length,0);continue;}
  assert.deepEqual(flights(f).map(s=>s.id).sort(),(i?['中梯','北梯','東南梯','西南梯']:['中梯','西南梯']).sort());
@@ -65,8 +65,8 @@ for(const fl of d.floors){
 }
 assert.equal(unreachable.length,0,'Unreachable spaces:\n  '+unreachable.join('\n  '));
 
-// Walk every stair (B1->1F: two, 1F->6F: four cores)
-for(let fi=0;fi<6;fi++)for(const st of flights(d.floors[fi])){
+// Walk every stair (1F->6F: four cores; the two up from B1 end behind the closed 1F doors, see below)
+for(let fi=1;fi<6;fi++)for(const st of flights(d.floors[fi])){
  let y=base+d.floors[fi].level+ZHILI_CLEARANCE;
  for(const tr of st.treads){const[wx,wz]=toW((tr.rect[0]+tr.rect[2])/2,(tr.rect[1]+tr.rect[3])/2),sup=surf.supportAt(wx,wz,y);
   assert(sup!==null&&!surf.blocked(wx,wz,R,sup),`${d.floors[fi].label} ${st.id} blocked at h=${tr.height}`);y=sup;}
@@ -83,6 +83,7 @@ for(let fi=0;fi<6;fi++)for(const st of flights(d.floors[fi])){const goal=base+d.
  while(q.length&&!up){const[gx,gy,y]=q.shift();if(Math.abs(y-goal)<.02){up=true;break;}
   for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=gx+dx,ny=gy+dy,x=nx*.1,v=ny*.1;if(x<r[0]-1.2||x>r[2]+1.2||v<r[1]-1.2||v>r[3]+1.2)continue;
    const w=toW(x,v),sy=surf.supportAt(...w,y);if(sy===null||Math.abs(sy-y)>.3||surf.blocked(...w,.25,sy))continue;const key=nx+','+ny+','+sy.toFixed(1);if(seen.has(key))continue;seen.add(key);q.push([nx,ny,sy]);}}
+ if(!fi){assert(!up,st.id+' from B1 is closed on 1F');continue;}
  assert(up,`${d.floors[fi].label} ${st.id} does not arrive at ${d.floors[fi+1].label}`);}
 // 302/303 is a room of its own: nothing but its doors joins it to the 3F corridor (the wall piece at x -8.3..-7.9 was once missing).
 assert(d.floors[3].walls.some(w=>w[0]<=-8.1&&w[2]>=-8.1&&w[1]<=-8&&w[3]>=-8),'3F corridor wall of 303 is closed');
@@ -94,14 +95,14 @@ const sheets=read('buildings/huanyu/walls.json'),near=(p,w)=>{const dx=w.b[0]-w.
 const brick={'1F':[[-58.87,-3.415],[-58.87,.085],[-38.61,17.4],[-38.61,21]]};   // 玻璃磚 on the sheet, drawn as windows
 for(const f of d.floors){const extra=f.windows.filter(w=>!sheets[f.label].windows.some(q=>near(middle(w),q))&&!brick[f.label]?.some(b=>Math.hypot(b[0]-middle(w)[0],b[1]-middle(w)[1])<.05)),lost=sheets[f.label].windows.filter(q=>!f.windows.some(w=>near(middle(q),w)));
  assert.deepEqual(extra.map(middle),[],f.label+' windows the sheet does not draw');assert.deepEqual(lost.map(middle),[],f.label+' drawn windows missing');}
-// Lifts (user 2026-12-23: 開放): the south car on B1–6F, the central pair on 1F–6F; walk in, ride to every floor it serves and walk out into the corridor; the same front wall on every floor.
+// Lifts (user 2026-12-23: 開放): 1F–6F, none stops on B1 (user 2026-12-30); walk in, ride to every floor it serves and walk out into the corridor; the same front wall on every floor.
 {const L=surf.elevators,free=(p,fi,r=.3)=>{const y=surf.floors[fi].y+.08,w=toW(...p),h=surf.supportAt(...w,y);return h!==null&&Math.abs(h-y)<.02&&!surf.blocked(...w,r,y);};
  assert.deepEqual(L.cars.map(q=>[q.id,q.face]),[['中1','x0'],['中2','x0'],['南','y0']]);assert.deepEqual(L.labels,d.floors.map(f=>f.label));
  const at=(f,x,y)=>f.walls.some(r=>x>=r[0]&&x<=r[2]&&y>=r[1]&&y<=r[3]);
  for(const f of d.floors){if(f.label!=='B1')for(const y of [-6.7,-5,-4.8,-2.75])assert(at(f,-17.4,y)&&!at(f,-17.49,y),'even lift front '+f.label+' y'+y);for(const x of [-45.3,-43.2,-42.9])assert(at(f,x,-4.68)&&!at(f,x,-4.8),'south lift front '+f.label);}
  const path=(q,k)=>{const o=q.opening,s=q.shaft,x0=q.face==='x0',mid=x0?(o[1]+o[3])/2:(o[0]+o[2])/2,a=(x0?o[0]:o[1])-1,b=x0?(s[0]+s[2])/2:(s[1]+s[3])/2,v=a+(b-a)*k;return x0?[v,mid]:[mid,v];};
  const run=(p,fi,done)=>{let ride=null;for(let i=0;i<2000;i++){ride=L.update(.05,p,ride?ride.to:fi)??ride;if(done())return ride;}assert.fail('lift did not finish');};
- for(const q of L.cars)for(let to=0;to<7;to++){if(!L.serves(q,to)){assert(q.id!=='南'&&to===0,'only the central pair skips B1');L.request(q,to);assert(!q.queue.length,'no trip to a floor without a door');continue;}const from=q.floor===to?(to+3)%6+1:q.floor;
+ for(const q of L.cars)for(let to=0;to<7;to++){if(!L.serves(q,to)){assert.equal(to,0,'only B1 is skipped');L.request(q,to);assert(!q.queue.length,'no trip to a floor without a door');continue;}assert(to>0,q.id+' must not stop on B1');const from=q.floor===to?(to+3)%6+1:q.floor;
   if(q.floor!==from){L.request(q,from);run(null,-1,()=>q.floor===from&&q.phase==='open');}
   if(q.phase!=='open'){run(null,-1,()=>q.phase==='idle');assert(!free([(q.opening[0]+q.opening[2])/2,(q.opening[1]+q.opening[3])/2],from),'closed door blocks '+q.id);assert(L.near(path(q,.2),from)?.car.bank===q.bank,'call from the corridor');L.request(q,from);run(path(q,0),from,()=>q.phase==='open');}
   for(let k=0;k<=1;k+=.05)assert(free(path(q,k),from),`walk into ${q.id} on ${L.labels[from]} k${k.toFixed(2)}`);
@@ -125,6 +126,12 @@ for(const [l,inside,edge] of [['4F',[-19.5,.6],[-19.5,1.6]],['5F',[-57.8,-3],[-5
  // the half landings of the two stairs lie at the height of 1F's sunken hall: 1F walls must not block there
  for(const st of f.stairs){const r=st.treads[9].rect,w=toW((r[0]+r[2])/2,(r[1]+r[3])/2),h=surf.supportAt(...w,base+1.8+ZHILI_CLEARANCE);assert(Math.abs(h-base-1.8-ZHILI_CLEARANCE)<1e-6&&!surf.blocked(...w,.3,h),st.id+' landing');}
  for(const g of d.foundations.filter(q=>q.level>0))for(const p of g.ring)assert(ringDistance(...p,d.floors[1].outline)<.06,'1F base follows the rooms without a basement');}
+// User 2026-12-30: students do not go down to B1. From the 1F corridor nobody gets below 1F at either stair, while the way up stays open.
+{const f=d.floors[1],y0=base+f.level+ZHILI_CLEARANCE;assert.equal(f.doorLeaves.length,2);assert(d.floors[0].spaces.every(s=>s.closed),'B1 is not offered by 找教室');
+ for(const st of flights(f).filter(s=>d.floors[0].stairs.some(q=>q.id===s.id))){const r=st.rect,out=st.entrance==='y0'?-1:1,edge=out<0?r[1]:r[3],sx=(st.treads[0].rect[0]+st.treads[0].rect[2])/2,seen=new Set(),q=[[Math.round(sx*10),Math.round((edge+out*.8)*10),y0]];let low=y0,high=y0;
+  while(q.length){const[gx,gy,y]=q.shift();low=Math.min(low,y);high=Math.max(high,y);for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=gx+dx,ny=gy+dy,x=nx/10,v=ny/10;if(x<r[0]-1||x>r[2]+1||v<r[1]-2.2||v>r[3]+2.2)continue;
+   const w=toW(x,v),sy=surf.supportAt(...w,y);if(sy===null||Math.abs(sy-y)>.5||surf.blocked(...w,.25,sy))continue;const key=nx+','+ny+','+sy.toFixed(1);if(seen.has(key))continue;seen.add(key);q.push([nx,ny,sy]);}}
+  assert(low>y0-.02,st.id+' leads below 1F: '+(low-y0).toFixed(2));assert(high>y0+3.5,st.id+' still leads up to 2F');}}
 // Terrain is cut under the whole 1F, also where no basement lies below it (grass came up through the floor, 2026-12-30).
 {const cuts=planGroundCuts(d),hit=(x,z)=>cuts.some(t=>ringDistance(x,z,t)<1e-6);for(const t of d.floors.find(f=>f.label==='1F').slabTriangles){const c=[0,1].map(k=>(t[0][k]+t[1][k]+t[2][k])/3);assert(hit(...c),'terrain cut under 1F at '+c);}}
 console.log('PASS: Huanyu B1–6F vector-PDF interior, 2F aligned to the upper plaza & huanyuAccess, every space, door, stair and lift walkable, 101 stepped');
