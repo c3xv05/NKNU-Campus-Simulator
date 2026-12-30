@@ -22,14 +22,15 @@ S = 0.0254 / 72.0 * 300.0  # 0.105833333 m/pt
 CX, CY = 22.921, -34.982
 # Per-floor PDF page offsets (pt) relative to floor-2.pdf, measured from central & south elevator shafts (< 1 cm error).
 OFFSETS = {
+    'B': (67.636, -103.545),   # B1 (2026-12-30): drawn at 1:300 as well; line-raster correlation with the 1F and 2F sheets (< 3 cm)
     '1': (-2.16, +7.84),
     '2': (0.0, 0.0),
     '3': (-7.76, -6.64),
     '4': (-40.16, -6.14), '5': (-37.32, -3.31), '6': (-14.65, +0.94),   # line-raster correlation with the 2F sheet (±5 cm)
 }
 
-FLOORS = ['1F', '2F', '3F', '4F', '5F', '6F']
-KEY = {f'{k}F': k for k in OFFSETS}
+FLOORS = ['B1', '1F', '2F', '3F', '4F', '5F', '6F']
+KEY = {'B1' if k == 'B' else f'{k}F': k for k in OFFSETS}
 _sp = importlib.util.spec_from_file_location('zhili_walls', root / 'scripts/extract-zhili-walls.py')
 zhili = importlib.util.module_from_spec(_sp); _sp.loader.exec_module(zhili)   # window and door symbol readers
 PAIR_MIN, PAIR_MAX, OVERLAP_MIN = .06, .48, .25
@@ -40,6 +41,7 @@ C = .025  # 2.5 cm extraction grid
 # lift cars, projection-room steps and floor tiles. [x0, y0, x1, y1] per floor.
 TOILETS = [[-56.0, -14.1, -49.3, -11.2], [-56.0, -8.0, -49.3, -5.15], [9.75, -16.0, 11.65, -11.2], [11.85, -16.0, 13.2, -11.0], [13.5, -16.0, 16.3, -11.2]]
 NOT_WALL = {
+    'B1': [[-49.05, -18.05, -46.25, -12.7], [-24.35, -6.6, -20.85, -1.15], [-45.6, -4.62, -42.72, -1.45]],   # stairs with the storerooms under them, lift car
     '1F': [*TOILETS, [6.6, -17.9, 9.5, -12.7], [-49.0, -17.8, -46.25, -12.45], [-24.3, -6.65, -21.1, -1.6], [-55.9, 16.0, -50.65, 18.95],
            [3.35, -5.9, 9.3, -5.0], [-3.2, 9.4, -1.05, 12.6], [-62, -11.0, -53.75, -8.35], [-24.3, -23, -15.2, -18.3], [-54, 19.6, -51.7, 24]],
     '2F': [*TOILETS, [6.6, -17.9, 9.5, -11.4], [-49.0, -17.8, -46.25, -11.4], [-24.3, -7.9, -21.1, -1.6], [-55.9, 16.0, -49.4, 18.95],

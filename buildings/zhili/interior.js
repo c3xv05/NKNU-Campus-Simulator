@@ -79,6 +79,8 @@ export function createPlanSurface(campus,terrain,osm){
  function groundKind(x,z,y){const h=supportAt(x,z,y);if(h===null)return null;const p=f.toDrawing(x,z);if(siteHeight(p)!==null&&ringDistance(p[0],p[1],data.outline)!==0)return'road';for(const fl of floors){if(Math.abs(h-fl.y)>1.3)continue;if(fl.ramp&&inRect(p,fl.ramp.rect))return'road';for(const t of fl.garageTriangles||[])if(triContains(t,x,z))return'road';}return'tile';}
  const result={base,floors,frame:f,elevators,supportAt,blocked,wallAt,groundKind,contains:(x,z)=>{const p=f.toDrawing(x,z);return ringDistance(p[0],p[1],data.outline)===0;}};result.osm=osm;cache.set(osm,result);return result;
 }
+// Terrain is cut away under the lowest floor and, where a basement lies under a part of 1F only (`foundations`: Gauss, Huanyu), under all of 1F: the hillside came up through the other rooms (2026-12-30).
+export const planGroundCuts=data=>data.floors.filter((fl,i)=>!i||data.foundations&&fl.label==='1F').flatMap(fl=>fl.slabTriangles);
 export function zhiliSupportAt(x,z,y,campus,terrain){for(const s of planSurfaces(campus,terrain)){const h=s.supportAt(x,z,y);if(h!==null)return h;}return null;}
 // Meshes: slabs, walls with real window openings, lintels, stair halls and treads, entrances, plan facade for 3F+.
 export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
@@ -139,7 +141,8 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
  function surface(triangles,y,mat,repeat,name){const pos=[],uv=[];for(const t of triangles)for(const[x,z]of t){pos.push(x,y,z);const d=f.toDrawing(x,z);uv.push(d[0]/repeat,d[1]/repeat);}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();const m=new THREE.Mesh(g,mat);m.name=name;m.receiveShadow=(mat!==surf.ceiling&&mat!==surf.floorIndoor&&mat!==mats.paint&&mat!==mats.lamp);group.add(m);return m;}
  const cube=new THREE.BoxGeometry(1,1,1),dummy=new THREE.Object3D(),batches=new Map();
- const isExterior=(r,ring)=>[[r[0]-.15,(r[1]+r[3])/2],[r[2]+.15,(r[1]+r[3])/2],[(r[0]+r[2])/2,r[1]-.15],[(r[0]+r[2])/2,r[3]+.15]].some(([x,y])=>ringDistance(x,y,ring)>0);
+ const ringGap=(x,y,ring)=>ring.rings?Math.min(...ring.rings.map(q=>ringDistance(x,y,q))):ringDistance(x,y,ring);   // `wallRings`: a floor whose walls stand round several halls (Huanyu's roof)
+ const isExterior=(r,ring)=>[[r[0]-.15,(r[1]+r[3])/2],[r[2]+.15,(r[1]+r[3])/2],[(r[0]+r[2])/2,r[1]-.15],[(r[0]+r[2])/2,r[3]+.15]].some(([x,y])=>ringGap(x,y,ring)>0);
  let dimWalls=false;   // the B1 car park level: walls lit by tubes only
  let paintFloor='',paintWalls=false,wallPieces=[],openings=[],voids=[],skirtCuts=[];   // floors listed in finish.paint use the matt wall paint
  // Brick that ends exactly at the plaza floor (Gauss 1F under the lower plaza) stops 12 cm lower, inside the 25 cm slab, else its top shows as red hairlines in the paving, from far away too.
@@ -153,7 +156,12 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   for(let i=0,j;i<n;i=j){const u=under(i);for(j=i+1;j<n&&under(j)===u;)j++;const q=r.slice(0,4);q[ax]=r[ax]+i*L/n;q[ax+2]=r[ax]+j*L/n;box3(q,y0,u?deck[0]-.12:y1,key);}
  }
  const segmentGap=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
- function box3(r,y0,y1,key){if(key==='outer'&&plazaFloor!==null&&Math.abs(y1-plazaFloor)<.012)y1=plazaFloor-.12;if(y1-y0<=.001)return;if(paintWalls&&key==='inner')key='paintWall';if(dimWalls&&mats[key+'B1'])key+='B1';const [x,z]=f.toWorld((r[0]+r[2])/2,(r[1]+r[3])/2);if(!batches.has(key))batches.set(key,[]);batches.get(key).push({floor:paintFloor,w:r[2]-r[0],h:y1-y0,d:r[3]-r[1],x,y:(y0+y1)/2,z});}
+ // 2026-12-30: the measured wall pieces end up to 5 cm in front of or behind the outline; their sunlit side faces drew light hairlines all over the brick. The outside faces of Huanyu and Gauss therefore all stand 2 cm in front of the outline, which also covers the floor slabs' edges.
+ const facadeRings=osm===ZHILI_OSM?{}:Object.fromEntries(data.floors.map(fl=>[fl.label,fl.wallRings||[fl.outline]]));
+ function onOutline(r){const q=r.slice(0,4);for(const i of[0,1,2,3]){const c=i%2,o=1-c;let best=.056,at=null;for(const ring of facadeRings[paintFloor]||[])for(let k=0;k<ring.length;k++){const a=ring[k],b=ring[(k+1)%ring.length];if(Math.abs(a[c]-b[c])>.002)continue;
+   const g=Math.abs(a[c]-r[i]);if(g<best&&Math.min(r[o+2],Math.max(a[o],b[o]))-Math.max(r[o],Math.min(a[o],b[o]))>Math.min(.05,(r[o+2]-r[o])*.5)){const m=(Math.max(r[o],Math.min(a[o],b[o]))+Math.min(r[o+2],Math.max(a[o],b[o])))/2,p=[m,m];p[c]=a[c]+.01;const sg=ringDistance(p[0],p[1],ring)>0?1:-1;if(sg!==(i<2?-1:1))continue;best=g;at=a[c]+sg*.02;}}if(at!==null)q[i]=at;}
+  return q[2]-q[0]>.01&&q[3]-q[1]>.01?q:r;}
+ function box3(r,y0,y1,key,asIs){if(key==='outer'&&!asIs)r=onOutline(r);if(key==='outer'&&plazaFloor!==null&&Math.abs(y1-plazaFloor)<.012)y1=plazaFloor-.12;if(y1-y0<=.001)return;if(paintWalls&&key==='inner')key='paintWall';if(dimWalls&&mats[key+'B1'])key+='B1';const [x,z]=f.toWorld((r[0]+r[2])/2,(r[1]+r[3])/2);if(!batches.has(key))batches.set(key,[]);batches.get(key).push({floor:paintFloor,w:r[2]-r[0],h:y1-y0,d:r[3]-r[1],x,y:(y0+y1)/2,z});}
  // Box along a slanted drawing segment a→b (e.g. the glazed bay beside 乙梯): length along, 'across' thick, shifted 'out' along n.
  function oBox(a,b,across,y0,y1,key,n=[0,0],out=0,extend=0){if(y1-y0<=.001)return;if(paintWalls&&key==='inner')key='paintWall';if(dimWalls&&mats[key+'B1'])key+='B1';const wa=f.toWorld(a[0]+n[0]*out,a[1]+n[1]*out),wb=f.toWorld(b[0]+n[0]*out,b[1]+n[1]*out),len=Math.hypot(wb[0]-wa[0],wb[1]-wa[1]);if(!batches.has(key))batches.set(key,[]);batches.get(key).push({floor:paintFloor,w:len+extend,h:y1-y0,d:across,x:(wa[0]+wb[0])/2,y:(y0+y1)/2,z:(wa[1]+wb[1])/2,ang:Math.atan2(-(wb[1]-wa[1]),wb[0]-wa[0])});}
  function addAutoDoor(d,y){
@@ -239,10 +247,10 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
  // Walls: interior partitions off-white; exterior walls brick outside with an off-white inner half; black skirting
  // along every indoor face when a finish is given.
  const overVoid=(x,y)=>paintWalls&&voids.some(h=>ringDistance(x,y,h)===0);   // no floor on that side: the face over a 挑空 or light well has no skirting
- const overPit=r=>paintFloor===data.floors[0].label&&(data.floors[0].pit?.rects||[]).some(q=>r[2]>q[0]-.45&&r[0]<q[2]+.45&&r[3]>q[1]&&r[1]<q[3]+.45);   // no floor there to skirt
+ const pitFloor=data.floors.find(fl=>fl.pit),overPit=r=>paintFloor===pitFloor?.label&&(pitFloor.pit.rects||[]).some(q=>r[2]>q[0]-.45&&r[0]<q[2]+.45&&r[3]>q[1]&&r[1]<q[3]+.45);   // no floor there to skirt
  function wall(r,y,ring,y0=y,top=y+H-SLAB,skirt=true,fh=H){const cx=(r[0]+r[2])/2,cy=(r[1]+r[3])/2,
    // a face with another wall piece right behind it is not the outside face (1F: brick strips showed beside columns)
-   out=p=>ringDistance(p[0],p[1],ring)>0&&!(paintWalls&&wallPieces.some(q=>q!==r&&inRect(p,q)));
+   out=p=>ringGap(p[0],p[1],ring)>0&&!(paintWalls&&wallPieces.some(q=>q!==r&&inRect(p,q)));
   // 2026-11-24 (user: red paint inside Zhili): only the two faces across a long thin wall decide where brick goes; its end caps touching the
   // outline used to paint half the partition brick-red. Faces that look indoors always get the off-white wall paint.
   // 2026-12-23: a short pier block whose end cap is the only outside face (columns beside windows, partitions reaching the facade) gets brick there,
@@ -250,7 +258,7 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   const all={x0:out([r[0]-.15,cy]),x1:out([r[2]+.15,cy]),y0:out([cx,r[1]-.15]),y1:out([cx,r[3]+.15])},dx=r[2]-r[0],dz=r[3]-r[1],
    long=dx>=dz*1.5?{y0:all.y0,y1:all.y1}:dz>=dx*1.5?{x0:all.x0,x1:all.x1}:all,caps=Object.keys(all).filter(k=>all[k]),
    sides=paintWalls&&caps.length===1&&!long[caps[0]]?{[caps[0]]:true}:long,n=Object.values(sides).filter(Boolean).length;
-  const outerFull=(t,yy,h)=>t>=yy+h-SLAB-.01?yy+h-(paintWalls&&yy<base-1?.02:0):t,outerTop=outerFull(top,y,fh);   // basement walls end just under the 1F tiles (the open forecourt runs over them)
+  const outerFull=(t,yy,h)=>t>=yy+h-SLAB-.01?yy+h-(paintWalls&&(yy<base-1||osm===HUANYU_OSM&&paintFloor==='B1')?.02:0):t,outerTop=outerFull(top,y,fh);   // basement walls end just under the 1F tiles (the open forecourt runs over them)
   if(!fin){rectBox(r,y0,n?outerTop:top,n?'outer':'inner');return;}
   // 2026-12-27: the middle of a face decided for all of it, so a partition running on past a corner of the outline stood outdoors in wall paint and
   // skirting (113-2 south wall). Every stretch of such a face that looks outdoors gets a brick skin in front.
@@ -292,6 +300,10 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   return Math.max(...[w.a,m,w.b].map(p=>{const [wx,wz]=f.toWorld(p[0]+nx*.6*sg,p[1]+ny*.6*sg);return terrain.height(wx,wz);}))>y+w.sill-.05;}
  let shell=null;const toilets=data.floors.some(fl=>fl.toilets)?createToilets(THREE,{group,props,frame:f,night:osm===ZHILI_OSM?.45:0}):null;
  for(const fl of [...data.floors,...(data.upperFloors||[])]){const y=base+fl.level,fh=fl.height??H;dimWalls=Boolean(mats.innerB1&&osm===ZHILI_OSM&&fl.garageTriangles);paintWalls=Boolean(mats.paintWall&&fin.paint.floors.includes(fl.label));paintFloor=fl.label;wallPieces=fl.walls;skirtCuts=fl.skirtCuts||[];voids=osm===ZHILI_OSM?(fl.slab||[]).flatMap(p=>p.slice(1)):[];openings=[...(fl.windows||[]).filter(w=>!w.inner).map(w=>[Math.min(w.a[0],w.b[0]),Math.min(w.a[1],w.b[1]),Math.max(w.a[0],w.b[0]),Math.max(w.a[1],w.b[1])]),...fl.exits.flatMap(e=>e.rect)];
+  // Inner corners of the outline: an L of brick closes the few centimetres between the two outside faces, else the paint behind shows as a white line.
+  if(paintWalls&&osm!==ZHILI_OSM)for(const ring of fl.wallRings||[fl.outline])ring.forEach(([cx,cy],k)=>{const A=ring[(k+ring.length-1)%ring.length],B=ring[(k+1)%ring.length],dir=(p,i)=>Math.abs(p[i]-[cx,cy][i])>.002?Math.sign(p[i]-[cx,cy][i]):0,sx=dir(A,0)||dir(B,0),sy=dir(A,1)||dir(B,1);
+   if(!sx||!sy||!(ringDistance(cx+sx*.03,cy+sy*.03,ring)>0)||ringDistance(cx-sx*.03,cy-sy*.03,ring)>0)return;if(!wallPieces.some(q=>inRect([cx-sx*.05,cy-sy*.05],q,.04)))return;
+for(const[u,v]of[[.021,.055],[.055,.021]])box3([Math.min(cx-sx*.06,cx+sx*u),Math.min(cy-sy*.06,cy+sy*v),Math.max(cx-sx*.06,cx+sx*u),Math.max(cy-sy*.06,cy+sy*v)],y-.02,y+fh,'outer',true);});
   const s=fl.slabTriangles.length?slab(fl.slabTriangles,y,y-SLAB,'floor',key+'-floor-'+fl.label+(fl.hall?'-hall':'')):null;shell??=s;
   if(fin&&fl.garageTriangles){surface(fl.garageTriangles,y+.004,surf.garage,4,key+'-garage-'+fl.label);for(const r of fl.stallLines||[])rectBox(r,y+.004,y+.014,'paint');if(fl.laneTriangles?.length)surface(fl.laneTriangles,y+.012,mats.paint,1,key+'-lanes-'+fl.label);
   if(fl.ramp){const r=fl.ramp.rect,drop=fl.ramp.drop,N=Math.max(2,Math.ceil((r[3]-r[1])/.4)),low=Math.min(...(data.foundationRing||fl.outline).map(([x,yy])=>{const [wx,wz]=f.toWorld(x,yy);return terrain.height(wx,wz);}))-.6;
@@ -304,8 +316,8 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
     const gT=new THREE.BufferGeometry();gT.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));gT.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));gT.computeVertexNormals();const mT=new THREE.Mesh(gT,mat);mT.name=key+'-'+nm+'-'+fl.label;mT.receiveShadow=true;group.add(mT);blockers.push(mT);}
    const gS=new THREE.BufferGeometry();gS.setAttribute('position',new THREE.Float32BufferAttribute(posS,3));gS.computeVertexNormals();const mS=new THREE.Mesh(gS,mats.outer);mS.name=key+'-ramp-base-'+fl.label;group.add(mS);}for(const p of (fl.garageLights||[]).filter(p=>osm!==ZHILI_OSM||!inLightWell(p[0],p[1],.3))){const q=fl.soffit,h=q&&inRect(p,q)?q[4]-.024:fh-SLAB-.04;rectBox([p[0]-.6,p[1]-.06,p[0]+.6,p[1]+.06],y+h-.06,y+h,'lamp');}   // under B05's top rows the tubes hang below its box
   if(osm===ZHILI_OSM)campus.zhiliGarage=addGarageDetails(THREE,group,{floor:fl,y,height:fh-SLAB,frame:f,floorMesh:group.getObjectByName(key+'-garage-'+fl.label)});}
-  if(fin){surface(fl.tileTriangles||fl.slabTriangles,y+.004,paintWalls?surf.floorIndoor:surf.floor,surf.floorRepeat,key+'-tiles-'+fl.label);if(fl.outdoorTriangles)surface(fl.outdoorTriangles,y+.004,surf.floor,surf.floorRepeat,key+'-terrace-tiles-'+fl.label);if(fl.ceilingTriangles)surface(fl.ceilingTriangles,y+(fl.ceilingHeight??fin.ceilingHeight),surf.ceiling,surf.ceilingRepeat,key+'-ceiling-'+fl.label);}
-  const wRing=fl.wallOutline||fl.outline;
+  if(fin){surface(fl.tileTriangles||fl.slabTriangles,y+.004,paintWalls?surf.floorIndoor:surf.floor,surf.floorRepeat,key+'-tiles-'+fl.label);if(fl.outdoorTriangles)surface(fl.outdoorTriangles,y+.004,fl.plainOutdoor?mats.roofDeck??=new THREE.MeshStandardMaterial({color:0x9aa196,roughness:.95}):surf.floor,surf.floorRepeat,key+'-terrace-tiles-'+fl.label);if(fl.ceilingTriangles)surface(fl.ceilingTriangles,y+(fl.ceilingHeight??fin.ceilingHeight),surf.ceiling,surf.ceilingRepeat,key+'-ceiling-'+fl.label);}
+  const wRing=fl.wallRings?{rings:fl.wallRings}:fl.wallOutline||fl.outline;
   for(const w of fl.walls)wall(w,y,wRing,y,y+(w[4]??fh-SLAB),true,fh);   // a fifth value is a wall that stops lower (under B05's rake)
   // Stairwell lining (user 2026-12-23): a wall stops under the slab, but beside a stair opening there is no slab, so the gap, the brick behind it
   // and the skirting of the floor above showed as a dark line and a red band. Close it with a painted strip on the wall side of the opening.
@@ -323,7 +335,7 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   for(const w of fl.windows||[]){if(w.inner){innerWindow(w,y);continue;}if(buriedWindow(w,y,fl)){const m=[(w.a[0]+w.b[0])/2,(w.a[1]+w.b[1])/2],sill=(fl.sills||[]).find(q=>m[0]>=q.rect[0]-.05&&m[0]<=q.rect[2]+.05&&m[1]>=q.rect[1]-.05&&m[1]<=q.rect[3]+.05);if(sill){wall(sill.rect,y,wRing,y+sill.top,y+w.head,false,fh);continue;}}pane(w,y,-.12);}
   for(const l of fl.lintels){const y0=y+2.25+(l[4]||0);rectBox(l,y0,y+fh-SLAB,'inner');
    // the outside face over an entrance door is brick like the wall beside it (2026-12-23)
-   if(paintWalls){const x=l[2]-l[0]>l[3]-l[1],o=x?1:0,c=[(l[0]+l[2])/2,(l[1]+l[3])/2];for(const s of[-1,1]){const p=[...c];p[o]=(s<0?l[o]:l[o+2])+s*.15;if(ringDistance(p[0],p[1],wRing)<=0||wallPieces.some(q=>inRect(p,q)))continue;
+   if(paintWalls){const x=l[2]-l[0]>l[3]-l[1],o=x?1:0,c=[(l[0]+l[2])/2,(l[1]+l[3])/2];for(const s of[-1,1]){const p=[...c];p[o]=(s<0?l[o]:l[o+2])+s*.15;if(ringGap(p[0],p[1],wRing)<=0||wallPieces.some(q=>inRect(p,q)))continue;
     const q=l.slice(0,4);if(s<0){q[o]=l[o]-.004;q[o+2]=l[o]+.03;}else{q[o]=l[o+2]-.03;q[o+2]=l[o+2]+.004;}rectBox(q,y0,y+fh,'outer');}}}   // a fifth entry lifts the header with a raised floor (stage-height doors)
   for(const[i,l]of(fl.doorLeaves||[]).entries())closedLeaf(l,y,fl.leafStyles?.[i]??'wood',fl);
   // Normally-closed steel fire doors (常關式逃生門) on emergency stair halls, with a push bar on both faces.
@@ -515,7 +527,7 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
   for(const [label,wins] of Object.entries(data.facade||{})){const idx=+label.replace('F','')-1,level=data.floorLevels?data.floorLevels[idx]:(idx+(data.facadeFloorOffset||0))*H,y=base+level;for(const w of wins)pane(w,y,.04);}
   for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];if(slanted(a,b)){for(let lv=data.solidAbove.from;lv<data.solidAbove.to-.1;lv+=H)oBox(a,b,.24,base+lv-.12,base+lv+.06,'trim',[0,0],0,.2);oBox(a,b,.24,base+data.solidAbove.to,base+data.solidAbove.to+.9,'outer',[0,0],0,.2);oBox(a,b,.24,base+data.solidAbove.to+.9,base+data.solidAbove.to+1,'trim',[0,0],0,.2);continue;}const horiz=Math.abs(b[1]-a[1])<Math.abs(b[0]-a[0]),len=Math.hypot(b[0]-a[0],b[1]-a[1]),cx=(a[0]+b[0])/2,cy=(a[1]+b[1])/2,r=horiz?[cx-len/2-.1,cy-.12,cx+len/2+.1,cy+.12]:[cx-.12,cy-len/2-.1,cx+.12,cy+len/2+.1];
    for(let lv=data.solidAbove.from;lv<data.solidAbove.to-.1;lv+=H)rectBox(r,base+lv-.12,base+lv+.06,'trim');rectBox(r,base+data.solidAbove.to,base+data.solidAbove.to+.9,'outer');rectBox(r,base+data.solidAbove.to+.9,base+data.solidAbove.to+1,'trim');}}
- else if(data.towerOutline){const ring=data.towerOutline;for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];if(slanted(a,b)){oBox(a,b,.24,roofY,roofY+.9,'outer',[0,0],0,.2);oBox(a,b,.24,roofY+.9,roofY+1,'trim',[0,0],0,.2);continue;}const horiz=Math.abs(b[1]-a[1])<Math.abs(b[0]-a[0]),len=Math.hypot(b[0]-a[0],b[1]-a[1]),cx=(a[0]+b[0])/2,cy=(a[1]+b[1])/2,r=horiz?[cx-len/2-.1,cy-.12,cx+len/2+.1,cy+.12]:[cx-.12,cy-len/2-.1,cx+.12,cy+len/2+.1];rectBox(r,roofY,roofY+.9,'outer');rectBox(r,roofY+.9,roofY+1,'trim');}}
+ else if(data.towerOutline&&data.parapetLevel===undefined){const ring=data.towerOutline;for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];if(slanted(a,b)){oBox(a,b,.24,roofY,roofY+.9,'outer',[0,0],0,.2);oBox(a,b,.24,roofY+.9,roofY+1,'trim',[0,0],0,.2);continue;}const horiz=Math.abs(b[1]-a[1])<Math.abs(b[0]-a[0]),len=Math.hypot(b[0]-a[0],b[1]-a[1]),cx=(a[0]+b[0])/2,cy=(a[1]+b[1])/2,r=horiz?[cx-len/2-.1,cy-.12,cx+len/2+.1,cy+.12]:[cx-.12,cy-len/2-.1,cx+.12,cy+len/2+.1];rectBox(r,roofY,roofY+.9,'outer');rectBox(r,roofY+.9,roofY+1,'trim');}}
  // Building name over the main entrance (supports custom data.sign for multi-level entrances like Huanyu 2F).
  const main=data.floors.find(fl=>fl.label==='1F')?.exits.find(e=>Math.abs(f.toDrawing(...e.outside)[1]-f.toDrawing(...e.inside)[1])>.5&&f.toDrawing(...e.outside)[1]>f.toDrawing(...e.inside)[1]);
  const signText=data.signText??null;   // Zhili's name stands on the facade eave (facade.js)
@@ -530,9 +542,25 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
  // Outdoor site pieces (Swallow loading yard / ramp / 2F back balcony): concrete walk surface and boxes.
  if(data.site?.walk?.length&&!data.site.paving){const pos=[],uv=[];for(const t of data.site.walk){const v=t.map(([x,yy,h])=>{const[wx,wz]=f.toWorld(x,yy);return[wx,base+h+.004,wz];}),[a,b,c]=v,ny=(b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]);for(const q of ny>=0?[a,b,c]:[a,c,b]){pos.push(...q);const d=f.toDrawing(q[0],q[2]);uv.push(d[0]/4,d[1]/4);}}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();const m=new THREE.Mesh(g,surf.garage||mats.outer);m.name=key+'-site-ground';m.receiveShadow=true;group.add(m);blockers.push(m);}
- for(const b of data.site?.boxes||[])if(b.m)rectBox(b.r,base+b.y[0],base+b.y[1],b.m);
+ for(const b of data.site?.boxes||[]){if(!b.m)continue;if(!b.round){rectBox(b.r,base+b.y[0],base+b.y[1],b.m);continue;}   // round: an upright cylinder (roof tanks of Huanyu)
+  mats.tank??=new THREE.MeshStandardMaterial({color:0xd8c98a,roughness:.8});const[x,z]=f.toWorld((b.r[0]+b.r[2])/2,(b.r[1]+b.r[3])/2),h=b.y[1]-b.y[0],m=new THREE.Mesh(new THREE.CylinderGeometry((b.r[2]-b.r[0])/2,(b.r[2]-b.r[0])/2,h,20),mats[b.m]);m.position.set(x,base+b.y[0]+h/2,z);m.castShadow=true;m.name=key+'-round-'+b.m;group.add(m);}
  // Painted walls: one merged mesh per floor (camera rays skip the other floors by bounding box) with the paint texture in metres and a slight, fixed shade per wall direction so corners read.
- for(const kind of['paintWall','tier','stage']){const all=batches.get(kind)||[];batches.delete(kind);for(const label of new Set(all.map(b=>b.floor))){const items=all.filter(b=>b.floor===label),pos=[],uv=[],col=[],idx=[],o=new THREE.Vector3(),e=new THREE.Euler();
+ // 2026-12-30: paint whose face stands beside the open air is pulled 3 cm back behind the brick; flush with it, its edge drew white hairlines all over the facades of Huanyu.
+ // A painted piece that runs a few centimetres past an inner corner of the outline is cut in two there, without the bit outdoors.
+ function offCorners(b,label){if(b.ang!==undefined)return[b];const ring=(data.floors.find(q=>q.label===label)?.wallRings||[data.floors.find(q=>q.label===label)?.outline])[0];if(!ring)return[b];
+  const[cx,cy]=f.toDrawing(b.x,b.z),r=[cx-b.w/2,cy-b.d/2,cx+b.w/2,cy+b.d/2],box=q=>{const[x,z]=f.toWorld((q[0]+q[2])/2,(q[1]+q[3])/2);return{...b,x,z,w:q[2]-q[0],d:q[3]-q[1]};};
+  for(const v of ring)for(const[i,j]of[[0,1],[0,3],[2,1],[2,3]]){const dx=Math.abs(v[0]-r[i]),dy=Math.abs(v[1]-r[j]);if(v[0]<=r[0]+.002||v[0]>=r[2]-.002||v[1]<=r[1]+.002||v[1]>=r[3]-.002||Math.min(dx,dy)>.15||dx+.03>b.w-.02||dy+.03>b.d-.02)continue;
+   if(!(ringDistance((v[0]+r[i])/2,(v[1]+r[j])/2,ring)>0))continue;if([[r[2-i],r[j]],[r[i],r[4-j]]].some(([x,y])=>ringDistance(x+(cx-x)*.05,y+(cy-y)*.05,ring)>0))continue;
+   const sx=i?-1:1,sy=j===1?1:-1,A=[...r],B=[...r];A[j]=v[1]+sy*.03;if(j===1)B[3]=A[1];else B[1]=A[3];B[i]=v[0]+sx*.03;return[box(A),box(B)].filter(q=>q.w>.004&&q.d>.004);}
+  return[b];}
+ function tuckIn(b,label){if(b.ang!==undefined)return b;const fl=data.floors.find(q=>q.label===label);if(!fl)return b;
+  const rings=fl.wallRings||[fl.outline],[cx,cy]=f.toDrawing(b.x,b.z),r=[cx-b.w/2,cy-b.d/2,cx+b.w/2,cy+b.d/2],q=[...r];
+  const out=(i,k,by)=>{const o=1-i%2,p=[0,0];p[i%2]=r[i]+(i<2?-by:by);p[o]=k;return Math.min(...rings.map(g=>ringDistance(p[0],p[1],g)));};
+  for(const i of[0,1,2,3]){const o=1-i%2,sg=i<2?-1:1,mid=(r[o]+r[o+2])/2,e=Math.min(.1,(r[o+2]-r[o])*.4);   // the last 10 cm may stand past a corner of the outline
+   if([r[o]+e,mid,r[o+2]-e].every(k=>out(i,k,.012)>0))q[i]-=sg*Math.min(.03+out(i,mid,0),(r[i%2+2]-r[i%2])*.45);}
+  if(q.every((v,i)=>v===r[i]))return b;const[x,z]=f.toWorld((q[0]+q[2])/2,(q[1]+q[3])/2);return{...b,x,z,w:q[2]-q[0],d:q[3]-q[1]};}
+ if(osm!==ZHILI_OSM&&batches.has('skirting'))batches.set('skirting',batches.get('skirting').flatMap(b=>offCorners(b,b.floor).map(q=>tuckIn(q,b.floor))));
+ for(const kind of['paintWall','tier','stage']){const all=batches.get(kind)||[];batches.delete(kind);for(const label of new Set(all.map(b=>b.floor))){const items=all.filter(b=>b.floor===label).flatMap(b=>kind==='paintWall'&&osm!==ZHILI_OSM?offCorners(b,label).map(q=>tuckIn(q,label)):[b]),pos=[],uv=[],col=[],idx=[],o=new THREE.Vector3(),e=new THREE.Euler();
   for(const b of items){e.set(0,b.ang??f.angle,0);const h=[b.w/2+.0015,b.h/2,b.d/2+.0015];   // 1.5 mm overlap: no hairline cracks between neighbouring wall pieces
    for(const[ax,sg]of[[0,1],[0,-1],[1,1],[1,-1],[2,1],[2,-1]]){const u=ax===0?2:0,v=ax===1?2:1,n=pos.length/3,shade=ax===1?(sg>0?1:.8):kind!=='paintWall'?(ax===0?.8:.72):ax===0?1:.93;
     for(const[i,j]of[[-1,-1],[1,-1],[1,1],[-1,1]]){const p=[0,0,0];p[ax]=sg*h[ax];p[u]=i*h[u];p[v]=j*h[v];o.set(...p).applyEuler(e);const x=o.x+b.x,yy=o.y+b.y,z=o.z+b.z;pos.push(x,yy,z);
@@ -544,5 +572,5 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
  // Working lifts share their state with the walking surface (closed doors block).
  const lifts=data.elevators?.length?createPlanSurface(campus,terrain,osm).elevators:null,liftView=lifts?addElevators(THREE,{group,props,frame:f,floors:createPlanSurface(campus,terrain,osm).floors,lifts}):null;if(liftView){(campus.liftViews??={})[osm]=liftView;blockers.push(...liftView.blockers);}
  toilets?.finish(group.children.filter(o=>o.name.startsWith(key+'-paintWall-')||o.name==='zhili-inner'));
- return{group,detail:props,shell,blockers,groundCuts:data.floors[0].slabTriangles};
+ return{group,detail:props,shell,blockers,groundCuts:planGroundCuts(data)};
 }
