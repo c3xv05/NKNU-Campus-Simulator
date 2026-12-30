@@ -1179,7 +1179,9 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       { s: 200, dir: 1, side: 1, kind: 'ramp-exit', title: '大中二路 出口匝道', sub: '前方銜接 大中二路 · 民族一路', note: '減速慢行', speed: 40 },
     ]);
     // 大中一路東向 → 上國10 東向入口匝道（含民族一路北上接近大中一路口的地面藍綠雙牌門架）
+    // 以及大中一路西向接近民族一路口的雙藍方向門架（2026-12-30）
     addG('surface-n10', [
+      { s: 17860, dir: 1, side: 1, kind: 'sf-advance', bothBlue: true, dist: '100 m', fwTitle: '民族一路 南下', fwSub: '往 和平校區 · 建國路', fwNote: '↙ 左轉  100 m', sfTitle: '大中二路 西向', sfSub: '往 高雄榮總 · 左營' },
       { s: 18200, dir: -1, side: 1, kind: 'sf-advance', dist: '250 m', shield: '10', fwTitle: '國道10號 東向', fwSub: '往 仁武 · 燕巢', sfTitle: '大中一路（國10下）', sfSub: '往 澄觀路 · 燕巢' },
       { s: 18015, dir: -1, side: 1, kind: 'sf-enter', shield: '10', fwTitle: '國道10號 東向', fwSub: '右轉大中一路上匝道', sfTitle: '大中一路（國10下）', sfSub: '右轉平面往燕巢' },
     ]);
@@ -1303,7 +1305,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
           sf.shadow[i] = 1; sf.shadowBy[i] = sfn.idx; sf.flags.skipSurface[i] = 1; sf.flags.noPier[i] = 1;
         }
       }
-      for (let i = sfn.indexAt(17980); i <= sfn.indexAt(18020); i++) {
+      for (let i = sfn.indexAt(17970); i <= sfn.indexAt(18020); i++) {
         if (sfn.cs.island[i] > 0.6) { sfn.flags.box[i] = 1; sfn.flags.rampBox[i] = 0; }
       }
     }

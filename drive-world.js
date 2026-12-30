@@ -1145,7 +1145,7 @@ function makeOverheadPanelMat(THREE, kind, spec, part = 'main') {
       g.fillText(spec.lines[1] || '', 148 + (W - 170) / 2, H * 0.68);
       return;
     }
-    const isBlue = (kind === 'sf-advance' || kind === 'sf-enter') && part === 'surface';
+    const isBlue = (kind === 'sf-advance' || kind === 'sf-enter') && (part === 'surface' || spec.bothBlue);
     g.fillStyle = isBlue ? '#1c5689' : '#1b6641';
     g.fillRect(0, 0, W, H);
     g.strokeStyle = '#f4f4ee'; g.lineWidth = 8; g.strokeRect(10, 10, W - 20, H - 20);
@@ -1173,13 +1173,21 @@ function makeOverheadPanelMat(THREE, kind, spec, part = 'main') {
         g.font = `bold 56px sans-serif`; g.fillText(`${spec.dist}   ↘`, W / 2, 224);
       }
     } else if ((kind === 'sf-advance' || kind === 'sf-enter') && part === 'freeway') {
-      drawPlumShield(g, 70, 74, 40, spec.shield || '10');
-      g.textAlign = 'left';
-      g.font = `bold 48px ${FONT}`; g.fillText(spec.fwTitle, 124, 68);
-      g.font = `32px ${FONT}`; g.fillStyle = '#dce8e0'; g.fillText(spec.fwSub, 124, 122);
-      g.fillStyle = '#f2d34c'; g.textAlign = 'center';
-      g.font = `bold 44px ${FONT}`;
-      g.fillText(kind === 'sf-enter' ? '↖ 靠左進入匝道（禁行機車）' : `↖ 靠左進入  ${spec.dist}`, W / 2, 218);
+      if (spec.bothBlue) {
+        g.textAlign = 'center';
+        g.font = `bold 52px ${FONT}`; g.fillText(spec.fwTitle, W / 2, 74);
+        g.font = `32px ${FONT}`; g.fillStyle = '#d7e6f5'; g.fillText(spec.fwSub, W / 2, 132);
+        g.fillStyle = '#f6f6f0'; g.font = `bold 50px ${FONT}`;
+        g.fillText(spec.fwNote || `↙ 左轉  ${spec.dist || ''}`, W / 2, 218);
+      } else {
+        drawPlumShield(g, 70, 74, 40, spec.shield || '10');
+        g.textAlign = 'left';
+        g.font = `bold 48px ${FONT}`; g.fillText(spec.fwTitle, 124, 68);
+        g.font = `32px ${FONT}`; g.fillStyle = '#dce8e0'; g.fillText(spec.fwSub, 124, 122);
+        g.fillStyle = '#f2d34c'; g.textAlign = 'center';
+        g.font = `bold 44px ${FONT}`;
+        g.fillText(kind === 'sf-enter' ? '↖ 靠左進入匝道（禁行機車）' : `↖ 靠左進入  ${spec.dist}`, W / 2, 218);
+      }
     } else if ((kind === 'sf-advance' || kind === 'sf-enter') && part === 'surface') {
       g.textAlign = 'center';
       g.font = `bold 52px ${FONT}`; g.fillText(spec.sfTitle, W / 2, 76);

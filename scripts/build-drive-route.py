@@ -1232,10 +1232,21 @@ def jiabao_junction(dx, dz):
             'extra': [{'from': (-3723.0, 2338.0), 'to': (-3723.0 + dx * 50, 2338.0 + dz * 50), 'half': 9.0, 'len': 60, 'mouth': 0.0, 'plain': True, 'undrawn': True},
                       {'from': (-3727.85, 2337.68), 'to': (-3821.85, 1940.66), 'half': 10.0, 'len': 300, 'mouth': 0.0}]}
 HENGSHAN_ON, JIABAO = (-0.835, 0.55), (0.234, 0.972)
+# 大中一路 × 民族一路 (2026-12-30): unify the 5 fragmented OSRM junctions into one 4-way divided
+# intersection; surface draws 大中二路 west, surface-n10 draws 大中一路 east, each marks the other's
+# drawn arms `undrawn` so sidewalks open cleanly without double paving or corner stubs.
+def dazhong_minzu(for_sfn):
+    c = (-8735.28, 11432.49)
+    west = {'from': c, 'to': (-8873.01, 11407.40), 'half': 13.5, 'len': 140, 'mouth': 4.0, **({'undrawn': True} if for_sfn else {})}
+    if for_sfn:
+        other = {'from': c, 'to': (-8726.13, 11383.33), 'half': 15.0, 'len': 60, 'mouth': 0.0, 'undrawn': True}
+    else:
+        other = {'from': c, 'to': (-8690.42, 11454.58), 'half': 12.5, 'len': 60, 'mouth': 0.0, 'undrawn': True}
+    return {'at': c, 'drop': 45.0, 'box': 22.0, 'half': 0, 'len': 140, 'rels': [], 'extra': [west, other]}
 REVIEWED_JUNCTIONS = {
     'highway': [SHUDE_GATE, HENGSHAN_T, jiabao_junction(*HENGSHAN_ON)],
     'highway-north': [SHUDE_GATE, HENGSHAN_T, jiabao_junction(*HENGSHAN_ON)],
-    'surface-n10': [SHUDE_GATE, HENGSHAN_T, jiabao_junction(*JIABAO), {'at': (-5252.4, 10674.8), 'drop': 60.0, 'box': 15.5, 'half': 14.0, 'len': 90, 'rels': [-91.3, 88.7],
+    'surface-n10': [SHUDE_GATE, HENGSHAN_T, jiabao_junction(*JIABAO), dazhong_minzu(True), {'at': (-5252.4, 10674.8), 'drop': 60.0, 'box': 15.5, 'half': 14.0, 'len': 90, 'rels': [-91.3, 88.7],
                      'slips': [[[-5216.75, 10637.55], [-5239.67, 10644.79], [-5265.53, 10622.68]],
                                [[-5285.26, 10635.59], [-5277.51, 10665.37], [-5301.58, 10683.71]],
                                [[-5181.26, 10655.68], [-5217.22, 10683.79], [-5210.49, 10727.09]],
@@ -1247,7 +1258,7 @@ REVIEWED_JUNCTIONS = {
                      'slips': [[[-4497.82, 8563.49], [-4500.92, 8605.67], [-4424.8, 8612.32]],
                                [[-4533.8, 8764.31], [-4516.4, 8716.76], [-4450.66, 8724.44]]]}, *CITY_JUNCTIONS],
     # 11.3 km: 德民路 meets 高楠公路 and our route turns left onto it; the other two arms go straight on from ours
-    'surface': [SHUDE_GATE, HENGSHAN_T, jiabao_junction(*JIABAO), {'at': (-8664.01, 5406.66), 'drop': 30.0, 'box': 19.0, 'paintBefore': 80.0, 'half': 0, 'len': 90, 'rels': [],
+    'surface': [SHUDE_GATE, HENGSHAN_T, jiabao_junction(*JIABAO), dazhong_minzu(False), {'at': (-8664.01, 5406.66), 'drop': 30.0, 'box': 19.0, 'paintBefore': 80.0, 'half': 0, 'len': 90, 'rels': [],
                  'extra': [{'from': (-8664.01, 5406.66), 'to': (-8728.08, 5442.73), 'half': 11.0, 'len': 90, 'mouth': 0.0, 'plain': True},
                            {'from': (-8666.86, 5407.52), 'to': (-8689.12, 5330.63), 'half': 11.6, 'len': 90, 'mouth': 0.0}]},
                 *CITY_JUNCTIONS],
