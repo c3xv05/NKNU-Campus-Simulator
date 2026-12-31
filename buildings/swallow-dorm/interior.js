@@ -8,10 +8,10 @@ const CLEARANCE=.02,STEP_UP=.45,BODY_LOW=.3,BODY_HIGH=1.7,INTERIOR_RANGE=135;
 const prepared=new WeakMap();
 const frame=t=>({toDrawing:(x,z)=>[t.a*(x-t.tx)+t.b*(z-t.tz),-t.b*(x-t.tx)+t.a*(z-t.tz)],toWorld:(x,y)=>[t.a*x-t.b*y+t.tx,t.b*x+t.a*y+t.tz],angle:Math.atan2(-t.b,t.a)});
 // Spatial hash on a 3 m grid; each query point only sees its own cell, so items are filed with a margin.
-function hash(items,margin){const cells=new Map();for(const it of items){const[a,b,c,d]=it.box;for(let i=Math.floor((a-margin)/3);i<=Math.floor((c+margin)/3);i++)for(let j=Math.floor((b-margin)/3);j<=Math.floor((d+margin)/3);j++){const k=i*4096+j,l=cells.get(k);if(l)l.push(it);else cells.set(k,[it]);}}const none=[];return(x,z)=>cells.get(Math.floor(x/3)*4096+Math.floor(z/3))||none;}
-const boxOf=ps=>{let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;for(const[x,z]of ps){if(x<a)a=x;if(z<b)b=z;if(x>c)c=x;if(z>d)d=z;}return[a,b,c,d];};
+export function hash(items,margin){const cells=new Map();for(const it of items){const[a,b,c,d]=it.box;for(let i=Math.floor((a-margin)/3);i<=Math.floor((c+margin)/3);i++)for(let j=Math.floor((b-margin)/3);j<=Math.floor((d+margin)/3);j++){const k=i*4096+j,l=cells.get(k);if(l)l.push(it);else cells.set(k,[it]);}}const none=[];return(x,z)=>cells.get(Math.floor(x/3)*4096+Math.floor(z/3))||none;}
+export const boxOf=ps=>{let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;for(const[x,z]of ps){if(x<a)a=x;if(z<b)b=z;if(x>c)c=x;if(z>d)d=z;}return[a,b,c,d];};
 const edgeDistance=(x,z,h)=>{let e=Infinity;for(let i=0;i<h.length;i++){const a=h[i],b=h[(i+1)%h.length],dx=b[0]-a[0],dz=b[1]-a[1],u=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));e=Math.min(e,Math.hypot(x-a[0]-dx*u,z-a[1]-dz*u));}return e;};
-function polyDistance(x,z,p){const outer=ringDistance(x,z,p[0]);if(outer>0)return outer;for(let i=1;i<p.length;i++)if(ringDistance(x,z,p[i])===0)return edgeDistance(x,z,p[i]);return 0;}
+export function polyDistance(x,z,p){const outer=ringDistance(x,z,p[0]);if(outer>0)return outer;for(let i=1;i<p.length;i++)if(ringDistance(x,z,p[i])===0)return edgeDistance(x,z,p[i]);return 0;}
 export function createDormSurface(campus,terrain){
  const cached=prepared.get(campus);if(cached)return cached;
  const data=campus.dormInterior,building=[...campus.places,...campus.buildings].find(b=>b.osm===DORM_OSM);if(!data||!building)return null;

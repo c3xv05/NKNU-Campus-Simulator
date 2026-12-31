@@ -146,20 +146,51 @@ class Outer:
 
 
 def literature():
-    """文學大樓: 5F over a basement. No photo: storey 3.6, 1F +0.9, sill 0.9, head 2.6 are EST."""
-    o = Outer("179221946", -100.3, -153.5); F1, H = .9, 3.6; lv = lambda n: F1 + H * n
-    f2, f3, f4, f5 = (o.floor(k) for k in ("2F", "3F", "4F", "5F"))
-    body = f2.intersection(box(2.5, -1, 94.9, 24))
-    ends = o.floor("1F", .8).difference(unary_union([box(22, 15.6, 75.2, 40), box(14, -3, 83.4, 1.2)]))      # the south octagon on the 1F sheet is the planted garden
-    o.terrace(unary_union([ends, box(44.6, 15, 52.8, 23)]), F1, 4)
-    o.tier(body, 0, lv(1)); o.tier(f2, lv(1), lv(2)); o.tier(f3, lv(2), lv(3)); o.tier(f4, lv(3), lv(4)); o.roofed(f5, lv(4), lv(5))
-    for k, g, n in (("1F", body, 0), ("2F", f2, 1), ("3F", f3, 2), ("4F", f4, 3), ("5F", f5, 4)): o.project(k, g, lv(n) + .9, lv(n) + 2.6)
+    """文學大樓: 5F over a half-sunk basement. North face after the photo of the present state in the dormitory plan (115 年 3 月, printed page 46): columns every
+    drawn bay, a concrete band at every floor, tiled walls, basement windows; measured on it by perspective: 1F +1.9 (the sheet draws about 12 risers), storey 3.6,
+    sill 0.9, head 2.6. The south face has the same columns and windows on the sheets and gets the same bands (EST)."""
+    o = Outer("179221946", -100.3, -153.5); F1, H, M = 1.9, 3.6, 48.65; lv = lambda n: F1 + H * n; WALL, BAND = "#cfcab9", "#aeaba2"
+    f2, f3, f4, f5 = (o.floor(k) for k in ("2F", "3F", "4F", "5F")); both = lambda a, b, c, d: [box(a, b, c, d), box(2 * M - c, b, 2 * M - a, d)]
+    body = f2.intersection(box(2.5, -1, 94.9, 24)); porch = unary_union(both(17.2, -1, 20.6, 4.9)); body1 = body.difference(porch)
+    # the octagons at both ends stand on a platform with steps all round their outer half
+    for m in (1, -1):
+        ring = Polygon([(-2, 10.8), (-2, 20.9), (3.1, 26.1), (12, 26.1), (12, 5.6), (3.1, 5.6)]); half = box(-9, 0, 6.6, 40)
+        for k in range(12):
+            g = ring.buffer(-2.4 + 2.4 / 11 * (k + 1), join_style=2).intersection(half) if k < 11 else None
+            if k == 0: o.tier(Polygon([(q if m > 0 else 2 * M - q, v) for q, v in ring.buffer(-2.4, join_style=2).intersection(half).exterior.coords]), 0, F1, STONE)
+            if g is not None: o.tier(Polygon([(q if m > 0 else 2 * M - q, v) for q, v in g.exterior.coords]), 0, F1 * (11 - k) / 12, STONE)
+        o.stand(Polygon([(q if m > 0 else 2 * M - q, v) for q, v in ring.intersection(half).exterior.coords]))
+    def flight(u0, u1, v, dv, n=12):                                                     # straight flight down from the platform edge v
+        for a, b in ((u0, u1), (2 * M - u1, 2 * M - u0)):
+            for k in range(n - 1): o.tier(box(a, min(v + dv * k, v + dv * (k + 1)), b, max(v + dv * k, v + dv * (k + 1))), 0, F1 * (n - 1 - k) / n, STONE)
+            for q in (a - .15, b):
+                for k in range(n - 1): o.part(box(q, min(v + dv * k, v + dv * (k + 1)), q + .15, max(v + dv * k, v + dv * (k + 1))), 0, F1 * (n - 1 - k) / n + .75, BAND)
+            o.stand(box(a - .15, min(v, v + dv * (n - 1)), b + .15, max(v, v + dv * (n - 1))))
+    flight(17.95, 20.05, 1.3, -.283); flight(18.6, 21.6, 19.6, .283)
+    for g in both(17.2, 1.3, 20.6, 5): o.tier(g, 0, F1, STONE)
+    for g in both(17, 14, 21.8, 19.6): o.tier(g, 0, F1, STONE); o.stand(g)
+    o.terrace(box(44.8, 15, 52.7, 22.6), F1, 12, .3)
+    # solid blocks
+    o.tier(body, 0, F1, WALL); o.tier(body1, F1, lv(1), WALL); o.stand(body); o.tier(f2, lv(1), lv(2), WALL); o.tier(f3, lv(2), lv(3), WALL); o.tier(f4, lv(3), lv(4), WALL); o.roofed(f5, lv(4), lv(5), WALL)
+    for k, g, n in (("1F", body1, 0), ("2F", f2, 1), ("3F", f3, 2), ("4F", f4, 3), ("5F", f5, 4)): o.project(k, g, lv(n) + .9, lv(n) + 2.6)
+    o.project("2F", body1, lv(0) + .9, lv(0) + 2.6, only=lambda u, v: 22 < u < 75.5)      # the 1F sheet draws these windows as bare lines; the photo shows them under those of 2F
+    o.project("B1", body, .38, 1.05, only=lambda u, v: 22 < u < 75.5 and v < 2.5)
     for n, g in ((2, f3), (3, f4)):                                                      # windows behind the drawn X boxes of 3F-4F, set on the box fronts
         for u0, u1 in ((22.5, 30.9), (32.6, 40.9), (56.6, 64.9), (66.6, 74.9)):
             for v in (.6, 16.1): o.row((u0, v), (u1, v), 2, 3.6, lv(n) + .9, lv(n) + 2.6, g)
+    # columns and floor bands
+    cols = [(21.7, 1), (26.65, 0), (31.7, 1), (36.65, 0), (41.7, 1), (46.7, 1), (50.7, 1), (55.7, 1), (60.7, 0), (65.7, 1), (70.7, 0), (75.7, 1)]
+    for u, high in cols:
+        for a, b in ((.7, 1.45), (15.3, 16.05)): o.part(box(u - .27, a, u + .27, b), 0, lv(5) if high else lv(2), BAND)
+    for a, b in ((.98, 1.42), (15.33, 15.77)):
+        for n in range(3): o.part(box(21.9, a, 75.5, b).difference(porch).difference(box(43, 15, 54.5, 17)), lv(n) - (.83 if n < 2 else .5), lv(n), BAND)
+        for n in (3, 4): o.part(box(41.9, a, 55.5, b).difference(box(43, 15, 54.5, 17)), lv(n) - .6, lv(n), BAND)
     for u in (1.2, 96.1):
         for v in (13.4, 18.3): o.column(u, v, .3, F1, lv(1), round_=False)
-    return o.spec("文學大樓", 5, f3.union(f2), "平面、窗位依校方 B1–5F 平面圖，位置依 NLSC 2024 正射影像；沒有照片，層高 3.6m、1F 高出地面 0.9m、窗高與顏色為估計")
+    for g in both(18.6, 4.93, 20.2, 5): o.pane((g.bounds[0], 4.9), (g.bounds[2], 4.9), F1 + .05, F1 + 2.3, body1)
+    hedge = box(6, -4.9, 90, -4.1).difference(unary_union(both(17.2, -6, 20.8, 0)))      # clipped hedge along the road, open at the two flights
+    o.part(hedge, 0, .75, "#5f7f58"); o.stand(hedge)
+    return o.spec("文學大樓", 5, f3.union(f2), "平面、窗位依校方 B1–5F 平面圖，位置依 NLSC 2024 正射影像；北面柱、樓板帶、半地下室窗與標高（1F +1.9m、層高 3.6m、窗台 0.9m、窗頂 2.6m）依 115 年宿舍改善計畫書第 46 頁現況照以透視換算；南面沿用相同做法、兩端八角廳與屋頂女兒牆高度為估計", "#cfcab9")
 
 
 def science():
@@ -262,7 +293,8 @@ def activity():
     o.tier(pier, .9, Z0, LIGHT); banded(pier, 10, 13)
     hall5 = f5.intersection(box(-1, 34.9, 70, 80)); banded(hall5, 6, 7)
     small_arc = f6.intersection(box(-1, -1, 22, 26.1))
-    six = unary_union([small_arc, wing, bay, f6.intersection(box(7, -1, 52.2, 14.6)), f6.intersection(box(6, 62, 38, 78))]); banded(six, 4, 5)
+    six = unary_union([small_arc, wing, bay, f6.intersection(box(7, -1, 52.2, 14.6)), f6.intersection(box(6, 62, 21.8, 78)), f6.intersection(box(37.8, 69, 44, 78))]); banded(six, 4, 5)
+    banded(f6.intersection(box(21.8, 62, 43.7, 69)), 5, 5)                                # 6F south-east: roof terrace with a parapet, no storey above it
     lean = box(39.5, 14.6, 49, 27); o.tier(lean, z(6), z(6) + 3.2, "#d9d5cc"); o.part(box(39, 14.4, 51.5, 27.4), z(6) + 3.2, z(6) + 3.45, "#7f8a83")
     # North wing: 7F with the parapet round the 8F roof terrace (band 1). The long slab (7F + 8F) spans the open 6F and stands one band higher:
     # its roof measures 30.9 m on 120 期圖7 (camera solved from the pier and the east block), so 8F = 27.4-31.2 m and the drum is 8F + 9F.
@@ -280,8 +312,11 @@ def activity():
     for k in (12, 10, 8): o.ribbon(f4 if k == 8 else south, z(k) - B, z(k), lambda u, v, nu, nv: u > 45.6 and 37.4 < v < 71 and nu > .2, .05)
     for k in (2, 4):
         o.pane((16.6, 0), (44, 0), z(k) - B, z(k), slab)
-    o.pane((21.7, 26), (21.7, 60), z(2), z(1), long); o.pane((21.7, 65.5), (21.7, 68.5), z(2), z(1), long)   # 8F east windows (photo)
-    o.pane((7.2, 26), (7.2, 62), z(2), z(1), long)                                       # west side: not photographed
+    # Window walls drawn on the sheets (three lines close together). 8F: the row one band below the top on 120 期圖7, set above the 8F floor (28.3).
+    for u in (21.7, 7.2): o.pane((u, 26.2), (u, 61.9), 25.5, 27.4, long); o.pane((u, 26.2), (u, 61.9), 28.9, 30.6, long)
+    o.pane((21.7, 65.5), (21.7, 68.5), 28.9, 30.6, long)
+    for k in (12, 10, 8): o.ribbon(f4 if k == 8 else south, z(k) - B, z(k), lambda u, v, nu, nv: u < 7.1 and 37.1 < v < 62.7 and nu < -.05, .05)     # wave-shaped west lounge
+    o.pane((16.4, 62.1), (39.3, 62.1), z(6) - B, z(6), hall5); o.pane((21.9, 69), (37.6, 69), z(6) - B, z(6), hall5)          # 5F south rooms
     o.ribbon(tower, z(1) + 1.9, z(1) + 3.5, lambda *a: True)
     for a, b in (((41.2, 23.), (41.2, 36.5)), ((10.1, 27.), (10.1, 36.5)), ((50, 38), (50, 61)), ((16.5, 10.4), (38.8, 10.4))): o.pane(a, b, 1., 4.2, ground)
     for u, v in ((44.5, 26), (44.5, 31), (44.5, 36), (50.8, 13), (50.8, 19.5), (50.8, 26), (53.5, 46), (53.5, 51), (53.5, 56)): o.column(u, v, .42, .9, Z0, LIGHT)
