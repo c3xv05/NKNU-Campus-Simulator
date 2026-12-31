@@ -11,7 +11,8 @@ origin=[120.3213,22.6255]
 def xy(n):
  p=nodes[n];return [round((p['lon']-origin[0])*111320*math.cos(math.radians(origin[1])),3),round((origin[1]-p['lat'])*111320,3)]
 def ring(w): return [xy(n) for n in w['nodes']][:-1]
-boundary=Polygon(ring(ways[113740778])); school=Polygon(ring(ways[179137001])); area=boundary.difference(school)
+from heping_roundabout import OSM_REPLACED,ROADS as coreRoads,PATHS as corePaths,PLANTERS,MARKS,DECOR,LAWNS,ARRIVALS,BOUNDARY,SCHOOL,TRACK_OUTER,TRACK_INNER,COURTS,grid,osm_line
+boundary=BOUNDARY; school=SCHOOL; area=boundary.difference(school)
 def inside(w):return area.covers(Polygon(ring(w)).representative_point())
 from heping_outer import REMOVED
 profiles=[]
@@ -29,10 +30,7 @@ for path in sorted((base/'buildings').glob('*/building.json')):
  bid=path.parent.name
  if bid in seen_ids or bid in map(str,REMOVED):continue
  profiles.append(json.loads(path.read_text()))
-obstacles=unary_union([Polygon(g) for b in profiles for g in b.get('groundRings',[b['ring']])]);roads=[];paths=[];greens=[];courts=[];roadLines=[]
-# Roundabout, main entrance, the west / east / south campus roads and the walks to the three buildings (user 2026-12-25: 重新審視圓環周遭).
-# Measured on the NLSC 2024 orthophoto in the building grid (U along the buildings, V across; turned -20 deg from east / south).
-from heping_roundabout import OSM_REPLACED,ROADS as coreRoads,PATHS as corePaths,PLANTERS,MARKS,DECOR,LAWNS,ARRIVALS,grid,osm_line
+obstacles=unary_union([Polygon(g) for b in profiles for g in b.get('groundRings',[b['ring']])]);roads=[];paths=[];greens=[];courts=list(COURTS);roadLines=[]
 for w in ways.values():
  t=w.get('tags',{});pts=[xy(n) for n in w['nodes']]
  if w['id'] in OSM_REPLACED:continue
@@ -47,13 +45,13 @@ for w in ways.values():
     if seg.geom_type=='LineString' and seg.length>=4:
      roadLines.append([[round(x,3),round(y,3)] for x,y in seg.coords])
  if w['nodes'][0]==w['nodes'][-1] and t.get('leisure') and inside(w):
-  record=dict(osm=w['id'],name=t.get('name',t['leisure']),sport=t.get('sport'),ring=ring(w))
-  (courts if t['leisure'] in ['pitch','swimming_pool'] else greens).append(record)
+  if t['leisure'] not in ['pitch','swimming_pool']:
+   greens.append(dict(osm=w['id'],name=t.get('name',t['leisure']),sport=t.get('sport'),ring=ring(w)))
 road=unary_union([*roads,coreRoads.intersection(area).difference(obstacles)]).buffer(.005).buffer(-.005);path=unary_union([*paths,corePaths.intersection(area).difference(obstacles)]).difference(road).buffer(-.01).buffer(.01).difference(road)
 # All rendered/support surfaces share the initial flat height field y=0.
 def triangles(g):
  return [t for t in ([[round(x,3),round(y,3)] for x,y in list(t.exterior.coords)[:3]] for t in constrained_delaunay_triangles(g).geoms) if Polygon(t).area>1e-6]   # rounded slivers would 'contain' any point on their line
-trackOuter=Polygon(ring(ways[179222454]));trackInner=Polygon(ring(ways[179222455]));track=trackOuter.difference(trackInner).intersection(area).difference(road.union(path).union(obstacles))
+track=TRACK_OUTER.difference(TRACK_INNER).intersection(area).difference(road.union(path).union(obstacles))
 features=unary_union([obstacles,road,path,track,*[Polygon(c['ring']) for c in courts]])
 ground=area.difference(features)
 # Spawn at the west entrance, nearest safe service-road point to its OSM gate.
@@ -68,7 +66,8 @@ places=[]
 for b in profiles:
  p=Polygon(b['ring']);spot=nearest_points(safe_surface,p.representative_point())[0]
  places.append(dict(id=b['id'],name=b['name'],position=ARRIVALS.get(b['id'],[round(spot.x,3),round(spot.y,3)])))
-data=dict(id='heping',name='和平校區',origin=origin,boundary=ring(ways[113740778]),campusTriangles=triangles(area),surrounding=triangles(box(-900,-900,900,900).difference(area)),ground=triangles(ground),track=triangles(track),road=triangles(road),roadLines=roadLines,paths=triangles(path),buildings=profiles,courts=courts,greens=greens,spawn=list(spawn),places=places,sourceDate='2026-11-16',heightNote='初版採共同水平基準，尚未取得可核對的細部高程；非實測平坦度。',excludedSchool=179137001)
+boundaryRing=[[round(x,3),round(y,3)] for x,y in list(boundary.exterior.coords)[:-1]]
+data=dict(id='heping',name='和平校區',origin=origin,boundary=boundaryRing,campusTriangles=triangles(area),surrounding=triangles(box(-900,-900,900,900).difference(area)),ground=triangles(ground),track=triangles(track),road=triangles(road),roadLines=roadLines,paths=triangles(path),buildings=profiles,courts=courts,greens=greens,spawn=list(spawn),places=places,sourceDate='2026-12-31',heightNote='初版採共同水平基準，尚未取得可核對的細部高程；非實測平坦度。',excludedSchool=179137001)
 # 車棚 inside the wall along 和平一路, either side of the main gate (user 2026-12-22: 位置沒錯，北段再靠近大門).
 # North: OSM way 179221554 北車棚, which runs on to the gate; south: NLSC 2024 orthophoto roof edges.
 # Rings are roadside edge first, roof to the campus side. Height and wall are approximations.

@@ -211,5 +211,13 @@ def substation():
     return {**out(o, "變電站", 1, g, "名稱依 115 年宿舍改善計畫書平面，外框依 NLSC 2024 正射影像；高度與窗為估計", WHITE, levels_src=PLAN), "minor": True}
 
 
+def water_tank():
+    """給水池 (179222427): rectangular concrete structure east of substation on NLSC 2024 orthophoto; height estimated."""
+    o = Outer("179222427", 0, 0); g = box(5.5, -210.5, 17.5, -191.5)
+    o.roofed(g, 0, 4.8, GREY, parapet=.6); o.stand(g)
+    o.row((5.5, -208), (5.5, -194), 3, 1.4, 2.8, 3.8, g); o.row((17.5, -208), (17.5, -194), 3, 1.4, 2.8, 3.8, g)
+    return {**out(o, "給水池", 1, g, "依校方和平配置圖名稱「給水池」，位置與外框改對 NLSC 2024 正射影像；高度與立面為估計", GREY), "minor": True}
+
+
 def dorm_specs():
-    return {"179221947": zhixin(), "179221945": lanyuan(), "179221948": hanyong(), "179221882": yiqing(), "179222579": single(), **staff(), "substation": substation()}
+    return {"179221947": zhixin(), "179221945": lanyuan(), "179221948": hanyong(), "179221882": yiqing(), "179222579": single(), **staff(), "substation": substation(), "179222427": water_tank()}
