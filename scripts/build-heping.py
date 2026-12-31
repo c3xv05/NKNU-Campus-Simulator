@@ -11,7 +11,7 @@ origin=[120.3213,22.6255]
 def xy(n):
  p=nodes[n];return [round((p['lon']-origin[0])*111320*math.cos(math.radians(origin[1])),3),round((origin[1]-p['lat'])*111320,3)]
 def ring(w): return [xy(n) for n in w['nodes']][:-1]
-from heping_roundabout import OSM_REPLACED,ROADS as coreRoads,PATHS as corePaths,PLANTERS,MARKS,DECOR,LAWNS,ARRIVALS,BOUNDARY,SCHOOL,TRACK_OUTER,TRACK_INNER,COURTS,grid,osm_line
+from heping_roundabout import OSM_REPLACED,ROADS as coreRoads,PATHS as corePaths,PLANTERS,MARKS,DECOR,LAWNS,ARRIVALS,BOUNDARY,SCHOOL,ARRIVAL_HEADINGS,TRACK_OUTER,TRACK_INNER,COURTS,grid,osm_line
 boundary=BOUNDARY; school=SCHOOL; area=boundary.difference(school)
 def inside(w):return area.covers(Polygon(ring(w)).representative_point())
 from heping_outer import REMOVED
@@ -65,7 +65,7 @@ if safe_surface.is_empty: safe_surface=area.difference(obstacles.buffer(1.1)).di
 places=[]
 for b in profiles:
  p=Polygon(b['ring']);spot=nearest_points(safe_surface,p.representative_point())[0]
- places.append(dict(id=b['id'],name=b['name'],position=ARRIVALS.get(b['id'],[round(spot.x,3),round(spot.y,3)])))
+ places.append(dict(id=b['id'],name=b['name'],position=ARRIVALS.get(b['id'],[round(spot.x,3),round(spot.y,3)]),**({'heading':ARRIVAL_HEADINGS[b['id']]} if b['id'] in ARRIVAL_HEADINGS else {})))
 boundaryRing=[[round(x,3),round(y,3)] for x,y in list(boundary.exterior.coords)[:-1]]
 data=dict(id='heping',name='和平校區',origin=origin,boundary=boundaryRing,campusTriangles=triangles(area),surrounding=triangles(box(-900,-900,900,900).difference(area)),ground=triangles(ground),track=triangles(track),road=triangles(road),roadLines=roadLines,paths=triangles(path),buildings=profiles,courts=courts,greens=greens,spawn=list(spawn),places=places,sourceDate='2026-12-31',heightNote='初版採共同水平基準，尚未取得可核對的細部高程；非實測平坦度。',excludedSchool=179137001)
 # 車棚 inside the wall along 和平一路, either side of the main gate (user 2026-12-22: 位置沒錯，北段再靠近大門).

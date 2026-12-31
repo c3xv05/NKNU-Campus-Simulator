@@ -108,7 +108,9 @@ COURTS = [
 
 # Things that stand on the ground and stop people and vehicles: the island's ring wall and the beds in the walks.
 # Arrival spots of the travel list: in front of the passages, clear of the beds.
-ARRIVALS = {"179221556": grid(-45.6, -58.2), "179221553": grid(-77.6, -81.6), "179221555": grid(-78, -35.6)}
+ARRIVALS = {"179221556": grid(-45.6, -58.2), "179221553": grid(-77.6, -81.6), "179221555": grid(-78, -35.6),
+            "179221838": grid(-95.3, 43)}   # 活動中心: at the foot of the steps before the main (north) doors, facing them
+ARRIVAL_HEADINGS = {"179221838": -2.7925}   # player yaw; 0 looks along -z
 GATE_BEDS = [{"name": n, "ring": ring(b), "height": .65, "stone": True, "source": "NLSC 2024 正射影像與使用者街景；高度與植栽為模型近似"} for n, b in (("大門花圃（北）", _BED_N), ("大門花圃（南）", _BED_S))]
 PLANTERS = [{"name": "圓環花圃", "center": grid(*CENTRE), "radius": R_WALL, "height": 0.45, "ring": ring(Point(CENTRE).buffer(R_WALL, quad_segs=12)), "flower": [6.2, 8.6], "source": "NLSC 2024 正射影像；高度與植栽為模型近似"}] + \
            [{"name": n, "ring": ring(b), "height": 0.3, "source": "NLSC 2024 正射影像；高度與植栽為模型近似"} for n, b in (("教育大樓步道花圃", _beds["edu"]), ("圖書館步道花圃", _beds["lib"]), ("行政大樓步道花圃（北）", _beds["admN"]), ("行政大樓步道花圃（南）", _beds["admS"]))] + GATE_BEDS

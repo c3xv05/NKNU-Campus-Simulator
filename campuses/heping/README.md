@@ -126,6 +126,11 @@
 
 形狀在 `scripts/heping_gate.py`（門柱、橫樑、校名、警衛室、花台、矮牆）與 `scripts/heping_roundabout.py`（`GATE_N`／`GATE_S` 圓角人行道、紅色路緣）；位置依 NLSC 2024 正射影像。照片是使用者的截圖，不放進儲存庫。高度由照片比例換算，為估計。照片裡還有但沒做：牆上的「和平校區 HO-PING CAMPUS」、燈桿與布條、盆栽。
 
+## 2026-12-31 活動中心進不去、綜合館方向（使用者回報）
+
+- 活動中心：地圖「前往」原本落在沒有門的東側、又背對大樓，改在正門（北側）台階前、面向大門（`ARRIVALS`／`ARRIVAL_HEADINGS`，`scripts/heping_roundabout.py`）；騎機車停在台階時會說明要先下車。回歸檢查在 `tests/heping-browser.mjs`。
+- 綜合館**目前放反了，尚未改**：把 3F 圖面疊上 NLSC 2024 正射影像，轉 180° 後四邊、中間接縫與兩端凹口才吻合（圖上較寬較短的「電算中心」半棟在西，較窄較長的「特教系」半棟在東；配置圖的 E 棟同樣如此）。目前的西側外牆也因此偏西約 2 m。使用者 2026-12-30 曾確認「西＝特教大樓、東＝愛閱館」，與圖面文字相反，等使用者決定館名後再重建，兩件事要分開看。
+
 ## 2026-12-31 特教大樓、愛閱館、活動中心可走進去
 
 `scripts/extract-heping-outer.py` 從平面圖量牆、窗、門、柱（`walls.json`）→ `scripts/build-heping-rooms.py`（立體零件在 `scripts/heping_prisms.py`）→ 各棟 `interior.json`；畫面與行走在 `heping-rooms.js`，兩者用同一份幾何。改動後依序執行 `apply-heping-plans.py`、`build-heping.py`、`build-heping-rooms.py`，再跑 `tests/heping-rooms.mjs`（每個空間都走得到、電梯、樓層互不穿透、找教室）。
