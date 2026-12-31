@@ -18,25 +18,43 @@ def line(w, *p): return LineString(p).buffer(w / 2, cap_style=2, join_style=1)
 CENTRE, R_IN, R_OUT, R_WALL = (-78.0, -58.2), 12.3, 19.8, 11.3
 disc = lambda r: Point(CENTRE).buffer(r, quad_segs=24)
 
-# OSM ways drawn anew here (the ring, the entrance, the west and east roads, paths round the ring; 423628041/2 are the link bridges).
+# All OSM campus roads, paths and steps replaced by orthophoto-measured geometry below (2026-12-25 roundabout + 2026-12-31 outer roads & dorms).
 OSM_REPLACED = {179173576, 179173669, 782085376, 179173715, 179172973, 179221563, 179221689, 179222610, 179222660, 179222683, 179222686, 423628041, 423628042,
-                1577438122, 1577438123, 1577438124, 1577438125}      # the last four: old diagonal walks of 逸清樓, which stands 6 m further SE (2026-12-31)
+                1577438122, 1577438123, 1577438124, 1577438125,
+                179171453, 179172673, 179172719, 179173062, 179173175, 179173183, 179173200, 179173315, 179173401, 179173496, 179173563,
+                179221839, 179221843, 179221881, 179221889, 179222469, 179222558, 440504462, 1577438120, 1577438121}
 
 
 def osm_line(i, pts):
-    """OSM ways that go on beyond the measured part start from it."""
-    cut = {179173496: (2, [(-109, 39)]), 179173062: (3, [(6.9, -126.9)]), 179173175: (1, [(6.9, -157.4)]), 179173315: None, 179173563: None, 179221881: None, 179221889: None}
-    if i not in cut: return pts
-    if i == 179173315: return [*pts[:4], grid(127.9, -102.4), grid(6.9, -102.4)]      # straight along the south side of 逸清樓, as on the orthophoto
-    if i == 179221881: return [grid(77.7, -102.4), grid(77.7, -118)]
-    if i == 179221889: return [grid(77.7, -154.5), grid(77.7, -131)]
-    if i == 179173563: return [grid(6.9, -157.2), grid(-1, -160.6), grid(-8, -162.2), grid(-16, -162.7), grid(-107.5, -162.7)]      # south of the dormitories: straight, 8 m with the parking bays (orthophoto)
-    k, head = cut[i]; return [*[grid(*q) for q in head], *pts[k:]]
+    """Fallback passthrough for any non-replaced OSM way."""
+    return pts
 
 
-_road = unary_union([line(7, (-107.5, -163), (-107.5, -50)), line(8, (-108, -50), (-108, 2)), line(8, (-108, 2), (-109, 6), (-109, 41)), box(-115.5, -147, -110.9, -83), box(-117.4, 13, -112.9, 40),
-                     line(5.6, (-107, 7.2), (6.9, 7.2)), line(6.4, (6.9, -160), (6.9, 27)), line(6.2, (6.9, 26.5), (8.5, 31), (13, 33.6), (27, 34), (40.2, 31.6)), line(4.4, (4, -102.4), (56, -102.4)),
-                     box(-131, -65.3, -92, -50.6), line(8, (-107.5, -162.7), (-14, -162.7)), disc(R_OUT)])
+# Campus boundary (excluding attached high school OSM 179137001), aligned to NLSC 2024 orthophoto perimeter walls.
+BOUNDARY = turn(Polygon([(-131.0, -215.5), (183.5, -215.5), (186.0, 103.0), (111.0, 103.0), (111.0, 186.0), (24.0, 186.0), (24.0, 242.5), (-131.5, 242.5)]))
+SCHOOL = turn(Polygon([(33.0, -99.0), (128.0, -99.0), (128.0, -105.0), (186.0, -105.0), (186.0, 22.0), (33.0, 22.0)]))
+
+_road = unary_union([
+    # Central roundabout, main entrance, west/east/south campus core roads (2026-12-25)
+    line(7, (-107.5, -163), (-107.5, -50)), line(8, (-108, -50), (-108, 2)), line(8, (-108, 2), (-109, 6), (-109, 40.5)),
+    box(-115.5, -147, -110.9, -83), box(-117.4, 13, -112.9, 39),
+    line(5.6, (-107, 7.2), (6.9, 7.2)), line(6.4, (6.9, -163), (6.9, 27)),
+    line(6.2, (6.9, 26.5), (8.5, 31), (13, 33.6), (27, 34), (40.2, 31.6), (46, 29)),
+    box(-131, -65.3, -92, -50.6), disc(R_OUT),
+    # North dorm road (8 m with parking bays per PR #339) & northeast loop (研究大樓/逸清樓/綜合大樓)
+    line(8, (-107.5, -162.7), (-14, -162.7)), line(5.6, (-16, -162.7), (-8, -162.2), (-1, -160.6), (6.9, -157.2)),
+    line(5.6, (6.9, -160), (42, -160)), line(4.0, (40, -163.5), (98, -163.5)), line(4.0, (40, -157.0), (98, -157.0)),
+    line(4.5, (42, -163.5), (42, -157.0)), line(4.5, (96, -163.5), (96, -157.0)), line(5.6, (96, -160), (115, -160)),
+    line(5.0, (115, -160), (119.5, -166), (119.5, -195)),
+    line(5.4, (115, -160), (124, -146), (124.5, -102.4)),
+    line(5.0, (6.9, -102.4), (124.5, -102.4)),
+    # South-west road (活動中心/藝術大樓 east side) & south dormitory lane
+    line(6.0, (-109, 40), (-68, 40)),
+    line(4.5, (-68, 40), (-67.2, 128), (-68.5, 134), (-68.5, 215)),
+    line(4.4, (-126, 215), (15, 215)),
+    # Gym C-shaped ring road (north, west, south; east side is pedestrian walkway)
+    line(5.5, (46, 29), (117, 29)), line(6.5, (46, 29), (46, 91)), line(5.5, (33, 91), (119, 91)),
+])
 _road = _road.buffer(3.4, quad_segs=6).buffer(-3.4, quad_segs=6).difference(disc(R_IN))
 # Both sides of the main gate (user's street views, 2026-12-31): rounded corners with a red kerb, a slab round a D-shaped bed; the lane between them
 # is 10.5 m wide at the pillars.
@@ -55,11 +73,38 @@ _road = _road.union(box(-126.4, -65, -110, -54)).difference(GATE_N).difference(G
 ROADS = turn(_road)
 
 _beds = {"edu": box(-80.4, -34, -76, -24), "lib": box(-79.5, -93.4, -75.6, -83), "admN": box(-54, -63.7, -47, -61.3), "admS": box(-54, -55.3, -47, -52.9)}
-_walks = unary_union([disc(R_OUT + 1.7), box(-82.3, -40, -72.95, 4.5), box(-82.3, -126.5, -72.95, -77), box(-60, -65.35, -20, -52.85), box(-21, -64.3, 3.8, -60), box(1.2, -107, 3.8, 4.5), box(-104, 2.5, 1.3, 4.5),
-                      box(-104.2, -150, -102.5, -65), box(-104.2, -50, -102.5, 4.5)]).difference(disc(R_IN))
-_walks = unary_union([_walks, box(-84.6, -169.8, -53.2, -165.9), box(-56.9, -171.6, -53.2, -165.9), box(-53.4, -171., -23.4, -169.4)])      # in front of 蘭苑 and 涵泳樓
+_walks = unary_union([
+    disc(R_OUT + 1.7), box(-82.3, -40, -72.95, 4.5), box(-82.3, -126.5, -72.95, -77),
+    box(-60, -65.35, -20, -52.85), box(-21, -64.3, 3.8, -60), box(1.2, -107, 3.8, 4.5),
+    box(-104, 2.5, 1.3, 4.5), box(-104.2, -150, -102.5, -65), box(-104.2, -50, -102.5, 4.5),
+    # Dorms (涵泳樓 forecourt from 蘭苑 side per PR #339), substation/water tank, 逸清樓 entries, track/gym/east dorms & pool
+    box(-84.6, -169.8, -53.2, -165.9), box(-56.9, -171.6, -53.2, -165.9), box(-53.4, -171., -23.4, -169.4),
+    box(2.2, -195.0, 4.8, -160.0),
+    box(76.2, -157.0, 79.2, -141.5), box(76.2, -110.0, 79.2, -102.4),
+    box(-68.0, 32.5, 10.0, 35.2),
+    box(119.2, 29.0, 122.0, 91.0),
+    box(82.5, 91.0, 86.0, 122.5), box(82.5, 120.5, 90.5, 124.5),
+    box(33.5, 91.0, 36.5, 185.0), box(33.5, 182.0, 95.0, 185.0),
+]).difference(disc(R_IN))
 _walks = unary_union([_walks, GATE_N.difference(box(-117.5, -83, -110, -74.6)), GATE_S.difference(box(-119, -41.9, -110, -40))])
 PATHS = turn(_walks.difference(unary_union(list(_beds.values()))).difference(_road))
+
+# Track (400 m oval) and sports courts / swimming pool, measured on NLSC 2024 orthophoto.
+_track_axis = LineString([(-17.5, 83.0), (-17.5, 165.0)])
+TRACK_OUTER = turn(_track_axis.buffer(47.0, quad_segs=24))
+TRACK_INNER = turn(_track_axis.buffer(36.5, quad_segs=24))
+COURTS = [
+    {"osm": 179222458, "name": "足球場", "sport": "soccer", "ring": ring(box(-51.5, 75.0, 16.5, 173.0))},
+    {"osm": 179222456, "name": "跳遠/三級跳", "sport": "athletics", "ring": ring(box(-42.0, 61.0, 8.0, 67.0))},
+    {"osm": 179222457, "name": "擲部", "sport": "athletics", "ring": ring(box(5.0, 177.0, 14.0, 186.0))},
+    {"osm": 179163710, "name": "swimming_pool", "sport": "swimming", "ring": ring(box(43.0, 121.0, 73.0, 179.0))},
+    {"osm": 179163375, "name": "籃排球場", "sport": "basketball", "ring": ring(box(122.0, 27.0, 144.5, 62.5))},
+    {"osm": 179163377, "name": "籃排球場", "sport": "volleyball", "ring": ring(box(122.0, 64.5, 144.5, 99.5))},
+    {"osm": 179163370, "name": "網球場-硬地", "sport": "tennis", "ring": ring(box(151.5, 24.5, 166.5, 60.5))},
+    {"osm": 179163380, "name": "網球場-硬地", "sport": "tennis", "ring": ring(box(167.5, 24.5, 182.5, 60.5))},
+    {"osm": 179163368, "name": "網球場-草地", "sport": "tennis", "ring": ring(box(151.5, 62.5, 166.5, 98.5))},
+    {"osm": 589592831, "name": "網球場-草地", "sport": "tennis", "ring": ring(box(167.5, 62.5, 182.5, 98.5))},
+]
 
 # Things that stand on the ground and stop people and vehicles: the island's ring wall and the beds in the walks.
 # Arrival spots of the travel list: in front of the passages, clear of the beds.
@@ -79,11 +124,11 @@ DECOR = [{"color": "#b5604f", "triangles": tri(unary_union([_kerb(GATE_N), _kerb
 def _marks():
     m = []; a = lambda u0, v0, u1, v1: m.append([grid(u0, v0), grid(u1, v1)])
     a(-110.95, -147, -110.95, -83)
-    for i in range(23): a(-111, -147 + i * 2.9, -115.2, -145.6 + i * 2.9)          # angled bays, west road
+    for i in range(22): a(-111, -147 + i * 2.9, -115.2, -145.6 + i * 2.9)          # angled bays, west road
     a(-106.1, -151, -106.1, -80)
     for i in range(13): a(-106.1, -151 + i * 5.9, -104.2, -151 + i * 5.9)
-    a(-112.9, 14, -112.9, 39.5)
-    for i in range(10): a(-117.3, 14 + i * 2.8, -112.9, 14 + i * 2.8)
+    a(-112.9, 14, -112.9, 38.5)
+    for i in range(9): a(-117.3, 14 + i * 2.8, -112.9, 14 + i * 2.8)
     for v0, n in ((-143, 6), (-94, 8), (-44, 7)):                                  # east road
         a(7.4, v0, 7.4, v0 + n * 5.8); [a(7.4, v0 + i * 5.8, 9.9, v0 + i * 5.8) for i in range(n + 1)]
     a(-83, 8, -44, 8); [a(-83 + i * 6.5, 8, -83 + i * 6.5, 9.9) for i in range(7)]
