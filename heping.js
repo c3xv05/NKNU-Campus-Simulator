@@ -473,7 +473,7 @@ async function start(){
   const point=([x,z])=>[ox+(x-west)*scale,oy+(z-north)*scale];
   function poly(ring,color){ctx.beginPath();ring.forEach((p,i)=>{const [x,y]=point(p);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.closePath();ctx.fillStyle=color;ctx.fill();}
   ctx.fillStyle='#b6c7a9';ctx.fillRect(0,0,w,h);for(const t of data.campusTriangles)poly(t,'#95b684');for(const t of data.road)poly(t,'#727a79');for(const t of data.paths)poly(t,'#e1dccc');for(const t of data.track)poly(t,'#b36a56');for(const c of data.courts)poly(c.ring,c.sport==='swimming'?'#4cabc4':'#b58169');
-  for(const b of data.buildings){poly(b.ring,b.id===selected?'#f4c75d':visits.has(b.id)?'#297760':hasInterior.has(String(b.osm??b.id))?'#3b738f':'#31596f');if(w>300){const px=b.ring.reduce((s,p)=>s+p[0],0)/b.ring.length,pz=b.ring.reduce((s,p)=>s+p[1],0)/b.ring.length,[x,y]=point([px,pz]);ctx.font='12px sans-serif';ctx.textAlign='center';ctx.fillStyle='#102a38';ctx.fillText(b.name,x,y);}}
+  for(const b of data.buildings){poly(b.ring,b.id===selected?'#f4c75d':visits.has(b.id)?'#297760':hasInterior.has(String(b.osm??b.id))?'#3b738f':'#31596f');if(w>300&&!b.minor){const px=b.ring.reduce((s,p)=>s+p[0],0)/b.ring.length,pz=b.ring.reduce((s,p)=>s+p[1],0)/b.ring.length,[x,y]=point([px,pz]);ctx.font='12px sans-serif';ctx.textAlign='center';ctx.fillStyle='#102a38';ctx.fillText(b.name,x,y);}}
   const target=aerial?orbit:player.position,[x,y]=point([target.x,target.z]);ctx.save();ctx.translate(x,y);ctx.rotate(-yaw);ctx.fillStyle='#ffdf68';ctx.strokeStyle='#253d43';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(6,6);ctx.lineTo(-6,6);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();ctx.fillStyle='#193941';ctx.font=`bold ${w>300?18:13}px sans-serif`;ctx.textAlign='left';ctx.fillText('N ↑',8,20);
   canvas.mapPoint=point;
  }
@@ -525,7 +525,7 @@ async function start(){
  const fitView=()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);};addEventListener('resize',fitView);fitView();   // also when turned or resized while loading
 
  const ray=new THREE.Raycaster(),target=new THREE.Vector3(),cameraTarget=new THREE.Vector3();
- function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-previous)/1000,.05);previous=now;if(contextGuard.lost())return;
+ function animate(now){requestAnimationFrame(animate);const dt=Math.max(0,Math.min((now-previous)/1000,.05));previous=now;if(contextGuard.lost())return;
   let walkSpeed=0;
   if(photoMode.active){
    photoMode.update(dt,{x:stick.x,z:-stick.y});
