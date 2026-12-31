@@ -8,14 +8,14 @@
 
 // The terrain is cut out here (on its own 4 m grid lines) and replaced; south of z 580 the terrain has no data at all.
 export const outsideCut = [[-300, 544], [-236, 544], [-236, 580], [-300, 580]];
-const NORTH = 544, GRID_END = 580, SOUTH = 832, WEST = -380, EAST = -150;
+const NORTH = 544, GRID_END = 580, SOUTH = 832, WEST = -380, EAST = -148;
 
-// [z, x] lines
+// [z, x] lines; the first row is 0.3 m wider than the forecourt ring, like the asphalt band round it (road-renderer.js)
 const LINES = {
-  linkEast: [[544, -252.6], [550, -250.8], [560, -249], [570, -248], [580, -247.5], [600, -247], [660, -246.6], [700, -246.6], [760, -245.2], [785, -242], [804, -236]],
+  linkEast: [[544, -252.3], [550, -250.8], [560, -249], [570, -248], [580, -247.5], [600, -247], [660, -246.6], [700, -246.6], [760, -245.2], [785, -242], [804, -236]],
   linkWest: [[544, -262], [553, -263], [556, -262.9], [562, -262.5], [570, -261.6], [580, -260.9], [600, -260.1], [660, -260], [700, -260], [760, -258.4], [785, -255.5], [804, -250]],
   sideEast: [[544, -262], [553, -263], [555, -265.4], [558, -267.6], [562, -268.8], [570, -270], [580, -272], [592, -275], [604, -277.5], [620, -280.5], [660, -286.5], [700, -291.5], [730, -296], [744, -301], [756, -311], [770, -328], [790, -354], [804, -372]],
-  sideWest: [[544, -274], [550, -274.4], [558, -275.4], [570, -278.2], [580, -281], [592, -284.2], [606, -287.4], [620, -289.6], [660, -295.4], [700, -300.4], [730, -305], [744, -313], [756, -326], [770, -345], [790, -371], [804, -380]],
+  sideWest: [[544, -274.3], [550, -274.4], [558, -275.4], [570, -278.2], [580, -281], [592, -284.2], [606, -287.4], [620, -289.6], [660, -295.4], [700, -300.4], [730, -305], [744, -313], [756, -326], [770, -345], [790, -371], [804, -380]],
   medianWest: [[552, -257.3], [560, -256.4], [570, -255.6], [580, -255.1], [592, -255], [600, -254.7], [660, -254.5], [700, -254.5], [760, -253], [785, -250], [804, -244.4]],
   medianEast: [[552, -257.3], [560, -255.4], [570, -254.1], [580, -253.1], [592, -252.6], [600, -252.3], [660, -252.1], [700, -252.1], [760, -250.6], [785, -247.6], [804, -242]],
 };
@@ -62,7 +62,7 @@ export function outsideTrees(groundAt) {
   const field = createOutsideField(groundAt), out = []; let s = 20261231;
   const rnd = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
   const push = (x, z, size) => out.push({ x, z, y: field(x, z), size, tint: rnd(), outside: true, approach: true });
-  for (let z = 530; z < SOUTH - 4; z += 7.5) for (let x = -352; x < EAST - 8; x += 7.5) {
+  for (let z = 530; z < SOUTH - 4; z += 7.5) for (let x = -374; x < EAST - 8; x += 7.5) {
     const px = x + (rnd() - 0.5) * 4.5, pz = z + (rnd() - 0.5) * 4.5, size = 1 + rnd() * 0.6, skip = rnd(), near = Math.min(...gaps(px, Math.max(NORTH, pz)));
     if (pz < GRID_END + 3 && (px < -300 || px > -236)) continue;                      // the campus forest stands there already
     if (near < 2.2 + 1.7 * size || (near > 45 && skip < 0.45)) continue;
@@ -93,7 +93,7 @@ export function addGateOutside(THREE, scene, { groundAt, roadHeight, asphalt }) 
   const span = (z, a, b, n, pinch) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n, x = a + (b - a) * (pinch ? t ** pinch : t); return [x, heightAt(x, z), z]; });
   const spans = (z, r) => {
     const [a, b, c, d] = r.cuts;
-    return [[span(z, r.iw, r.w, 10), 1], [span(z, a, r.iw, 18, 1.4), 1], [span(z, a, b, 3), 0], [span(z, b, c, 8), 2], [span(z, c, d, 4), 0], [span(z, d, r.ie, 14, 1.4), 1], [span(z, r.ie, r.e, 10), 1]];
+    return [[span(z, r.iw, r.w, 20), 1], [span(z, a, r.iw, 18, 1.4), 1], [span(z, a, b, 3), 0], [span(z, b, c, 8), 2], [span(z, c, d, 4), 0], [span(z, d, r.ie, 14, 1.4), 1], [span(z, r.ie, r.e, 22), 1]];
   };
   for (let k = 1; k < zs.length; k++) {
     const z0 = zs[k - 1], z1 = zs[k], south = z0 >= GRID_END;
@@ -113,12 +113,17 @@ export function addGateOutside(THREE, scene, { groundAt, roadHeight, asphalt }) 
       }
     });
   }
-  // The terrain mesh ends at z 580 on 4 m triangles: a curtain under the shared edge closes any hairline.
-  for (let x = WEST; x < EAST; x += 4) for (const z of [NORTH, GRID_END]) {
-    if (z === NORTH && (x < -300 || x >= -236)) continue;
-    const y = Math.min(...[0, 1, 2, 3, 4].map(d => Math.min(field(x + d, z), groundAt(x + d, z)))) - 0.05;
-    batch.ground.p.push(x, y, z, x + 4, y, z, x, y - 1.5, z, x, y - 1.5, z, x + 4, y, z, x + 4, y - 1.5, z);
-    for (let v = 0; v < 6; v++) batch.ground.c.push(forest.r, forest.g, forest.b);
+  // The terrain has its corners every 4 m, these rows elsewhere: a curtain up to the higher of the two closes the slit.
+  // (At z 580 both sides already share their points.)
+  for (const z of [NORTH]) {
+    const points = spans(z, row(z)).flatMap(([p]) => p).sort((a, b) => a[0] - b[0]);
+    const chord = x => { let k = 1; while (k < points.length - 1 && points[k][0] < x) k++; const [a, b] = [points[k - 1], points[k]], w = b[0] - a[0]; return w < 1e-6 ? a[1] : a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, (x - a[0]) / w)); };
+    for (let x = -300; x < -236; x += 0.5) {
+      if (outsideAsphaltAt(x, z) || outsideAsphaltAt(x + 0.5, z)) continue;
+      const y = [x, x + 0.5].map(v => Math.max(chord(v), groundAt(v, z)));
+      batch.ground.p.push(x, y[0], z, x + 0.5, y[1], z, x, y[0] - 0.8, z, x, y[0] - 0.8, z, x + 0.5, y[1], z, x + 0.5, y[1] - 0.8, z);
+      for (let v = 0; v < 6; v++) batch.ground.c.push(forest.r, forest.g, forest.b);
+    }
   }
 
   // Lines and the median lie on the same rows.

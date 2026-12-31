@@ -5,7 +5,7 @@ const read=p=>JSON.parse(fs.readFileSync(new URL('../'+p,import.meta.url))),c=re
 const n=createRoadNetwork(c.roads,t.rawHeight,read('data/road-tags.json'),{apron:c.entranceApron,pavedAreas:c.pavedAreas,junctionFillets:c.junctionFillets,sharedGradeGrid:true});n.gradeTerrain(t.mesh);
 const field=createOutsideField(t.height);
 // Joined to the forecourt: same kerbs, same height, no step along the road or across the end of the terrain data (z 580).
-const row=c.entranceApron.ring.filter(p=>Math.abs(p[1]-544)<.01).map(p=>p[0]);assert(Math.abs(Math.min(...row)-outsideEdge('sideWest',544))<.05&&Math.abs(Math.max(...row)-outsideEdge('linkEast',544))<.05,'kerbs do not meet at z 544');
+const row=c.entranceApron.ring.filter(p=>Math.abs(p[1]-544)<.01).map(p=>p[0]);assert(Math.abs(Math.min(...row)-.3-outsideEdge('sideWest',544))<.05&&Math.abs(Math.max(...row)+.3-outsideEdge('linkEast',544))<.05,'kerbs do not meet at z 544');
 let joint=0;for(let x=-273.5;x<-253;x+=1)joint=Math.max(joint,Math.abs(field(x,545)-n.surfaceHeight(x,543.9)));assert(joint<.15,`step of ${joint} m at the forecourt`);
 for(const [x0,x1,z] of [[-300,-236,580]])for(let x=x0;x<=x1;x+=2)assert(Math.abs(field(x,z+.01)-field(x,z-.01))<.02,`step at ${x},${z}`);
 for(let z=546;z<=580;z+=2)for(const x of [-300,-236])assert(Math.abs(field(x,z)-t.height(x,z))<.12,`ground edge ${x},${z}: ${field(x,z)-t.height(x,z)}`);
