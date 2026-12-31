@@ -116,7 +116,7 @@ def hanyong_front(o, F1, lv, ROOF):
         o.part(box(x, WALL, y, FACE), low, ROOF + .4, SHADE)
     o.part(box(-44.7, WALL - .25, -15.6, FACE), ROOF + .4, ROOF + 1, TILE)
     for c, w in bays:
-        for u in (c - w - .06, c + w + .06): o.part(box(u - .06, FACE, u + .06, FACE + .2), ROOF - 1.1, ROOF + .4, TILE)
+        for u in (c - w - .06, c + w + .06): o.column(u, FACE + .06, .07, ROOF - 1.1, ROOF + .4, TILE, False)
     for i in range(4):
         f = lv(i)
         for k, (c, w) in enumerate(bays):
@@ -134,7 +134,7 @@ def hanyong_front(o, F1, lv, ROOF):
     x0, x1 = C - 11.3, C + 11.3
     for y in (1.16, 1.32, 1.48): o.part(box(x0, FACE - .1, x1, FACE - .05), ROOF + y - .02, ROOF + y + .02, DARK)
     for n in range(17):
-        u = x0 + (x1 - x0) * n / 16; o.part(box(u - .03, FACE - .11, u + .03, FACE - .04), ROOF + 1, ROOF + 1.5, DARK)
+        u = x0 + (x1 - x0) * n / 16; o.column(u, FACE - .075, .03, ROOF + 1, ROOF + 1.5, DARK, False)
     # porch: flat roof with a coffered underside, two columns, glazed hall in the middle, a large window on both sides
     top, out_ = lv(1) + .35, FACE + 2.2
     o.part(box(C - 7.2, WALL, C + 7.2, out_), top - .15, top, TILE)
@@ -155,6 +155,22 @@ def hanyong_front(o, F1, lv, ROOF):
     o.sign("FEMALE DORMITORY", C, out_, 0, 1, top - .33, .3, gap=.75)
 
 
+def hanyong_forecourt(o):
+    """Clipped hedge along the road (NLSC 2024: no gap before the steps), white iron fence and two busts behind it (street view 2014).
+    The way in is from the 蘭苑 side. Who the busts show is not known; heights and the fence's ends are estimates."""
+    U0, U1, V = -46.5, -12.5, -168.2; bed = box(U0, V - .1, U1, V + .9)
+    o.part(bed, 0, .06, STONE); o.part(box(U0 + .05, V + .05, U1 - .05, V + .85), .06, .85, "#5f7f58"); o.stand(bed)
+    for y in (.25, .75): o.part(box(U0, V - .02, U1, V + .02), y - .02, y + .02, "#f1f0ea")
+    n = round((U1 - U0) / .25)
+    for i in range(n + 1):
+        post = i % 20 == 0 or i == n; o.column(U0 + (U1 - U0) * i / n, V, .07 if post else .018, .06, 1.05 if post else .95, "#f1f0ea", False)
+    for u in (-43.9, -15.4):
+        v = -169.; base = box(u - .35, v - .3, u + .35, v + .3); o.stand(base)
+        o.part(base, 0, .5, STONE); o.part(box(u - .25, v - .2, u + .25, v + .2), .5, .62, WHITE)
+        o.part(box(u - .38, v - .19, u + .38, v + .19), .62, .92, WHITE); o.part(box(u - .28, v - .16, u + .28, v + .16), .92, 1.02, WHITE)
+        for r, y0, y1 in ((.09, 1.02, 1.1), (.13, 1.1, 1.18), (.165, 1.18, 1.36), (.12, 1.36, 1.43)): o.column(u, v, r, y0, y1, WHITE)
+
+
 def hanyong():
     """涵泳樓: 4F round a courtyard."""
     o = Outer("179221948", 0, 0); F1, H = 1.2, 3.2; lv = lambda n: F1 + H * n; ROOF = lv(4)
@@ -169,7 +185,7 @@ def hanyong():
         if i: o.part(yard.difference(yard.buffer(-.18, join_style=2)), f - .12, f + .95, WHITE)
         o.ribbon(yard, f + 1.05, f + 2.6, lambda *a: True, .4)
     for u in (-44.6, -36.9, -32.4, -27.9, -23.4, -15.8): o.part(box(u - .2, -201.3, u + .2, -201), F1, ROOF, RIB)
-    hanyong_front(o, F1, lv, ROOF)
+    hanyong_front(o, F1, lv, ROOF); hanyong_forecourt(o)
     return out(o, "涵泳樓", 4, g, SRC + "（四樓）；南向正面依使用者提供的 2014 年 5 月街景（每層兩排窗、門廊、階梯、校名字），尺寸由照片比例換算；1F 標高 +1.2 依 115 年改善計畫書；層高 3.2m 以照片比例與正射影像影子核對（總高約 15m）；其餘三面與東側電梯塔高度為估計", TILE)
 
 
