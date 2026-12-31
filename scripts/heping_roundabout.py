@@ -38,22 +38,41 @@ _road = unary_union([line(7, (-107.5, -163), (-107.5, -50)), line(8, (-108, -50)
                      line(5.6, (-107, 7.2), (6.9, 7.2)), line(6.4, (6.9, -160), (6.9, 27)), line(6.2, (6.9, 26.5), (8.5, 31), (13, 33.6), (27, 34), (40.2, 31.6)), line(4.4, (4, -102.4), (56, -102.4)),
                      box(-131, -65.3, -92, -50.6), line(8, (-107.5, -162.7), (-14, -162.7)), disc(R_OUT)])
 _road = _road.buffer(3.4, quad_segs=6).buffer(-3.4, quad_segs=6).difference(disc(R_IN))
+# Both sides of the main gate (user's street views, 2026-12-31): rounded corners with a red kerb, a slab round a D-shaped bed; the lane between them
+# is 10.5 m wide at the pillars.
+def _corner(u0, v0, u1, v1, r_a, r_b):
+    """Box with rounded corners on the campus side (r_a at v0, r_b at v1)."""
+    b = box(u0, v0, u1, v1)
+    for r, v, s in ((r_a, v0, 1), (r_b, v1, -1)):
+        q = box(u1 - r, min(v, v + s * r), u1, max(v, v + s * r)); b = b.difference(q).union(q.intersection(Point(u1 - r, v + s * r).buffer(r, quad_segs=10)))
+    return b
+
+
+GATE_N = _corner(-126.4, -83, -110.9, -64.9, .1, 5.6).union(_corner(-117.5, -83, -110.9, -62.8, .1, 6)).buffer(2.5, quad_segs=8).buffer(-2.5, quad_segs=8)
+GATE_S = _corner(-126.4, -54, -110.5, -41.2, 6, 4.5)
+_BED_N, _BED_S = _corner(-116.2, -74, -112.9, -65, .8, 3), _corner(-116.2, -51.6, -112.7, -42.8, 3, 3)
+_road = _road.union(box(-126.4, -65, -110, -54)).difference(GATE_N).difference(GATE_S)
 ROADS = turn(_road)
 
 _beds = {"edu": box(-80.4, -34, -76, -24), "lib": box(-79.5, -93.4, -75.6, -83), "admN": box(-54, -63.7, -47, -61.3), "admS": box(-54, -55.3, -47, -52.9)}
 _walks = unary_union([disc(R_OUT + 1.7), box(-82.3, -40, -72.95, 4.5), box(-82.3, -126.5, -72.95, -77), box(-60, -65.35, -20, -52.85), box(-21, -64.3, 3.8, -60), box(1.2, -107, 3.8, 4.5), box(-104, 2.5, 1.3, 4.5),
                       box(-104.2, -150, -102.5, -65), box(-104.2, -50, -102.5, 4.5)]).difference(disc(R_IN))
 _walks = unary_union([_walks, box(-84.6, -169.8, -53.2, -165.9), box(-56.9, -171.6, -53.2, -165.9), box(-53.4, -171., -23.4, -169.4)])      # in front of 蘭苑 and 涵泳樓
+_walks = unary_union([_walks, GATE_N.difference(box(-117.5, -83, -110, -74.6)), GATE_S.difference(box(-119, -41.9, -110, -40))])
 PATHS = turn(_walks.difference(unary_union(list(_beds.values()))).difference(_road))
 
 # Things that stand on the ground and stop people and vehicles: the island's ring wall and the beds in the walks.
 # Arrival spots of the travel list: in front of the passages, clear of the beds.
 ARRIVALS = {"179221556": grid(-45.6, -58.2), "179221553": grid(-77.6, -81.6), "179221555": grid(-78, -35.6)}
+GATE_BEDS = [{"name": n, "ring": ring(b), "height": .65, "stone": True, "source": "NLSC 2024 正射影像與使用者街景；高度與植栽為模型近似"} for n, b in (("大門花圃（北）", _BED_N), ("大門花圃（南）", _BED_S))]
 PLANTERS = [{"name": "圓環花圃", "center": grid(*CENTRE), "radius": R_WALL, "height": 0.45, "ring": ring(Point(CENTRE).buffer(R_WALL, quad_segs=12)), "flower": [6.2, 8.6], "source": "NLSC 2024 正射影像；高度與植栽為模型近似"}] + \
-           [{"name": n, "ring": ring(b), "height": 0.3, "source": "NLSC 2024 正射影像；高度與植栽為模型近似"} for n, b in (("教育大樓步道花圃", _beds["edu"]), ("圖書館步道花圃", _beds["lib"]), ("行政大樓步道花圃（北）", _beds["admN"]), ("行政大樓步道花圃（南）", _beds["admS"]))]
+           [{"name": n, "ring": ring(b), "height": 0.3, "source": "NLSC 2024 正射影像；高度與植栽為模型近似"} for n, b in (("教育大樓步道花圃", _beds["edu"]), ("圖書館步道花圃", _beds["lib"]), ("行政大樓步道花圃（北）", _beds["admN"]), ("行政大樓步道花圃（南）", _beds["admS"]))] + GATE_BEDS
 # Lawns with trees on the photo that OSM does not map as green (north of the ring).
 LAWNS = [ring(box(-101.5, -95.5, -83, -70)), ring(box(-72, -95.5, -43, -67))]
-DECOR = [{"color": "#cfc7b2", "triangles": tri(disc(R_IN).difference(disc(R_WALL - .1)))},
+_kerb = lambda g: g.exterior.buffer(.14).intersection(g).intersection(box(-118.4, -76, -110, -41))
+_bump = [box(-124.4, -64.6 + i * .5, -124.05, -64.35 + i * .5) for i in range(21)]          # speed hump before the gate
+DECOR = [{"color": "#b5604f", "triangles": tri(unary_union([_kerb(GATE_N), _kerb(GATE_S)]))}, {"color": "#d8b64a", "triangles": tri(unary_union(_bump))},
+         {"color": "#cfc7b2", "triangles": tri(disc(R_IN).difference(disc(R_WALL - .1)))},
          {"color": "#c39a8d", "triangles": tri(unary_union([box(-82.3, -38.9, -72.95, -36.6), box(-82.3, -80.2, -72.95, -77.8), box(-59.3, -64.4, -57.6, -52.7), box(1.2, -107, 3.7, -64.4), box(1.2, -59.9, 3.7, 2.4)]).difference(_road))}]
 
 
