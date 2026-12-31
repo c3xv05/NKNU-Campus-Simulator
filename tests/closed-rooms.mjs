@@ -7,8 +7,8 @@ import {ringDistance} from '../planar.js';
 import {buildRoomIndex,findRoom} from '../room-search.js';
 const read=p=>JSON.parse(fs.readFileSync(new URL('../'+p,import.meta.url))),c=read('data/campus.json');
 const terrain=createTerrain(read('data/elevation.json'),[...c.places,...c.buildings,...c.courts,...c.water],{levelLink:c.levelLink,courtyard:c.courtyard,bioConnection:c.bioConnection});
-const zhili=read('buildings/zhili/interior.json'),swallow=read('buildings/swallow-restaurant/interior.json');
-c.planInteriors={[ZHILI_OSM]:zhili,[SWALLOW_OSM]:swallow};
+const zhili=read('buildings/zhili/interior.json'),swallow=read('buildings/swallow-restaurant/interior.json'),gauss=read('buildings/gauss/interior.json'),GAUSS_OSM=444867692;
+c.planInteriors={[ZHILI_OSM]:zhili,[SWALLOW_OSM]:swallow,[GAUSS_OSM]:gauss};
 const index=buildRoomIndex(c,terrain),floor=(d,l)=>[...d.floors,...(d.upperFloors||[])].find(f=>f.label===l);
 const titles=(osm,l)=>index.filter(e=>e.osm===osm&&e.floor===l).map(e=>e.title);
 
@@ -17,6 +17,11 @@ for(const[l,names]of Object.entries({B1:['B01','B02','B03','B04','B06','B07'],'1
 assert.deepEqual(titles(SWALLOW_OSM,'B1'),[],'the whole 歸燕食巢 B1 is behind closed doors');
 for(const[l,n]of[['1F','108'],['2F','207'],['3F','307'],['4F','407']])assert(!titles(SWALLOW_OSM,l).some(t=>t.startsWith(n)),l+' storeroom '+n);
 for(const n of['112','101','103','108'])assert(titles(ZHILI_OSM,'1F').some(t=>t.startsWith(n)),'open room '+n+' stays searchable');
+// 高斯 (user 2026-12-30): plant rooms, stores, research laboratories and the staff lounge are shut; the rooms students use and the professors' 研究室 stay open.
+for(const[l,open,shut]of[['B1',['B10'],['B1 ','B2','B3','B4','B5','B6','B7','B8','B9','B11','器材室','儲藏間']],['1F',['101','103','104','105','106','107','108','109','110'],['102','儲藏間']],['2F',['201','202','203','204','206','207'],['205']],
+ ['3F',['301','304','305'],['302','303','306','氦氣回收室']],['4F',['402','403','404','405','406','407','408','409','410','411'],['401']],['5F',['501','502','503','505','506'],['504','507','儲藏室']],['6F',['602','609','616','618'],['601','619']],['7F',['702','709','716','718'],['701','719']]]){
+ const t=titles(GAUSS_OSM,l);for(const n of open)assert(t.some(q=>q.startsWith(n)),`高斯 ${l} ${n} stays searchable`);for(const n of shut)assert(!t.some(q=>q.startsWith(n)),`高斯 ${l} ${n} is not in the room search`);}
+for(const f of gauss.floors)for(const w of f.windows)assert.equal(Boolean(w.opaque),[.35,-.35].some(s=>f.closedRooms.some(r=>ringDistance((w.a[0]+w.b[0])/2+w.normal[0]*s,(w.a[1]+w.b[1])/2+w.normal[1]*s,r.ring)<.06)),`高斯 ${f.label} window ${w.a}`);
 assert(index.every(e=>findRoom(index,e.id)),'ids still resolve');
 
 // every window of a closed room is opaque, every other window stays clear

@@ -207,7 +207,7 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
    for(const l of leaves){const r2=l.base+.1,sg=(Math.cos(r2)*nw[0]-Math.sin(r2)*nw[1])*dir>0?1:-1;l.g.rotation.y=l.base+sg*open*Math.PI*.47;}};
   for(const l of leaves)l.pane.onBeforeRender=tick;
  }
- // 寰宇 (user 2026-12-30): the room number in large type over every door, the name small below it; a closed room shows its number only
+ // 寰宇、高斯 (user 2026-12-30): the room number in large type over every door, the name small below it; a closed room shows its number only
  function numberPlate(txt,px,y,pz,ang){const[,num,name]=/^(\S+)\s*(.*)$/.exec(txt),c=document.createElement('canvas');c.width=384;c.height=name?208:144;const g=c.getContext('2d');
   g.fillStyle='#23434b';g.fillRect(0,0,c.width,c.height);g.strokeStyle='#d6c59a';g.lineWidth=6;g.strokeRect(4,4,c.width-8,c.height-8);g.fillStyle='#fff1cc';g.textAlign='center';g.textBaseline='middle';
   g.font='bold 118px sans-serif';g.fillText(num,192,name?76:78);if(name){g.font=`bold ${Math.min(46,Math.floor(340/name.length))}px sans-serif`;g.fillText(name,192,168);}
@@ -227,10 +227,14 @@ export function addZhiliInterior(THREE,parent,campus,terrain,data,network){
  const outsideGlass=[];
  function pane(w,y,out=0){const glass=w.opaque?'glassShut':'glass';if(data.palette?.glassOutside&&!w.inner){const p=[w.a,w.b].map(q=>f.toWorld(q[0]+w.normal[0]*.04,q[1]+w.normal[1]*.04)),o=f.toWorld(w.a[0]+w.normal[0],w.a[1]+w.normal[1]),i0=f.toWorld(...w.a),nx=o[0]-i0[0],nz=o[1]-i0[1],flip=-(p[1][1]-p[0][1])*nx+(p[1][0]-p[0][0])*nz<0,[a,b]=flip?[p[1],p[0]]:p,lo=y+w.sill,hi=y+w.head;outsideGlass.push(a[0],lo,a[1],b[0],lo,b[1],b[0],hi,b[1],a[0],lo,a[1],b[0],hi,b[1],a[0],hi,a[1]);}if(slanted(w.a,w.b)){oBox(w.a,w.b,.06,y+w.sill,y+w.head,glass,w.normal,out);oBox(w.a,w.b,.16,y+w.sill-.08,y+w.sill,'trim',w.normal,out,.2);oBox(w.a,w.b,.16,y+w.head,y+w.head+.1,'trim',w.normal,out,.2);return;}const len=Math.hypot(w.b[0]-w.a[0],w.b[1]-w.a[1]),horiz=Math.abs(w.b[1]-w.a[1])<Math.abs(w.b[0]-w.a[0]),cx=(w.a[0]+w.b[0])/2+w.normal[0]*out,cy=(w.a[1]+w.b[1])/2+w.normal[1]*out,r=(along,across)=>horiz?[cx-along/2,cy-across/2,cx+along/2,cy+across/2]:[cx-across/2,cy-along/2,cx+across/2,cy+along/2];
   rectBox(r(len+(w.opaque?.3:0),.06),y+w.sill,y+w.head,glass);/* a closed room's pane runs into the wall: no slit beside it */rectBox(r(len+.2,.16),y+w.sill-.08,y+w.sill,'trim');rectBox(r(len+.2,.16),y+w.head,y+w.head+.1,'trim');rectBox(r(.07,.1),y+w.sill,y+w.head,'frame');}
+ // Distance from a door's line to the face its plate hangs on: the lintel is often thicker than the door frame and hid the plates (Gauss, 2026-12-30).
+ function plaqueReach(fl,d,least){if(!d.out)return least;const A=f.toDrawing(...d.line[0]),B=f.toDrawing(...d.line[1]),o=Math.abs(d.out[0])>.5?0:1,t=1-o,sg=Math.sign(d.out[o]),c=(A[o]+B[o])/2,m=(A[t]+B[t])/2;let reach=least;
+  for(const r of[...fl.lintels,...(fl.heads||[]).map(h=>h.rect)])if(r[t]<m+.3&&r[t+2]>m-.3&&r[o]<c+.05&&r[o+2]>c-.05)reach=Math.max(reach,sg>0?r[o+2]-c+.015:c-r[o]+.015);return reach;}
  // A permanently shut door leaf (user 2026-12-27: finish the closed doors properly). Both faces: hinges, lever handle on its plate, lock cylinder and
  // kick plate; 'wood' has two raised panels, 'steel' (plant rooms) a louvre at the bottom. Two leaves side by side form a pair: handles meet in the middle.
  function closedLeaf(l,y,style,fl){
   const ax=l[2]-l[0]>=l[3]-l[1]?0:1,o=1-ax,a=l[ax],b=l[ax+2],lo=l[o],hi=l[o+2],w=b-a,twin=(fl.doorLeaves||[]).find(q=>q!==l&&Math.abs((q[o]+q[o+2])/2-(lo+hi)/2)<.06&&(Math.abs(q[ax]-b)<.06||Math.abs(q[ax+2]-a)<.06));
+  if(style==='shutter'){for(let k=0;k<18;k++){const r=[0,0,0,0],q=k%2?.012:0;r[ax]=a;r[ax+2]=b;r[o]=lo+q;r[o+2]=hi-q;rectBox(r,y+.008+k*.1202,y+.008+(k+1)*.1202,k?'leafSteel':'leafSteelDark');}return;}   // rolled down
   const pair=!twin&&w>1.45,leaves=pair?[[a,(a+b)/2-.004,1],[(a+b)/2+.004,b,-1]]:[[a,b,twin&&Math.abs(twin[ax+2]-a)<.06?-1:1]];   // hand 1: handle at the high end
   const skin=style==='steel'?'leafSteel':'leafWood',edge=style==='steel'?'leafSteelDark':'leafWoodDark';
   const put=(s0,s1,t0,t1,y0,y1,key)=>{const r=[0,0,0,0];r[ax]=s0;r[ax+2]=s1;r[o]=t0;r[o+2]=t1;rectBox(r,y+y0,y+y1,key);};
@@ -472,12 +476,12 @@ for(const[u,v]of[[.021,.055],[.055,.021]])box3([Math.min(cx-sx*.06,cx+sx*u),Math
    const u=[(B[0]-A[0])/L,(B[1]-A[1])/L],n=[-u[1],u[0]],t=Math.max(.14,d.frame[0])+.05,o=d.frame[1],A0=[A[0]-u[0]*.08,A[1]-u[1]*.08],B1=[B[0]+u[0]*.08,B[1]+u[1]*.08];
    const R=d.raise||0;oBox(A0,A,t,y+R,y+R+2.17,'frame',n,o);oBox(B,B1,t,y+R,y+R+2.17,'frame',n,o);oBox(A0,B1,t,y+R+2.17,y+R+2.248,'frame',n,o);}
   // Door room-number / office-name plaques mounted cleanly on the corridor-facing side above each door (user 2026-11-29).
-  for(const d of fl.doors){const txt=d.label||d.name;if(!txt||!['classroom','office','library','hall','service','mech','unknown'].includes(d.kind)||txt==='門')continue;
-   const[a,b]=d.line,mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2,R=d.raise||0,wallHalf=d.frame?Math.max(.14,d.frame[0])/2+.04:.14;
+  for(const d of fl.doors){const sign=d.sign,txt=sign?sign.code:d.label||d.name;if(!txt||!['classroom','office','library','hall','service','mech','unknown'].includes(d.kind)||txt==='門')continue;
+   const[a,b]=d.line,mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2,R=d.raise||0,wallHalf=plaqueReach(fl,d,d.frame?Math.max(.14,d.frame[0])/2+.04:.14);
    let px=mx,pz=mz,ang=Math.atan2(-(b[1]-a[1]),b[0]-a[0]);
    if(d.out){const o0=f.toWorld(0,0),o1=f.toWorld(d.out[0],d.out[1]),wx=o1[0]-o0[0],wz=o1[1]-o0[1],wl=Math.hypot(wx,wz)||1;
     px=mx+(wx/wl)*wallHalf;pz=mz+(wz/wl)*wallHalf;ang=Math.atan2(wx/wl,wz/wl);}
-   if(osm===HUANYU_OSM){numberPlate(txt,px,y+R,pz,ang);continue;}
+   if(osm===HUANYU_OSM||sign){numberPlate(sign?.name?sign.code+' '+sign.name:txt,px,y+R,pz,ang);continue;}
    const w=Math.min(1.35,Math.max(.68,txt.length*.125));
    const c=document.createElement('canvas');c.width=512;c.height=144;const g2=c.getContext('2d');g2.fillStyle='#23434b';g2.fillRect(0,0,512,144);g2.strokeStyle='#d6c59a';g2.lineWidth=6;g2.strokeRect(4,4,504,136);g2.fillStyle='#fff1cc';
    const fs=txt.length<=4?72:txt.length<=8?52:38;g2.font=`bold ${fs}px sans-serif`;g2.textAlign='center';g2.textBaseline='middle';g2.fillText(txt,256,76);
