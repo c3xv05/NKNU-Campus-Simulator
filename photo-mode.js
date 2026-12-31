@@ -43,7 +43,7 @@ export function applyFilterPixels(data,ops){
 const vignetteCss=v=>v?`radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(30,28,26,${v}) 100%)`:'none';
 const pad=n=>String(n).padStart(2,'0');
 
-export function createPhotoMode({THREE,root,canvas,camera,heightAt,getPlayer,getView,setView,dayNight,placeName,campusLabel='NKNU 燕巢校園模擬器',filePrefix='nknu-yanchao',touch=()=>false,onEnter=()=>{},onExit=()=>{}}){
+export function createPhotoMode({THREE,root,canvas,camera,heightAt,getPlayer,getView,setView,dayNight,weather=null,placeName,campusLabel='NKNU 燕巢校園模擬器',filePrefix='nknu-yanchao',touch=()=>false,onEnter=()=>{},onExit=()=>{}}){
  const state={active:false,filter:'none',hour:12,fov:65,showAvatar:true,grid:false,watermark:true,postcard:false,panel:true,shot:false,busy:false,lastShot:null,shots:0};
  const pos=new THREE.Vector3(),focus=new THREE.Vector3(),held=new Set(),saved={};
  let lift=0;
@@ -54,6 +54,7 @@ export function createPhotoMode({THREE,root,canvas,camera,heightAt,getPlayer,get
  <div class="ph-body">
   <label class="ph-row">時間 <output class="ph-hour"></output><input class="ph-time" type="range" min="0" max="24" step="0.25"></label>
   <div class="ph-presets"><button type="button" data-ph-hour="6.2">🌅 清晨</button><button type="button" data-ph-hour="12">☀ 中午</button><button type="button" data-ph-hour="17.7">🌇 黃昏</button><button type="button" data-ph-hour="21">🌙 夜晚</button></div>
+  ${weather?'<div class="ph-row">天氣<div class="weather-pills ph-weather"><button type="button" data-ph-w="clear">☀️ 晴朗</button><button type="button" data-ph-w="rain">🌦 陣雨</button><button type="button" data-ph-w="mist">🌫 薄霧</button></div></div>':''}
   <div class="ph-row">濾鏡<div class="ph-filters">${PHOTO_FILTERS.map(f=>`<button type="button" data-filter="${f.id}">${f.label}</button>`).join('')}</div></div>
   <label class="ph-row">縮放 <output class="ph-fovv"></output><input class="ph-fov" type="range" min="20" max="90" step="1"></label>
   <div class="ph-row ph-checks"><label><input type="checkbox" class="ph-avatar">顯示角色</label><label><input type="checkbox" class="ph-gridc">構圖格線</label><label><input type="checkbox" class="ph-mark">浮水印</label><label><input type="checkbox" class="ph-card">明信片相框</label></div>
@@ -69,6 +70,7 @@ export function createPhotoMode({THREE,root,canvas,camera,heightAt,getPlayer,get
   canvas.style.filter=state.active?cssFilter(f.ops):'';
   el('.ph-vignette').style.background=vignetteCss(f.vignette);
   for(const b of root.querySelectorAll('[data-filter]'))b.setAttribute('aria-pressed',String(b.dataset.filter===state.filter));
+  if(weather)for(const b of root.querySelectorAll('[data-ph-w]'))b.setAttribute('aria-pressed',String(b.dataset.phW===weather.state.mode));
   el('.ph-grid').hidden=!state.grid;
  }
  function syncUI(){
@@ -83,7 +85,7 @@ export function createPhotoMode({THREE,root,canvas,camera,heightAt,getPlayer,get
  const formatH=h=>pad(Math.floor(h)%24)+':'+pad(Math.round((h%1)*60)%60);
  function enter(){
   if(state.active)return false;
-  Object.assign(saved,{mode:dayNight.state.mode,hour:dayNight.state.hour,fov:camera.fov,camPos:camera.position.clone(),...getView()});
+  Object.assign(saved,{mode:dayNight.state.mode,hour:dayNight.state.hour,weather:weather?.state.mode||'clear',fov:camera.fov,camPos:camera.position.clone(),...getView()});
   state.hour=dayNight.state.mode==='real'?dayNight.hour():dayNight.state.hour;state.fov=camera.fov;
   pos.copy(camera.position);state.active=true;state.panel=!touch();   // phones start with the settings folded so the view stays clear
   held.clear();lift=0;
@@ -96,7 +98,7 @@ export function createPhotoMode({THREE,root,canvas,camera,heightAt,getPlayer,get
  function exit(){
   if(!state.active)return;
   state.active=false;root.hidden=true;held.clear();
-  dayNight.setMode(saved.mode,saved.hour);camera.fov=saved.fov;camera.updateProjectionMatrix();setView(saved);
+  dayNight.setMode(saved.mode,saved.hour);if(weather)weather.setMode(saved.weather);camera.fov=saved.fov;camera.updateProjectionMatrix();setView(saved);
   canvas.style.filter='';onExit();
  }
  function setHour(h){state.hour=((+h%24)+24)%24;dayNight.setMode('fixed',state.hour);syncUI();}
@@ -190,6 +192,7 @@ export function createPhotoMode({THREE,root,canvas,camera,heightAt,getPlayer,get
  function keyup(event){held.delete(event.code);}
  el('.ph-time').oninput=e=>setHour(e.target.value);
  el('.ph-presets').onclick=e=>{const b=e.target.closest('[data-ph-hour]');if(b)setHour(b.dataset.phHour);};
+ if(weather&&el('.ph-weather'))el('.ph-weather').onclick=e=>{const b=e.target.closest('[data-ph-w]');if(b){weather.setMode(b.dataset.phW);applyLook();}};
  el('.ph-fov').oninput=e=>setFov(e.target.value);
  el('.ph-filters').onclick=e=>{const b=e.target.closest('[data-filter]');if(b){state.filter=b.dataset.filter;applyLook();}};
  el('.ph-avatar').onchange=e=>{state.showAvatar=e.target.checked;};

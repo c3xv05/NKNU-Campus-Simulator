@@ -5,6 +5,14 @@
 - 使用者提供 2014 年 5 月街景。`scripts/heping_dorms.py` 的 `hanyong_front` 照片重做南向正面：一層樓有上下兩排窗，看起來像八排其實是四層，不要改成八層。
 - 使用者同意加上路邊的綠籬、白色鐵欄與兩座胸像（`hanyong_forecourt`）。綠籬在門前沒有缺口（2024 正射影像），前庭從蘭苑側走進去，不要再把鋪面直接接到車道。胸像是誰不明，只做一般造型。其餘三面沒有照片。宿舍南側道路（OSM 179173563）改為正射影像上的直線，連停車格寬 8 m（原本 5 m 且偏斜，會壓到綠籬）。照片是使用者的截圖，不放進儲存庫。
 
+## 2026-12-31（Wave 5 系統 UI：圓環耐力條、晴雨霧天氣切換與電梯介面衝突修正）
+
+- 修正使用者回報的「進電梯提示與樓層按鍵衝突」，並依選擇實作 I 與 J，預覽截圖確認後合併：
+  - **電梯介面衝突修正**（`buildings/zhili/elevators.js`、`index.html`、`heping.js`）：進入電梯（`body.in-lift`）時自動隱藏底部 `#info` 與 `#interactPrompt` 避免重疊；電梯面板內建 `◀▶ 開門 (E)` 按鈕；觸控裝置（橫／直向）將面板改置於上方中央，避開右下角動作鍵與左下搖桿。
+  - **奔跑圓環耐力條**（`ui-polish.js` `mountStaminaRing`、`index.html`）：奔跑消耗體力或喘氣冷卻時於畫面下方浮現薩爾達／原神風圓環（綠→金→紅漸變，冷卻時顯示剩餘秒數），滿體力自動淡出隱藏。
+  - **晴朗／陣雨／薄霧天氣切換**（新增 `weather.js`、`ui-polish.js` `mountWeatherControls`、`photo-mode.js`、`index.html`、`heping.js`）：雙校區 `⚙ 設定與環境` 與拍照模式同步支援一鍵切換（記憶於 `localStorage`，支援 `?weather=rain|mist`），陣雨具單次繪製 3D 雨絲粒子（室內自動隱藏），薄霧具莫蘭迪山坡霧景。
+- 測試：`tests/zhili-elevators.mjs`、`tests/photo-mode.mjs`、`tests/heping.mjs`、`tests/cockpit-and-wheel.mjs` 全數通過，並以本機 Chrome 驗證實機截圖無誤。
+
 ## 2026-12-31（Wave 4 系統 UI：擬真電梯面板、校園地標集章冊與明信片相框）
 
 - 使用者依提案圖鑑挑選 A、B、E，預覽實機截圖後同意合併：
