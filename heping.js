@@ -36,10 +36,11 @@ import {createWeather} from './weather.js';
 import {CAMPUS_ARRIVAL,ROUTES,HEPING_SHUTTLE_STOP,SHUTTLE_READER_RADIUS,routeAllows,gateSide,withinGate,departCampus,readFresh,saveTimePref,readTimePref,saveAudioPref,readAudioPref,formatTripSummary} from './campus-link.js';
 import {mountShuttleUI} from './shuttle-ui.js';
 import {addHepingBuilding} from './heping-facades.js';
+import {addRooms} from './heping-rooms.js';
 import {addHepingShuttleStop} from './heping-shuttle-stop.js';
 
 const $=id=>document.getElementById(id);
-const INTERIOR_OSMS=[179221556,179221553,179221555];
+const INTERIOR_OSMS=[179221556,179221553,179221555],ROOM_OSMS=[179221837,179221838].filter(id=>!new URLSearchParams(location.search).has('solid'));   // ROOM_OSMS: 綜合館 and 活動中心 (heping-rooms.js)
 const MAJOR_IDS=new Set(['179221556','179221553','179221555','179221946','179221838','art-building','179163373','340553026']);
 mountCampusSwitcher('heping',[$('top'),$('panel')]);
 mountCinematicStart({mode:'heping'});
@@ -61,18 +62,18 @@ try{await start();}catch(error){$('loadBox')?.classList.add('error');if($('loadL
 
 async function start(){
  await loadingStage('讀取校園資料…',10);
- let fetched=0;const totalFetches=1+INTERIOR_OSMS.length;
+ let fetched=0;const totalFetches=1+INTERIOR_OSMS.length+ROOM_OSMS.length;
  const bumpFetch=()=>setLoadProgress(10+35*(++fetched/totalFetches));
  const [campusData,...intDatas]=await Promise.all([
   fetch('./campuses/heping/campus.json').then(async r=>{if(!r.ok)throw Error('和平校區圖資載入失敗');const j=await r.json();bumpFetch();return j;}),
-  ...INTERIOR_OSMS.map(id=>fetch(`./campuses/heping/buildings/${id}/interior.json`).then(async r=>{const j=r.ok?await r.json().catch(()=>null):null;bumpFetch();return j;}).catch(()=>{bumpFetch();return null;})),
+  ...[...INTERIOR_OSMS,...ROOM_OSMS].map(id=>fetch(`./campuses/heping/buildings/${id}/interior.json`).then(async r=>{const j=r.ok?await r.json().catch(()=>null):null;bumpFetch();return j;}).catch(()=>{bumpFetch();return null;})),
  ]);
  const data=campusData;
  const interiors={};
  for(let i=0;i<INTERIOR_OSMS.length;i++){
   if(intDatas[i])interiors[INTERIOR_OSMS[i]]=intDatas[i];
  }
- const hepingAdapter={places:data.buildings,buildings:data.buildings,planInteriors:{}};
+ const hepingAdapter={places:data.buildings,buildings:data.buildings,planInteriors:{},rooms:[]};
  const hepingTerrain={platformHeight:()=>0,height:()=>0};
 
  await loadingStage('準備地面與道路…',52);
@@ -119,6 +120,8 @@ async function start(){
   if(surf)planSurfaces.push(surf);
   setLoadProgress(66+16*((i+1)/INTERIOR_OSMS.length));
  }
+ const roomViews=[];hepingAdapter.liftViews??={};
+ ROOM_OSMS.forEach((osm,i)=>{const d=intDatas[INTERIOR_OSMS.length+i];if(!d)return;const built=addRooms(THREE,scene,d,hepingAdapter.liftViews);obstacles.push(...built.blockers);planSurfaces.push(built.surface);hepingAdapter.rooms.push(built.surface);roomViews.push(built);});
  // Main gate (和平一路側入口) and a visiting car (user 2026-12-04): the boundary is the air wall;
  // a driver near the gate may agree to go to Yanchao, which opens it for that car.
  const shuttleStop=addHepingShuttleStop(THREE,scene,HEPING_SHUTTLE_STOP);
@@ -128,9 +131,9 @@ async function start(){
   outsideOk:(x,z)=>gate.open&&!!gateVehicle()&&routeAllows(gate.route,gateVehicle())&&withinGate('heping',x,z)&&gateSide('heping',x,z).out<6,
   extraBlocked:(x,z,r)=>(!!vcar&&!driving&&Math.hypot(x-vcar.x,z-vcar.z)<vcar.spec.len/2+r)||shuttleStop.blocked(x,z,r),
  });
- const hasInterior=new Set(planSurfaces.map(s=>String(s.osm)));
+ const hasInterior=new Set(planSurfaces.flatMap(s=>s.osms||[s.osm]).map(String));
  // Lifts of 行政大樓 (B1–10F) and 圖書館 (B1–5F), as on the Yanchao page.
- const lifts=createElevatorRide({surfaces:planSurfaces.filter(s=>s.elevators),views:hepingAdapter.liftViews||{},toast:(text,ms)=>showToast(text,ms)});
+ const lifts=createElevatorRide({surfaces:planSurfaces.flatMap(s=>s.liftSurfaces||(s.elevators?[s]:[])),views:hepingAdapter.liftViews||{},toast:(text,ms)=>showToast(text,ms)});
 
  addSheds(THREE,scene,data.sheds);   // 車棚 along 和平一路 (user 2026-12-22)
  for(const b of data.buildings){
@@ -142,6 +145,7 @@ async function start(){
    for(const mesh of addHepingBuilding(THREE,scene,{...b,tiers},{material})){obstacles.push(mesh);box.expandByObject(mesh);}
    for(const t of tiers)for(const fy of t.floorYs||[]){const pts=t.ring.map(([x,z])=>new THREE.Vector3(x,fy,z));pts.push(pts[0]);scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),edgeMaterial));}
   }else{
+   if(hepingAdapter.rooms.some(s=>s.osms.includes(b.osm)))for(const mesh of addHepingBuilding(THREE,scene,{...b,tiers:[],facade:{...b.facade,glass:[],...(hepingAdapter.rooms.find(s=>s.osms.includes(b.osm)).omit.includes('columns')?{columns:[]}:{})}},{material}))obstacles.push(mesh);   // walls and windows come from the interior
    for(const [x,z] of b.ring)box.expandByPoint(new THREE.Vector3(x,0,z));
    box.expandByPoint(new THREE.Vector3(box.min.x,b.height,box.min.z));
   }
@@ -231,6 +235,7 @@ async function start(){
  function detectIndoorFloor(x,z,y){
   const surf=planSurfaces.find(s=>s.contains(x,z));
   if(!surf)return null;
+  if(surf.floorAt){const at=surf.floorAt(x,z,y);return at&&{building:data.buildings.find(a=>a.osm===at.osm)?.name||'室內',floor:at.label};}
   const b=data.buildings.find(a=>a.osm===surf.osm);
   const plan=hepingAdapter.planInteriors?.[surf.osm];
   let floor='';
@@ -664,6 +669,7 @@ async function start(){
 
   const viewCenter=aerial?orbit:player.position;
   dayNight.update(viewCenter,0);
+  for(const v of roomViews)v.update(camera.position.x,camera.position.y,camera.position.z);
   weather.update(dt,viewCenter,{indoor:view.indoor,daylight:dayNight.state.daylight});
   if(active)audio.update({dt,daylight:dayNight.state.daylight,indoor:view.indoor,height:aerial?aerialHeight:0,nearWater:null,walkSpeed,ground:view.indoor?'tile':world.groundKind(player.position.x,player.position.z,player.position.y),vehicle:driving?(vcar.spec.ownCockpit?null:'car'):riding?'scooter':null,speed});
   if(vcar?.spec.ownCockpit)tickZx(vcar.mesh,{kmh:driving?carMotion.speed*3.6:0,throttle:driving&&carMotion.throttle||undefined,daylight:dayNight.state.daylight,hour:dayNight.hour(),x:vcar.x,z:vcar.z,heading:vcar.yaw,lines:zxLines,roadName:'和平校區',firstPerson:inCarCockpit,silent:!driving||aerial},dt,audio);

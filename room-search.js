@@ -22,6 +22,9 @@ const ALIASES={
  179221556:['行政','行政大樓'],
  179221553:['圖書館','和平圖書館'],
  179221555:['教育','教育大樓'],
+ 179221837:['特教','特教大樓','綜合館'],
+ 179221841:['愛閱館','愛閱','綜合館'],
+ 179221838:['活動中心','活中'],
 };
 // A void has no floor and Zhili's 2F plaza belongs to the courtyard, so nobody can be sent there (2026-12-30).
 const SKIP_TYPES=new Set(['garage','void','plaza']);
@@ -56,6 +59,7 @@ export function buildRoomIndex(campus,terrain){
  }
  const dorm=campus.dormInterior,dormSurface=createDormSurface(campus,terrain);
  if(dorm&&dormSurface)for(const l of dormLabels(dorm)){const isNum=/^\d+$/.test(l.n);add({osm:DORM_OSM,building:nameOf(DORM_OSM),floor:l.floor.label,num:isNum?l.n:null,name:l.n,type:'room',x:l.at[0],z:l.at[1],floorY:dormSurface.base+l.floor.level,surface:dormSurface});}
+ for(const s of campus.rooms||[])for(const r of s.rooms)add({osm:r.osm,building:nameOf(r.osm),floor:r.f,num:null,name:r.n,type:'room',x:r.at[0],z:r.at[1],floorY:r.y,surface:s});   // 和平 綜合館、活動中心 (heping-rooms.js)
  const jiyuan=createJiyuanSurface(campus,terrain);
  if(jiyuan){
   for(const f of jiyuan.floors)for(const s of f.spaces){

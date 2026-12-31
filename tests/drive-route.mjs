@@ -514,9 +514,10 @@ for(const w of [383444253,277512395,1323923798,625705848,625705854,625705853,564
     assert(!r.flags.box[r.indexAt(S(3))]&&r.flags.box[r.indexAt(S(25))]&&!r.flags.box[r.indexAt(S(60))],'forecourt '+id);
   }
   const heping=read('campuses/heping/campus.json');
-  assert(heping.sheds.length===2,'Heping 車棚');
+  assert(heping.sheds.length===3,'Heping 車棚');
   // (user 2026-12-22) the north 車棚 runs on to the gate; neither shed stands in the gate road
-  const [north,south]=heping.sheds.map(s=>s.ring);
+  // (street views 2026-12-31) the last bay of the north shed is a canopy of its own beside the guard room
+  const shed=n=>heping.sheds.find(s=>s.name===n).ring,north=[...shed('車棚（北段）'),...shed('警衛室旁雨棚')],south=shed('車棚（南段）');
   assert(Math.max(...north.map(p=>p[1]))>-22&&Math.max(...north.map(p=>p[1]))<-18,'north shed does not reach the gate');
   assert(Math.min(...south.map(p=>p[1]))>-7,'south shed in the gate road');
   // 高雄市文化中心 across the road: nothing of it on the carriageway of any route

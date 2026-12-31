@@ -262,7 +262,8 @@ def activity():
     o.tier(pier, .9, Z0, LIGHT); banded(pier, 10, 13)
     hall5 = f5.intersection(box(-1, 34.9, 70, 80)); banded(hall5, 6, 7)
     small_arc = f6.intersection(box(-1, -1, 22, 26.1))
-    six = unary_union([small_arc, wing, bay, f6.intersection(box(7, -1, 52.2, 14.6)), f6.intersection(box(6, 62, 38, 78))]); banded(six, 4, 5)
+    six = unary_union([small_arc, wing, bay, f6.intersection(box(7, -1, 52.2, 14.6)), f6.intersection(box(6, 62, 21.8, 78)), f6.intersection(box(37.8, 69, 44, 78))]); banded(six, 4, 5)
+    banded(f6.intersection(box(21.8, 62, 43.7, 69)), 5, 5)                                # 6F south-east: roof terrace with a parapet, no storey above it
     lean = box(39.5, 14.6, 49, 27); o.tier(lean, z(6), z(6) + 3.2, "#d9d5cc"); o.part(box(39, 14.4, 51.5, 27.4), z(6) + 3.2, z(6) + 3.45, "#7f8a83")
     # North wing: 7F with the parapet round the 8F roof terrace (band 1). The long slab (7F + 8F) spans the open 6F and stands one band higher:
     # its roof measures 30.9 m on 120 期圖7 (camera solved from the pier and the east block), so 8F = 27.4-31.2 m and the drum is 8F + 9F.
@@ -280,8 +281,11 @@ def activity():
     for k in (12, 10, 8): o.ribbon(f4 if k == 8 else south, z(k) - B, z(k), lambda u, v, nu, nv: u > 45.6 and 37.4 < v < 71 and nu > .2, .05)
     for k in (2, 4):
         o.pane((16.6, 0), (44, 0), z(k) - B, z(k), slab)
-    o.pane((21.7, 26), (21.7, 60), z(2), z(1), long); o.pane((21.7, 65.5), (21.7, 68.5), z(2), z(1), long)   # 8F east windows (photo)
-    o.pane((7.2, 26), (7.2, 62), z(2), z(1), long)                                       # west side: not photographed
+    # Window walls drawn on the sheets (three lines close together). 8F: the row one band below the top on 120 期圖7, set above the 8F floor (28.3).
+    for u in (21.7, 7.2): o.pane((u, 26.2), (u, 61.9), 25.5, 27.4, long); o.pane((u, 26.2), (u, 61.9), 28.9, 30.6, long)
+    o.pane((21.7, 65.5), (21.7, 68.5), 28.9, 30.6, long)
+    for k in (12, 10, 8): o.ribbon(f4 if k == 8 else south, z(k) - B, z(k), lambda u, v, nu, nv: u < 7.1 and 37.1 < v < 62.7 and nu < -.05, .05)     # wave-shaped west lounge
+    o.pane((16.4, 62.1), (39.3, 62.1), z(6) - B, z(6), hall5); o.pane((21.9, 69), (37.6, 69), z(6) - B, z(6), hall5)          # 5F south rooms
     o.ribbon(tower, z(1) + 1.9, z(1) + 3.5, lambda *a: True)
     for a, b in (((41.2, 23.), (41.2, 36.5)), ((10.1, 27.), (10.1, 36.5)), ((50, 38), (50, 61)), ((16.5, 10.4), (38.8, 10.4))): o.pane(a, b, 1., 4.2, ground)
     for u, v in ((44.5, 26), (44.5, 31), (44.5, 36), (50.8, 13), (50.8, 19.5), (50.8, 26), (53.5, 46), (53.5, 51), (53.5, 56)): o.column(u, v, .42, .9, Z0, LIGHT)

@@ -1,0 +1,48 @@
+// Walkable 綜合館（特教大樓＋愛閱館）and 活動中心 (user 2026-12-31): every named space is reached on foot, storeys never cut into each other.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createHepingWorld} from '../heping-world.js';
+import {createRoomsSurface} from '../heping-rooms.js';
+import {ringDistance} from '../planar.js';
+import {buildRoomIndex,searchRooms,roomSpot} from '../room-search.js';
+
+const read=p=>JSON.parse(readFileSync(new URL('../campuses/heping/'+p,import.meta.url)));
+const data=read('campus.json'),only=process.argv[2],STEP=.2,C=Math.cos(-Math.PI/9),S=Math.sin(-Math.PI/9);
+const W=(u,v)=>[u*C-v*S,u*S+v*C],G=(x,z)=>[x*C+z*S,-x*S+z*C];
+const CASES=[['179221837',[-90,20],['B1','1F','2F','3F','4F']],['179221838',[-96,43],['B1','1F','2F','3F','4F','5F','6F','7F','8F','9F']]].filter(c=>!only||c[0]===only);
+const surfaces=CASES.map(([osm])=>createRoomsSurface(read(`buildings/${osm}/interior.json`))),world=createHepingWorld(data,surfaces);
+
+const edge=(x,z,r)=>Math.min(...r.map((a,i)=>{const b=r[(i+1)%r.length],dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz);}));
+CASES.forEach(([osm,start,labels],n)=>{
+ const d=read(`buildings/${osm}/interior.json`),surf=surfaces[n];
+ assert.deepEqual(d.floors.map(f=>f.label),labels);
+ // 1. Flood of small steps from the campus ground, and from every lift landing (5F lift lobby of 活動中心 has no stair on the sheet).
+ const box=[1e9,1e9,-1e9,-1e9];for(const o of d.outline)for(const p of o){const[u,v]=G(...p);box[0]=Math.min(box[0],u-4);box[1]=Math.min(box[1],v-4);box[2]=Math.max(box[2],u+4);box[3]=Math.max(box[3],v+4);}
+ const seen=new Map(),stack=[],at=(i,j)=>[start[0]+i*STEP,start[1]+j*STEP],push=(i,j,y)=>{const k=i+','+j,l=seen.get(k);if(l?.some(q=>Math.abs(q-y)<.12))return;l?l.push(y):seen.set(k,[y]);stack.push([i,j,y]);};
+ const h0=world.supportAt(...W(...start),0);assert.equal(h0,0,'starts on the campus ground');push(0,0,h0);
+ const flood=()=>{while(stack.length){const[i,j,y]=stack.pop();for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]]){const[u,v]=at(i+a,j+b);if(u<box[0]||u>box[2]||v<box[1]||v>box[3])continue;
+  const[x,z]=W(u,v),h=world.supportAt(x,z,y);if(h===null||Math.abs(h-y)>.75||world.blocked(x,z,.28,h,false))continue;push(i+a,j+b,h);}}};
+ const reached=(x,z,y,r=1.2)=>{const[u,v]=G(x,z),i=Math.round((u-start[0])/STEP),j=Math.round((v-start[1])/STEP),m=Math.ceil(r/STEP);for(let a=-m;a<=m;a++)for(let b=-m;b<=m;b++)if(seen.get((i+a)+','+(j+b))?.some(q=>Math.abs(q-y)<.5))return true;return false;};
+ flood();
+ const byLiftOnly=d.rooms.filter(r=>!reached(...r.at,r.y)).map(r=>r.f+' '+r.n);
+ for(const b of surf.liftSurfaces){assert.deepEqual(b.floors.map(f=>f.label),labels,'the lifts stop on every floor');
+  for(const f of b.floors){const o=b.elevators.cars[0].opening,[u,v]=G(...b.frame.toWorld(o[0]-.8,(o[1]+o[3])/2)),i=Math.round((u-start[0])/STEP),j=Math.round((v-start[1])/STEP),p=W(...at(i,j)),h=world.supportAt(...p,f.level);
+   assert(Math.abs(h-f.level)<.1&&!world.blocked(...p,.28,h,false),`${f.label} lift landing is free`);push(i,j,h);}}
+ flood();
+ assert.deepEqual(d.rooms.filter(r=>!reached(...r.at,r.y)).map(r=>r.f+' '+r.n),[],`${osm}: every named space is reached`);
+ if(osm==='179221838')assert.deepEqual(byLiftOnly.sort(),['5F 廁所','5F 弧形空間'],'all but the 5F lift lobby is reached by stairs too');
+ // 2. Nobody walks into a shaft, and nobody ends up in the air: every reached spot above ground lies on a drawn surface of this building.
+ for(const b of surf.liftSurfaces)for(const c of b.elevators.cars){const p=b.frame.toWorld((c.shaft[0]+c.shaft[2])/2,(c.shaft[1]+c.shaft[3])/2);for(const f of b.floors)assert(!reached(...p,f.level,.3),'closed lift doors keep walkers out of the shaft');}
+ // 3. Floor containment: walls, columns and sanitary ware of one storey never pass through the floor of another.
+ for(const p of d.groups[0].prisms){if(!['inner','white','column'].includes(p.m)||p.h)continue;const f0=p.f,r=f0?[]:p.p[0],spots=f0?Array.from({length:f0.length/6},(_,o)=>[0,1].map(k=>(f0[o*6+k]+f0[o*6+2+k]+f0[o*6+4+k])/3)):[[0,1].map(k=>r.reduce((s,q)=>s+q[k],0)/r.length)];
+  const own=d.floors.find(f=>f.zones.some(q=>Math.abs(q.l-p.y0)<.13));   // rooms of one storey may lie a few steps apart (stage)
+  for(const[x,z]of spots)if(f0||ringDistance(x,z,p.p[0])===0)for(const f of d.floors)for(const q of f.zones)if(f!==own&&p.y0<q.l-.25&&p.y1>q.l+.05&&ringDistance(x,z,q.p[0])===0&&edge(x,z,q.p[0])>.35&&!q.p.slice(1).some(o=>ringDistance(x,z,o)<.35))assert.fail(`${osm}: ${p.m} ${p.y0}–${p.y1} passes the ${f.label} floor at ${G(x,z).map(v=>v.toFixed(1))}`);}
+ // 4. Storey labels, and scooters stay outside.
+ for(const r of d.rooms){const a=surf.floorAt(...r.at,r.y+.02);if(!/平臺|花園|舞台上|露臺|露天/.test(r.n))assert(a&&a.label===r.f,`${r.f} ${r.n}: badge says ${a?.label}`);}
+ assert(world.blocked(...d.rooms.find(r=>r.f==='1F').at,.5,.9,true),'no riding indoors');
+});
+// 5. Room search.
+const adapter={places:data.buildings,buildings:data.buildings,planInteriors:{},rooms:surfaces},index=buildRoomIndex(adapter,{platformHeight:()=>0,height:()=>0});
+for(const[osm,q]of[['179221837','特教'],['179221837','愛閱館 B1'],['179221838','禮堂'],['179221838','活動中心 9F'],['179221838','空中花園']]){if(only&&only!==osm)continue;const hit=searchRooms(index,q)[0];assert(hit,q);assert(roomSpot(hit),`${q}: ${hit.title} has a place to stand`);}
+for(const e of index)assert(roomSpot(e),`${e.building} ${e.floor} ${e.title}: a place to stand`);
+console.log(`PASS: Heping rooms ${CASES.map(c=>c[0]).join(', ')} (${index.length} spaces reached, lifts, floor containment, room search)`);
