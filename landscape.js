@@ -7,6 +7,10 @@ import {sidewalkSides,SIDEWALK_WIDTH} from './sidewalk-layout.js';
 import {roadsidePlanters,roadsideSetback} from './facilities/roadside-planters/layout.js';
 import {inSidewalkGap} from './data/sidewalk-gaps.js';
 import {offsetRing} from './building-layout.js';
+import {gateWallDistance} from './gate-model.js';
+import {gateBedRing,gatePlanting} from './gate-bed.js';
+import {gateGrove,gateGroveAt} from './gate-grove.js';
+import {outsideTrees} from './gate-outside.js';
 import {ringDistance} from './terrain.js';
 import {createRoadNetwork} from './roads.js';
 import {coverAt} from './landcover.js';
@@ -16,7 +20,9 @@ import {biyinShoreForest,inBiyinShoreForest} from './biyin-shore-forest.js';
 import {yanchaoOutsideForest,inYanchaoOutsideForest} from './yanchao-outside-forest.js';
 import {createTreeSpecies,treeSpeciesIndex,treeCrownPalette} from './tree-models.js';
 function bezier(a,b,c,d,t){const u=1-t;return[u*u*u*a[0]+3*u*u*t*b[0]+3*u*t*t*c[0]+t*t*t*d[0],u*u*u*a[1]+3*u*u*t*b[1]+3*u*t*t*c[1]+t*t*t*d[1]];}
-export function entranceBed(){
+export const entranceBed=()=>gateBedRing();
+// The former teardrop: the SEEDED plant sequence still excludes it, so reshaping the bed moves no other plant.
+function seedEntranceBed(){
  const x=-267.5,tip=[x,519],left=[x-9,492],right=[x+9,492],ring=[];
  const curves=[[tip,[x-4,510],[x-9,500],left],[left,[x-9,478],[x+9,478],right],[right,[x+9,500],[x+4,510],tip]];
  for(const curve of curves)for(let i=0;i<16;i++)ring.push(bezier(...curve,i/16));
@@ -26,6 +32,11 @@ export function entranceBed(){
 // before the 2026-11 relocations of Jiyuan / 歸燕食巢 / 飛燕 / 詠絮樓) so that moving buildings or paths cannot shift the
 // random draws of every later tree. Plants that conflict with the CURRENT areas are removed afterwards. Do not overwrite the snapshot.
 export function landscapeAreas(campus){return [...(campus.campusTransitions||[]).flatMap(a=>a.regions.map(([ring])=>({ring}))),...(campus.bioConnection.corridor?.regions||[]).map(([ring])=>({ring})),...(campus.gaussStop?[campus.gaussStop]:[]),...(campus.grassParking?[campus.grassParking]:[]),{ring:wencuiLot},{ring:wencuiCanopy},{ring:wencuiStair.ring},...(campus.courtParking?.entrance?[campus.courtParking.entrance]:[]),...(campus.yongxuLandscape?[campus.yongxuLandscape.lawn]:[]),...(campus.huanyuAccess?[campus.huanyuAccess,campus.huanyuAccess.ramp]:[]),campus.bioConnection.stairs,...(campus.bioConnection.sewageRoom?[{ring:campus.bioConnection.sewageRoom.undercroft}]:[]),...(campus.bioConnection.sideStairs||[]).flatMap(s=>[{ring:s.well},...s.pieces.map(p=>({ring:p.ring}))]),...(campus.bioConnection.corridor?.deckRing?[{ring:campus.bioConnection.corridor.deckRing}]:[]),...(campus.bioConnection.eastLanding?.sidePlanters||[]).map(ring=>({ring})),...(campus.levelLink.stairs||[]),...(campus.courtyard.stairs||[]),...campus.places,...campus.buildings,...campus.water,...campus.courts,...(campus.sportsAccess?.surfaces||[]).flatMap(a=>a.regions.map(([ring])=>({ring}))),...(campus.sportsGardens||[]),...(campus.pavedAreas||[]),...(campus.junctionFillets||[]),...(campus.sidewalkFrontages||[]),...(campus.pedestrianAreas||[]),...(campus.pedestrianLinks||[]),...perimeterWallRings(campus.perimeterWalls).map(ring=>({ring})),...(campus.sideGate?sidegateWalls(campus.sideGate).map(ring=>({ring})):[]),...(campus.courtyard?[campus.courtyard]:[]),...(campus.levelLink?.ring?[campus.levelLink]:[]),...(campus.welcomeBoard?[campus.welcomeBoard]:[])].map(a=>{const xs=a.ring.map(p=>p[0]),zs=a.ring.map(p=>p[1]);return{...a,west:Math.min(...xs),east:Math.max(...xs),north:Math.min(...zs),south:Math.max(...zs)};});}
+// The gate lanes (reshaped 2026-12-31) keep their former lines in the SEEDED sequence too.
+function gateSeedRoads(campus){
+ if(!campus.roads.some(r=>r.beforeGateRealign))return null;
+ return{covers:(x,z)=>x>-345&&x<-100&&z>400&&z<600,network:createRoadNetwork(campus.roads.map(r=>r.beforeGateRealign?{...r,widthTransition:undefined,...r.beforeGateRealign}:r),()=>0,{},{observedGrade:false})};
+}
 function realignedSeedRoads(campus){
  const moved=campus.roads.filter(r=>r.beforeApproachRealign);if(!moved.length)return null;
  const own=moved.filter(r=>!r.levelCrossfall),points=own.flatMap(r=>[...r.line,...r.beforeApproachRealign.line]),pad=30,xs=points.map(p=>p[0]),zs=points.map(p=>p[1]),west=Math.min(...xs)-pad,east=Math.max(...xs)+pad,north=Math.min(...zs)-pad,south=Math.max(...zs)+pad;
@@ -36,7 +47,7 @@ export function createLandscapeLayout(campus,network,height){
  let seed=170491;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
  const bed=entranceBed(),areas=landscapeSeedAreas,currentAreas=landscapeAreas(campus),removedPaths=(campus.removeFootpaths||[]).map(r=>r.line);
  // Realigned roads (S26 / S27 / S28 / S32, 2026-12-23) keep their former lines in the SEEDED sequence only, like removed footpaths.
- const seedRoads=realignedSeedRoads(campus);
+ const seedRoads=realignedSeedRoads(campus),seedGate=gateSeedRoads(campus),seedBed=seedEntranceBed();
  const planterRoadMap=new Map(roadsidePlanters.map(p=>[p.road,p]));
  const planterSegs=new Map(),pCell=24;
  for(const s of network.segments){
@@ -63,7 +74,7 @@ export function createLandscapeLayout(campus,network,height){
   if(ringDistance(x,z,campus.boundary)!==0)return false;
   // Footpaths removed later (campus.removeFootpaths) still take part in the SEEDED sequence as the nearest 'road' (width 2, no sidewalk),
   // so removing a path never shifts every later random plant; the final filter below uses the current network only.
-  let road=(list===areas&&seedRoads?.covers(x,z)?seedRoads.network:network).nearest(x,z);
+  let road=(list===areas?[seedGate,seedRoads].find(o=>o?.covers(x,z))?.network||network:network).nearest(x,z);
   if(list===areas&&removedPaths.length&&!(road&&!road.segment.route.style.path&&road.d<=road.width/2+1e-6)){   // same ranking as roads.js nearest(): distance to the pavement edge, 24 m buckets (+13 m margin)
    const cell=24,cx=Math.floor(x/cell),cz=Math.floor(z/cell),own=road?Math.max(0,road.d-road.width/2)+road.d*.001:Infinity;let best=null;
    for(const l of removedPaths)for(let i=0;i<l.length-1;i++){const a=l[i],b=l[i+1];
@@ -73,7 +84,7 @@ export function createLandscapeLayout(campus,network,height){
   }
   if(road){const s=road.segment,side=Math.sign((x-s.a.x)*(-s.dz)+(z-s.a.z)*s.dx),hasWalk=(campus.sidewalkRoadIds||[]).includes(s.route.osm)&&sidewalkSides(campus,s.route.osm).includes(side)&&!inSidewalkGap(s.route.osm,side,s.distance+road.t*s.length),setback=list===areas||!hasWalk?0:roadsideSetback(s.route.osm,side,s.distance+road.t*s.length)[0],walk=hasWalk?SIDEWALK_WIDTH+setback:0;if(road.d<road.width/2+walk+margin)return false;}
   if(list!==areas&&inRoadsideCorridor(x,z,margin))return false;
-  if(ringDistance(x,z,bed)<1+margin)return false;
+  if(ringDistance(x,z,list===areas?seedBed:bed)<1+margin)return false;
   return !list.some(a=>x>=a.west-margin&&x<=a.east+margin&&z>=a.north-margin&&z<=a.south+margin&&ringDistance(x,z,a.ring)<margin+.01);
  }
  const trees=[],flowers=[],weeds=[];
@@ -88,7 +99,7 @@ export function createLandscapeLayout(campus,network,height){
   const px=x+(random()-.5)*4,pz=z+(random()-.5)*4;
   if(coverAt(px,pz,true)==='weeds'&&eligible(px,pz,.5))weeds.push({x:px,z:pz,y:height(px,pz),size:.6+random()*.9,tint:random()});
  }
- for(let z=483;z<519;z+=1.1)for(let x=-277;x< -258;x+=1.1)if(ringDistance(x,z,bed)===0)flowers.push({x,z,y:height(x,z)+.2,size:.65,tint:(Math.round(x+z)%3+3)%3});
+ for(let row=481,i=0;row<506;row+=1.45)for(let col=-276;col< -263;col+=1.45,i++){const x=col+Math.sin(i*12.9898)*.55,z=row+Math.sin(i*78.233)*.55;if(gatePlanting.some(r=>ringDistance(x,z,r)===0))flowers.push({shrub:true,x,z,y:height(x,z)+.2,size:.65+Math.abs(Math.sin(i*3.7))*.45,tint:i%3});}
  // 碧茵湖 lakeside forest (user 2026-12-05): its own random sequence, appended after the seeded plants so nothing else moves.
  {let s=biyinShoreForest.seed;const rnd=()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};const F=biyinShoreForest,step=F.spacing;
   for(let z=F.z0;z<F.z0+F.rows*F.cell;z+=step)for(let x=F.x0;x<F.x0+F.cols*F.cell;x+=step){const px=x+(rnd()-.5)*4,pz=z+(rnd()-.5)*4,size=1+rnd()*.6,tint=rnd();
@@ -115,6 +126,11 @@ export function createLandscapeLayout(campus,network,height){
    const road=network.nearest(px,pz);if(road&&road.d<road.width/2+O.roadClearance)continue;
    if(currentAreas.some(a=>px>=a.west-O.areaClearance&&px<=a.east+O.areaClearance&&pz>=a.north-O.areaClearance&&pz<=a.south+O.areaClearance&&ringDistance(px,pz,a.ring)<O.areaClearance))continue;
    trees.push({x:px,z:pz,y:height(px,pz),size,tint,outside:true});}}
+ // The grove southeast of the gate circle and the forest along 校區聯絡道 (2026-12-31): own sequences, nothing else moves.
+ {const G=gateGrove;let s=G.seed;const rnd=()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};
+  for(let z=G.north;z<G.south;z+=G.spacing)for(let x=G.west;x<G.east;x+=G.spacing){const px=x+(rnd()-.5)*4,pz=z+(rnd()-.5)*4,size=.85+rnd()*.6,tint=rnd();
+   if(gateGroveAt(px,pz)==='forest'&&eligible(px,pz,3,currentAreas)&&ringDistance(px,pz,campus.entranceApron.ring)>1.2+1.6*size&&!network.onMotorRoad(px,pz))trees.push({x:px,z:pz,y:height(px,pz),size,tint});}
+  for(const t of outsideTrees(height))trees.push(t);}
  const treeCells=new Map();for(const tree of trees){const key=`${Math.floor(tree.x/15)},${Math.floor(tree.z/15)}`;if(!treeCells.has(key))treeCells.set(key,[]);treeCells.get(key).push(tree);}
  function blocked(x,z,radius=.5){
   if(ringDistance(x,z,bed)<radius)return true;
@@ -122,6 +138,10 @@ export function createLandscapeLayout(campus,network,height){
   for(let iz=cz-1;iz<=cz+1;iz++)for(let ix=cx-1;ix<=cx+1;ix++)if((treeCells.get(`${ix},${iz}`)||[]).some(t=>Math.hypot(x-t.x,z-t.z)<radius+.25*t.size))return true;
   return wall.some(({a,b})=>{const dx=b.x-a.x,dz=b.z-a.z,t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a.x-dx*t,z-a.z-dz*t)<radius+.3;});
  }
+ // nothing grows on the gate paving (entranceApron), whatever the seeded sequence put there
+ if(campus.entranceApron?.ring)for(const items of [trees,flowers,weeds])for(let i=items.length-1;i>=0;i--){const p=items[i];if(!p.shrub&&p.z>455&&p.z<550&&p.x>-295&&p.x< -240&&ringDistance(p.x,p.z,campus.entranceApron.ring)<.5)items.splice(i,1);}
+ // no tree may stand through the gate's name walls and planters (gate-model.js)
+ if(campus.gatehouse)for(let i=trees.length-1;i>=0;i--)if(gateWallDistance(trees[i].x,trees[i].z,campus.gatehouse.center)<1.8*trees[i].size)trees.splice(i,1);
  return{trees,flowers,weeds,wall,bed,blocked};
 }
 const TREE_BLOCK=220;
@@ -171,7 +191,7 @@ export function addLandscape(THREE,scene,layout,height){
    }if(changed)fades.needsUpdate=true;}
  };
  instances('flower-stems',new THREE.CylinderGeometry(.025,.03,1,3),material(0x5d7941),layout.flowers,(d,f)=>{d.position.set(f.x,f.y+.35*f.size,f.z);d.scale.set(1,.7*f.size,1);});
- instances('flower-heads',new THREE.IcosahedronGeometry(1,0),material(0xffffff),layout.flowers,(d,f)=>{d.position.set(f.x,f.y+.7*f.size,f.z);d.rotation.y=f.angle||0;d.scale.set(.48*f.size,.16*f.size,.38*f.size);},f=>flowerPalette[f.tint%flowerPalette.length]);
+ instances('flower-heads',new THREE.IcosahedronGeometry(1,0),material(0xffffff),layout.flowers,(d,f)=>{d.position.set(f.x,f.y+.7*f.size,f.z);d.rotation.y=f.angle||0;f.shrub?d.scale.set(.42*f.size,.34*f.size,.42*f.size):d.scale.set(.48*f.size,.16*f.size,.38*f.size);},f=>f.shrub?[0x6f8558,0x7d9163,0x64794f][f.tint%3]:flowerPalette[f.tint%flowerPalette.length]);
  const grass=new THREE.BufferGeometry();grass.setAttribute('position',new THREE.Float32BufferAttribute([-.2,0,0,.2,0,0,0,.55,0,0,0,-.2,0,0,.2,0,.4,0],3));grass.computeVertexNormals();
  instances('wild-grass',grass,new THREE.MeshStandardMaterial({color:0xffffff,side:THREE.DoubleSide,roughness:1}),layout.weeds,(d,w)=>{d.position.set(w.x,w.y,w.z);d.rotation.y=w.tint*Math.PI;d.scale.setScalar(w.size);},w=>new THREE.Color().setHSL(.19+w.tint*.08,.28,.35+w.tint*.12));
  const wallVertices=[];
@@ -188,7 +208,16 @@ export function addLandscape(THREE,scene,layout,height){
  }
  for(let i=0;i<index.count;i+=3){const points=[];for(let k=0;k<3;k++){const v=index.getX(i+k);points.push([position.getX(v),position.getZ(v)]);}soilTriangle(...points,3);}
  outlineGeometry.dispose();const soilGeometry=new THREE.BufferGeometry();soilGeometry.setAttribute('position',new THREE.Float32BufferAttribute(soilPositions,3));soilGeometry.computeVertexNormals();
- const bed=new THREE.Mesh(soilGeometry,material(0x795742));bed.name='south-pointing-teardrop-bed';group.add(bed);
+ const bed=new THREE.Mesh(soilGeometry,material(0xc4beb0));bed.name='south-pointing-teardrop-bed';group.add(bed);
+ const planting=[],plantKerb=[];
+ for(const ring of gatePlanting){
+  const faces=THREE.ShapeUtils.triangulateShape(ring.map(([x,z])=>new THREE.Vector2(x,z)),[]);
+  const put=(a,b,c,depth)=>{if(depth){const m=(p,q)=>[(p[0]+q[0])/2,(p[1]+q[1])/2],ab=m(a,b),bc=m(b,c),ca=m(c,a);put(a,ab,ca,depth-1);put(ab,b,bc,depth-1);put(ca,bc,c,depth-1);put(ab,bc,ca,depth-1);return;}for(const [x,z] of [a,b,c])planting.push(x,height(x,z)+.22,z);};
+  for(const f of faces)put(...f.map(i=>ring[i]),3);
+  const out=offsetRing(ring,.22),inn=offsetRing(ring,-.12);
+  for(let i=0;i<ring.length;i++){const j=(i+1)%ring.length,v=([x,z])=>[x,height(x,z)+.25,z];plantKerb.push(...v(inn[i]),...v(out[i]),...v(inn[j]),...v(inn[j]),...v(out[i]),...v(out[j]));}
+ }
+ for(const [points,color,name] of [[planting,0x8f8a6a,'gate-planting'],[plantKerb,0xe6e1d4,'gate-planting-kerb']]){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(points,3));g.computeVertexNormals();const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color,roughness:1,side:THREE.DoubleSide}));m.name=name;m.receiveShadow=true;group.add(m);}
  // The kerb uses the same polygon as the road hole; no spline overshoot or gap.
  const inner=offsetRing(layout.bed,-.16),outer=offsetRing(layout.bed,.16),vertices=[];
  function kerbQuad(a,b,c,d){vertices.push(...a,...c,...b,...b,...c,...d);}

@@ -2,7 +2,7 @@ import {ringDistance} from './planar.js';
 export {ringDistance} from './planar.js';
 import {createSiteLevels} from './site-levels.js';
 import {swallowNortheastOffset} from './swallow-northeast-grade.js';
-import {qingxinOffset} from './qingxin-grade.js';
+import {qingxinOffset,qingxinSouthOffset} from './qingxin-grade.js';
 import {yongjiHeightAdjustment,wencuiHeight} from './terrain-calibration.js';
 // Pure terrain sampling shared by rendering, collision height and tests.
 export function sampleElevation(grid, x, z) {
@@ -47,8 +47,9 @@ export function createTerrain(grid, areas,options={}) {
   // 燕窩 northeast (2026-12-25): added to the drawn ground only; roads.js adds the same field to its surface, pads keep their anchors.
   const northeast=options.observationAdjustments===false||options.swallowNortheast===false?()=>0:swallowNortheastOffset;
   const qingxin=options.observationAdjustments===false||options.qingxinGrade===false?()=>0:qingxinOffset;   // 清心路 (2026-12-27), same rule
+  const qingxinSouth=options.observationAdjustments===false||options.qingxinSouthGrade===false?()=>0:qingxinSouthOffset;   // from the gate circle eastward (2026-12-31), same rule
   function shaped(x,z) {
-    const raw = rawHeight(x,z)+northeast(x,z)+qingxin(x,z);
+    const raw = rawHeight(x,z)+northeast(x,z)+qingxin(x,z)+qingxinSouth(x,z);
     let strength=0,total=0,target=0;
     for(const pad of pads){
       if(x<pad.west||x>pad.east||z<pad.north||z>pad.south)continue;

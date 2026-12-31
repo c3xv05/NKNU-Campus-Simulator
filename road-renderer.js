@@ -341,11 +341,13 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
   }
   // Motor asphalt and raised kerbs share one boundary and the same grade triangles.
   eachPlanTriangle(motorPavementPlan,triangle=>{for(const p of triangle)batches.asphalt.push(...vertex(...p,'asphalt'));});
+  // The gate forecourt (entranceApron) showed the same hairline (2026-12-31).
   // Wide graded aprons (gradeTerrain fillets, e.g. S10/S11): the terrain cut reaches a little past the rounded shared
   // asphalt plan, so a thin asphalt band (0.1 m inside to 0.3 m outside the apron ring) closes the light-blue hairline
   // seen from the lawn (2026-12-06 first-person check).
-  for(const area of network.junctionFillets||[])if(area.gradeTerrain){
-    const ring=area.ring,signed=ring.reduce((v,p,i)=>{const q=ring[(i+1)%ring.length];return v+p[0]*q[1]-q[0]*p[1];},0),out=signed>0?-1:1;
+  const banded=(network.junctionFillets||[]).filter(a=>a.gradeTerrain).map(a=>a.ring);if(campus?.entranceApron?.ring)banded.push(campus.entranceApron.ring);
+  for(const ring of banded){
+    const signed=ring.reduce((v,p,i)=>{const q=ring[(i+1)%ring.length];return v+p[0]*q[1]-q[0]*p[1];},0),out=signed>0?-1:1;
     for(let i=0;i<ring.length;i++){
       const a=ring[i],b=ring[(i+1)%ring.length],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<1e-4)continue;
       const nx=-dz/l*out,nz=dx/l*out,o=.3,n=.1,q=[b[0]+nx*o,b[1]+nz*o],steps=Math.max(1,Math.ceil(l/.5));

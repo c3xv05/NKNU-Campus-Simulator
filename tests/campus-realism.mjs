@@ -16,8 +16,8 @@ assert.equal(MAX_SCOOTER_SPEED*3.6,75);const state={speed:0,heading:0};for(let i
 for(const lake of c.water){assert.equal(lake.kind,'lake');const x=lake.ring.reduce((s,p)=>s+p[0],0)/lake.ring.length,z=lake.ring.reduce((s,p)=>s+p[1],0)/lake.ring.length;if(inLake(x,z,lake)){assert(lakeAt(x,z,c));assert(t.height(x,z)<t.platformHeight(lake)-.2,'Lake must have a basin below its water level');}}
 const sidewalks=sidewalkSections(c,n);assert(sidewalks.length>200);for(const id of [399030880,399030881,293423728,382869349,293423729])assert(sidewalks.some(s=>s.road===id));
 for(const s of sidewalks){assert(s.points.length>=3);const x=s.points.reduce((t,p)=>t+p[0],0)/s.points.length,z=s.points.reduce((t,p)=>t+p[1],0)/s.points.length;const r=n.nearest(x,z,true);assert(!r||r.d>=r.width/2-.015,'Sidewalk intrudes onto a vehicle lane');}
-// Entrance road inner edges follow the flowerbed, rather than leaving a grass strip.
-for(const id of [218881805,293423732]){const road=c.roads.find(r=>r.osm===id);const distances=road.line.filter(p=>p[1]<520&&p[1]>483).map(([x,z])=>ringDistance(x,z,entranceBed()));assert(distances.every(d=>d>3.35&&d<3.95));}
+// The gate lanes run beside the teardrop (orthophoto 2026-12-31: the asphalt is wider than the lane; map-review checks it is paved to the bed).
+for(const id of [218881805,293423732]){const road=c.roads.find(r=>r.osm===id);const distances=road.line.filter(p=>p[1]<520&&p[1]>483).map(([x,z])=>ringDistance(x,z,entranceBed()));assert(distances.every(d=>d>3.35&&d<9));}
 // Detect steps at road overlaps and shoulders in both directions, not just at centres.
 // Sample the surface the game renders and walks on (index.html: shared grade grid). The ungridded overlap surface has a
 // known 7-8 cm seam inside the S06/S21 junction (also on main before 2026-12-11) that the grid smooths away.

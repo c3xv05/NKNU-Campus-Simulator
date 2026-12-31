@@ -4,6 +4,7 @@ import {siteLawnAt} from './site-levels.js';
 import {isS06WestForest} from './terrain-calibration.js';
 import {zones} from './legacy-zones.js';
 import {inBiyinShoreForest} from './biyin-shore-forest.js';
+import {gateGroveAt} from './gate-grove.js';
 import {inYanchaoOutsideForest} from './yanchao-outside-forest.js';
 export const landcover={
  A1:{type:'forest',label:'樹林',note:'舊版區域備註；擋土牆已依後續指示移除。入口三角區為尖端朝南的水滴花圃。'},
@@ -20,6 +21,8 @@ export function zoneAt(x,z){return zones.find(q=>{const[w,n,e,s]=q.box;return x>
 export function coverAt(x,z,legacy=false){
  // 碧茵湖 lakeside forest (2026-12-05) is current-only, so the frozen seeded plant sequence (legacy=true) is unchanged.
  if(!legacy&&inBiyinShoreForest(x,z))return 'forest';
+ // Southeast of the gate circle (2026-12-31), current-only for the same reason.
+ if(!legacy){const grove=gateGroveAt(x,z);if(grove)return grove;if(z>=576||z>527&&x>-304&&x<-232)return 'forest';}   // the rest: both sides of 校區聯絡道 (gate-outside.js)
  // Outside the campus boundary is forest (2026-12-06), also current-only.
  if(!legacy&&inYanchaoOutsideForest(x,z))return 'forest';
  const observed=observedRegionAt(x,z);if(observed==='R09')return 'forest';if(observed==='R02')return 'flowers';
