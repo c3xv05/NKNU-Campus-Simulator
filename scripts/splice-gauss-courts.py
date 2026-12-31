@@ -5,7 +5,7 @@ north-east exit and the joint with Zhili), the 1F west court and the garden, the
 Run it after scripts/build-plaza-south.py. Running it again gives the same result. scripts/build-teaching-courtyard.py is not needed (and is not idempotent)."""
 import json
 from pathlib import Path
-from shapely.geometry import Polygon, Point, box
+from shapely.geometry import Polygon, Point, LineString, box
 from shapely.ops import unary_union
 from shapely import constrained_delaunay_triangles
 
@@ -57,6 +57,12 @@ court['footprints'] += triangles(more) + triangles(clean(beds_))
 ext = court['zhiliExtension']                                                              # solid base below the plaza: never inside the 1F rooms, the court or the garden
 ext['baseRegions'] = regions(clean(get(ext['baseRegions']).difference(unary_union([rooms['1'], court_, garden, box(-16.2, 33.6, -13.9, 39.4)]).buffer(.03, join_style=2)).buffer(-.03, join_style=2).buffer(.03, join_style=2)))
 ext['edges'] = [e for e in ext['edges'] if not rooms['2'].buffer(.3).contains(Point([(to_d(e['line'][0])[i] + to_d(e['line'][1])[i]) / 2 for i in (0, 1)]))]
+# 2026-12-30: no rim runs on into a room of Huanyu 1F (one stood across classroom 103).
+hy = load('buildings/huanyu/interior.json'); HT = hy['transform']
+inside = Polygon([(HT['a'] * x - HT['b'] * y + HT['tx'], HT['b'] * x + HT['a'] * y + HT['tz']) for x, y in next(f for f in hy['floors'] if f['label'] == '1F')['outline']]).buffer(0)
+for e in ext['edges']:
+    if LineString(e['line']).intersection(inside).length > .05:
+        rest = LineString(e['line']).difference(inside); e['line'] = [[round(v, 7) for v in p] for p in max(getattr(rest, 'geoms', [rest]), key=lambda g: g.length).coords]
 # The S32 soil blend ends at the west bank (facilities/gauss-west) and the wall beside the 2F north stair.
 lane = unary_union([Polygon([to_d(p) for p in t]).buffer(1e-6) for t in gauss['westBank']['footprints']] + [box(-67.9, 28.6, -52.2, 30.3)])
 blend = next(t for t in campus['campusTransitions'] if t['id'] == 'courtyard-s32')['groundBlendPlan']

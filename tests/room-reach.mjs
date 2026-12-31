@@ -19,7 +19,7 @@ function area(s,p){
    const k=`${i+u},${j+v},${Math.round(g/.3)}`;if(!seen.has(k)){seen.add(k);queue.push([i+u,j+v,g]);}}}
  return seen.size*ST*ST;
 }
-const ROOMS={381961846:['1F 129','2F 204','2F 214','3F 323','3F 324','5F 502','5F 523'],444867695:['1F B101','1F B102','2F B202','3F B301','3F B302','3F B303'],444867692:['2F 202','3F 304','4F 403'],444867694:['3F 309','3F 313']};
+const ROOMS={381961846:['1F 129','2F 204','2F 214','3F 323','3F 324','5F 502','5F 523'],444867695:['1F B101','1F B102','2F B202','3F B301','3F B302','3F B303'],444867692:['2F 202','3F 304','4F 403'],444867694:['3F 308','3F 312']};
 let n=0;for(const[osm,rooms]of Object.entries(ROOMS))for(const r of rooms){
  const found=index.filter(e=>String(e.osm)===osm&&(e.floor+' '+e.title).split(' ').slice(0,2).join(' ')===r);assert(found.length,'missing '+r);
  for(const e of found){const p=roomSpot(e);assert(p,'no spot '+r);const a=area(e.surface,p);assert(a>=59,`${e.building} ${r}: only ${a.toFixed(1)} m2 within reach`);n++;}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';import fs from 'node:fs';
 import {createTerrain} from '../terrain.js';
-import {createPlanSurface,GAUSS_OSM,ZHILI_OSM,ZHILI_CLEARANCE} from '../buildings/zhili/interior.js';
+import {createPlanSurface,planGroundCuts,GAUSS_OSM,ZHILI_OSM,ZHILI_CLEARANCE} from '../buildings/zhili/interior.js';
 import {ringDistance} from '../planar.js';
 // Gauss (物理系館) B1–7F read from its own sheets (2026-12-23, B1 2026-12-24): every room, door, stair and lift walkable, plaza floors joined without gaps.
 const read=p=>JSON.parse(fs.readFileSync(new URL('../'+p,import.meta.url))),d=read('buildings/gauss/interior.json'),b=read('buildings/gauss/building.json'),c=read('data/campus.json'),elev=read('data/elevation.json');
@@ -15,7 +15,7 @@ assert(Math.abs(base+3.6-zhiliBase)<1e-3,'Gauss 2F = Zhili 1F = lower plaza');
 const toD=(x,z)=>[t.a*(x-t.tx)+t.b*(z-t.tz),-t.b*(x-t.tx)+t.a*(z-t.tz)],toW=(x,y)=>[t.a*x-t.b*y+t.tx,t.b*x+t.a*y+t.tz];
 const flights=f=>f.stairs.filter(s=>!s.tiers);
 for(const [i,f] of d.floors.entries()){
- assert(Math.abs(f.level-(i-1)*3.6)<1e-9,f.label+' level');assert(f.ceilingTriangles?.length>10,f.label+' ceilingTriangles');assert(f.furniture?.length>=50,f.label+' furnished');
+ assert(Math.abs(f.level-(i-1)*3.6)<1e-9,f.label+' level');assert(f.ceilingTriangles?.length>10,f.label+' ceilingTriangles');assert(f.furniture.length+f.pieces.length>=200,f.label+' furnished');
  for(const it of f.furniture)assert(it.y[0]>=0&&it.y[1]>it.y[0]&&it.y[1]<=3.15,`${f.label} furniture out of floor bounds: ${it.room} y=${it.y}`);
  for(const q of f.sills)if(q.low)assert(q.top<=2.1,'low partitions stay in their storey');
  for(const dr of f.doors)assert(dr.frame&&dr.out,f.label+' door frame/out for '+dr.name);
@@ -26,9 +26,9 @@ for(const [i,f] of d.floors.entries()){
 // Every room number on the sheets has its own door.
 const numbers=[[0,1,11],[1,1,10],[2,1,7],[3,1,6],[4,1,11],[5,1,7],[6,1,19],[7,1,19]].flatMap(([f,a,z])=>Array.from({length:z-a+1},(_,k)=>f?String(f*100+a+k):'B'+(a+k)));
 const named=new Set(d.floors.flatMap(f=>f.doors.map(q=>q.name)));for(const n of numbers)assert(named.has(n),'door for '+n);
-// Full BFS reachability of every indoor space on all seven floors, the back stage of 101 included
+// Full BFS reachability of every open indoor space on all floors; the closed rooms (user 2026-12-30, scripts/close_rooms.py) and the back stage of 101 behind 102 cannot be reached
 const R=0.32,STEP=0.1;
-const unreachable=[];d.floors[1].spaces.push({name:'101 後台（準備室側）',type:'service',anchor:toW(-11.5,46.8)});
+const unreachable=[],entered=[];d.floors[1].spaces.push({name:'101 後台（準備室側）',type:'service',closed:true,anchor:toW(-11.5,46.8)});
 for(const fl of d.floors){
  const y=base+fl.level+ZHILI_CLEARANCE,corr=fl.spaces.find(s=>s.type==='corridor'&&s.anchor),cd=toD(...corr.anchor);
  let seed=null;
@@ -38,11 +38,14 @@ for(const fl of d.floors){
  const vis=new Set([seed[0]+','+seed[1]]),q=[seed];
  while(q.length){const[gx,gy]=q.shift();for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=gx+dx,ny=gy+dy,key=nx+','+ny;if(vis.has(key))continue;
   const[wx,wz]=toW(nx*STEP,ny*STEP);if(surf.supportAt(wx,wz,y)!==null&&!surf.blocked(wx,wz,R,y)){vis.add(key);q.push([nx,ny]);}}}
+ for(const k of vis){const p=k.split(',').map(v=>v*STEP);for(const c2 of fl.closedRooms)if(ringDistance(...p,c2.ring)===0)entered.push(fl.label+' '+c2.name);}
  for(const sp of fl.spaces){if(!sp.anchor)continue;const ad=toD(...sp.anchor);let ok=false;
   for(let dx=-15;dx<=15&&!ok;dx++)for(let dy=-15;dy<=15&&!ok;dy++)if(vis.has((Math.round(ad[0]/STEP)+dx)+','+(Math.round(ad[1]/STEP)+dy)))ok=true;
-  if(!ok)unreachable.push(`${fl.label}: ${sp.name} (${sp.type}) at [${ad[0].toFixed(1)},${ad[1].toFixed(1)}]`);}
+  if(sp.closed){if(ok&&vis.has(Math.round(ad[0]/STEP)+','+Math.round(ad[1]/STEP)))entered.push(fl.label+' '+sp.name);}else if(!ok)unreachable.push(`${fl.label}: ${sp.name} (${sp.type}) at [${ad[0].toFixed(1)},${ad[1].toFixed(1)}]`);}
 }
-assert.equal(unreachable.length,0,'Unreachable spaces:\n  '+unreachable.join('\n  '));
+assert.equal(unreachable.length,0,'Unreachable spaces:\n  '+unreachable.join('\n  '));assert.deepEqual([...new Set(entered)],[],'closed rooms that can be entered');
+// Door plates: number and name over an open room, the number alone over a closed one, none on a closed room without a number.
+for(const f of d.floors){assert.equal(f.leafStyles.length,f.doorLeaves.length);for(const q of f.doors){const s=f.spaces.find(v=>(v.num||v.name)===q.name),num=/\d$/.test(q.name);if(num)assert(q.out&&q.sign?.code===q.name,`${f.label} ${q.name} plate`);if(s?.closed)assert(q.sign.code===(num?q.name:'')&&!q.sign.name,`${f.label} ${q.name} shows its number only`);else if(num)assert(q.sign.name,`${f.label} ${q.name} plate with name`);}}
 
 // Walk all 28 stair flights (B1->7F across all 4 stair cores)
 for(let fi=0;fi<7;fi++)for(const st of flights(d.floors[fi])){
@@ -52,7 +55,7 @@ for(let fi=0;fi<7;fi++)for(const st of flights(d.floors[fi])){
 }
 // 2026-12-23: every open door can be walked straight through, near its middle, from 0.6 m before to 0.6 m behind the wall.
 for(const fl of d.floors){const shut=[];
- for(const dr of [...fl.doors,...fl.exits.filter(e=>e.forceOpen)]){const y=base+fl.level+(dr.raise||0)+ZHILI_CLEARANCE;const [a,b2]=dr.line.map(p=>toD(...p)),len=Math.hypot(b2[0]-a[0],b2[1]-a[1]),u=[(b2[0]-a[0])/len,(b2[1]-a[1])/len];let ok=false;
+ const closed=new Set(fl.spaces.filter(s=>s.closed).map(s=>s.num||s.name));for(const dr of [...fl.doors.filter(q=>!closed.has(q.name)),...fl.exits.filter(e=>e.forceOpen)]){const y=base+fl.level+(dr.raise||0)+ZHILI_CLEARANCE;const [a,b2]=dr.line.map(p=>toD(...p)),len=Math.hypot(b2[0]-a[0],b2[1]-a[1]),u=[(b2[0]-a[0])/len,(b2[1]-a[1])/len];let ok=false;
   for(let s=.32;s<=len-.32+1e-6&&!ok;s+=.04)ok=[-.6,-.4,-.2,0,.2,.4,.6].every(o=>{const [x,z]=toW(a[0]+u[0]*s-u[1]*o,a[1]+u[1]*s+u[0]*o);return !surf.blocked(x,z,.25,y);});
   if(!ok)shut.push(`${dr.label||'exit'} at [${a.map(v=>v.toFixed(1))}] width ${len.toFixed(2)}`);}
  assert.deepEqual(shut,[],fl.label+' blocked doors');}
@@ -121,4 +124,8 @@ walk([[-30.3,59],[-30.3,68],[-29.3,69.9]],base+3.6+ZHILI_CLEARANCE,'2F 露台');
  for(const g of d.foundations.filter(q=>q.level===0))for(const [x,z] of g.ring)assert(ringDistance(x,z,f.outline)>-1e-9&&ringDistance(x,z,d.floors[1].outline)<.06,'1F base follows the rooms without a basement');}
 // No brick of a storey below shows in either plaza floor (user 2026-12-24): the shared runtime stops it 12 cm lower wherever paving covers it.
 {const src=fs.readFileSync(new URL('../buildings/zhili/interior.js',import.meta.url),'utf8');assert(src.includes('u?deck[0]-.12:y1'),'walls under the plaza floors end inside the slab');}
-console.log('PASS: Gauss B1–7F vector-PDF interior, every space, door, stair and lift walkable, 101 stepped, plaza floors joined');
+// No hillside inside 1F (2026-12-30): B1 lies under a part of it only, and a sheet of grass hung in 104.
+{const f=d.floors.find(q=>q.label==='1F'),T=d.transform,cuts=planGroundCuts(d),left=[],xs=f.outline.map(p=>p[0]),ys=f.outline.map(p=>p[1]);
+ for(let x=Math.min(...xs);x<Math.max(...xs);x+=.5)for(let y=Math.min(...ys);y<Math.max(...ys);y+=.5)if(ringDistance(x,y,f.outline)===0){const w=[T.a*x-T.b*y+T.tx,T.b*x+T.a*y+T.tz];if(!cuts.some(q=>ringDistance(...w,q)<.01))left.push([x,y]);}
+ assert.deepEqual(left,[],'terrain left inside 1F');}
+console.log('PASS: Gauss B1–7F vector-PDF interior, every open space, door, stair and lift walkable, closed rooms shut, 101 stepped, plaza floors joined');
