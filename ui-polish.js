@@ -142,6 +142,55 @@ body.cinematic-start #notice,body.cinematic-start #panel .note{margin:0!importan
  body.cinematic-start #play,body.cinematic-start #tourStart{min-height:40px;padding:8px 18px;font-size:13px}
  .cine-foot{display:none}
 }
+
+/* 1. Indoor Floor Badge & Compact Desktop Status Pill */
+#floorBadge{position:fixed;top:max(16px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:4;
+ display:inline-flex;align-items:center;gap:8px;padding:6px 12px 6px 14px;border-radius:999px;
+ background:rgba(55,66,62,.92);border:1px solid rgba(232,207,194,.65);color:#f4f1ea;
+ font-size:13px;font-weight:700;box-shadow:0 4px 16px rgba(0,0,0,.3);pointer-events:none;transition:top .18s ease}
+#floorBadge .fb-floor{padding:2px 9px;border-radius:999px;background:#e8cfc2;color:#232926;font-size:12px;font-weight:800;font-variant-numeric:tabular-nums}
+body.guide-active #floorBadge{top:calc(max(16px,env(safe-area-inset-top)) + 48px)}
+body.phone-hud #floorBadge{top:calc(max(10px,env(safe-area-inset-top)) + 54px);font-size:12px;padding:5px 10px 5px 12px}
+body.phone-hud.guide-active #floorBadge{top:calc(max(10px,env(safe-area-inset-top)) + 154px)}
+body.photo-mode #floorBadge,body.touring #floorBadge,body.start-visible #floorBadge{display:none!important}
+#status.status-compact{cursor:pointer;pointer-events:auto;border:1px solid #d9d2c566;border-radius:999px;padding:5px 12px;font-size:12px;text-align:center}
+#status.status-compact:hover{background:#6d7a74}
+#status.status-compact kbd{display:inline-block;padding:1px 5px;border-radius:5px;background:#444e4a;color:#e8cfc2;font:700 11px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;margin:0 2px}
+
+/* 2. Room Search Quick Filter Chips & Unified Dark Input */
+#roomDialog #roomQuery{background:#434d49!important;color:#f4f1ea!important;border:1px solid #d9d2c577!important}
+#roomDialog #roomQuery::placeholder{color:#c9c3b8}
+.room-chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.room-chips button{padding:5px 11px;min-height:30px;border-radius:999px;font-size:12px;font-weight:700;
+ background:#64716c;color:#f4f1ea;border:1px solid #d9d2c544}
+.room-chips button[aria-pressed=true]{background:#e8cfc2;color:#232926;border-color:#e8cfc2}
+.room-dist{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;background:#444e4a;color:#e8cfc2;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
+
+/* 3. Large Map Exploration Progress & Guide Action (no teleport) */
+.map-progress-box{margin:0 0 10px;padding:9px 11px;background:#626f69;border-radius:11px;border:1px solid #d9d2c544}
+.map-progress-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;margin-bottom:6px}
+.map-progress-bar{height:7px;border-radius:999px;background:#3f4945;overflow:hidden}
+.map-progress-fill{display:block;height:100%;width:0;background:linear-gradient(90deg,#9aa89b,#e8cfc2);border-radius:999px;transition:width .25s ease}
+.map-filter-row{display:flex;gap:6px;margin-top:8px}
+.map-filter-row button{flex:1;min-height:30px;padding:4px 8px;font-size:12px;border-radius:999px;background:#4f5a55;color:#f4f1ea;border:1px solid #d9d2c544}
+.map-filter-row button[aria-pressed=true]{background:#e8cfc2;color:#232926;border-color:#e8cfc2}
+#mapGuideBtn{display:block;width:100%;margin-top:8px;min-height:38px;padding:7px 12px;border-radius:10px;background:#e8cfc2;color:#232926;font-size:13px;font-weight:800;border:0}
+
+/* 4. Gate Departure Route Cards */
+#departHeping,#departBox{width:min(350px,calc(100vw - 24px));gap:7px;padding:12px}
+#departHeping button,#departBox button{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;
+ text-align:left;padding:9px 12px;background:#64716c;border:1px solid #d9d2c566;border-radius:12px;color:#f4f1ea}
+#departHeping button:not(:disabled):hover,#departBox button:not(:disabled):hover{background:#72807a;border-color:#e8cfc2}
+.route-main{display:grid;gap:2px}
+.route-main strong{font-size:13.5px;line-height:1.25}
+.route-main span{font-size:11px;color:#d8d2c6;font-weight:500}
+.route-tag{flex-shrink:0;padding:3px 8px;border-radius:999px;font-size:10.5px;font-weight:800;background:#e8cfc2;color:#232926}
+.route-tag.car-only{background:#8c5a52;color:#fff}
+
+/* 5. Photo Mode Presets & Reset (shared Yanchao + Heping) */
+#photoUI .ph-presets{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:6px}
+#photoUI .ph-presets button{min-height:28px;padding:3px 2px;font-size:11px}
+#photoUI .ph-reset{background:#56625d}
 `;
 
 function injectStyle() {
@@ -531,3 +580,76 @@ export function mountCinematicStart({ mode = 'yanchao' } = {}) {
     }, 240);
   }, 4200);
 }
+
+export function mountFloorBadge() {
+  injectStyle();
+  let el = document.getElementById('floorBadge');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'floorBadge';
+    el.hidden = true;
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    el.innerHTML = `<span class="fb-name"></span><span class="fb-floor"></span>`;
+    document.body.append(el);
+  }
+  const guide = document.getElementById('guide');
+  if (guide && typeof MutationObserver === 'function') {
+    const syncGuide = () => document.body.classList.toggle('guide-active', !guide.hidden);
+    new MutationObserver(syncGuide).observe(guide, { attributes: true, attributeFilter: ['hidden'] });
+    syncGuide();
+  }
+  let lastKey = '';
+  return {
+    element: el,
+    set(building, floor) {
+      const key = building ? `${building}|${floor || ''}` : '';
+      if (key === lastKey) return;
+      lastKey = key;
+      if (!building) { el.hidden = true; return; }
+      el.querySelector('.fb-name').textContent = `🏢 ${building}`;
+      const flEl = el.querySelector('.fb-floor');
+      flEl.textContent = floor || '';
+      flEl.hidden = !floor;
+      el.hidden = false;
+    },
+  };
+}
+
+export function mountRoomChips({ input, chips = [], onChange }) {
+  injectStyle();
+  if (!input || input.parentElement?.querySelector('.room-chips')) return null;
+  const bar = document.createElement('div');
+  bar.className = 'room-chips';
+  bar.setAttribute('role', 'group');
+  bar.setAttribute('aria-label', '快速篩選');
+  for (const item of chips) {
+    const label = typeof item === 'string' ? item : item.label;
+    const query = typeof item === 'string' ? item : item.query;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.chipQuery = query;
+    b.setAttribute('aria-pressed', 'false');
+    b.textContent = label;
+    bar.append(b);
+  }
+  input.after(bar);
+  const sync = () => {
+    const v = input.value.trim();
+    for (const b of bar.querySelectorAll('button')) {
+      b.setAttribute('aria-pressed', String(v === b.dataset.chipQuery));
+    }
+  };
+  bar.addEventListener('click', e => {
+    const b = e.target.closest('button[data-chip-query]');
+    if (!b) return;
+    const q = b.dataset.chipQuery;
+    input.value = input.value.trim() === q ? '' : q;
+    sync();
+    onChange?.();
+    input.focus();
+  });
+  input.addEventListener('input', sync);
+  return { element: bar, sync };
+}
+

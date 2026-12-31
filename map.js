@@ -7,7 +7,7 @@ import {setupRoadReview} from './road-review.js';
 import {isDeveloper} from './developer-auth.js';
 import {attachMapGestures,fitMapView} from './map-gestures.js';
 import {svgRoadLabels,svgApron} from './road-names.js';
-export function setupCampusMap({campus,places,player,visited,bounds,terrainHeight,datum,clearInput,getYaw,isActive}) {
+export function setupCampusMap({campus,places,player,visited,bounds,terrainHeight,datum,clearInput,getYaw,isActive,onGuide}) {
   const dialog=document.getElementById('mapDialog'),svg=document.getElementById('largeMap');
   const list=document.getElementById('buildingList'),selection=document.getElementById('mapSelection');
   const openButton=document.getElementById('mapOpen');
@@ -119,6 +119,23 @@ export function setupCampusMap({campus,places,player,visited,bounds,terrainHeigh
   const baseView={x:bounds.west,y:bounds.north,width:bounds.east-bounds.west,height:bounds.south-bounds.north};let view={...baseView};
   const gestures=attachMapGestures(svg,{base:baseView,getView:()=>view,setView:v=>{view=v;svg.setAttribute('viewBox',`${v.x} ${v.y} ${v.width} ${v.height}`);}});
   const tools=document.createElement('div');tools.className='map-zoom-tools';for(const [label,text,action] of [['放大地圖','＋',gestures.zoomIn],['縮小地圖','－',gestures.zoomOut],['重設地圖','全校',gestures.reset]]){const b=document.createElement('button');b.type='button';b.setAttribute('aria-label',label);b.textContent=text;b.onclick=action;tools.append(b);}svg.before(tools);
+  // Exploration progress bar + All/Unvisited filter (above building list)
+  let onlyUnvisited=false;
+  const progressBox=document.createElement('div');progressBox.className='map-progress-box';
+  progressBox.innerHTML='<div class="map-progress-head"><span class="mp-label">探索進度</span><span class="mp-count">0 / '+places.length+'</span></div><div class="map-progress-bar"><span class="map-progress-fill"></span></div><div class="map-filter-row"><button type="button" data-mf="all" aria-pressed="true">全部</button><button type="button" data-mf="unvisited" aria-pressed="false">未探索</button></div>';
+  list.before(progressBox);
+  const mpCount=progressBox.querySelector('.mp-count'),mpFill=progressBox.querySelector('.map-progress-fill');
+  const mfAll=progressBox.querySelector('[data-mf=all]'),mfUnv=progressBox.querySelector('[data-mf=unvisited]');
+  const applyFilter=()=>{
+    mfAll.setAttribute('aria-pressed',String(!onlyUnvisited));
+    mfUnv.setAttribute('aria-pressed',String(onlyUnvisited));
+    places.forEach((place,i)=>{buttons[i].hidden=onlyUnvisited&&visited.has(place.name);});
+  };
+  mfAll.onclick=()=>{onlyUnvisited=false;applyFilter();};
+  mfUnv.onclick=()=>{onlyUnvisited=true;applyFilter();};
+  const guideBtn=document.createElement('button');guideBtn.id='mapGuideBtn';guideBtn.type='button';guideBtn.textContent='🧭 開始導引';guideBtn.hidden=true;
+  guideBtn.onclick=()=>{if(selected===null||!onGuide)return;const p=places[selected];close();onGuide(p);};
+  selection.after(guideBtn);
   function update(force=false) {
     if(!dialog.open)return;
     const now=performance.now();if(!force&&now-lastUpdate<150)return;lastUpdate=now;
@@ -132,15 +149,24 @@ export function setupCampusMap({campus,places,player,visited,bounds,terrainHeigh
       buttons[index].setAttribute('aria-pressed',String(selected===index));
       buttons[index].setAttribute('aria-label',`${place.name}，${found?'已探索':'未探索'}`);
     });
-    if(mode!=='buildings')return;
+    const doneCount=places.filter(p=>visited.has(p.name)).length;
+    mpCount.textContent=`${doneCount} / ${places.length}`;
+    mpFill.style.width=`${Math.round(doneCount/Math.max(1,places.length)*100)}%`;
+    mfAll.textContent=`全部 (${places.length})`;
+    mfUnv.textContent=`未探索 (${places.length-doneCount})`;
+    applyFilter();
+    progressBox.hidden=mode!=='buildings';
+    if(mode!=='buildings'){guideBtn.hidden=true;return;}
     if(selectedAmenity){
+      guideBtn.hidden=true;
       selection.textContent=selectedAmenity.name+' · '+(selectedAmenity.kind==='lake'?'湖泊，有湖岸與水體，不能直接穿越湖面。':selectedAmenity.covered?'風雨球場，上方有遮雨棚。':selectedAmenity.tipDirection?'水滴形花圃，尖端朝南，外側道路貼著花圃。':selectedAmenity.desc||'校園建築。');
     }else if(selected!==null){
       const place=places[selected],distance=Math.round(Math.hypot(place.x-player.position.x,place.z-player.position.z));
       const difference=Math.round(terrainHeight(place.x,place.z)-player.position.y);
       const heightText=difference===0?'與目前位置高度相近':`${difference>0?'高於':'低於'}目前位置 ${Math.abs(difference)} 公尺`;
       selection.textContent=`${place.name} · ${visited.has(place.name)?'已探索':'未探索'}。直線距離約 ${distance} 公尺；${heightText}（近似地形）。`;
-    }else selection.textContent=`▲ 你的位置 · 模型近似高程約 ${Math.round(player.position.y+datum)} 公尺。選擇建築查看距離與高差。`;
+      guideBtn.hidden=!onGuide;
+    }else{guideBtn.hidden=true;selection.textContent=`▲ 你的位置 · 模型近似高程約 ${Math.round(player.position.y+datum)} 公尺。選擇建築查看距離與高差。`;}
   }
   function open() {
     if(!isActive()||dialog.open)return;
