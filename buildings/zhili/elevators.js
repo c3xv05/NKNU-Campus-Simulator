@@ -111,14 +111,20 @@ export function createElevatorRide({surfaces,views,toast}){
  const rides=surfaces.map((s,i)=>rideOf({surface:s,frame:s.frame,view:views[s.osm],toast,id:i?'liftPanel-'+s.osm:'liftPanel'})),here=()=>rides.find(r=>r.near());
  return{update:(dt,position,walking)=>rides.reduce((dy,r)=>dy+r.update(dt,position,walking),0),act:()=>!!here()?.act(),key:e=>!!here()?.key(e),hide:()=>rides.forEach(r=>r.hide()),near:()=>here()?.near()??null,moving:()=>!!here()?.moving(),get lifts(){return(here()??rides[0]).lifts;}};
 }
-function rideOf({surface,frame:f,view,toast,id}){
+ function rideOf({surface,frame:f,view,toast,id}){
  const lifts=surface.elevators,floorOf=y=>surface.floors.findIndex(fl=>y>fl.y-.3&&y<fl.y+2);
  const box=document.createElement('div');box.id=id;box.className='lift-panel';box.hidden=true;box.setAttribute('role','group');box.setAttribute('aria-label','電梯樓層');
- const style=document.createElement('style');style.textContent=`.lift-panel[hidden]{display:none!important}.lift-panel{position:absolute;left:0;right:0;margin:0 auto;width:fit-content;bottom:84px;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;max-width:min(620px,94vw);padding:9px 12px;border-radius:14px;background:#5f6b66ec;border:1px solid #d9d2c588;z-index:4}.lift-panel output{min-width:64px;padding:8px 6px;border-radius:9px;background:#2d3231;color:#eec39a;font-weight:800;font-size:16px;text-align:center;font-variant-numeric:tabular-nums}.lift-panel button{min-width:44px;min-height:44px;padding:0 6px;border-radius:10px;font-size:15px;background:#6d7a74;color:#f4f1ea}.lift-panel button.on{background:#b49c94;box-shadow:0 0 0 2px #e8cfc2}.lift-panel button:disabled{opacity:.5;cursor:default}
-@media(pointer:coarse) and (orientation:landscape){.lift-panel{bottom:max(58px,calc(env(safe-area-inset-bottom) + 50px));display:grid;grid-template-columns:repeat(5,1fr);max-width:calc(100vw - 400px);gap:5px;padding:7px 8px}.lift-panel button{min-width:42px;min-height:42px}}
-@media(pointer:coarse) and (orientation:portrait){.lift-panel{bottom:270px;display:grid;grid-template-columns:repeat(5,1fr)}}`;
- const shown=document.createElement('output'),buttons=lifts.labels.map((label,i)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{b.blur();pick(i);};return b;});
- box.append(shown,...buttons);document.head.append(style);document.body.append(box);
+ if(!document.getElementById('liftPanelStyle')){
+  const style=document.createElement('style');style.id='liftPanelStyle';style.textContent=`.lift-panel[hidden]{display:none!important}.lift-panel{position:fixed;right:max(18px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom));width:154px;display:grid;grid-template-columns:repeat(3,1fr);justify-items:center;align-items:center;gap:8px;padding:12px 12px 12px;border-radius:18px;background:rgba(26,33,31,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(232,207,194,.38);box-shadow:0 16px 38px rgba(0,0,0,.45);z-index:8}.lift-panel output{grid-column:1 / -1;width:100%;box-sizing:border-box;padding:8px 10px;margin-bottom:2px;border-radius:10px;background:#111715;border:1px solid rgba(255,255,255,.14);color:#f0cf85;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:900;font-size:19px;letter-spacing:.08em;text-align:center;font-variant-numeric:tabular-nums;text-shadow:0 0 10px rgba(240,207,133,.45)}.lift-panel button{width:40px;height:40px;min-width:40px;min-height:40px;padding:0;border-radius:50%;font-size:13px;font-weight:800;background:#2b3431;color:#ece6da;border:1.5px solid rgba(255,255,255,.22);transition:border-color .15s,box-shadow .15s,background .15s,color .15s}.lift-panel button:hover:not(:disabled){border-color:#f0cf85;color:#fff}.lift-panel button.here{border-color:#9aa89b;color:#d6eee0}.lift-panel button.on{background:rgba(240,207,133,.26);border-color:#f0cf85;color:#ffeab5;box-shadow:0 0 12px rgba(240,207,133,.6)}.lift-panel button:disabled{opacity:.5;cursor:default}.lift-panel .lift-door-btn{grid-column:1 / -1;width:100%;height:32px;min-height:32px;border-radius:9px;margin-top:2px;font-size:12px;background:#3a4541;border-color:rgba(232,207,194,.32)}
+body.in-lift #info,body.in-lift #interactPrompt{display:none!important}
+@media(pointer:coarse) and (orientation:landscape){.lift-panel{top:max(54px,calc(env(safe-area-inset-top) + 46px));bottom:auto;left:50%;right:auto;transform:translateX(-50%);width:auto;max-width:min(360px,calc(100vw - 260px));grid-template-columns:repeat(5,1fr);gap:6px;padding:8px 10px}.lift-panel output{font-size:15px;padding:4px 8px}.lift-panel button{width:36px;height:36px;min-width:36px;min-height:36px;font-size:12px}}
+@media(pointer:coarse) and (orientation:portrait){.lift-panel{top:max(106px,calc(env(safe-area-inset-top) + 98px));bottom:auto;left:50%;right:auto;transform:translateX(-50%)}}`;
+  document.head.append(style);
+ }
+ const shown=document.createElement('output'),buttons=lifts.labels.map((label,i)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.style.order=String(lifts.labels.length-i);b.onclick=()=>{b.blur();pick(i);};return b;});
+ shown.style.order='0';
+ const doorBtn=document.createElement('button');doorBtn.type='button';doorBtn.className='lift-door-btn';doorBtn.textContent='◀▶ 開門 (E)';doorBtn.style.order='99';doorBtn.onclick=()=>{doorBtn.blur();act();};
+ box.append(shown,...buttons,doorBtn);document.body.append(box);
  let here=null,floor=-1;
  function pick(i){if(!here?.inside||!here.car.serves.has(i))return false;const c=here.car;if(floor!==c.floor){lifts.request(c,floor);return true;}if(c.phase==='moving')return false;c.queue=[];lifts.request(c,i);return true;}
  function act(){
@@ -133,10 +139,10 @@ function rideOf({surface,frame:f,view,toast,id}){
   const ride=lifts.update(dt,floor>=0?p:null,floor);let dy=0;
   if(ride){dy=surface.floors[ride.to].y-surface.floors[ride.from].y;floor=ride.to;toast(lifts.labels[ride.to]+' 到了',1500);}
   view.sync();here=lifts.near(p,floor);
-  const open=!!here?.inside;if(box.hidden===open)box.hidden=!open;
-  if(open){const c=here.car,d=lifts.direction(c),text=(d>0?'▲ ':d<0?'▼ ':'')+lifts.label(c);if(shown.textContent!==text)shown.textContent=text;buttons.forEach((b,i)=>{if(b.hidden===c.serves.has(i))b.hidden=!c.serves.has(i);const on=c.queue.includes(i)&&i!==c.floor;if(b.classList.contains('on')!==on)b.classList.toggle('on',on);const off=c.phase==='moving';if(b.disabled!==off)b.disabled=off;});}
+  const open=!!here?.inside;if(box.hidden===open){box.hidden=!open;document.body.classList.toggle('in-lift',!!document.querySelector('.lift-panel:not([hidden])'));}
+  if(open){const c=here.car,d=lifts.direction(c),text=(d>0?'▲ ':d<0?'▼ ':'')+lifts.label(c);if(shown.textContent!==text)shown.textContent=text;buttons.forEach((b,i)=>{if(b.hidden===c.serves.has(i))b.hidden=!c.serves.has(i);const on=c.queue.includes(i)&&i!==c.floor;if(b.classList.contains('on')!==on)b.classList.toggle('on',on);const isHere=i===c.floor;if(b.classList.contains('here')!==isHere)b.classList.toggle('here',isHere);const off=c.phase==='moving';if(b.disabled!==off)b.disabled=off;});doorBtn.disabled=c.phase==='moving';}
   return dy;
  }
- const hide=()=>{box.hidden=true;here=null;};
+ const hide=()=>{box.hidden=true;here=null;document.body.classList.toggle('in-lift',!!document.querySelector('.lift-panel:not([hidden])'));};
  return{update,act,key,hide,lifts,near:()=>here,moving:()=>!!here?.inside&&here.car.phase==='moving'};
 }
