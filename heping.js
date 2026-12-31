@@ -30,7 +30,7 @@ import {buildVehicleMesh,SCHOOL_BUS} from './vehicles/garage-cars.js';
 import {createCockpit} from './drive-cockpit.js';
 import {createZxCabin,tickZx,toggleZxRoof} from './vehicles/zx/zx-cabin.js';
 import {mountDriveSettings,mountSteeringWheel} from './drive-controls.js';
-import {mountDesktopCollapse,mountShortcutsModal,mountCinematicStart,mountFloorBadge,mountRoomChips} from './ui-polish.js';
+import {mountDesktopCollapse,mountShortcutsModal,mountCinematicStart,mountFloorBadge,mountRoomChips,mountDiscoveryBanner,mountInteractPrompt} from './ui-polish.js';
 import {createPhotoMode} from './photo-mode.js';
 import {CAMPUS_ARRIVAL,ROUTES,HEPING_SHUTTLE_STOP,SHUTTLE_READER_RADIUS,routeAllows,gateSide,withinGate,departCampus,readFresh,saveTimePref,readTimePref,saveAudioPref,readAudioPref,formatTripSummary} from './campus-link.js';
 import {mountShuttleUI} from './shuttle-ui.js';
@@ -222,6 +222,8 @@ async function start(){
  function setFollowView(on){view.follow=on;viewControls.setFollow(on);if(active)showToast(on?'視角跟隨前方 · 拖曳可暫時環看':'自訂視角 · 拖曳後保持');}
  let lastLookAt=0;
  const floorBadge=mountFloorBadge();
+ const discoveryBanner=mountDiscoveryBanner();
+ const interactPrompt=mountInteractPrompt({onActivate:()=>interact(),touch:()=>matchMedia('(pointer:coarse)').matches});
  function detectIndoorFloor(x,z,y){
   const surf=planSurfaces.find(s=>s.contains(x,z));
   if(!surf)return null;
@@ -583,13 +585,18 @@ async function start(){
    steeringWheel.setVisible(!aerial&&driving&&useCampusWheel());
    if(!aerial){
     const near=data.buildings.find(b=>ringDistance(player.position.x,player.position.z,b.ring)<12);
-    if(near&&!visits.has(near.id)){visits.add(near.id);try{localStorage.setItem('nknu-heping-visited-v1',JSON.stringify([...visits]));}catch{}updateProgress();}
+    if(near&&!visits.has(near.id)){visits.add(near.id);try{localStorage.setItem('nknu-heping-visited-v1',JSON.stringify([...visits]));}catch{}updateProgress();discoveryBanner.show({name:near.name,count:visits.size,total:data.buildings.length,detail:hasInterior.has(String(near.osm??near.id))?'可步行進入室內':'校園地標'});}
     const carNear=vcar&&!driving&&Math.hypot(player.position.x-vcar.x,player.position.z-vcar.z)<4;
+    const shuttleNear=!gateVehicle()&&nearShuttleReader();
     if(time<=0&&lift)$('info').textContent=lifts.moving()?`${lift.car.bank} · 前往 ${lifts.lifts.labels[lift.car.queue[0]]}`:lift.inside?`${lift.car.bank} · 選樓層`:`${lift.car.bank} · ${matchMedia('(pointer:coarse)').matches?'點右下角亮起的按鈕':'按 E'} 叫電梯`;
     else if(time<=0&&driving)$('info').textContent=`駕駛中：${vcar.spec.label} · V 切換車內視角 · E 或 R 下車`;
     else if(time<=0&&carNear)$('info').textContent=`${vcar.spec.label} · 按 E 上車`;
     else if(time<=0)$('info').textContent=near?`${near.name} · ${hasInterior.has(String(near.osm??near.id))?'可步行進入室內':'外部量體'}`:'靠近建築查看名稱';
-   }
+    if(time<=0&&lift)interactPrompt.set({title:lift.inside?`🛗 ${lift.car.bank} · 開門／選樓層`:`🛗 搭乘 ${lift.car.bank}`,sub:lifts.moving()?`前往 ${lifts.lifts.labels[lift.car.queue[0]]}`:lift.inside?'按數字鍵選擇樓層':'呼叫電梯'});
+    else if(time<=0&&shuttleNear)interactPrompt.set({title:'🚌 刷卡搭乘校車',sub:'前往燕巢校區 · 開啟班次時刻表'});
+    else if(time<=0&&carNear)interactPrompt.set({title:`🚗 上車駕駛 · ${vcar.spec.label}`,sub:'上車後可按 V 切換車內視角'});
+    else interactPrompt.set(null);
+   }else{interactPrompt.set(null);}
    time-=dt;
   }
 
