@@ -815,6 +815,20 @@ for k in ALL_FLOORS:
     if k == '1' and B1_SHUT:
         shut_walls, shut_heads, leaves, sides, frame = shut_basement(); wall_rects += shut_walls; heads += shut_heads
         furniture += [{'r': r, 'y': [0, top], 'm': 'inner', 'room': room} for r, top, room in sides] + frame
+    # Slits of 9-16 cm between a wall and the column beside it (seen through from the corridor, 2026-12-30) are reading errors, never drawn openings.
+    keep = unary_union([box(*[min(p[0], q[0]) - .05, min(p[1], q[1]) - .05, max(p[0], q[0]) + .05, max(p[1], q[1]) + .05]) for d in door_list + exits for p, q in [[to_drawing(v) for v in d['line']]]] + [box(*b) for b in ELEVATORS] + [box(*q['rect']) for q in sills + heads])
+    solid_, fills = unary_union([box(*w[:4]) for w in wall_rects]), []
+    for i, u in enumerate(wall_rects if k not in 'BR' else []):
+        for v in wall_rects:
+            for ax in (0, 1):
+                o = 1 - ax; gap = v[ax] - u[ax + 2]; lo, hi = max(u[o], v[o]), min(u[o + 2], v[o + 2])
+                if not (.09 < gap < .16 and .07 < hi - lo < .3): continue
+                q = [0, 0, 0, 0]; q[ax], q[ax + 2], q[o], q[o + 2] = u[ax + 2], v[ax], lo, hi; g = box(*q)
+                ends = []
+                for z in (lo - .08, hi): e = list(q); e[o], e[o + 2] = z, z + .08; ends.append(box(*e).intersection(solid_).area < .3 * box(*e).area)      # open on both faces of the wall
+                if all(ends) and g.intersection(solid_).area < .1 * g.area and g.intersection(keep).area < .1 * g.area and [round(z, 3) for z in q] not in fills: fills.append([round(z, 3) for z in q])
+    if fills: print(LABEL[k], 'slits closed', fills)
+    wall_rects += fills
     floors_out.append({
         'key': k, 'label': LABEL[k], 'level': LEVEL[k], 'outline': ring_coords(Pk if k != 'R' else OUTLINE['6']), **extra,
         'walls': wall_rects,
@@ -825,6 +839,11 @@ for k in ALL_FLOORS:
         **({'closedRooms': [{'name': 'B1', 'ring': ring_coords(Pk)}]} if k == 'B' and B1_SHUT else {}),
         'spaces': [{'name': s['name'], 'num': s.get('num'), 'type': s['type'], 'anchor': world(s['anchor']), **({'closed': True} if s['num'] == 'B106' or k == 'B' and B1_SHUT else {})} for s in spaces if k != 'R']
     })
+
+for d in next(f for f in floors_out if f['key'] == '3')['doors']:   # one drawn room, two names: the north door is 302, the other two 303 (floor-3.pdf)
+    if d['name'] == '303': north = to_drawing(d['line'][1])[0] > 1; d.update({'name': '302', 'label': '302 系主任辦公室'} if north else {'label': '303 系辦公室'})
+for d in next(f for f in floors_out if f['key'] == '1')['doors']:
+    if d['name'] == '101 側門': d.update(name='101', label='101 視聽階梯教室', kind='hall')
 
 for i, fl in enumerate(floors_out):
     slab = OUTLINE[fl['key']]
@@ -904,5 +923,7 @@ out = {
                        + ([{'r': r, 'y': [LEVEL['1'], round(LEVEL['1'] + h, 3)]} for r, h, _ in shut_basement()[3]] if B1_SHUT else [])
                        + [{'r': r, 'y': [LEVEL['R'], LEVEL['R'] + 1.9]} for r in ([-15.9, -21.17, 6.45, -20.25], [-46.15, -21.17, -23.8, -20.25])]}   # behind the slanted eaves of facade.js
 }
+from close_rooms import apply_huanyu   # rooms students do not enter (user 2026-12-30)
+out = apply_huanyu(out)
 (root / 'buildings/huanyu/interior.json').write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')))
 print('Huanyu interior:', ', '.join(f"{f['label']} walls {len(f['walls'])} doors {len(f['doors'])} windows {len(f['windows'])} exits {len(f['exits'])} stairs {len(f['stairs'])}" for f in floors_out))
