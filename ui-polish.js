@@ -230,6 +230,42 @@ body.has-interact-prompt #info{opacity:0!important;pointer-events:none!important
 body.phone-hud #interactPrompt{bottom:max(76px,calc(env(safe-area-inset-bottom) + 64px))}
 body.start-visible #interactPrompt,body.photo-mode #interactPrompt,body.touring #interactPrompt{display:none!important}
 @media (prefers-reduced-motion:reduce){#interactPrompt .ip-key{animation:none}}
+
+/* ---- Wave 4: Campus Stamp Book Codex ---- */
+#progress.stamp-trigger{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:4px 10px;
+ border-radius:999px;background:rgba(30,38,36,.42);border:1px solid rgba(232,207,194,.42);
+ cursor:pointer;transition:background .15s,border-color .15s,transform .15s}
+#progress.stamp-trigger:hover{background:rgba(30,38,36,.68);border-color:#f0cf85;transform:translateY(-1px)}
+#progress.stamp-trigger::after{content:"📖";font-size:12px}
+#stampBookDialog{width:min(680px,94vw);max-height:84vh;padding:0;border:1px solid #d9d2c588;border-radius:18px;
+ background:#49544ff5;color:#f4f1ea;box-shadow:0 24px 64px rgba(0,0,0,.5);overflow:hidden}
+#stampBookDialog::backdrop{background:rgba(20,26,24,.62);backdrop-filter:blur(4px)}
+#stampBookDialog[open]{display:flex;flex-direction:column}
+.sb-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:15px 18px 12px;border-bottom:1px solid #d9d2c533}
+.sb-head h2{margin:0;font-size:18px;font-weight:800;letter-spacing:.02em}
+.sb-close{min-width:34px;min-height:34px;border-radius:10px;background:#b49c94;color:#fff;font-weight:800;border:0;cursor:pointer}
+.sb-summary{padding:12px 18px 10px;background:rgba(28,36,34,.35);border-bottom:1px solid #d9d2c522}
+.sb-sum-row{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;font-weight:700;margin-bottom:7px}
+.sb-sum-pct{color:#f0cf85;font-variant-numeric:tabular-nums}
+.sb-bar{height:8px;border-radius:999px;background:#2f3834;overflow:hidden}
+.sb-fill{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#9aa89b,#f0cf85);transition:width .25s ease}
+.sb-tabs{display:flex;gap:6px;margin-top:10px}
+.sb-tabs button{min-height:30px;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:700;
+ background:#3c4642;color:#ece6da;border:1px solid #d9d2c544;cursor:pointer}
+.sb-tabs button[aria-pressed=true]{background:#e8cfc2;color:#232926;border-color:#e8cfc2}
+.sb-grid{padding:14px 18px 18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(185px,1fr));gap:10px;overflow:auto}
+.sb-card{display:flex;flex-direction:column;gap:6px;padding:11px 12px;border-radius:13px;
+ background:rgba(30,38,36,.52);border:1px solid rgba(217,210,197,.22);transition:border-color .15s,background .15s}
+.sb-card.unlocked{background:linear-gradient(155deg,rgba(240,207,133,.14),rgba(34,43,40,.72));border-color:rgba(240,207,133,.52)}
+.sb-card-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.sb-icon{font-size:20px;line-height:1}
+.sb-seal{font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.08);color:#c8c2b6}
+.sb-card.unlocked .sb-seal{background:rgba(240,207,133,.24);color:#ffe8b0;border:1px solid rgba(240,207,133,.5)}
+.sb-name{font-size:14px;font-weight:800;color:#fff}
+.sb-desc{font-size:11.5px;line-height:1.45;color:#d8d2c6;flex:1}
+.sb-guide{margin-top:4px;min-height:30px;padding:4px 10px;border-radius:9px;font-size:12px;font-weight:700;
+ background:#66756e;color:#f4f1ea;border:1px solid #d9d2c544;cursor:pointer;align-self:flex-start}
+.sb-guide:hover{background:#e8cfc2;color:#232926;border-color:#e8cfc2}
 `;
 
 function injectStyle() {
@@ -769,5 +805,116 @@ export function mountInteractPrompt({ onActivate = null, touch = null } = {}) {
     },
   };
 }
+
+function landmarkIcon(name = '') {
+  if (/圖書|圖資|愛閱/.test(name)) return '📚';
+  if (/食巢|餐廳|燕窩|宿舍|霽遠|飛燕|詠絮/.test(name)) return '🏠';
+  if (/操場|體育|泳|球場|運動/.test(name)) return '🏃';
+  if (/藝術|音樂|美術/.test(name)) return '🎨';
+  if (/生科|科學|科技|物理|化學|高斯/.test(name)) return '🔬';
+  if (/活動/.test(name)) return '🎭';
+  return '🏢';
+}
+
+export function mountStampBook({ campusLabel = '燕巢校區', trigger = null, getPlaces, getVisited, onGuide = null } = {}) {
+  injectStyle();
+  let dialog = document.getElementById('stampBookDialog');
+  if (!dialog) {
+    dialog = document.createElement('dialog');
+    dialog.id = 'stampBookDialog';
+    dialog.setAttribute('aria-labelledby', 'stampBookTitle');
+    dialog.innerHTML =
+      `<div class="sb-head"><h2 id="stampBookTitle">📖 ${campusLabel}地標集章冊</h2><button type="button" class="sb-close" aria-label="關閉">✕</button></div>` +
+      `<div class="sb-summary"><div class="sb-sum-row"><span class="sb-sum-text"></span><span class="sb-sum-pct"></span></div><div class="sb-bar"><span class="sb-fill"></span></div>` +
+      `<div class="sb-tabs" role="group" aria-label="篩選地標"><button type="button" data-sb-f="all" aria-pressed="true">全部</button><button type="button" data-sb-f="done" aria-pressed="false">已蓋章</button><button type="button" data-sb-f="todo" aria-pressed="false">未探索</button></div></div>` +
+      `<div class="sb-grid"></div>`;
+    document.body.append(dialog);
+    dialog.querySelector('.sb-close').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
+  }
+  let filter = 'all';
+  const sumText = dialog.querySelector('.sb-sum-text');
+  const sumPct = dialog.querySelector('.sb-sum-pct');
+  const fill = dialog.querySelector('.sb-fill');
+  const grid = dialog.querySelector('.sb-grid');
+  const tabs = dialog.querySelector('.sb-tabs');
+
+  function render() {
+    const places = getPlaces?.() || [];
+    const visited = getVisited?.() || new Set();
+    const total = places.length;
+    const isHit = p => visited.has(p.key ?? p.name);
+    const doneCount = places.filter(isHit).length;
+    const pct = total ? Math.round((doneCount / total) * 100) : 0;
+    sumText.textContent = `已解鎖 ${doneCount} / ${total} 個校園地標`;
+    sumPct.textContent = `${pct}%`;
+    fill.style.width = `${pct}%`;
+    for (const b of tabs.querySelectorAll('button')) {
+      const f = b.dataset.sbF;
+      b.setAttribute('aria-pressed', String(f === filter));
+      if (f === 'all') b.textContent = `全部 (${total})`;
+      else if (f === 'done') b.textContent = `已蓋章 (${doneCount})`;
+      else b.textContent = `未探索 (${total - doneCount})`;
+    }
+    const list = places.filter(p => filter === 'all' ? true : filter === 'done' ? isHit(p) : !isHit(p));
+    grid.replaceChildren();
+    if (!list.length) {
+      const empty = document.createElement('p');
+      empty.style.cssText = 'grid-column:1/-1;text-align:center;color:#d8d2c6;font-size:13px;padding:18px 0;margin:0';
+      empty.textContent = filter === 'done' ? '還沒有蓋章地標，靠近建築互動即可解鎖！' : '🎉 恭喜！這個校區的地標已全部探索完成！';
+      grid.append(empty);
+      return;
+    }
+    for (const p of list) {
+      const hit = isHit(p);
+      const card = document.createElement('article');
+      card.className = 'sb-card' + (hit ? ' unlocked' : '');
+      const top = document.createElement('div');
+      top.className = 'sb-card-top';
+      top.innerHTML = `<span class="sb-icon" aria-hidden="true">${hit ? landmarkIcon(p.name) : '🔒'}</span><span class="sb-seal">${hit ? '✓ 已蓋章' : '未探索'}</span>`;
+      const title = document.createElement('div');
+      title.className = 'sb-name';
+      title.textContent = p.name;
+      const desc = document.createElement('div');
+      desc.className = 'sb-desc';
+      desc.textContent = p.desc || (hit ? '已到訪此校園地標' : '前往建築附近即可蓋章解鎖');
+      card.append(top, title, desc);
+      if (onGuide) {
+        const gBtn = document.createElement('button');
+        gBtn.type = 'button';
+        gBtn.className = 'sb-guide';
+        gBtn.textContent = '🧭 導引前往';
+        gBtn.onclick = () => { dialog.close(); onGuide(p); };
+        card.append(gBtn);
+      }
+      grid.append(card);
+    }
+  }
+
+  tabs.addEventListener('click', e => {
+    const b = e.target.closest('button[data-sb-f]');
+    if (!b) return;
+    filter = b.dataset.sbF;
+    render();
+  });
+
+  const open = () => {
+    document.body.classList.remove('hud-open');
+    render();
+    if (!dialog.open) dialog.showModal();
+  };
+
+  if (trigger) {
+    trigger.classList.add('stamp-trigger');
+    trigger.setAttribute('role', 'button');
+    trigger.setAttribute('tabindex', '0');
+    trigger.title = '點擊開啟地標集章冊';
+    trigger.addEventListener('click', open);
+    trigger.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+  }
+
+  return { dialog, open, render };
+}
+
 
 
