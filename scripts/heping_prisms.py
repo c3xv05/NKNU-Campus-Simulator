@@ -119,7 +119,7 @@ class Model:
         """steps: tread polygons in climbing order; the floor above is the riser after the last one. Returns the footprint."""
         n = len(steps) + 1; r = (y1 - y0) / n; foot = union(steps); base = y0 if base is None else base
         for i, s in enumerate(steps):
-            h = y0 + r * (i + 1); self.solid(s, base if solid else max(base, h - r - .14), h, "tread", False); self.walk(s, h)
+            h = y0 + r * (i + 1); self.lids = [*getattr(self, "lids", []), (s, base if solid else max(base, h - r - .14))]; self.solid(s, base if solid else max(base, h - r - .14), h, "tread", False); self.walk(s, h)
             if under and h - .55 > base + .3 and h - r - .14 < base + 1.75: self.solid(s, base, h - .55, "tread", True, draw=False)     # no headroom underneath
         if rail is not None:
             wall = walls.buffer(.16) if walls is not None else None

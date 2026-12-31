@@ -116,9 +116,9 @@ assert(await drive('hepingDrive.driving'),'cannot re-enter the car at Heping');
 
 // 5. Heping gate: closed boundary until agreed; then out onto the real northbound highway route, back to Yanchao.
 // the closed gate holds a scooter at the gate line, though the campus boundary lies further out (2026-12-31)
-await drive('hepingDrive.player.position.set(-135,0,-14.2);hepingDrive.yaw=1.933;hepingDrive.speed=6');await page.waitForTimeout(1500);
+await drive('hepingDrive.player.position.set(-135,0,-14.2);hepingDrive.yaw=1.933;hepingDrive.carMotion.heading=1.933;hepingDrive.speed=0');await page.keyboard.down('KeyW');await page.waitForTimeout(2500);await page.keyboard.up('KeyW');
 const held=await drive("import('./campus-link.js').then(m=>m.gateSide('heping',hepingDrive.player.position.x,hepingDrive.player.position.z).out)");
-console.log('held at',held);assert(held>-2&&held<.4,'closed Heping gate does not hold the scooter: '+held);
+assert(held>-1.5&&held<.4,'closed Heping gate does not hold the scooter: '+held);
 await drive('hepingDrive.player.position.set(-141,0,-12)');await page.waitForTimeout(500);
 assert((await page.locator('#departNote').innerText()).includes('要前往燕巢校區')&&await page.locator('#departButton').isEnabled(),'no question at the Heping gate');
 await drive("hepingDrive.carMotion.heading=1.933;hepingDrive.openGate('highway')");

@@ -3,6 +3,7 @@
 // have curved walls, raked seats and storeys at split levels. The measured lettering, columns and window hoods still come from building.json.
 import {ringDistance} from './planar.js';
 import {hash,boxOf,polyDistance} from './buildings/swallow-dorm/interior.js';
+import {furnitureLod} from './buildings/zhili/furniture.js';
 import {createElevators,addElevators} from './buildings/zhili/elevators.js';
 const CLEARANCE=.02,STEP_UP=.45,BODY_LOW=.3,BODY_HIGH=1.7,RANGE=95;
 const frame=t=>({toDrawing:(x,z)=>[t.a*(x-t.tx)+t.b*(z-t.tz),-t.b*(x-t.tx)+t.a*(z-t.tz)],toWorld:(x,y)=>[t.a*x-t.b*y+t.tx,t.b*x+t.a*y+t.tz],angle:Math.atan2(-t.b,t.a)});
@@ -65,6 +66,9 @@ export function addRooms(THREE,parent,data,liftViews={}){
   const mesh=new THREE.Mesh(g,m);mesh.name='heping-rooms-'+(b.i?'in-':'')+b.k;if(b.k==='glass'){mesh.renderOrder=2;glass=m;}(b.i?inside:shell).add(mesh);
   if(!['glass','frame','rail','wood'].includes(b.k))blockers.push(mesh);}
  for(const b of surface.liftSurfaces){const view=addElevators(THREE,{group:inside,props:inside,frame:b.frame,floors:b.floors,lifts:b.elevators});liftViews[b.osm]=view;blockers.push(...view.blockers);}
+ // Loose furniture and theatre seats (estimates): full models only near the camera on its own floor, a few boxes elsewhere (THREE.LOD updates itself).
+ const FACE=['y1','x1','y0','x0'];
+ if(data.furniture){const f=frame(data.furniture.transform);for(const s of data.furniture.sets){const m=furnitureLod(THREE,s.items.map(([p,u,v,k,w,d,h,z,a])=>({p,at:[u,v],f:FACE[k],w,d,h,z,a})),f,s.y,'heping-furniture-'+data.osm+'-'+s.f);inside.add(m);}}
  // The inside is drawn only near the building (light for the user's Intel laptop).
  const box=boxOf(data.outline.flat()),update=(x,y,z)=>{const d=Math.hypot(Math.max(box[0]-x,0,x-box[2]),Math.max(box[1]-z,0,z-box[3]));inside.visible=d<RANGE;if(glass)glass.opacity=!inside.visible?.96:surface.contains(x,z)?.3:.8;};
  return{group,shell,inside,blockers,surface,update};

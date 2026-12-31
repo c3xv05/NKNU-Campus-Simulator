@@ -11,6 +11,7 @@ from pathlib import Path
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.affinity import translate
 from heping_outer import Outer, complex_, activity, polys
+import heping_furniture as HF
 from heping_prisms import Model, RAIL, SLAB, lines, parts, run, sector, seg, strip, union
 
 DIR = Path(__file__).resolve().parents[1] / "campuses/heping/buildings"
@@ -19,7 +20,7 @@ EXT = .2                                                    # outside walls
 
 class Building:
     def __init__(self, bid, u0, v0, facades, colour):
-        self.o = o = Outer(bid, u0, v0); self.M = Model(o.w); self.sheets = o.walls; self.colour = colour; self.floors = []; self.debug = {}
+        self.o = o = Outer(bid, u0, v0); self.M = Model(o.w); self.sheets = o.walls; self.colour = colour; self.floors = []; self.spaces = []; self.names = []; self.stairfoot = {}; self.walls = {}; self.seats = []; self.debug = {}
         O, U, V = o.w(0, 0), o.w(1, 0), o.w(0, 1); a, b = U[0] - O[0], U[1] - O[1]; c, d = V[0] - O[0], V[1] - O[1]; D = a * d - b * c
         inv = lambda x, z: ((d * (x - O[0]) - c * (z - O[1])) / D, (a * (z - O[1]) - b * (x - O[0])) / D)
         self.site = union([Polygon([inv(*p) for p in g]).buffer(0) for f in facades for g in f.get("groundRings") or [f["ring"]]])            # hole in the campus lawn
@@ -67,6 +68,12 @@ class Building:
                 for p in lines(ln):
                     c = list(p.coords)[0], list(p.coords)[-1]; mid = p.interpolate(.5, normalized=True); q = min(parts(e), key=lambda z: z.distance(mid)); n = q.exterior.interpolate(q.exterior.project(mid))
                     M.pane(*c, y0, y1)
+        self.walls[label] = W0.union(col); self.stairfoot[label] = union([stairs.buffer(1.25), *[LineString(c).buffer(1.25) for c in contact], *[seg(*e[:2], .3).buffer(1.4) for e in exits]])
+        # rooms for the furniture (heping_furniture.py): floor between walls and closed doorways
+        shutdoors = union([seg(*d.coords, .3).buffer(.18, join_style=2) for d in dl] + [seg(a, b, .3) for a, b, *_ in exits])
+        for z, l, H in zones:
+            free = z.difference(hole).difference(stairs).difference(W0.union(col).union(half).union(shutdoors).buffer(.01))
+            for q in [max(parts(c.buffer(.3, join_style=2).intersection(free)), key=lambda k: k.area) for c in parts(free.buffer(-.3, join_style=2), .3)]: self.spaces.append({"f": label, "l": l, "H": H, "p": q, "doors": [list(d.coords) for d in dl] + [[a, b] for a, b, *_ in exits], "ware": bool(S.get("ware")) and any(q.contains(T(box(*r)).centroid) for r in S["ware"])})
         # walls per zone
         out = strip(encl, .07); tops = []
         for (z, l, H), (paint, tile) in zip(zones, kinds):
@@ -79,7 +86,9 @@ class Building:
             M.solid(fl.difference(ext), l - SLAB, l - .004, "ceiling", False)
             tops.append((z, l + H))
         for p, l in opened:
-            p = p.difference(encl).difference(hole).difference(stairs); M.walk(p, l, "deck", "tile"); rim = strip(everywhere, .1).intersection(p); M.solid(p.difference(rim), l - SLAB, l - .004, "soffit", False); M.banded(rim, l - SLAB, l - .004, colour, False)
+            p = p.difference(encl).difference(hole).difference(stairs); M.walk(p, l, "deck", "tile"); rim = strip(everywhere, .1).intersection(p); M.solid(p.difference(rim), l - SLAB, l - .004, "soffit", False);
+            if below is not None: M.solid(p.difference(rim).intersection(below).difference(hole), l - SLAB - .02, l - SLAB - .005, "ceiling", False)      # white ceiling where a terrace covers rooms
+            M.banded(rim, l - SLAB, l - .004, colour, False)
             for c in parts(col.intersection(p)): M.solid(c, l, l + zones[0][2] - SLAB, "column")
         # overhangs: soffit and the band below the floor
         if below is not None:
@@ -104,7 +113,7 @@ class Building:
             for z, l in tops:
                 g = z.intersection(roof)
                 if g.area < .2: continue
-                M.solid(g.difference(ext), l - SLAB, l, "roof", False); M.banded(ext.intersection(g), l - SLAB, l, colour)
+                M.solid(g.difference(ext), l - SLAB, l, "roof", False); M.solid(g.difference(ext), l - SLAB - .02, l - SLAB - .005, "ceiling", False); M.banded(ext.intersection(g), l - SLAB, l, colour)
                 M.banded(strip(roof, EXT).intersection(g), l, l + parapet, colour, False)
         # sanitary ware
         for r in S.get("ware", []):
@@ -118,10 +127,13 @@ class Building:
         self.floors.append({"label": label, "osm": osm, "level": round(zones[0][1], 3), "zones": [{"p": [M.ring(p.exterior)] + [M.ring(h) for h in p.interiors], "l": round(l, 3)} for z, l, _ in zones for p in parts(z.difference(hole), .5)]})
         return encl
 
-    def room(self, name, label, osm, u, v, level): self.M.rooms.append({"n": name, "f": label, "osm": osm, "at": self.M.q((u, v)), "y": round(level, 3)})
+    def room(self, name, label, osm, u, v, level): self.names.append((name, label, u, v)); self.M.rooms.append({"n": name, "f": label, "osm": osm, "at": self.M.q((u, v)), "y": round(level, 3)})
 
     def write(self, osms, apron, lifts=None, extra=None):
         self.M.walk(self.site.buffer(.02).difference(apron), -.022, "lawn")
+        O, U = self.o.w(0, 0), self.o.w(1000, 0); sets, blocks = HF.furnish(str(osms[0]), self, self.seats)
+        for q, y0, y1 in blocks: self.M.solid(q, y0 + .02, y1, "wood", True, draw=False)
+        extra = {**(extra or {}), "furniture": {"transform": {"a": round((U[0] - O[0]) / 1000, 7), "b": round((U[1] - O[1]) / 1000, 7), "tx": O[0], "tz": O[1]}, "sets": sets}}
         out = {"version": 1, "osm": osms[0], "osms": osms, "source": "campuses/heping/source floor plans (private); scripts/build-heping-rooms.py", "floors": self.floors, "rooms": self.M.rooms,
                "outline": [self.M.ring(p.exterior) for p in polys(self.foot)], "groups": [{"key": "plan", "levels": [0], **self.M.out()}], "lifts": lifts or [], **(extra or {})}
         p = DIR / str(osms[0]) / "interior.json"; p.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")) + "\n")
@@ -283,6 +295,10 @@ def activity_rooms():
     B.storey("2F", "2F", [(main2, F[2], 3.8), (stage.difference(s2[2]), 6.4, 2.9, None, "hallfloor")], stairs=[A, Bs, E, T, G, *s2], voids=[void2], cut=[*LC, *TC, *AC, *EC, *GC, (15.6, 32.7, 20.7, 36.95), (34.9, 19.5, 38.8, 25.6), (4.8, 51.6, 7, 57.5), (29.2, 51.8, 32.5, 53.3), (28.9, 42, 31, 43), (42, 42.1, 43.3, 43.2), (42, 62, 43.3, 63.1), (50.5, 62.75, 54, 65), (11.6, 26.15, 14.6, 29.25), (43.3, 67, 44.5, 69), (43.8, 51, 46.9, 53.5)],
              add=[liftw], doors=LD, contact=[*CO("ABETG"), ((37, 25.3), (38.7, 25.3))], mouths=[(43.2, 67.15, 43.75, 68.85)], shut=[(55, 65.3, "steel")], below=g1, open_=[(land2, F[2])], rail_skip=[(41.5, 43.1, 43.7, 62.1), (42.2, 42, 43.6, 43.3), (42.2, 61.9, 43.6, 63.1), (43.3, 66.9, 44.6, 69), (15.0, 10.3, 17.3, 10.6), (17.1, 11.4, 17.3, 13.5), (23.9, 10.4, 24.1, 13.5)], posts=[], osm=O,
              rounds=[(3.35, 7.3, .35), (1.5, 14, .35), (3.35, 20.7, .35), (5.4, 42.5, .35), (2.2, 52.5, .35)])
+    stalls = [s for s in B.spaces if s["f"] == "2F" and s["p"].buffer(.01).contains(Point(30, 48))][0]["p"].intersection(box(15.4, 37.6, 39.6, 68.6)); foot = B.stairfoot["2F"]
+    gates2 = union([seg(*d, .3).buffer(1.1) for d in B.spaces[-1]["doors"]]); free2 = stalls.difference(union([foot, gates2]))
+    for i in range(19):
+        if i not in (0, 9): B.seats += HF.seat_rows(free2, "2F", F[2], 38.6 - 1.08 * i, 39.2, 65.7, (42.3, 49, 56, 62.8))
     # --- 3F: gallery round the hall, raked seats, lecture theatre in the west arc
     hallv = Polygon([(23.6, 39.05), (43.3, 39.05), (43.3, 43), (47.3, 43), (50.2, 45.8), (50.2, 59.3), (47.3, 62.1), (43.3, 62.1), (43.3, 66), (23.6, 66)]); tower = box(43.1, 38, 56, 70); diag = [seg((47.2, 43), (50.2, 45.9), .15), seg((47.2, 62.1), (50.2, 59.2), .15), seg((43.3, 43), (47.3, 43), .15), seg((43.3, 62.1), (47.3, 62.1), .15), box(50.12, 45.8, 50.3, 59.3)]
     wave = fl[3].intersection(box(-2, 37, 14.6, 62.9)); lv = wave.intersection(union([box(-2, 42.75, 7.45, 47.55), box(-2, 47.5, 4.85, 62.6)])).buffer(-.2, join_style=2).buffer(.02).difference(box(-2, 42, 14, 42.95)); terr3 = union([box(24.05, 8.5, 39.05, 13.5), box(24.05, 13.45, 36.25, 15.75)])
@@ -306,6 +322,13 @@ def activity_rooms():
     B.storey("3F", "3F", [(e3, F[3], 3.8)], stairs=[A, E, T, G, box(4.9, 51.7, 6.9, 57.4), H_, N], voids=[void3, hallv, lv], keep=tower, cut=[*LC, *TC, *AC, *EC, *GC, (4.8, 51.6, 7, 57.5), (10.2, 26.15, 14.6, 29.25), (14.3, 51.05, 14.95, 53.95), (11.2, 51.1, 14.5, 53.9), (15.5, 37.4, 23.4, 68.8), (4, 6.5, 11.9, 21.3), (50.4, 62.8, 54, 64.9)],
              add=[liftw, *diag, seg((4.8, 4), (7.2, 6.4), .15), seg((4.8, 24), (7.2, 21.45), .15), box(10, 50.93, 14.75, 51.05), box(10, 53.95, 14.75, 54.07), box(14.6, 37.2, 14.75, 51), box(14.6, 54, 14.75, 69)], doors=LD, contact=CO("AETGIHN"), below=e2, open_=[(terr3, F[3])], caps=caps,
              rail_skip=[(23.9, 11.4, 24.2, 13.5)], rounds=[(3.35, 7.3, .35), (1.5, 14, .35), (3.35, 20.7, .35)], osm=O)
+    # fixed seats: balcony (drawn rows and aisles), lecture theatre, stalls of the hall (estimated)
+    hall = box(14.95, 37.6, 60, 68.6); posts3 = union([box(*c).buffer(.05) for c in B.sheets["3F"].get("columns", [])])
+    for i in range(1, 5): B.seats += HF.seat_rows(rows[i][0].buffer(.03).difference(posts3).intersection(hall), "3F", rows[i][1], FR[i + 1] + .3, 37.8, 68.4, aisles)
+    B.seats += HF.seat_rows(rows[0][0].difference(posts3), "3F", rows[0][1], FR[1] + .3, 37.8, 68.4, aisles)
+    for i, (r, h) in enumerate(rear): B.seats += HF.seat_rows(r.buffer(.03).difference(posts3).intersection(box(10.6, 37.6, 60, 68.6)), "3F", h, RR[i + 1] + .3, 37.8, 68.4, aisles)
+    for i in range(5):
+        a = Point(15.2, 14); g = lect.difference(a.buffer(8.2 + 1.18 * i, quad_segs=48)).buffer(-.05).difference(posts3); B.seats += HF.seat_arc(g, "3F", F[3] + .17 * (i + 1), (15.2, 14), 8.2 + 1.18 * i + .85, (-24, 24))
     # --- 4F
     north4 = fl[4].intersection(box(-3, -1, 15.1, 26.15)); east4 = fl[4].intersection(box(39.05, -1, 56, 27.1)); south4 = fl[4].intersection(box(-3, 37.1, 60, 80)); e4 = union([north4, lob, east4, south4])
     v4w = north4.intersection(Polygon([(-3, -3.8), (4.8, 4), (7.2, 6.45), (12.1, 6.45), (12.1, 8.2), (14.15, 8.2), (14.15, 19.75), (12.1, 19.75), (12.1, 21.45), (7.2, 21.45), (4.8, 24), (-3, 31.8)])).buffer(-.1)

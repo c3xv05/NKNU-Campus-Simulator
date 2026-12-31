@@ -40,6 +40,13 @@ CASES.forEach(([osm,start,labels],n)=>{
  // 4. Storey labels, and scooters stay outside.
  for(const r of d.rooms){const a=surf.floorAt(...r.at,r.y+.02);if(!/平臺|花園|舞台上|露臺|露天/.test(r.n))assert(a&&a.label===r.f,`${r.f} ${r.n}: badge says ${a?.label}`);}
  assert(world.blocked(...d.rooms.find(r=>r.f==='1F').at,.5,.9,true),'no riding indoors');
+ // 4b. Furniture and theatre seats (2026-12-31): every piece stands on the floor or row it belongs to and ends below the ceiling over it.
+ const{transform:t,sets}=d.furniture,HUNG=new Set(['board','whiteboard','bulletin','screen','roller','projector','clock']),lids=d.groups[0].prisms.filter(p=>['ceiling','tread'].includes(p.m)).map(p=>({p,xs:p.p[0].map(q=>q[0]),zs:p.p[0].map(q=>q[1])})).map(q=>({...q,b:[Math.min(...q.xs),Math.min(...q.zs),Math.max(...q.xs),Math.max(...q.zs)]}));let pieces=0;
+ assert(Math.abs(Math.hypot(t.a,t.b)-1)<1e-4,'furniture frame is not stretched');
+ for(const s of sets)for(const[k,u,v,,,,h,z]of s.items){const x=t.a*u-t.b*v+t.tx,w=t.b*u+t.a*v+t.tz,y=s.y+z;pieces++;
+  if(!HUNG.has(k)){const g=surf.supportAt(x,w,y);assert(g!==null&&Math.abs(g-y)<.06,`${s.f} ${k} at ${u}, ${v} hangs in the air or stands in the floor (${g} / ${y})`);}
+  for(const{p,b}of lids)if(p.y0>y+.05&&p.y0<y+h&&x>b[0]&&x<b[2]&&w>b[1]&&w<b[3]&&ringDistance(x,w,p.p[0])===0&&!p.p.slice(1).some(o=>ringDistance(x,w,o)===0))assert.fail(`${s.f} ${k} at ${u}, ${v} reaches through the ceiling`);}
+ assert(pieces>800);if(osm==='179221838')for(const[f,n]of[['2F',500],['3F',400]])assert(sets.find(s=>s.f===f).items.filter(i=>/^theatre/.test(i[0])).length>n-100,f+' seats of the hall');
 });
 // 5. Room search.
 const adapter={places:data.buildings,buildings:data.buildings,planInteriors:{},rooms:surfaces},index=buildRoomIndex(adapter,{platformHeight:()=>0,height:()=>0});
