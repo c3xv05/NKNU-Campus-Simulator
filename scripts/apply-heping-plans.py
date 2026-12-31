@@ -115,14 +115,7 @@ def build_specs():
     specs.update(ring_specs())
 
     specs.update(outer_specs())                                 # outer buildings (user 2026-12-25), scripts/heping_outer.py
-    specs.update(dorm_specs())                                  # dormitories and staff houses (user 2026-12-31), scripts/heping_dorms.py
-
-    # 11. 給水池 (179222427): rename from OSM mislabel "研究生宿舍" per 和平配置圖.pdf (S)
-    specs["179222427"] = {
-        "name": "給水池",
-        "confidence": "依校方和平配置圖修正名稱為「給水池」（原 OSM 誤標為研究生宿舍）；位置、輪廓與高度維持原 OSM 近似",
-        "planSource": PLAN_PAGE,
-    }
+    specs.update(dorm_specs())                                  # dormitories, staff houses, substation & water tank (2026-12-31), scripts/heping_dorms.py
 
     return specs
 
