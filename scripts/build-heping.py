@@ -73,7 +73,9 @@ data=dict(id='heping',name='和平校區',origin=origin,boundary=boundaryRing,ca
 # Rings are roadside edge first, roof to the campus side. Height and wall are approximations.
 def shed(name,ring,source):
  return dict(name=name,width=round(((ring[3][0]-ring[0][0])**2+(ring[3][1]-ring[0][1])**2)**.5,2),height=2.9,ring=ring,source=source+'；高度、圍牆與柱距為模型近似')
-data['sheds']=[shed('車棚（北段）',[[-174.86,-110.67],[-142.86,-20.28],[-133.88,-23.52],[-165.88,-113.9]],'OSM 179221554 北車棚'),
+_g=lambda *q:[[round(c,2) for c in grid(*p)] for p in q]                      # ends at the gate: orthophoto in the building grid (2026-12-31)
+data['sheds']=[shed('車棚（北段）',[[-174.86,-110.67],*_g((-127.3,-74.2),(-117.8,-74.2)),[-165.88,-113.9]],'OSM 179221554 北車棚；大門端依 NLSC 2024 正射影像'),
+ shed('警衛室旁雨棚',_g((-127.4,-73.9),(-127.4,-67.3),(-122.4,-67.3),(-122.4,-73.9)),'NLSC 2024 正射影像'),
  shed('車棚（南段）',[[-135.6,-3.4],[-114.1,55.9],[-106.58,53.17],[-128.08,-6.13]],'NLSC 2024 正射影像')]
 data['greens']+=[dict(name='圓環北側草坪',ring=r) for r in LAWNS];data['planters']=PLANTERS;data['marks']=MARKS;data['decor']=DECOR
 (base/'campus.json').write_text(json.dumps(data,ensure_ascii=False,separators=(',',':'))+'\n')

@@ -62,9 +62,9 @@ for(const ramp of ramps){
 }
 assert(sw.tactilePositions.length>0,'Expected tactile warning strips on curb ramps');
 
-// 4. Heping campus roadLines exported for basic markings.
+// 4. Heping markings: since every road there follows the 2024 orthophoto (2026-12-31) the schematic OSM centre lines are gone; the measured `marks` remain.
 const heping=read('campuses/heping/campus.json');
-assert(Array.isArray(heping.roadLines)&&heping.roadLines.length>=10,'Expected Heping roadLines for road markings');
+assert(Array.isArray(heping.roadLines)&&heping.roadLines.length+heping.marks.length>=10,'Expected Heping road markings');
 
 
 // S06 -> S07 continuation (user 2026-12-12): the 歸燕食巢 no-stopping grid and the centre line are painted whole,
@@ -101,5 +101,5 @@ assert(Array.isArray(heping.roadLines)&&heping.roadLines.length>=10,'Expected He
 console.log('PASS: orthophoto-verified road markings, smoothed entrance grades, flush crosswalk curb ramps & Heping roadLines',{
   crosswalks:roadMarkings.crosswalks.length,
   curbRamps:ramps.length,
-  hepingRoadLines:heping.roadLines.length,
+  hepingMarks:heping.roadLines.length+heping.marks.length,
 });

@@ -115,6 +115,10 @@ await page.keyboard.press('e');await page.waitForTimeout(300);
 assert(await drive('hepingDrive.driving'),'cannot re-enter the car at Heping');
 
 // 5. Heping gate: closed boundary until agreed; then out onto the real northbound highway route, back to Yanchao.
+// the closed gate holds a scooter at the gate line, though the campus boundary lies further out (2026-12-31)
+await drive('hepingDrive.player.position.set(-135,0,-14.2);hepingDrive.yaw=1.933;hepingDrive.carMotion.heading=1.933;hepingDrive.speed=0');await page.keyboard.down('KeyW');await page.waitForTimeout(2500);await page.keyboard.up('KeyW');
+const held=await drive("import('./campus-link.js').then(m=>m.gateSide('heping',hepingDrive.player.position.x,hepingDrive.player.position.z).out)");
+assert(held>-1.5&&held<.4,'closed Heping gate does not hold the scooter: '+held);
 await drive('hepingDrive.player.position.set(-141,0,-12)');await page.waitForTimeout(500);
 assert((await page.locator('#departNote').innerText()).includes('要前往燕巢校區')&&await page.locator('#departButton').isEnabled(),'no question at the Heping gate');
 await drive("hepingDrive.carMotion.heading=1.933;hepingDrive.openGate('highway')");
@@ -174,7 +178,7 @@ await page.waitForURL(/heping\.html/,{timeout:60000});
 await page.waitForFunction('window.hepingDrive&&window.hepingDrive.riding',null,{timeout:120000});await page.waitForTimeout(600);
 const hr=await drive('({x:hepingDrive.player.position.x,z:hepingDrive.player.position.z,driving:hepingDrive.driving})');
 assert(!hr.driving&&hr.x>-145&&hr.x<-110&&hr.z>-30&&hr.z<10,'Heping scooter arrival '+JSON.stringify(hr));
-await drive('hepingDrive.player.position.set(-141,0,-12);hepingDrive.yaw=1.933');await page.waitForTimeout(500);
+await drive('hepingDrive.player.position.set(-141,0,-12);hepingDrive.yaw=1.933;hepingDrive.speed=0');await page.waitForTimeout(500);
 assert(await page.locator('#departButton').isDisabled()&&await page.locator('#departSurfaceButton').isEnabled(),'Heping scooter route choice');
 await drive("hepingDrive.openGate('surface')");
 await Promise.all([page.waitForURL(/drive\.html\?route=surface/,{timeout:20000}),drive('hepingDrive.player.position.set(-145,0,-10)')]);

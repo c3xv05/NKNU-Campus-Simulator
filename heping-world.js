@@ -8,7 +8,7 @@ export function triangleContains(x,z,t){
 // opts.extraBlocked(x,z,r): e.g. a parked car.
 export function createHepingWorld(data,planSurfaces=[],opts={}){
  const trees=[];
- const interiorIds=new Set(planSurfaces.map(s=>String(s.osm)));
+ const interiorIds=new Set(planSurfaces.flatMap(s=>s.osms||[s.osm]).map(String));
  const solidBuildings=data.buildings.filter(b=>!interiorIds.has(String(b.osm??b.id)));
  const inCampus=(x,z)=>data.campusTriangles.some(t=>triangleContains(x,z,t));
  const containsIndoor=(x,z)=>planSurfaces.some(s=>s.contains(x,z));

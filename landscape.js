@@ -129,7 +129,7 @@ export function createLandscapeLayout(campus,network,height){
  // The grove southeast of the gate circle and the forest along 校區聯絡道 (2026-12-31): own sequences, nothing else moves.
  {const G=gateGrove;let s=G.seed;const rnd=()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};
   for(let z=G.north;z<G.south;z+=G.spacing)for(let x=G.west;x<G.east;x+=G.spacing){const px=x+(rnd()-.5)*4,pz=z+(rnd()-.5)*4,size=.85+rnd()*.6,tint=rnd();
-   if(gateGroveAt(px,pz)==='forest'&&eligible(px,pz,2.6,currentAreas)&&ringDistance(px,pz,campus.entranceApron.ring)>1.2+1.6*size&&!network.onMotorRoad(px,pz))trees.push({x:px,z:pz,y:height(px,pz),size,tint});}
+   if(gateGroveAt(px,pz)==='forest'&&eligible(px,pz,3,currentAreas)&&ringDistance(px,pz,campus.entranceApron.ring)>1.2+1.6*size&&!network.onMotorRoad(px,pz))trees.push({x:px,z:pz,y:height(px,pz),size,tint});}
   for(const t of outsideTrees(height))trees.push(t);}
  const treeCells=new Map();for(const tree of trees){const key=`${Math.floor(tree.x/15)},${Math.floor(tree.z/15)}`;if(!treeCells.has(key))treeCells.set(key,[]);treeCells.get(key).push(tree);}
  function blocked(x,z,radius=.5){
