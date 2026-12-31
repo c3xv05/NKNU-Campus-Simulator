@@ -137,7 +137,7 @@ import {mountShuttleUI} from './shuttle-ui.js';
 import {createCampusTour} from './campus-tour.js';
 import {createOnboarding} from './onboarding.js';
 import {createPhotoMode} from './photo-mode.js';
-import {mountDesktopCollapse,mountShortcutsModal,mountFloorBadge,mountRoomChips,mountDiscoveryBanner,mountInteractPrompt} from './ui-polish.js';
+import {mountDesktopCollapse,mountShortcutsModal,mountFloorBadge,mountRoomChips,mountDiscoveryBanner,mountInteractPrompt,mountStampBook} from './ui-polish.js';
 import {registerOffline,offlineSummary} from './offline.js';
 registerOffline();   // offline backup (sw.js): files loaded once stay on this device
 let active=false,loadPctNow=2;
@@ -871,6 +871,7 @@ function minimap() {
 window.addEventListener('campus-developer-dialog',clearInput);
 window.campusDeveloperContext=()=>({position:{x:+player.position.x.toFixed(2),y:+player.position.y.toFixed(2),z:+player.position.z.toFixed(2)},mode:aerial.enabled?'空中觀察':motion.riding?'騎車':'步行',speedKmh:+(motion.speed*3.6).toFixed(1),aerial:aerial.enabled?{height:+aerial.height.toFixed(1),center:{x:+aerial.center.x.toFixed(2),z:+aerial.center.z.toFixed(2),y:+walkHeight(aerial.center.x,aerial.center.z).toFixed(2)}}:null,view:{yaw:+yaw.toFixed(3),pitch:+pitch.toFixed(3),camera:{x:+cam.position.x.toFixed(2),y:+cam.position.y.toFixed(2),z:+cam.position.z.toFixed(2)}}});
 const campusMap=setupCampusMap({campus,places,player,visited,bounds,terrainHeight:walkHeight,datum:terrain.datum,clearInput,getYaw:()=>yaw,isActive:()=>active,onGuide:place=>setGuide({building:place.name,floor:'',title:'',x:place.x,z:place.z,floorY:walkHeight(place.x,place.z)})});
+mountStampBook({campusLabel:'燕巢校區',trigger:document.getElementById('progress'),getPlaces:()=>places.map(p=>({key:p.name,name:p.name,desc:p.desc,x:p.x,z:p.z})),getVisited:()=>visited,onGuide:place=>setGuide({building:place.name,floor:'',title:'',x:place.x,z:place.z,floorY:walkHeight(place.x,place.z)})});
 const coordinateDisplay=mountDeveloperCoordinates({container:document.getElementById('tools'),isDeveloper,getContext:()=>window.campusDeveloperContext()});
 // Developer-only controls live in the movable developer orb menu instead of the public HUD.
 {const travelDock=document.createElement('details');travelDock.id='devTravelDock';travelDock.innerHTML='<summary>🚀 其他建築傳送</summary>';travelDock.append(document.getElementById('developerTravel'));travelDock.addEventListener('click',event=>{const button=event.target.closest('[data-travel]');if(button)teleport(button.dataset.travel);});dockDeveloperTool(document.getElementById('developerCoordinates'));dockDeveloperTool(document.getElementById('aerialControls'));dockDeveloperTool(travelDock);
