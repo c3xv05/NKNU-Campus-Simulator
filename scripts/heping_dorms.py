@@ -103,27 +103,74 @@ def lanyuan():
     return out(o, "蘭苑", 5, base, SRC + "（五樓；1F 餐廳與商店，2–5F 寢室每間 3.6m）；半圓陽台、二樓露臺、蕈形涼亭與 1F 門面依 115 年改善計畫書現況照片，露臺標高 +5.0 依該計畫書；層高 3.3m 為估計", WHITE)
 
 
+def hanyong_front(o, F1, lv, ROOF):
+    """South front after the user's street view (May 2014, 2026-12-31): symmetric, two window bands a storey, set back between piers."""
+    C, WALL, FACE, SHADE, FRAME, RED = -30.15, -175.1, -174.3, "#d3cdbf", "#8d8b7f", "#7d2f2c"
+    bays = [(C + d, w) for d, w in ((-9.5, 1.5), (-4.2, 1.55), (0, 1.55), (4.2, 1.55), (9.5, 1.5))]
+    front = box(-44.7, -180.8, -15.6, WALL)
+    # piers between the bays, end piers, fascia; short brackets hang from the fascia beside every bay
+    piers = [(-44.7, -44.2), (C - 11.7, C - 11), (C - 8, C - 7.2), (C - 6.6, C - 5.75), (C - 2.65, C - 1.55)]
+    piers += [(2 * C - y, 2 * C - x) for x, y in piers]
+    for x, y in piers:
+        low = lv(1) - .2 if abs((x + y) / 2 - C) < 3 else 0                          # the two inner ones end on the porch roof
+        o.part(box(x, WALL, y, FACE), low, ROOF + .4, SHADE)
+    o.part(box(-44.7, WALL - .25, -15.6, FACE), ROOF + .4, ROOF + 1, TILE)
+    for c, w in bays:
+        for u in (c - w - .06, c + w + .06): o.part(box(u - .06, FACE, u + .06, FACE + .2), ROOF - 1.1, ROOF + .4, TILE)
+    for i in range(4):
+        f = lv(i)
+        for k, (c, w) in enumerate(bays):
+            if i == 0 and k in (1, 2, 3): continue
+            for y in (f + .7, f + 2.):
+                o.pane((c - 1.3, WALL), (c + 1.3, WALL), y, y + .8, front)
+                if i < 2:                                                            # wooden louvres on 1F and 2F, sliding windows above
+                    for n in range(5): o.part(box(c - 1.3, WALL, c + 1.3, WALL + .09), y + .04 + .165 * n, y + .1 + .165 * n, FRAME)
+        for d in (-13.0, 13.0): o.pane((C + d - .65, WALL), (C + d + .65, WALL), f + 1.55, f + 2.3, front)     # stair halls at both ends
+    for k, i in ((0, 0), (0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 2), (2, 3)):    # air conditioners under the lower band
+        c = bays[k][0] + .9; y = lv(i) + (.05 if i < 2 or k == 0 else .5); o.part(box(c - .4, WALL, c + .4, WALL + .4), y, y + .55, WHITE)
+    for d in (-9.5, 9.5): o.pane((C + d - 1.4, WALL), (C + d + 1.4, WALL), .1, .75, front)                     # openings below 1F
+    o.part(box(-44.7, WALL, -15.6, FACE), 0, .04, STONE)                           # ground strip between the piers
+    # railing on the roof between the stair halls
+    x0, x1 = C - 11.3, C + 11.3
+    for y in (1.16, 1.32, 1.48): o.part(box(x0, FACE - .1, x1, FACE - .05), ROOF + y - .02, ROOF + y + .02, DARK)
+    for n in range(17):
+        u = x0 + (x1 - x0) * n / 16; o.part(box(u - .03, FACE - .11, u + .03, FACE - .04), ROOF + 1, ROOF + 1.5, DARK)
+    # porch: flat roof with a coffered underside, two columns, glazed hall in the middle, a large window on both sides
+    top, out_ = lv(1) + .35, FACE + 2.2
+    o.part(box(C - 7.2, WALL, C + 7.2, out_), top - .15, top, TILE)
+    o.part(box(C - 7.2, WALL, C + 7.2, out_).difference(box(C - 7., WALL - 1, C + 7., out_ - .2)), top - .65, top - .15, TILE)
+    for n in range(1, 12): o.part(box(C - 7 + 14 * n / 12 - .06, WALL, C - 7 + 14 * n / 12 + .06, out_ - .2), top - .45, top - .15, TILE)
+    for n in range(1, 3): o.part(box(C - 7, WALL + (out_ - .2 - WALL) * n / 3 - .06, C + 7, WALL + (out_ - .2 - WALL) * n / 3 + .06), top - .45, top - .15, TILE)
+    for d in (-2.1, 2.1): o.part(box(C + d - .24, FACE - .48, C + d + .24, FACE), 0, top - .15, SHADE)
+    back = box(-44, -181, -16, -177.4)
+    o.pane((C - 1.9, -177.4), (C + 1.9, -177.4), F1 + .03, F1 + 2.9, back)
+    for d in (-4.4, 4.4): o.pane((C + d - 1.5, -177.4), (C + d + 1.5, -177.4), F1 + .8, F1 + 2.8, back)
+    steps(o, C - 2.1, C + 2.1, FACE + 3.3, FACE, F1, 9)
+    for s in (-1, 1):                                                                # sloping side walls, in thin layers
+        w = lambda l: box(C + s * 2.2 - .1, FACE, C + s * 2.2 + .1, FACE + l)
+        o.part(w(3.3), 0, .75, TILE)
+        for n in range(24): o.part(w(3.3 * (1 - (n + .5) / 24)), .75 + F1 * n / 24, .75 + F1 * (n + 1) / 24, TILE)
+    o.stand(box(C - 2.3, FACE - .2, C + 2.3, FACE + 3.3))
+    o.sign("涵泳樓", C, out_ - .25, 0, 1, top + .5, 1., RED, gap=1.9)
+    o.sign("FEMALE DORMITORY", C, out_, 0, 1, top - .33, .3, gap=.75)
+
+
 def hanyong():
     """涵泳樓: 4F round a courtyard."""
     o = Outer("179221948", 0, 0); F1, H = 1.2, 3.2; lv = lambda n: F1 + H * n; ROOF = lv(4)
     g = unary_union([box(-44.5, -201, -15.6, -194.8), box(-43.8, -195, -16.2, -180.6), box(-44.7, -180.8, -15.6, -174.3)]); yard = box(-36.7, -194.6, -23.6, -185.2)
-    porch = box(-37, -178.6, -23.2, -174); solid = g.difference(yard)
-    o.tier(solid.difference(porch), 0, lv(1), TILE); o.roofed(solid, lv(1), ROOF, TILE, [lv(2), lv(3)], .7); o.tier(porch, 0, F1, STONE); o.stand(g)
+    solid = g.difference(yard).difference(box(-50, -175.1, -10, -174)); porch = box(-36.9, -177.4, -23.4, -174)
+    o.tier(solid.difference(porch), 0, lv(1), TILE); o.roofed(solid, lv(1), ROOF, TILE, [], .7); o.tier(porch.difference(box(-50, -174.3, -10, -170)), 0, F1, STONE); o.stand(g)
     o.tier(box(-15.7, -181.7, -11.2, -178.4), 0, ROOF + 1.2, WHITE); o.stand(box(-15.7, -181.7, -11.2, -178.4))       # lift tower on the east side
     for i in range(4):
         f = lv(i)
-        for v in (-201, -174.3):
-            for a, b, m in ((-44.4, -36.9, 2), (-36.9, -23.4, 3), (-23.4, -15.7, 2)):
-                if i or v < -190 or m == 2: o.row((a, v), (b, v), m, 2.6, f + .95, f + 2.55, solid)
+        for a, b, m in ((-44.4, -36.9, 2), (-36.9, -23.4, 3), (-23.4, -15.7, 2)): o.row((a, -201), (b, -201), m, 2.6, f + .95, f + 2.55, solid)
         for u in (-43.8, -16.2): o.row((u, -194.6), (u, -181), 3, 2.4, f + .95, f + 2.55, g)
         if i: o.part(yard.difference(yard.buffer(-.18, join_style=2)), f - .12, f + .95, WHITE)
         o.ribbon(yard, f + 1.05, f + 2.6, lambda *a: True, .4)
-    for u in (-44.6, -36.9, -32.4, -27.9, -23.4, -15.8):
-        for v, s in ((-201, -1), (-174.3, 1)): o.part(box(u - .2, min(v, v + s * .3), u + .2, max(v, v + s * .3)), F1 if s < 0 or u in (-44.6, -15.8) else lv(1), ROOF, RIB)
-    o.pane((-36.8, -178.6), (-23.4, -178.6), F1 + .05, F1 + 2.9, box(-44, -181, -16, -178.6)); [o.column(u, -174.7, .22, F1, lv(1), TILE, False) for u in (-32.4, -27.9)]
-    steps(o, -36.8, -23.4, -171.4, -174, F1, 7); o.stand(box(-36.8, -174.4, -23.4, -171.4))
-    o.sign("涵泳樓", -30.2, -174.2, 0, 1, lv(1) + .45, .7)
-    return out(o, "涵泳樓", 4, g, SRC + "（四樓）；1F 標高 +1.2 與門廳內退依 115 年改善計畫書平面；沒有本棟立面照片，層高 3.2m、窗與柱線為估計；東側電梯塔依正射影像，高度為估計", TILE)
+    for u in (-44.6, -36.9, -32.4, -27.9, -23.4, -15.8): o.part(box(u - .2, -201.3, u + .2, -201), F1, ROOF, RIB)
+    hanyong_front(o, F1, lv, ROOF)
+    return out(o, "涵泳樓", 4, g, SRC + "（四樓）；南向正面依使用者提供的 2014 年 5 月街景（每層兩排窗、門廊、階梯、校名字），尺寸由照片比例換算；1F 標高 +1.2 依 115 年改善計畫書；層高 3.2m 以照片比例與正射影像影子核對（總高約 15m）；其餘三面與東側電梯塔高度為估計", TILE)
 
 
 def yiqing():
