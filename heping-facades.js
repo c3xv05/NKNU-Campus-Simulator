@@ -21,6 +21,10 @@ export function addHepingBuilding(THREE,parent,b,{material,offset=[0,0]}={}){
   const h=c.y1-c.y0,g=c.round?new THREE.CylinderGeometry(c.r,c.r,h,12):new THREE.BoxGeometry(c.r*2,h,c.r*2);
   if(!c.round)g.rotateY(20*Math.PI/180);g.translate(c.at[0]-ox,(c.y0+c.y1)/2,c.at[1]-oz);add(c.color,g);
  }
+ for(const r of f.gables||[]){   // pitched roof: ridge halfway between the two long sides of a four-corner ring
+  const [a,c,d,e]=r.ring.map(([x,z])=>[x-ox,r.y0,z-oz]),m=(p,q)=>[(p[0]+q[0])/2,r.y1,(p[2]+q[2])/2],s=m(a,e),t=m(c,d),g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute([a,t,c, a,s,t, e,d,t, e,t,s, a,e,s, c,t,d, a,c,d, a,d,e].flat(),3));g.computeVertexNormals();add(r.color,g);
+ }
  for(const [color,list] of byColour){
   const m=material(color);m.side=THREE.DoubleSide;const mesh=new THREE.Mesh(merge(THREE,list),m);
   mesh.name=`heping-building-${b.id}`;parent.add(mesh);meshes.push(mesh);

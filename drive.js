@@ -1450,7 +1450,9 @@ let lastSign = -1, lastBump = 0;
 const now = () => performance.now();
 
 function loop(t) {
-  const realDt = Math.min(0.1, (t - last) / 1000); last = t;
+  // (never negative: start() sets `last` after its slow work, later than that frame's own time stamp t; a negative step
+  // turned the car round at the gate and drove it straight back onto the campus)
+  const realDt = Math.max(0, Math.min(0.1, (t - last) / 1000)); last = t;
   if (contextGuard.lost()) { requestAnimationFrame(loop); return; }   // the trip waits until the picture is back
   if (aerial.on) stepAerial(realDt);
   else if (!car.done) {
