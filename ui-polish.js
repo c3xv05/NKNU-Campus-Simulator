@@ -191,6 +191,45 @@ body.photo-mode #floorBadge,body.touring #floorBadge,body.start-visible #floorBa
 #photoUI .ph-presets{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:6px}
 #photoUI .ph-presets button{min-height:28px;padding:3px 2px;font-size:11px}
 #photoUI .ph-reset{background:#56625d}
+
+/* ---- Wave 3 MMORPG-inspired HUD (Discovery Banner & Contextual [E] Prompt) ---- */
+#discoveryBanner{position:fixed;left:50%;top:max(62px,calc(env(safe-area-inset-top) + 54px));
+ transform:translate(-50%,0) scale(1);z-index:12;width:min(440px,calc(100vw - 32px));
+ text-align:center;pointer-events:none;opacity:0;transition:opacity .38s ease}
+#discoveryBanner.db-show{opacity:1;animation:dbIn .38s cubic-bezier(.2,.8,.2,1)}
+@keyframes dbIn{from{opacity:.35;transform:translate(-50%,-12px) scale(.96)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+#discoveryBanner .db-eyebrow{display:inline-flex;align-items:center;gap:6px;padding:3px 13px;border-radius:999px;
+ background:rgba(28,36,34,.86);border:1px solid rgba(240,207,133,.72);color:#ffe8b0;
+ font-size:11px;font-weight:800;letter-spacing:.18em;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+#discoveryBanner .db-card{margin-top:7px;padding:11px 22px 12px;border-radius:14px;
+ background:linear-gradient(90deg,rgba(28,36,34,0) 0%,rgba(28,36,34,.9) 18%,rgba(28,36,34,.9) 82%,rgba(28,36,34,0) 100%);
+ border-top:1px solid rgba(240,207,133,.52);border-bottom:1px solid rgba(240,207,133,.52);
+ backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#discoveryBanner .db-title{font-size:22px;font-weight:900;letter-spacing:.16em;color:#fff8e8;
+ text-shadow:0 2px 12px rgba(0,0,0,.5)}
+#discoveryBanner .db-sub{margin-top:3px;font-size:12px;color:#e8cfc2;letter-spacing:.03em}
+body.start-visible #discoveryBanner,body.photo-mode #discoveryBanner,body.touring #discoveryBanner{display:none!important}
+@media (prefers-reduced-motion:reduce){#discoveryBanner.db-show{animation:none}}
+
+#interactPrompt{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);
+ z-index:6;display:inline-flex;align-items:center;gap:10px;padding:7px 16px 7px 8px;border-radius:999px;
+ background:rgba(34,41,39,.88);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+ border:1px solid rgba(232,207,194,.46);box-shadow:0 10px 28px rgba(0,0,0,.38);
+ color:#f4f1ea;cursor:pointer;max-width:min(360px,calc(100vw - 28px));text-align:left;
+ transition:transform .16s ease,background .16s ease,border-color .16s ease}
+#interactPrompt:hover{background:rgba(46,55,52,.94);border-color:#f0cf85;transform:translateX(-50%) translateY(-1px)}
+#interactPrompt[hidden]{display:none!important}
+#interactPrompt .ip-key{flex-shrink:0;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;
+ background:#f0cf85;color:#1c2321;font-size:13px;font-weight:900;
+ box-shadow:0 0 0 0 rgba(240,207,133,.5);animation:ipPulse 2s infinite}
+@keyframes ipPulse{0%,100%{box-shadow:0 0 0 0 rgba(240,207,133,.45)}50%{box-shadow:0 0 0 8px rgba(240,207,133,0)}}
+#interactPrompt .ip-body{display:grid;gap:1px;min-width:0}
+#interactPrompt .ip-title{font-size:13px;font-weight:800;line-height:1.25;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#interactPrompt .ip-sub{font-size:11px;line-height:1.25;color:#e8cfc2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.has-interact-prompt #info{opacity:0!important;pointer-events:none!important}
+body.phone-hud #interactPrompt{bottom:max(76px,calc(env(safe-area-inset-bottom) + 64px))}
+body.start-visible #interactPrompt,body.photo-mode #interactPrompt,body.touring #interactPrompt{display:none!important}
+@media (prefers-reduced-motion:reduce){#interactPrompt .ip-key{animation:none}}
 `;
 
 function injectStyle() {
@@ -256,6 +295,7 @@ const SHORTCUTS = {
         ['T', '切換敞篷（ZX）'],
         ['M', '和平校園地圖'],
         ['F', '找教室與空間'],
+        ['P', '拍照模式'],
         ['Q / E', '空中觀察 降低／升高'],
         ['?', '開啟此快捷鍵表'],
       ],
@@ -652,4 +692,82 @@ export function mountRoomChips({ input, chips = [], onChange }) {
   input.addEventListener('input', sync);
   return { element: bar, sync };
 }
+
+export function mountDiscoveryBanner() {
+  injectStyle();
+  let el = document.getElementById('discoveryBanner');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'discoveryBanner';
+    el.hidden = true;
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    el.innerHTML =
+      `<div class="db-eyebrow">✦ 發現新地標 ✦</div>` +
+      `<div class="db-card"><div class="db-title"></div><div class="db-sub"></div></div>`;
+    document.body.append(el);
+  }
+  const titleEl = el.querySelector('.db-title');
+  const subEl = el.querySelector('.db-sub');
+  let hideTimer = null, outTimer = null;
+  function show({ name, count, total, detail = '' }) {
+    if (!name) return;
+    clearTimeout(hideTimer);
+    clearTimeout(outTimer);
+    titleEl.textContent = name;
+    subEl.textContent = `探索進度 ${count} / ${total}${detail ? ' · ' + detail : ''}`;
+    el.hidden = false;
+    el.classList.remove('db-show');
+    void el.offsetWidth;
+    el.classList.add('db-show');
+    hideTimer = setTimeout(() => {
+      el.classList.remove('db-show');
+      outTimer = setTimeout(() => { el.hidden = true; }, 420);
+    }, 4800);
+  }
+  return { element: el, show };
+}
+
+export function mountInteractPrompt({ onActivate = null, touch = null } = {}) {
+  injectStyle();
+  let el = document.getElementById('interactPrompt');
+  if (!el) {
+    el = document.createElement('button');
+    el.id = 'interactPrompt';
+    el.type = 'button';
+    el.hidden = true;
+    el.innerHTML =
+      `<span class="ip-key" aria-hidden="true">E</span>` +
+      `<span class="ip-body"><strong class="ip-title"></strong><small class="ip-sub"></small></span>`;
+    document.body.append(el);
+  }
+  if (onActivate) {
+    el.addEventListener('click', () => onActivate());
+  }
+  const keyEl = el.querySelector('.ip-key');
+  const titleEl = el.querySelector('.ip-title');
+  const subEl = el.querySelector('.ip-sub');
+  let lastSig = '';
+  return {
+    element: el,
+    set(spec) {
+      const isTouch = typeof touch === 'function' ? touch() : matchMedia('(pointer:coarse)').matches;
+      const sig = spec ? `${spec.key || (isTouch ? '👆' : 'E')}|${spec.title || ''}|${spec.sub || ''}` : '';
+      if (sig === lastSig) return;
+      lastSig = sig;
+      if (!spec) {
+        el.hidden = true;
+        document.body.classList.remove('has-interact-prompt');
+        return;
+      }
+      keyEl.textContent = spec.key || (isTouch ? '👆' : 'E');
+      titleEl.textContent = spec.title || '';
+      subEl.textContent = spec.sub || '';
+      subEl.hidden = !spec.sub;
+      el.hidden = false;
+      document.body.classList.add('has-interact-prompt');
+    },
+  };
+}
+
 
