@@ -74,11 +74,11 @@ export function buildGate(THREE, { center, gates, groundAt, ox = 0, oz = 0, open
     for (let i = 0; i < uv.count; i++) { const [u, v] = sizes[Math.floor(i / 4)]; uv.setXY(i, uv.getX(i) * u / 2, uv.getY(i) * v / 2); }
     return add(g, material, (x0 + x1) / 2, base + (y0 + y1) / 2, (z0 + z1) / 2);
   };
-  const text = (label, width, height, { color = '#3a3732', background = null, size = 0.78 } = {}) => {
+  const text = (label, width, height, { color = '#3a3732', background = null, size = 0.78, fit = 0.96 } = {}) => {
     const t = canvasTexture(1024, Math.max(32, Math.round(1024 * height / width)), (g, w, h) => {
       if (background) { g.fillStyle = background; g.fillRect(0, 0, w, h); }
       g.fillStyle = color; g.font = `700 ${Math.round(h * size)}px "Noto Sans TC",serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(label, w / 2, h / 2 + h * 0.03, w * 0.96);
+      g.fillText(label, w / 2, h / 2 + h * 0.03, w * fit);
     });
     return new THREE.MeshLambertMaterial({ map: t, transparent: !background, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   };
@@ -124,10 +124,12 @@ export function buildGate(THREE, { center, gates, groundAt, ox = 0, oz = 0, open
     box(x - 0.12, x + 0.12, -0.6, 3.0, 2.72, 2.96, M.stone);
   }
   box(-R - 0.3, R + 0.3, 2.85, 3.05, 1.3, BZ, M.concrete); half(R + 0.3, 2.85, 3.05, M.concrete);
-  box(-R - 0.35, R + 0.35, 3.05, 3.65, 1.3, BZ, M.concrete); half(R + 0.35, 3.05, 3.65, M.concrete);
+  box(-R - 0.35, R + 0.35, 3.05, 4.05, 1.3, BZ, M.concrete); half(R + 0.35, 3.05, 4.05, M.concrete);
   const curved = (r, y0, y1, label, options) => half(r, y0, y1, text(label, Math.PI * r, y1 - y0, options), true);
-  curved(R + 0.37, 3.1, 3.6, 'NATIONAL KAOHSIUNG NORMAL UNIVERSITY', { size: 0.56 });
-  curved(R + 0.36, 3.67, 4.27, '國立高雄師範大學', { color: '#4a3b2a', size: 0.86 });
+  // The name stands on the concrete band as raised dark characters, the English line on the slab edge below (user
+  // 2026-12-31: legible from the road). The band is taller than on site so that the characters can be read.
+  curved(R + 0.37, 3.12, 3.98, '國立高雄師範大學', { color: '#2f2a24', background: '#e4dfd4', size: 0.76, fit: 0.5 });
+  curved(R + 0.32, 2.85, 3.05, 'NATIONAL KAOHSIUNG NORMAL UNIVERSITY', { background: '#d9d4c9', size: 0.8 });
 
   // ── lantern pillars and flower pots on the outside ──
   for (const x of [-2.75, 2.75]) {
@@ -211,11 +213,11 @@ export function buildGateMarkings(THREE, { center, groundAt }) {
     g.fill();
   });
   // outside: the incoming lanes
-  drape(4.6, 8, 1.3, 8.5, words('汽車靠左'));
-  drape(6.9, 8, 1.3, 8.5, words('機車靠右'));
-  drape(4.6, 15, 1.1, 3.6, arrow(0)); drape(6.9, 15, 1.1, 3.6, arrow(0));
+  drape(6, 9, 1.3, 8.5, words('汽車靠左'));
+  drape(8.6, 9, 1.3, 8.5, words('機車靠右'));
+  drape(6, 3, 1.1, 2.8, arrow(0)); drape(8.6, 3, 1.1, 2.8, arrow(0));
   // Inside: everything below is placed on the NLSC orthophoto (campus metres). The words are read from a blurred
-  // picture: 出口 is clear, 機車請右轉 / 機車道 / 汽車道 are the likeliest reading.
+  // picture: 出口 is clear, 機車道 / 汽車道 are the likeliest reading.
   const heading = ([ax, az], [bx, bz]) => Math.atan2(ax - bx, az - bz);   // direction of travel from a to b
   const along = (from, to, width, material) => drape((from[0] + to[0]) / 2 - cx, (from[1] + to[1]) / 2 - cz, width, Math.hypot(to[0] - from[0], to[1] - from[1]), material, heading(from, to));
   const plain = color => paint(8, 8, g => { g.fillStyle = color; g.fillRect(0, 0, 8, 8); });
@@ -226,9 +228,8 @@ export function buildGateMarkings(THREE, { center, groundAt }) {
       along([a[0] - (b[0] - a[0]) * e, a[1] - (b[1] - a[1]) * e], [b[0] + (b[0] - a[0]) * e, b[1] + (b[1] - a[1]) * e], width, material);
     }
   };
-  // entering: 機車請右轉 and the right-turn arrow on the east side, the left-turn arrow north of the teardrop
-  along([-254.4, 503.4], [-252.6, 486], 1.35, words('機車請右轉'));
-  along([-252.4, 485.4], [-251.6, 480.6], 1.6, arrow(1));
+  // entering: left-turn arrows only (user 2026-12-31: no 機車請右轉, and the arrow on the east side turns left)
+  along([-252.4, 485.4], [-251.6, 480.6], 1.6, arrow(-1));
   along([-268, 471], [-272.8, 469.9], 1.5, arrow(-1));
   // leaving: 出口 and an arrow from 師大路, then separate scooter and car lanes before the speed table
   along([-294.2, 465.8], [-291.9, 473.2], 1.3, words('出口'));

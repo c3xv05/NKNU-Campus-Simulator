@@ -6,7 +6,7 @@ import {inYanchaoOutsideForest,yanchaoOutsideForest as F} from '../yanchao-outsi
 const read=p=>JSON.parse(fs.readFileSync(new URL('../'+p,import.meta.url)));
 const c=read('data/campus.json'),g=read('data/elevation.json'),tags=read('data/road-tags.json');
 const areas=[...c.places,...c.buildings,...c.courts,...c.water],terrain=createTerrain(g,areas),roads=createRoadNetwork(c.roads,terrain.height,tags),height=(x,z)=>roads.walkHeight(x,z,terrain.height(x,z));
-const layout=createLandscapeLayout(c,roads,height),outside=layout.trees.filter(t=>t.outside),inside=layout.trees.filter(t=>!t.outside);
+const layout=createLandscapeLayout(c,roads,height),outside=layout.trees.filter(t=>t.outside&&!t.approach),inside=layout.trees.filter(t=>!t.outside);
 assert(outside.length>5000,'dense forest outside the campus');
 for(const t of inside)assert.equal(ringDistance(t.x,t.z,c.boundary),0,'campus trees stay inside');
 for(const t of outside){assert(inYanchaoOutsideForest(t.x,t.z));assert.equal(coverAt(t.x,t.z),'forest');assert(ringDistance(t.x,t.z,c.boundary)>=F.boundaryClearance);

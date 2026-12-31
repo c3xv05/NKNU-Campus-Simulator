@@ -9,6 +9,8 @@ import {inSidewalkGap} from './data/sidewalk-gaps.js';
 import {offsetRing} from './building-layout.js';
 import {gateWallDistance} from './gate-model.js';
 import {gateBedRing,gatePlanting} from './gate-bed.js';
+import {gateGrove,gateGroveAt} from './gate-grove.js';
+import {outsideTrees} from './gate-outside.js';
 import {ringDistance} from './terrain.js';
 import {createRoadNetwork} from './roads.js';
 import {coverAt} from './landcover.js';
@@ -124,6 +126,11 @@ export function createLandscapeLayout(campus,network,height){
    const road=network.nearest(px,pz);if(road&&road.d<road.width/2+O.roadClearance)continue;
    if(currentAreas.some(a=>px>=a.west-O.areaClearance&&px<=a.east+O.areaClearance&&pz>=a.north-O.areaClearance&&pz<=a.south+O.areaClearance&&ringDistance(px,pz,a.ring)<O.areaClearance))continue;
    trees.push({x:px,z:pz,y:height(px,pz),size,tint,outside:true});}}
+ // The grove southeast of the gate circle and the forest along 校區聯絡道 (2026-12-31): own sequences, nothing else moves.
+ {const G=gateGrove;let s=G.seed;const rnd=()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};
+  for(let z=G.north;z<G.south;z+=G.spacing)for(let x=G.west;x<G.east;x+=G.spacing){const px=x+(rnd()-.5)*4,pz=z+(rnd()-.5)*4,size=.85+rnd()*.6,tint=rnd();
+   if(gateGroveAt(px,pz)==='forest'&&eligible(px,pz,2.6,currentAreas)&&ringDistance(px,pz,campus.entranceApron.ring)>1.2+1.6*size&&!network.onMotorRoad(px,pz))trees.push({x:px,z:pz,y:height(px,pz),size,tint});}
+  for(const t of outsideTrees(height))trees.push(t);}
  const treeCells=new Map();for(const tree of trees){const key=`${Math.floor(tree.x/15)},${Math.floor(tree.z/15)}`;if(!treeCells.has(key))treeCells.set(key,[]);treeCells.get(key).push(tree);}
  function blocked(x,z,radius=.5){
   if(ringDistance(x,z,bed)<radius)return true;
