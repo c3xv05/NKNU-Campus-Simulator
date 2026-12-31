@@ -30,7 +30,7 @@ import {buildVehicleMesh,SCHOOL_BUS} from './vehicles/garage-cars.js';
 import {createCockpit} from './drive-cockpit.js';
 import {createZxCabin,tickZx,toggleZxRoof} from './vehicles/zx/zx-cabin.js';
 import {mountDriveSettings,mountSteeringWheel} from './drive-controls.js';
-import {mountDesktopCollapse,mountShortcutsModal,mountCinematicStart,mountFloorBadge,mountRoomChips,mountDiscoveryBanner,mountInteractPrompt} from './ui-polish.js';
+import {mountDesktopCollapse,mountShortcutsModal,mountCinematicStart,mountFloorBadge,mountRoomChips,mountDiscoveryBanner,mountInteractPrompt,mountStampBook} from './ui-polish.js';
 import {createPhotoMode} from './photo-mode.js';
 import {CAMPUS_ARRIVAL,ROUTES,HEPING_SHUTTLE_STOP,SHUTTLE_READER_RADIUS,routeAllows,gateSide,withinGate,departCampus,readFresh,saveTimePref,readTimePref,saveAudioPref,readAudioPref,formatTripSummary} from './campus-link.js';
 import {mountShuttleUI} from './shuttle-ui.js';
@@ -400,9 +400,10 @@ async function start(){
  beacon.add(beam,ringMesh);scene.add(beacon);
  function setGuide(entry){
   guideTarget=entry;beacon.visible=!!entry;$('guide').hidden=!entry;
-  if(entry){beacon.position.set(entry.x,entry.floorY,entry.z);showToast(`開始導引：${entry.building} ${entry.floor} ${entry.title}`);}
+  if(entry){const lbl=[entry.building,entry.floor,entry.title].filter(Boolean).join(' ');beacon.position.set(entry.x,entry.floorY,entry.z);showToast(`開始導引：${lbl}`);}
  }
  $('guideClear').onclick=()=>setGuide(null);
+ mountStampBook({campusLabel:'和平校區',trigger:$('progress'),getPlaces:()=>data.buildings.map(b=>{const cx=b.ring.reduce((s,p)=>s+p[0],0)/b.ring.length,cz=b.ring.reduce((s,p)=>s+p[1],0)/b.ring.length;return{key:b.id,name:b.name,desc:hasInterior.has(String(b.osm??b.id))?'可步行進入室內探索':'校園建築地標',x:cx,z:cz};}),getVisited:()=>visits,onGuide:p=>setGuide({building:p.name,floor:'',title:'',x:p.x,z:p.z,floorY:0})});
  function goToRoom(entry){
   const spot=roomSpot(entry);
   if(spot){if(riding)toggleRide();placePlayer(spot.x,spot.y,spot.z,`已前往 ${entry.building} ${entry.floor} ${entry.title}`);setGuide(null);}

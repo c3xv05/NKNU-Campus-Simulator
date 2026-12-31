@@ -44,7 +44,7 @@ const vignetteCss=v=>v?`radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba
 const pad=n=>String(n).padStart(2,'0');
 
 export function createPhotoMode({THREE,root,canvas,camera,heightAt,getPlayer,getView,setView,dayNight,placeName,campusLabel='NKNU 燕巢校園模擬器',filePrefix='nknu-yanchao',touch=()=>false,onEnter=()=>{},onExit=()=>{}}){
- const state={active:false,filter:'none',hour:12,fov:65,showAvatar:true,grid:false,watermark:true,panel:true,shot:false,busy:false,lastShot:null,shots:0};
+ const state={active:false,filter:'none',hour:12,fov:65,showAvatar:true,grid:false,watermark:true,postcard:false,panel:true,shot:false,busy:false,lastShot:null,shots:0};
  const pos=new THREE.Vector3(),focus=new THREE.Vector3(),held=new Set(),saved={};
  let lift=0;
  root.innerHTML=`
@@ -56,7 +56,7 @@ export function createPhotoMode({THREE,root,canvas,camera,heightAt,getPlayer,get
   <div class="ph-presets"><button type="button" data-ph-hour="6.2">🌅 清晨</button><button type="button" data-ph-hour="12">☀ 中午</button><button type="button" data-ph-hour="17.7">🌇 黃昏</button><button type="button" data-ph-hour="21">🌙 夜晚</button></div>
   <div class="ph-row">濾鏡<div class="ph-filters">${PHOTO_FILTERS.map(f=>`<button type="button" data-filter="${f.id}">${f.label}</button>`).join('')}</div></div>
   <label class="ph-row">縮放 <output class="ph-fovv"></output><input class="ph-fov" type="range" min="20" max="90" step="1"></label>
-  <div class="ph-row ph-checks"><label><input type="checkbox" class="ph-avatar">顯示角色</label><label><input type="checkbox" class="ph-gridc">構圖格線</label><label><input type="checkbox" class="ph-mark">浮水印</label></div>
+  <div class="ph-row ph-checks"><label><input type="checkbox" class="ph-avatar">顯示角色</label><label><input type="checkbox" class="ph-gridc">構圖格線</label><label><input type="checkbox" class="ph-mark">浮水印</label><label><input type="checkbox" class="ph-card">明信片相框</label></div>
   <div class="ph-row ph-lift"><button type="button" class="ph-up">⬆ 升高</button><button type="button" class="ph-down">⬇ 降低</button></div>
   <p class="ph-hint"></p>
  </div>
@@ -74,7 +74,7 @@ export function createPhotoMode({THREE,root,canvas,camera,heightAt,getPlayer,get
  function syncUI(){
   el('.ph-time').value=state.hour;el('.ph-hour').value=formatH(state.hour);
   el('.ph-fov').value=state.fov;el('.ph-fovv').value=Math.round(65/state.fov*100)+'%';
-  el('.ph-avatar').checked=state.showAvatar;el('.ph-gridc').checked=state.grid;el('.ph-mark').checked=state.watermark;
+  el('.ph-avatar').checked=state.showAvatar;el('.ph-gridc').checked=state.grid;el('.ph-mark').checked=state.watermark;el('.ph-card').checked=state.postcard;
   el('.ph-hint').textContent=touch()?'搖桿移動 · 拖曳畫面轉向 · 按住升高／降低':'WASD 移動 · Q／E 降低／升高 · Shift 加速 · 拖曳轉向 · 滾輪縮放 · 空白鍵拍照 · H 隱藏面板 · Esc 返回';
   el('.ph-lift').hidden=!touch();
   root.classList.toggle('ph-collapsed',!state.panel);el('.ph-collapse').textContent=state.panel?'－':'＋';
@@ -122,23 +122,48 @@ export function createPhotoMode({THREE,root,canvas,camera,heightAt,getPlayer,get
  // Called right after the frame is rendered, while the WebGL drawing buffer still holds it.
  function capture(source){
   if(!state.shot)return null;state.shot=false;state.busy=true;
-  const w=source.width,h=source.height,out=document.createElement('canvas');out.width=w;out.height=h;
-  const ctx=out.getContext('2d',{willReadFrequently:true});ctx.drawImage(source,0,0);
+  const w=source.width,h=source.height,photo=document.createElement('canvas');photo.width=w;photo.height=h;
+  const pctx=photo.getContext('2d',{willReadFrequently:true});pctx.drawImage(source,0,0);
   const f=PHOTO_FILTERS.find(x=>x.id===state.filter);
-  if(f.ops.length){const img=ctx.getImageData(0,0,w,h);applyFilterPixels(img.data,f.ops);ctx.putImageData(img,0,0);}
+  if(f.ops.length){const img=pctx.getImageData(0,0,w,h);applyFilterPixels(img.data,f.ops);pctx.putImageData(img,0,0);}
   // Same ellipse as the screen's CSS radial-gradient (farthest-corner: radii w/√2 and h/√2).
-  if(f.vignette){ctx.save();ctx.translate(w/2,h/2);ctx.scale(1,h/w);const g=ctx.createRadialGradient(0,0,0,0,0,w/Math.SQRT2);g.addColorStop(.55,'rgba(0,0,0,0)');g.addColorStop(1,`rgba(30,28,26,${f.vignette})`);ctx.fillStyle=g;ctx.fillRect(-w/2,-w/2,w,w);ctx.restore();}
-  const now=new Date(),date=`${now.getFullYear()}/${pad(now.getMonth()+1)}/${pad(now.getDate())}`;
-  if(state.watermark){
-   const size=Math.max(12,Math.round(h*.024)),text=`${campusLabel} · ${placeName(pos.x,pos.z)} · ${date}`;
-   ctx.font=`600 ${size}px system-ui,"PingFang TC","Noto Sans TC",sans-serif`;ctx.textAlign='right';ctx.textBaseline='bottom';
-   ctx.shadowColor='rgba(0,0,0,.55)';ctx.shadowBlur=size*.4;ctx.fillStyle='rgba(244,241,234,.92)';ctx.fillText(text,w-size,h-size*.8);
+  if(f.vignette){pctx.save();pctx.translate(w/2,h/2);pctx.scale(1,h/w);const g=pctx.createRadialGradient(0,0,0,0,0,w/Math.SQRT2);g.addColorStop(.55,'rgba(0,0,0,0)');g.addColorStop(1,`rgba(30,28,26,${f.vignette})`);pctx.fillStyle=g;pctx.fillRect(-w/2,-w/2,w,w);pctx.restore();}
+  const now=new Date(),date=`${now.getFullYear()}/${pad(now.getMonth()+1)}/${pad(now.getDate())}`,place=placeName(pos.x,pos.z);
+  let out=photo,outW=w,outH=h;
+  if(state.postcard){
+   const padX=Math.max(18,Math.round(Math.min(w,h)*.038)),foot=Math.max(72,Math.round(h*.15));
+   outW=w+padX*2;outH=h+padX+foot;
+   out=document.createElement('canvas');out.width=outW;out.height=outH;
+   const ctx=out.getContext('2d');
+   ctx.fillStyle='#f6f1e7';ctx.fillRect(0,0,outW,outH);
+   ctx.drawImage(photo,padX,padX);
+   ctx.strokeStyle='rgba(40,48,44,.14)';ctx.lineWidth=Math.max(1,Math.round(padX*.06));ctx.strokeRect(padX,padX,w,h);
+   // Caption on bottom-left
+   const tSize=Math.max(16,Math.round(foot*.24)),sSize=Math.max(12,Math.round(foot*.165));
+   ctx.fillStyle='#242c29';ctx.font=`800 ${tSize}px system-ui,"PingFang TC","Noto Sans TC",sans-serif`;ctx.textAlign='left';ctx.textBaseline='top';
+   ctx.fillText(`NKNU CAMPUS POSTCARD · ${place}`,padX,padX+h+Math.round(foot*.24));
+   ctx.fillStyle='#6c665d';ctx.font=`600 ${sSize}px system-ui,"PingFang TC","Noto Sans TC",sans-serif`;
+   ctx.fillText(`${campusLabel}  ·  ${date}  ${formatH(state.hour)}`,padX,padX+h+Math.round(foot*.56));
+   // Circular postmark stamp on bottom-right
+   const r=Math.round(foot*.33),cx=outW-padX-r-Math.round(foot*.08),cy=padX+h+Math.round(foot*.5);
+   ctx.save();ctx.translate(cx,cy);ctx.rotate(-0.18);
+   ctx.strokeStyle='#9b7e75';ctx.lineWidth=Math.max(2,Math.round(r*.08));
+   ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.stroke();
+   ctx.lineWidth=Math.max(1,Math.round(r*.04));ctx.beginPath();ctx.arc(0,0,r*.78,0,Math.PI*2);ctx.stroke();
+   ctx.fillStyle='#86685f';ctx.textAlign='center';ctx.textBaseline='middle';
+   ctx.font=`900 ${Math.round(r*.44)}px system-ui,"PingFang TC","Noto Sans TC",sans-serif`;ctx.fillText('高師大',0,-Math.round(r*.08));
+   ctx.font=`700 ${Math.round(r*.24)}px system-ui,sans-serif`;ctx.fillText('NKNU',0,Math.round(r*.38));
+   ctx.restore();
+  }else if(state.watermark){
+   const size=Math.max(12,Math.round(h*.024)),text=`${campusLabel} · ${place} · ${date}`;
+   pctx.font=`600 ${size}px system-ui,"PingFang TC","Noto Sans TC",sans-serif`;pctx.textAlign='right';pctx.textBaseline='bottom';
+   pctx.shadowColor='rgba(0,0,0,.55)';pctx.shadowBlur=size*.4;pctx.fillStyle='rgba(244,241,234,.92)';pctx.fillText(text,w-size,h-size*.8);
   }
   const name=`${filePrefix}-${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.jpg`;
   const flash=el('.ph-flash');flash.classList.remove('on');void flash.offsetWidth;flash.classList.add('on');
   out.toBlob(blob=>{state.busy=false;if(!blob)return;state.shots++;
    if(state.lastShot)URL.revokeObjectURL(state.lastShot.url);
-   const url=URL.createObjectURL(blob);state.lastShot={blob,url,name,width:w,height:h};
+   const url=URL.createObjectURL(blob);state.lastShot={blob,url,name,width:outW,height:outH};
    el('.ph-preview img').src=url;const a=el('.ph-download');a.href=url;a.download=name;
    const file=typeof File==='function'?new File([blob],name,{type:'image/jpeg'}):null;
    el('.ph-share').hidden=!(file&&navigator.canShare?.({files:[file]}));
@@ -170,6 +195,7 @@ export function createPhotoMode({THREE,root,canvas,camera,heightAt,getPlayer,get
  el('.ph-avatar').onchange=e=>{state.showAvatar=e.target.checked;};
  el('.ph-gridc').onchange=e=>{state.grid=e.target.checked;applyLook();};
  el('.ph-mark').onchange=e=>{state.watermark=e.target.checked;};
+ el('.ph-card').onchange=e=>{state.postcard=e.target.checked;};
  el('.ph-collapse').onclick=()=>{state.panel=!state.panel;syncUI();};
  el('.ph-shoot').onclick=()=>shoot();
  el('.ph-reset').onclick=()=>resetCamera();
