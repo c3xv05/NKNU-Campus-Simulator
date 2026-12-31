@@ -1,6 +1,7 @@
 {
   "geometry": {
     "osm": 397467189,
+    "platformOffset": 7.5,
     "ring": [
       [
         -59.1,

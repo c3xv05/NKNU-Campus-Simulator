@@ -22,6 +22,4 @@ python3 scripts/drive_gate_link.py
 node tests/main-gate.mjs
 ```
 
-## 未處理（待使用者決定）
-
-清心路離開圓環後在約 80 m 內下降約 14 m（最陡約 28%），是原本就有的高程問題。`B5000` 等高線顯示實際約 6%：85 m 線在 x≈−220、80 m 線在 x≈−145 穿過道路。修正會抬高花海南側、x≈−190 的建築與湖邊地形。
+清心路離開圓環後的陡坡已於同日改為真實高度，見 `facilities/qingxin-south/README.md`。

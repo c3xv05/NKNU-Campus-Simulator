@@ -10,7 +10,7 @@ import {widthAtDistance} from './road-width.js';
 import {gradeGrid} from './grade-grid.js';
 import {createLibraryJunctionGrade} from './library-junction-grade.js';
 import {swallowNortheastOffset} from './swallow-northeast-grade.js';
-import {qingxinOffset} from './qingxin-grade.js';
+import {qingxinOffset,qingxinSouthOffset} from './qingxin-grade.js';
 import {createApproachRoadGrade} from './approach-road-grade.js';
 import {SIDEWALK_WIDTH} from './sidewalk-layout.js';
 import {hasRoadsidePlanter} from './facilities/roadside-planters/layout.js';
@@ -210,8 +210,9 @@ export function createRoadNetwork(roads,height,tags={},options={}) {
    const base=siteLevels.levelAt(...a)??roadSurfaceHeight(...a),t=clamp(along/length,0,1),end=siteLevels.levelAt(...b)??base+access.rise,target=base+(end-base)*t*t*(3-2*t),weight=1-ease(access.width/2,access.width/2+3,across);return h+clamp((target-h)*weight,-access.maxAdjustment,access.maxAdjustment);
   }
   const qingxin=options.observedGrade===false||options.qingxinGrade===false||!routes.some(r=>r.osm===218881793)?()=>0:qingxinOffset;   // 清心路 (2026-12-27), the same field terrain.js adds
+  const qingxinSouth=options.observedGrade===false||options.qingxinSouthGrade===false||!routes.some(r=>r.osm===218881798)?()=>0:qingxinSouthOffset;   // 2026-12-31, same rule
   const northeast=options.observedGrade===false||options.swallowNortheast===false?()=>0:swallowNortheastOffset;   // the same field terrain.js adds to the ground
-  const ungriddedSurfaceHeight=(x,z)=>{const h=baseSurfaceHeight(x,z),graded=roadGrade?roadGrade.apply(x,z,h):h;return graded+(localGrade?localGrade.offset(x,z):0)+(s06Grade?s06Grade.offset(x,z):0)+(wencuiGrade?wencuiGrade.offset(x,z):0)+(technologyGrade?technologyGrade.offset(x,z):0)+technologyRing.reduce((sum,g)=>sum+g.offset(x,z),0)+northeast(x,z)+qingxin(x,z);};
+  const ungriddedSurfaceHeight=(x,z)=>{const h=baseSurfaceHeight(x,z),graded=roadGrade?roadGrade.apply(x,z,h):h;return graded+(localGrade?localGrade.offset(x,z):0)+(s06Grade?s06Grade.offset(x,z):0)+(wencuiGrade?wencuiGrade.offset(x,z):0)+(technologyGrade?technologyGrade.offset(x,z):0)+technologyRing.reduce((sum,g)=>sum+g.offset(x,z),0)+northeast(x,z)+qingxin(x,z)+qingxinSouth(x,z);};
   const previousSurface=options.sharedGradeGrid?gradeGrid(ungriddedSurfaceHeight,undefined,{smooth:true}):ungriddedSurfaceHeight;
   // Add the correction on the same triangles as asphalt, tiles and walking support.
   const junctionOffset=options.localJunctionGrade===false||!hasLocalJunction(roads)?()=>0:options.sharedGradeGrid?gradeGrid(localJunctionOffset):localJunctionOffset;
