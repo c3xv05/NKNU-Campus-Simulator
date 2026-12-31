@@ -30,20 +30,20 @@ def osm_line(i, pts):
     if i == 179173315: return [*pts[:4], grid(127.9, -102.4), grid(6.9, -102.4)]      # straight along the south side of 逸清樓, as on the orthophoto
     if i == 179221881: return [grid(77.7, -102.4), grid(77.7, -118)]
     if i == 179221889: return [grid(77.7, -154.5), grid(77.7, -131)]
-    if i == 179173563: return [grid(6.9, -157.2), *pts[1:3], grid(-107.5, -161)]
+    if i == 179173563: return [grid(6.9, -157.2), grid(-1, -160.6), grid(-8, -162.2), grid(-16, -162.7), grid(-107.5, -162.7)]      # south of the dormitories: straight, 8 m with the parking bays (orthophoto)
     k, head = cut[i]; return [*[grid(*q) for q in head], *pts[k:]]
 
 
 _road = unary_union([line(7, (-107.5, -163), (-107.5, -50)), line(8, (-108, -50), (-108, 2)), line(8, (-108, 2), (-109, 6), (-109, 41)), box(-115.5, -147, -110.9, -83), box(-117.4, 13, -112.9, 40),
                      line(5.6, (-107, 7.2), (6.9, 7.2)), line(6.4, (6.9, -160), (6.9, 27)), line(6.2, (6.9, 26.5), (8.5, 31), (13, 33.6), (27, 34), (40.2, 31.6)), line(4.4, (4, -102.4), (56, -102.4)),
-                     box(-131, -65.3, -92, -50.6), disc(R_OUT)])
+                     box(-131, -65.3, -92, -50.6), line(8, (-107.5, -162.7), (-14, -162.7)), disc(R_OUT)])
 _road = _road.buffer(3.4, quad_segs=6).buffer(-3.4, quad_segs=6).difference(disc(R_IN))
 ROADS = turn(_road)
 
 _beds = {"edu": box(-80.4, -34, -76, -24), "lib": box(-79.5, -93.4, -75.6, -83), "admN": box(-54, -63.7, -47, -61.3), "admS": box(-54, -55.3, -47, -52.9)}
 _walks = unary_union([disc(R_OUT + 1.7), box(-82.3, -40, -72.95, 4.5), box(-82.3, -126.5, -72.95, -77), box(-60, -65.35, -20, -52.85), box(-21, -64.3, 3.8, -60), box(1.2, -107, 3.8, 4.5), box(-104, 2.5, 1.3, 4.5),
                       box(-104.2, -150, -102.5, -65), box(-104.2, -50, -102.5, 4.5)]).difference(disc(R_IN))
-_walks = unary_union([_walks, box(-84.6, -169.8, -53.2, -165.9), box(-56.9, -171.6, -53.2, -165.9), box(-36.8, -171.6, -23.4, -165.9)])      # in front of 蘭苑 and 涵泳樓
+_walks = unary_union([_walks, box(-84.6, -169.8, -53.2, -165.9), box(-56.9, -171.6, -53.2, -165.9), box(-53.4, -171., -23.4, -169.4)])      # in front of 蘭苑 and 涵泳樓
 PATHS = turn(_walks.difference(unary_union(list(_beds.values()))).difference(_road))
 
 # Things that stand on the ground and stop people and vehicles: the island's ring wall and the beds in the walks.
