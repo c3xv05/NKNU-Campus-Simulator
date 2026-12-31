@@ -30,8 +30,9 @@ import {buildVehicleMesh,SCHOOL_BUS} from './vehicles/garage-cars.js';
 import {createCockpit} from './drive-cockpit.js';
 import {createZxCabin,tickZx,toggleZxRoof} from './vehicles/zx/zx-cabin.js';
 import {mountDriveSettings,mountSteeringWheel} from './drive-controls.js';
-import {mountDesktopCollapse,mountShortcutsModal,mountCinematicStart,mountFloorBadge,mountRoomChips,mountDiscoveryBanner,mountInteractPrompt,mountStampBook} from './ui-polish.js';
+import {mountDesktopCollapse,mountShortcutsModal,mountCinematicStart,mountFloorBadge,mountRoomChips,mountDiscoveryBanner,mountInteractPrompt,mountStampBook,mountWeatherControls} from './ui-polish.js';
 import {createPhotoMode} from './photo-mode.js';
+import {createWeather} from './weather.js';
 import {CAMPUS_ARRIVAL,ROUTES,HEPING_SHUTTLE_STOP,SHUTTLE_READER_RADIUS,routeAllows,gateSide,withinGate,departCampus,readFresh,saveTimePref,readTimePref,saveAudioPref,readAudioPref,formatTripSummary} from './campus-link.js';
 import {mountShuttleUI} from './shuttle-ui.js';
 import {addHepingBuilding} from './heping-facades.js';
@@ -179,6 +180,9 @@ async function start(){
  const settings=loadSettings(),urlParams=new URLSearchParams(location.search);
  const dayNight=createDayNight(THREE,{scene,hemi,sun,camera,skyClarity:.45});dayNight.collectGlow(scene);
  {const t=urlParams.get('time'),tp=readTimePref();if(t!==null&&Number.isFinite(+t))dayNight.setMode('fixed',+t);else if(tp)dayNight.setMode(tp.mode,tp.hour);else dayNight.setMode(settings.timeMode||'real',settings.hour??14.5);}
+ const weather=createWeather(THREE,{scene,hemi,sun,fogNear:380,fogFar:1000});
+ {const w=urlParams.get('weather');weather.setMode(w||settings.weather||'clear');}
+ mountWeatherControls({container:$('envMenu'),weather,onSelect:w=>saveSettings({weather:w})});
  function refreshTimeUI(){clockAt=0;if(dayNight.state.mode!=='real')$('timeNow').textContent='';$('timeMode').value=dayNight.state.mode;$('timeHour').value=dayNight.state.hour;$('timeHourValue').value=formatHour(dayNight.state.hour);$('timeFixed').hidden=dayNight.state.mode!=='fixed';}
  refreshTimeUI();
  $('timeMode').onchange=()=>{dayNight.setMode($('timeMode').value,dayNight.state.mode==='real'?dayNight.hour():dayNight.state.hour);saveSettings({timeMode:dayNight.state.mode,hour:dayNight.state.hour});saveTimePref(dayNight.state.mode,dayNight.state.hour);refreshTimeUI();};
@@ -485,7 +489,7 @@ async function start(){
 
  // Photo mode (shared with Yanchao)
  const photoPlace=(x,z)=>{let best=null;for(const b of data.buildings){const d=ringDistance(x,z,b.ring);if(d<45&&(!best||d<best.d))best={d,name:b.name};}return best?best.name:'和平校區';};
- const photoMode=createPhotoMode({THREE,campusLabel:'NKNU 和平校園模擬器',filePrefix:'nknu-heping',root:$('photoUI'),canvas:renderer.domElement,camera,heightAt:(x,z)=>world.supportAt(x,z,player.position.y)??0,getPlayer:()=>player.position,getView:()=>({yaw,pitch}),setView:v=>{yaw=v.yaw;pitch=v.pitch;},dayNight,placeName:photoPlace,touch:()=>matchMedia('(pointer:coarse)').matches,
+ const photoMode=createPhotoMode({THREE,campusLabel:'NKNU 和平校園模擬器',filePrefix:'nknu-heping',root:$('photoUI'),canvas:renderer.domElement,camera,heightAt:(x,z)=>world.supportAt(x,z,player.position.y)??0,getPlayer:()=>player.position,getView:()=>({yaw,pitch}),setView:v=>{yaw=v.yaw;pitch=v.pitch;},dayNight,weather,placeName:photoPlace,touch:()=>matchMedia('(pointer:coarse)').matches,
   onEnter:()=>{stop();document.body.classList.remove('hud-open');document.body.classList.add('photo-mode');},
   onExit:()=>{document.body.classList.remove('photo-mode');avatar.group.visible=!firstPerson()&&!driving;stop();refreshTimeUI();showToast('已返回遊戲',1600);}});
  function startPhoto(){if(!active||photoMode.active)return false;if(aerial)setAerial(false);return photoMode.enter();}
@@ -535,6 +539,7 @@ async function start(){
    if(vcar)vcar.mesh.visible=true;
    photoMode.apply(camera);
    dayNight.update(camera.position,0);
+   weather.update(dt,camera.position,{indoor:false,daylight:dayNight.state.daylight});
    quality.tick(now);renderer.render(scene,camera);photoMode.capture(renderer.domElement);perfStats();
    return;
   }
@@ -593,7 +598,8 @@ async function start(){
     else if(time<=0&&driving)$('info').textContent=`駕駛中：${vcar.spec.label} · V 切換車內視角 · E 或 R 下車`;
     else if(time<=0&&carNear)$('info').textContent=`${vcar.spec.label} · 按 E 上車`;
     else if(time<=0)$('info').textContent=near?`${near.name} · ${hasInterior.has(String(near.osm??near.id))?'可步行進入室內':'外部量體'}`:'靠近建築查看名稱';
-    if(time<=0&&lift)interactPrompt.set({title:lift.inside?`🛗 ${lift.car.bank} · 開門／選樓層`:`🛗 搭乘 ${lift.car.bank}`,sub:lifts.moving()?`前往 ${lifts.lifts.labels[lift.car.queue[0]]}`:lift.inside?'按數字鍵選擇樓層':'呼叫電梯'});
+    if(time<=0&&lift&&lift.inside)interactPrompt.set(null);
+    else if(time<=0&&lift)interactPrompt.set({title:`🛗 搭乘 ${lift.car.bank}`,sub:'呼叫電梯'});
     else if(time<=0&&shuttleNear)interactPrompt.set({title:'🚌 刷卡搭乘校車',sub:'前往燕巢校區 · 開啟班次時刻表'});
     else if(time<=0&&carNear)interactPrompt.set({title:`🚗 上車駕駛 · ${vcar.spec.label}`,sub:'上車後可按 V 切換車內視角'});
     else interactPrompt.set(null);
@@ -658,6 +664,7 @@ async function start(){
 
   const viewCenter=aerial?orbit:player.position;
   dayNight.update(viewCenter,0);
+  weather.update(dt,viewCenter,{indoor:view.indoor,daylight:dayNight.state.daylight});
   if(active)audio.update({dt,daylight:dayNight.state.daylight,indoor:view.indoor,height:aerial?aerialHeight:0,nearWater:null,walkSpeed,ground:view.indoor?'tile':world.groundKind(player.position.x,player.position.z,player.position.y),vehicle:driving?(vcar.spec.ownCockpit?null:'car'):riding?'scooter':null,speed});
   if(vcar?.spec.ownCockpit)tickZx(vcar.mesh,{kmh:driving?carMotion.speed*3.6:0,throttle:driving&&carMotion.throttle||undefined,daylight:dayNight.state.daylight,hour:dayNight.hour(),x:vcar.x,z:vcar.z,heading:vcar.yaw,lines:zxLines,roadName:'和平校區',firstPerson:inCarCockpit,silent:!driving||aerial},dt,audio);
   if(dayNight.state.mode==='real'&&now>clockAt){clockAt=now+15000;$('timeNow').textContent='目前校園時間 '+formatHour(dayNight.hour())+'（依你的裝置時鐘）';}

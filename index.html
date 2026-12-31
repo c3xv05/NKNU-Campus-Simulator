@@ -137,7 +137,8 @@ import {mountShuttleUI} from './shuttle-ui.js';
 import {createCampusTour} from './campus-tour.js';
 import {createOnboarding} from './onboarding.js';
 import {createPhotoMode} from './photo-mode.js';
-import {mountDesktopCollapse,mountShortcutsModal,mountFloorBadge,mountRoomChips,mountDiscoveryBanner,mountInteractPrompt,mountStampBook} from './ui-polish.js';
+import {createWeather} from './weather.js';
+import {mountDesktopCollapse,mountShortcutsModal,mountFloorBadge,mountRoomChips,mountDiscoveryBanner,mountInteractPrompt,mountStampBook,mountStaminaRing,mountWeatherControls} from './ui-polish.js';
 import {registerOffline,offlineSummary} from './offline.js';
 registerOffline();   // offline backup (sw.js): files loaded once stay on this device
 let active=false,loadPctNow=2;
@@ -941,6 +942,10 @@ const streetLamps=addStreetLamps(THREE,scene,{roads:campus.roads,heightAt:walkHe
 const dayNight=createDayNight(THREE,{scene,hemi,sun,camera:cam});dayNight.setLamps(streetLamps);
 dayNight.collectGlow(scene);
 {const t=urlParams.get('time'),tp=readTimePref();if(t!==null&&Number.isFinite(+t))dayNight.setMode('fixed',+t);else if(tp)dayNight.setMode(tp.mode,tp.hour);else dayNight.setMode(settings.timeMode||'real',settings.hour??14.5);}
+const weather=createWeather(THREE,{scene,hemi,sun,fogNear:tourBase.fogNear,fogFar:tourBase.fogFar});
+{const w=urlParams.get('weather');weather.setMode(w||settings.weather||'clear');}
+mountWeatherControls({container:document.getElementById('envMenu'),weather,onSelect:w=>saveSettings({weather:w})});
+const staminaRing=mountStaminaRing();
 const timeMode=document.getElementById('timeMode'),timeHour=document.getElementById('timeHour'),timeHourValue=document.getElementById('timeHourValue');
 function refreshTimeUI(){frame.clockAt=0;if(dayNight.state.mode!=='real')document.getElementById('timeNow').textContent='';timeMode.value=dayNight.state.mode;timeHour.value=dayNight.state.hour;timeHourValue.value=formatHour(dayNight.state.hour);document.getElementById('timeFixed').hidden=dayNight.state.mode!=='fixed';}
 refreshTimeUI();
@@ -949,7 +954,7 @@ timeHour.oninput=()=>{dayNight.setMode('fixed',+timeHour.value);saveSettings({ti
 document.querySelector('#envMenu .time-presets').addEventListener('click',e=>{const b=e.target.closest('[data-hour]');if(!b)return;dayNight.setMode('fixed',+b.dataset.hour);saveSettings({timeMode:'fixed',hour:dayNight.state.hour});saveTimePref('fixed',dayNight.state.hour);refreshTimeUI();});
 // Photo mode (photo-mode.js): free camera near the player, time/filter/zoom, saves what is on screen.
 const photoPlace=(x,z)=>{let best=null;for(const p of places){const d=distanceToRing(x,z,p.ring);if(d<60&&(!best||d<best.d))best={d,name:p.name};}return best?best.name:'燕巢校區';};
-const photoMode=createPhotoMode({THREE,root:document.getElementById('photoUI'),canvas:renderer.domElement,camera:cam,heightAt:(x,z)=>walkHeight(x,z),getPlayer:()=>player.position,getView:()=>({yaw,pitch}),setView:v=>{yaw=v.yaw;pitch=v.pitch;},dayNight,placeName:photoPlace,touch:()=>mobile.matches,
+const photoMode=createPhotoMode({THREE,root:document.getElementById('photoUI'),canvas:renderer.domElement,camera:cam,heightAt:(x,z)=>walkHeight(x,z),getPlayer:()=>player.position,getView:()=>({yaw,pitch}),setView:v=>{yaw=v.yaw;pitch=v.pitch;},dayNight,weather,placeName:photoPlace,touch:()=>mobile.matches,
  onEnter:()=>{clearInput();motion.speed=0;lastWalkSpeed=0;document.body.classList.remove('hud-open');document.body.classList.add('photo-mode');},
  onExit:()=>{document.body.classList.remove('photo-mode');clearInput();refreshTimeUI();showToast('已返回遊戲',1600);}});
 function startPhoto(){if(!active||tour.active||photoMode.active||zxBoard.busy())return false;if(aerial.enabled)setAerial(false);return photoMode.enter();}
@@ -1128,8 +1133,8 @@ function frame(now){
    else if(clueNear){info.innerHTML=`地上插著一張紙條，${action} 閱讀`;info.classList.remove('idle');}
    else if(nearCar){info.innerHTML=lakeGarage.canDrive(nearCar)?`靠近 <strong>${nearCar.label}</strong>，${action} 上車駕駛`:`<strong>${nearCar.label}</strong> · 🔒 僅限${nearCar.spec.ownerOnly?"站長":"開發者"}駕駛`;info.classList.remove('idle');}
    else{info.innerHTML=near?`靠近 <strong>${near.name}</strong>，${action} 查看介紹`:`靠近建築，${action} 查看資訊`;info.classList.toggle('idle',!near&&!nearLake);if(!near&&nearLake)info.innerHTML=`<strong>${nearLake.name}</strong> · 湖面不可通行，請沿湖岸行走`;}
-   if(aerial.enabled)interactPrompt.set(null);
-   else if(lift)interactPrompt.set({title:lift.inside?`🛗 ${lift.car.bank} · 開門／選樓層`:`🛗 搭乘 ${lift.car.bank}`,sub:lifts.moving()?`前往 ${lifts.lifts.labels[lift.car.queue[0]]}`:lift.inside?'按數字鍵選擇樓層':'呼叫電梯'});
+   if(aerial.enabled||(lift&&lift.inside))interactPrompt.set(null);
+   else if(lift)interactPrompt.set({title:`🛗 搭乘 ${lift.car.bank}`,sub:'呼叫電梯'});
    else if(shuttleNear)interactPrompt.set({title:'🚌 刷卡搭乘校車',sub:'前往和平校區 · 開啟班次時刻表'});
    else if(keypadNear)interactPrompt.set({title:'🔐 輸入門禁密碼',sub:'抽水站鐵門深鎖'});
    else if(clueNear)interactPrompt.set({title:'📄 閱讀紙條',sub:'地上插著一張紙條'});
@@ -1143,6 +1148,8 @@ function frame(now){
  if(tour.active){const d=tour.viewDistance();scene.fog.near=tourBase.fogNear+d*.8;scene.fog.far=tourBase.fogFar+d*1.6;}
  const viewCenter=tour.active?tour.focus:photoMode.active?photoMode.position:aerial.enabled?aerial.center:player.position;
  dayNight.update(viewCenter,walkHeight(viewCenter.x,viewCenter.z));
+ weather.update(dt,viewCenter,{indoor:view.indoor&&!photoMode.active,daylight:dayNight.state.daylight,keepFog:tour.active});
+ staminaRing.update({ratio:1-stamina.run/RUN_LIMIT,resting:stamina.rest>0,restSec:stamina.rest,restTotal:RUN_REST,active:active&&!aerial.enabled&&!motion.riding&&!drivingCar&&!tour.active&&!photoMode.active});
  if(!aerial.enabled&&lakeGarage.underground(player.position.x,player.position.z,player.position.y)){hemi.intensity=1.75;hemi.color.setHex(0xf3efe6);hemi.groundColor.setHex(0x7d756c);sun.intensity=0;}
  if(active){
   updateGuide(now);
