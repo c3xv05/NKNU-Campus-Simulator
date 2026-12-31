@@ -1,5 +1,13 @@
 # 新對話接續摘要
 
+## 2026-12-31（Wave 5 系統 UI：圓環耐力條、晴雨霧天氣切換與電梯介面衝突修正）
+
+- 修正使用者回報的「進電梯提示與樓層按鍵衝突」，並依選擇實作 I 與 J，預覽截圖確認後合併：
+  - **電梯介面衝突修正**（`buildings/zhili/elevators.js`、`index.html`、`heping.js`）：進入電梯（`body.in-lift`）時自動隱藏底部 `#info` 與 `#interactPrompt` 避免重疊；電梯面板內建 `◀▶ 開門 (E)` 按鈕；觸控裝置（橫／直向）將面板改置於上方中央，避開右下角動作鍵與左下搖桿。
+  - **奔跑圓環耐力條**（`ui-polish.js` `mountStaminaRing`、`index.html`）：奔跑消耗體力或喘氣冷卻時於畫面下方浮現薩爾達／原神風圓環（綠→金→紅漸變，冷卻時顯示剩餘秒數），滿體力自動淡出隱藏。
+  - **晴朗／陣雨／薄霧天氣切換**（新增 `weather.js`、`ui-polish.js` `mountWeatherControls`、`photo-mode.js`、`index.html`、`heping.js`）：雙校區 `⚙ 設定與環境` 與拍照模式同步支援一鍵切換（記憶於 `localStorage`，支援 `?weather=rain|mist`），陣雨具單次繪製 3D 雨絲粒子（室內自動隱藏），薄霧具莫蘭迪山坡霧景。
+- 測試：`tests/zhili-elevators.mjs`、`tests/photo-mode.mjs`、`tests/heping.mjs`、`tests/cockpit-and-wheel.mjs` 全數通過，並以本機 Chrome 驗證實機截圖無誤。
+
 ## 2026-12-31（Wave 4 系統 UI：擬真電梯面板、校園地標集章冊與明信片相框）
 
 - 使用者依提案圖鑑挑選 A、B、E，預覽實機截圖後同意合併：

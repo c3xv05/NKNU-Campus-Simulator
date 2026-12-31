@@ -266,6 +266,30 @@ body.start-visible #interactPrompt,body.photo-mode #interactPrompt,body.touring 
 .sb-guide{margin-top:4px;min-height:30px;padding:4px 10px;border-radius:9px;font-size:12px;font-weight:700;
  background:#66756e;color:#f4f1ea;border:1px solid #d9d2c544;cursor:pointer;align-self:flex-start}
 .sb-guide:hover{background:#e8cfc2;color:#232926;border-color:#e8cfc2}
+
+/* ---- Wave 5: Circular Stamina Ring & Weather Controls ---- */
+#staminaRing{position:fixed;left:50%;bottom:max(82px,calc(env(safe-area-inset-bottom) + 74px));
+ transform:translateX(-50%);z-index:7;width:54px;height:54px;pointer-events:none;
+ display:grid;place-items:center;border-radius:50%;
+ background:rgba(24,32,30,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+ box-shadow:0 8px 22px rgba(0,0,0,.38);opacity:0;transition:opacity .22s ease}
+#staminaRing.sr-visible{opacity:1}
+#staminaRing[hidden]{display:none!important}
+#staminaRing svg{width:54px;height:54px;transform:rotate(-90deg)}
+#staminaRing .sr-bg{fill:none;stroke:rgba(255,255,255,.18);stroke-width:6}
+#staminaRing .sr-arc{fill:none;stroke:#8ad49c;stroke-width:6;stroke-linecap:round;
+ stroke-dasharray:150.8;stroke-dashoffset:0;transition:stroke .2s ease}
+#staminaRing .sr-label{position:absolute;font-size:11px;font-weight:900;color:#fff;
+ font-variant-numeric:tabular-nums;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+body.phone-hud #staminaRing{bottom:max(134px,calc(env(safe-area-inset-bottom) + 124px))}
+body.start-visible #staminaRing,body.photo-mode #staminaRing,body.touring #staminaRing{display:none!important}
+
+.weather-box{margin-top:6px;display:grid;gap:5px}
+.weather-box .w-title{font-size:12px;color:#ece6da}
+.weather-pills{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+.weather-pills button{min-width:0;min-height:30px;padding:4px 2px;border-radius:9px;font-size:11px;font-weight:700;
+ background:#4f5a55;color:#f4f1ea;border:1px solid #d9d2c544;cursor:pointer;white-space:nowrap;overflow:hidden}
+.weather-pills button[aria-pressed=true],#photoUI .weather-pills button[aria-pressed=true]{background:#e8cfc2;color:#232926;border-color:#e8cfc2}
 `;
 
 function injectStyle() {
@@ -915,6 +939,84 @@ export function mountStampBook({ campusLabel = '燕巢校區', trigger = null, g
 
   return { dialog, open, render };
 }
+
+export function mountStaminaRing() {
+  injectStyle();
+  let el = document.getElementById('staminaRing');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'staminaRing';
+    el.hidden = true;
+    el.setAttribute('aria-hidden', 'true');
+    el.innerHTML =
+      `<svg viewBox="0 0 64 64"><circle class="sr-bg" cx="32" cy="32" r="24"/><circle class="sr-arc" cx="32" cy="32" r="24"/></svg>` +
+      `<span class="sr-label"></span>`;
+    document.body.append(el);
+  }
+  const arc = el.querySelector('.sr-arc');
+  const label = el.querySelector('.sr-label');
+  const CIRC = 2 * Math.PI * 24;
+  let shown = false;
+
+  return {
+    element: el,
+    update({ ratio = 1, resting = false, restSec = 0, restTotal = 5, active = true } = {}) {
+      const clamped = Math.max(0, Math.min(1, ratio));
+      const wantShow = active && (resting || clamped < 0.999);
+      if (!wantShow) {
+        if (shown) {
+          shown = false;
+          el.classList.remove('sr-visible');
+          el.hidden = true;
+        }
+        return;
+      }
+      if (!shown) {
+        shown = true;
+        el.hidden = false;
+        el.classList.add('sr-visible');
+      }
+      const fill = resting ? Math.max(0, Math.min(1, 1 - restSec / Math.max(0.1, restTotal))) : clamped;
+      arc.style.strokeDashoffset = (CIRC * (1 - fill)).toFixed(1);
+      arc.style.stroke = resting || clamped < 0.22 ? '#e57c6a' : clamped < 0.5 ? '#f0cf85' : '#8ad49c';
+      label.textContent = resting ? `${Math.ceil(restSec)}s` : `${Math.round(clamped * 100)}%`;
+    },
+  };
+}
+
+export function mountWeatherControls({ container, weather, onSelect = null } = {}) {
+  injectStyle();
+  if (!container || !weather || container.querySelector('.weather-box')) return null;
+  const box = document.createElement('div');
+  box.className = 'weather-box';
+  box.innerHTML =
+    `<span class="w-title">天氣氛圍</span>` +
+    `<div class="weather-pills" role="group" aria-label="天氣氛圍">` +
+    `<button type="button" data-weather="clear" aria-pressed="true">☀️晴朗</button>` +
+    `<button type="button" data-weather="rain" aria-pressed="false">🌦陣雨</button>` +
+    `<button type="button" data-weather="mist" aria-pressed="false">🌫薄霧</button>` +
+    `</div>`;
+  const anchor = container.querySelector('#soundToggle');
+  if (anchor) container.insertBefore(box, anchor);
+  else container.append(box);
+
+  const sync = () => {
+    for (const b of box.querySelectorAll('[data-weather]')) {
+      b.setAttribute('aria-pressed', String(b.dataset.weather === weather.state.mode));
+    }
+  };
+  box.addEventListener('click', e => {
+    const b = e.target.closest('[data-weather]');
+    if (!b) return;
+    weather.setMode(b.dataset.weather);
+    onSelect?.(weather.state.mode);
+    sync();
+  });
+  weather.onChange(sync);
+  sync();
+  return { element: box, sync };
+}
+
 
 
 
