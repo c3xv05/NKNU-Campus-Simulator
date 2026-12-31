@@ -127,9 +127,12 @@ async function start(){
  const shuttleStop=addHepingShuttleStop(THREE,scene,HEPING_SHUTTLE_STOP);
  const gate={open:false,leaving:false,route:null};let vcar=null,driving=false;
  const gateVehicle=()=>driving&&vcar?vcar.spec.id:riding?'scooter':null;
+ // The campus boundary follows the outer walls (2026-12-31), about 6 m beyond the gate line: the air wall itself stands at the gate line.
+ const gatePassable=(x,z)=>gate.open&&!!gateVehicle()&&routeAllows(gate.route,gateVehicle())&&withinGate('heping',x,z)&&gateSide('heping',x,z).out<6;
+ const gateWall=(x,z)=>{const {out}=gateSide('heping',x,z);return out>.25&&out<8&&withinGate('heping',x,z)&&!gatePassable(x,z);};
  const world=createHepingWorld(data,planSurfaces,{
-  outsideOk:(x,z)=>gate.open&&!!gateVehicle()&&routeAllows(gate.route,gateVehicle())&&withinGate('heping',x,z)&&gateSide('heping',x,z).out<6,
-  extraBlocked:(x,z,r)=>(!!vcar&&!driving&&Math.hypot(x-vcar.x,z-vcar.z)<vcar.spec.len/2+r)||shuttleStop.blocked(x,z,r),
+  outsideOk:gatePassable,
+  extraBlocked:(x,z,r)=>gateWall(x,z)||(!!vcar&&!driving&&Math.hypot(x-vcar.x,z-vcar.z)<vcar.spec.len/2+r)||shuttleStop.blocked(x,z,r),
  });
  const hasInterior=new Set(planSurfaces.flatMap(s=>s.osms||[s.osm]).map(String));
  // Lifts of 行政大樓 (B1–10F) and 圖書館 (B1–5F), as on the Yanchao page.
