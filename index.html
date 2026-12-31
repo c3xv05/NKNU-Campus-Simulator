@@ -353,7 +353,7 @@ for(const facility of siteDetails.facilityLabels){const label=textSprite(facilit
 
 const [gateX,gateZ]=campus.gatehouse.center;
 const gateLabel = textSprite('高師大燕巢校區 · 校門');
-gateLabel.position.set(gateX, walkHeight(gateX,gateZ)+6, gateZ);
+gateLabel.position.set(gateX, walkHeight(gateX,gateZ)+12, gateZ);gateLabel.scale.multiplyScalar(.6);
 labelMeshes.push(gateLabel);
 scene.add(gateLabel);
 

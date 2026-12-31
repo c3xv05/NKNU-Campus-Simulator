@@ -6,7 +6,9 @@ from shapely.ops import unary_union,triangulate
 from shapely import constrained_delaunay_triangles
 root=Path(__file__).resolve().parents[1];c=json.loads((root/'data/campus.json').read_text());bed=Polygon(c['flowerbed']['ring'])
 roads=[LineString(r['line']).buffer(r['width']/2,cap_style=2,join_style=1) for r in c['roads'] if r.get('entrance')]
-outer=unary_union(roads+[bed.buffer(1.5)]).buffer(0)
+# 2026-12-31: the gate is paved right across round the 警衛室 (street view 2026-04), not two separate lanes.
+forecourt=box(-278,515,-257.5,545)
+outer=unary_union(roads+[bed.buffer(1.5),forecourt]).buffer(0)
 assert outer.geom_type=='Polygon'
 ring=[[round(x,4),round(z,4)] for x,z in list(outer.exterior.coords)[:-1]];hole=c['flowerbed']['ring'];paved=Polygon(ring,[hole]);assert paved.is_valid
 coarse=[list(t.exterior.coords)[:3] for t in constrained_delaunay_triangles(paved).geoms];fine=[];step=1.5

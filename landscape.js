@@ -7,6 +7,9 @@ import {sidewalkSides,SIDEWALK_WIDTH} from './sidewalk-layout.js';
 import {roadsidePlanters,roadsideSetback} from './facilities/roadside-planters/layout.js';
 import {inSidewalkGap} from './data/sidewalk-gaps.js';
 import {offsetRing} from './building-layout.js';
+import {gateWallDistance} from './gate-model.js';
+// The bed inside the paved ring of the gate teardrop (NLSC 2023 orthophoto: a ring about 2.5 m wide).
+const gateShrubRing=ring=>ring.map(([x,z])=>[-267.45+(x+267.45)*.7,492+(z-492)*.7]);
 import {ringDistance} from './terrain.js';
 import {createRoadNetwork} from './roads.js';
 import {coverAt} from './landcover.js';
@@ -88,7 +91,7 @@ export function createLandscapeLayout(campus,network,height){
   const px=x+(random()-.5)*4,pz=z+(random()-.5)*4;
   if(coverAt(px,pz,true)==='weeds'&&eligible(px,pz,.5))weeds.push({x:px,z:pz,y:height(px,pz),size:.6+random()*.9,tint:random()});
  }
- for(let z=483;z<519;z+=1.1)for(let x=-277;x< -258;x+=1.1)if(ringDistance(x,z,bed)===0)flowers.push({x,z,y:height(x,z)+.2,size:.65,tint:(Math.round(x+z)%3+3)%3});
+ const shrubBed=gateShrubRing(bed);for(let z=483;z<519;z+=1.3)for(let x=-277;x< -258;x+=1.3)if(ringDistance(x,z,shrubBed)===0)flowers.push({shrub:true,x,z,y:height(x,z)+.2,size:.8,tint:(Math.round(x+z)%3+3)%3});
  // 碧茵湖 lakeside forest (user 2026-12-05): its own random sequence, appended after the seeded plants so nothing else moves.
  {let s=biyinShoreForest.seed;const rnd=()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};const F=biyinShoreForest,step=F.spacing;
   for(let z=F.z0;z<F.z0+F.rows*F.cell;z+=step)for(let x=F.x0;x<F.x0+F.cols*F.cell;x+=step){const px=x+(rnd()-.5)*4,pz=z+(rnd()-.5)*4,size=1+rnd()*.6,tint=rnd();
@@ -122,6 +125,8 @@ export function createLandscapeLayout(campus,network,height){
   for(let iz=cz-1;iz<=cz+1;iz++)for(let ix=cx-1;ix<=cx+1;ix++)if((treeCells.get(`${ix},${iz}`)||[]).some(t=>Math.hypot(x-t.x,z-t.z)<radius+.25*t.size))return true;
   return wall.some(({a,b})=>{const dx=b.x-a.x,dz=b.z-a.z,t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a.x-dx*t,z-a.z-dz*t)<radius+.3;});
  }
+ // no tree may stand through the gate's name walls and planters (gate-model.js)
+ if(campus.gatehouse)for(let i=trees.length-1;i>=0;i--)if(gateWallDistance(trees[i].x,trees[i].z,campus.gatehouse.center)<1.8*trees[i].size)trees.splice(i,1);
  return{trees,flowers,weeds,wall,bed,blocked};
 }
 const TREE_BLOCK=220;
@@ -171,7 +176,7 @@ export function addLandscape(THREE,scene,layout,height){
    }if(changed)fades.needsUpdate=true;}
  };
  instances('flower-stems',new THREE.CylinderGeometry(.025,.03,1,3),material(0x5d7941),layout.flowers,(d,f)=>{d.position.set(f.x,f.y+.35*f.size,f.z);d.scale.set(1,.7*f.size,1);});
- instances('flower-heads',new THREE.IcosahedronGeometry(1,0),material(0xffffff),layout.flowers,(d,f)=>{d.position.set(f.x,f.y+.7*f.size,f.z);d.rotation.y=f.angle||0;d.scale.set(.48*f.size,.16*f.size,.38*f.size);},f=>flowerPalette[f.tint%flowerPalette.length]);
+ instances('flower-heads',new THREE.IcosahedronGeometry(1,0),material(0xffffff),layout.flowers,(d,f)=>{d.position.set(f.x,f.y+.7*f.size,f.z);d.rotation.y=f.angle||0;f.shrub?d.scale.set(.55*f.size,.42*f.size,.55*f.size):d.scale.set(.48*f.size,.16*f.size,.38*f.size);},f=>f.shrub?[0x6f8558,0x7d9163,0x64794f][f.tint%3]:flowerPalette[f.tint%flowerPalette.length]);
  const grass=new THREE.BufferGeometry();grass.setAttribute('position',new THREE.Float32BufferAttribute([-.2,0,0,.2,0,0,0,.55,0,0,0,-.2,0,0,.2,0,.4,0],3));grass.computeVertexNormals();
  instances('wild-grass',grass,new THREE.MeshStandardMaterial({color:0xffffff,side:THREE.DoubleSide,roughness:1}),layout.weeds,(d,w)=>{d.position.set(w.x,w.y,w.z);d.rotation.y=w.tint*Math.PI;d.scale.setScalar(w.size);},w=>new THREE.Color().setHSL(.19+w.tint*.08,.28,.35+w.tint*.12));
  const wallVertices=[];
@@ -189,6 +194,9 @@ export function addLandscape(THREE,scene,layout,height){
  for(let i=0;i<index.count;i+=3){const points=[];for(let k=0;k<3;k++){const v=index.getX(i+k);points.push([position.getX(v),position.getZ(v)]);}soilTriangle(...points,3);}
  outlineGeometry.dispose();const soilGeometry=new THREE.BufferGeometry();soilGeometry.setAttribute('position',new THREE.Float32BufferAttribute(soilPositions,3));soilGeometry.computeVertexNormals();
  const bed=new THREE.Mesh(soilGeometry,material(0x795742));bed.name='south-pointing-teardrop-bed';group.add(bed);
+ const shrubRing=gateShrubRing(layout.bed),ringQuads=[];
+ for(let i=0;i<layout.bed.length;i++){const j=(i+1)%layout.bed.length;for(let k=0;k<6;k++){const at=(p,q,t)=>[p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t],v=([x,z])=>[x,height(x,z)+.21,z],a=at(layout.bed[i],shrubRing[i],k/6),b=at(layout.bed[j],shrubRing[j],k/6),c=at(layout.bed[i],shrubRing[i],(k+1)/6),d=at(layout.bed[j],shrubRing[j],(k+1)/6);ringQuads.push(...v(a),...v(c),...v(b),...v(b),...v(c),...v(d));}}
+ const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.Float32BufferAttribute(ringQuads,3));pg.computeVertexNormals();const paving=new THREE.Mesh(pg,new THREE.MeshStandardMaterial({color:0xc4beb0,roughness:1,side:THREE.DoubleSide}));paving.name='flowerbed-paving';paving.receiveShadow=true;group.add(paving);
  // The kerb uses the same polygon as the road hole; no spline overshoot or gap.
  const inner=offsetRing(layout.bed,-.16),outer=offsetRing(layout.bed,.16),vertices=[];
  function kerbQuad(a,b,c,d){vertices.push(...a,...c,...b,...b,...c,...d);}

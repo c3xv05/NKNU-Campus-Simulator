@@ -3,6 +3,8 @@
 // in the drive frame, plus the old 深中路 beside 校區聯絡道. Forest, colours and heights are model
 // approximations. All of it is scenery: the campus page takes over at the gate line.
 
+import { buildGate } from './gate-model.js';
+
 export const LINK_NAMES = new Set(['校區聯絡道', '燕巢校區入口']);
 const FOREST = { x0: -95, x1: 175, z0: -95, z1: 440, cell: 5.6 };
 
@@ -74,23 +76,9 @@ export function addYanchaoGate(THREE, group, gate, { ox, oz, groundAt, clear, si
   const bed = gate.flowerbed, n = bed.length, bc = bed.reduce((a, p) => [a[0] + p[0] / n, a[1] + p[1] / n], [0, 0]);
   flat(bed, [], 0.2, M.kerb); flat(bed.map(([x, z]) => [bc[0] + (x - bc[0]) * 0.8, bc[1] + (z - bc[1]) * 0.88]), [], 0.32, M.bed);
 
-  // 警衛室 and the two barriers, as on the campus page
-  const h = gate.gatehouse, [gx, gz] = h.center, gy = groundAt(gx, gz);
-  box(h.width, h.height + 0.6, h.depth, gx, gy + h.height / 2 - 0.3, gz, M.cream);
-  box(h.width + 0.8, 0.25, h.depth + 0.8, gx, gy + h.height, gz, M.steel);
-  for (const sd of [-1, 1]) box(0.04, 1.35, h.depth - 2, gx + sd * (h.width / 2 + 0.03), gy + 2, gz, M.glass);
-  for (const [bx, bz] of h.gates) {
-    const side = Math.sign(bx - gx), post = gx + side * (h.width / 2 + 0.7), y = groundAt(bx, bz);
-    box(0.4, 1.1, 0.4, post, y + 0.55, bz, M.steel);
-    const arm = box(5.4, 0.12, 0.12, post + side * 0.6, y + 1.05, bz, M.arm);   // raised: the gate is open to the drive
-    arm.geometry.translate(side * 2.7, 0, 0); arm.rotation.z = side * 1.25;
-  }
-  // name wall on the outer east side of the forecourt
-  if (sign) {
-    const x = 22.5, z = 3.5, y = groundAt(x, z);
-    box(8, 2.5, 0.5, x + 2, y + 1.0, z, M.cream);
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 1.1), sign); p.position.set(x + 2 - ox, y + 1.35, z + 0.27 - oz); root.add(p);
-  }
+  // the same 警衛室, name walls and barriers as on the campus page, barriers raised (the gate is open to the drive)
+  const h = gate.gatehouse;
+  root.add(buildGate(THREE, { center: h.center, gates: h.gates, groundAt, ox, oz, open: true }).group);
 
   // old 深中路: two lanes, edge lines, dashed yellow centre
   const road = gate.sideRoad, half = road.width / 2, free = (x, z) => clear(x, z) > -1.5;
