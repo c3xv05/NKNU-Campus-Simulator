@@ -231,7 +231,9 @@ export function createRoadNetwork(roads,height,tags={},options={}) {
   //   carriageway edge (from 2 m out), instead of the per-road extrapolation that dipped ~3 m below both roads 10 m off the centre line;
   // - gradeTerrain pulls the lawn down to that asphalt like the carriageway does, so the 4 m terrain grid leaves no raised
   //   bank over the kerb with sky showing underneath.
-  const gradedFillets=(options.junctionFillets||[]).filter(a=>a.gradeTerrain).map(a=>{const xs=a.ring.map(p=>p[0]),zs=a.ring.map(p=>p[1]);
+  // The gate circle (entranceApron, 2026-12-31) reaches up to 13 m from any lane and is graded the same way.
+  const gateApron=options.apron?.ring&&options.apron.gradeTerrain?[options.apron]:[];
+  const gradedFillets=[...gateApron,...(options.junctionFillets||[]).filter(a=>a.gradeTerrain)].map(a=>{const xs=a.ring.map(p=>p[0]),zs=a.ring.map(p=>p[1]);
     return {ring:a.ring,contains:prepareRingContains(a.ring),west:Math.min(...xs),east:Math.max(...xs),north:Math.min(...zs),south:Math.max(...zs),segments:segments.filter(s=>(a.routes||[]).includes(s.route.osm))};});
   // Blended on the surface before the local junction correction, which is then added on top unchanged (the junction
   // lowers its whole neighbourhood by one even offset, tests/junction-half-floor.mjs).

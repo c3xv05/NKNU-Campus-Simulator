@@ -33,7 +33,7 @@ export function landscapeAreas(campus){return [...(campus.campusTransitions||[])
 // The gate lanes (reshaped 2026-12-31) keep their former lines in the SEEDED sequence too.
 function gateSeedRoads(campus){
  if(!campus.roads.some(r=>r.beforeGateRealign))return null;
- return{covers:(x,z)=>x>-345&&x<-200&&z>420&&z<600,network:createRoadNetwork(campus.roads.map(r=>r.beforeGateRealign?{...r,...r.beforeGateRealign}:r),()=>0,{},{observedGrade:false})};
+ return{covers:(x,z)=>x>-345&&x<-100&&z>400&&z<600,network:createRoadNetwork(campus.roads.map(r=>r.beforeGateRealign?{...r,widthTransition:undefined,...r.beforeGateRealign}:r),()=>0,{},{observedGrade:false})};
 }
 function realignedSeedRoads(campus){
  const moved=campus.roads.filter(r=>r.beforeApproachRealign);if(!moved.length)return null;

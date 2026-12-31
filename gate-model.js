@@ -3,6 +3,8 @@
 // street-view screenshots (2026-04, north face 2015-02); every size is an estimate and no photo is used.
 // All offsets are metres from the 警衛室 centre (x east, z south; south is outside the campus).
 
+import { smoothLine } from './gate-bed.js';
+
 const EAST_WALL = [10.2, 15.7], WEST_WALL = [-17.3, -11.8], WALL_Z = 0.3, PLANTER = 5.5;
 
 // Quarter circle on the campus side of a wall, from its lane end round to the north.
@@ -212,22 +214,42 @@ export function buildGateMarkings(THREE, { center, groundAt }) {
   drape(4.6, 8, 1.3, 8.5, words('汽車靠左'));
   drape(6.9, 8, 1.3, 8.5, words('機車靠右'));
   drape(4.6, 15, 1.1, 3.6, arrow(0)); drape(6.9, 15, 1.1, 3.6, arrow(0));
-  // inside: turn arrows, the lane word and the lines round the teardrop (positions from the NLSC orthophoto)
-  drape(15.8, -43.5, 1.4, 4.5, arrow(1));
-  drape(13.8, -30.5, 1.4, 14, words('機車請靠右'), 0.1);
-  drape(-1.6, -55, 1.4, 4.2, arrow(-1), Math.PI / 2);
-  const white = paint(8, 8, g => { g.fillStyle = '#eceae2'; g.fillRect(0, 0, 8, 8); });
-  const line = (points, width = 0.15) => {
+  // Inside: everything below is placed on the NLSC orthophoto (campus metres). The words are read from a blurred
+  // picture: 出口 is clear, 機車請右轉 / 機車道 / 汽車道 are the likeliest reading.
+  const heading = ([ax, az], [bx, bz]) => Math.atan2(ax - bx, az - bz);   // direction of travel from a to b
+  const along = (from, to, width, material) => drape((from[0] + to[0]) / 2 - cx, (from[1] + to[1]) / 2 - cz, width, Math.hypot(to[0] - from[0], to[1] - from[1]), material, heading(from, to));
+  const plain = color => paint(8, 8, g => { g.fillStyle = color; g.fillRect(0, 0, 8, 8); });
+  const white = plain('#eceae2'), yellow = plain('#e3b33c'), kerb = plain('#b9b4a6');
+  const line = (points, width = 0.15, material = white) => {
     for (let i = 1; i < points.length; i++) {
-      const [ax, az] = points[i - 1], [bx, bz] = points[i];
-      drape((ax + bx) / 2 - cx, (az + bz) / 2 - cz, width, Math.hypot(bx - ax, bz - az) + 0.04, white, Math.atan2(ax - bx, az - bz));
+      const [a, b] = [points[i - 1], points[i]], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, e = 0.03 / l;
+      along([a[0] - (b[0] - a[0]) * e, a[1] - (b[1] - a[1]) * e], [b[0] + (b[0] - a[0]) * e, b[1] + (b[1] - a[1]) * e], width, material);
     }
   };
-  line([[-278.9, 482], [-279.7, 485], [-279.9, 488], [-279.5, 490.5], [-278.6, 492.8], [-276.8, 496.3], [-275, 499.6], [-273.4, 502.8], [-272, 506], [-271.3, 508.5], [-271, 511], [-270.8, 515]]);
-  line([[-279.6, 507], [-277.9, 513], [-277.3, 515]]);
-  line([[-276.7, 518], [-275.6, 522]]);
+  // entering: 機車請右轉 and the right-turn arrow on the east side, the left-turn arrow north of the teardrop
+  along([-254.4, 503.4], [-252.6, 486], 1.35, words('機車請右轉'));
+  along([-252.4, 485.4], [-251.6, 480.6], 1.6, arrow(1));
+  along([-268, 471], [-272.8, 469.9], 1.5, arrow(-1));
+  // leaving: 出口 and an arrow from 師大路, then separate scooter and car lanes before the speed table
+  along([-294.2, 465.8], [-291.9, 473.2], 1.3, words('出口'));
+  along([-291.6, 474], [-290.3, 478.4], 1.2, arrow(0));
+  along([-279.7, 509.3], [-278, 515.6], 1.15, words('機車道'));
+  along([-277.4, 508.7], [-275.7, 515], 1.15, words('汽車道'));
+  line([[-283.4, 494], [-281.3, 501.5], [-278.7, 510.8], [-277, 517]]);
+  line([[-276.6, 518.6], [-275.2, 523.6]]);
+  // edge line round the west side of the teardrop
+  line(smoothLine([[-277.7, 481], [-279.3, 484.6], [-279.7, 488.4], [-278.4, 492.8], [-276.7, 496.8], [-275.1, 500.7], [-273.5, 504.5], [-272.1, 508.2], [-271.2, 511.6], [-270.7, 514.6]], 3));
+  // 師大路 lines carried into the mouth, and the stop line and centre line of 清心路
+  const s02 = (z, offset) => [-301.2 + 0.2926 * (z - 429.2) + offset * 1.042, z];
+  for (const o of [-0.1, 0.1]) line([s02(441.6, o), s02(450, o), s02(459.5, o)], 0.1, yellow);
+  line([s02(441.6, 4.95), s02(450, 4.95), s02(457.5, 4.95)]);
+  line([s02(441.6, -4.95), s02(450, -4.95), s02(459, -4.95)]);
+  line([[-229, 471.6], [-229, 475.9]], 0.4);
+  for (const o of [-0.1, 0.1]) line([[-228.8, 476.18 + o], [-226, 476.26 + o], [-220, 476.37 + o], [-213.6, 476.41 + o]], 0.1, yellow);
+  // concrete gutter along the free kerbs (west and southeast)
+  line(smoothLine([[-297.2, 461.5], [-296.6, 464.5], [-294.8, 473], [-292.7, 481.5], [-289.7, 491.5], [-286.3, 502.5], [-283.3, 511.5], [-281.4, 517]], 3), 0.35, kerb);
+  line(smoothLine([[-216, 481.05], [-219.6, 481.5], [-226.1, 484.55], [-233.15, 488.6], [-238.7, 493.25], [-242.5, 498.9], [-245.7, 504.4], [-248.6, 510.1], [-250.4, 514.9], [-251.8, 518.6]], 3), 0.35, kerb);
   // speed table across the west lane
-  const bump = paint(512, 64, (g, w, h) => { g.fillStyle = '#d8d3c6'; g.fillRect(0, 0, w, h); g.fillStyle = '#c7a85e'; for (let x = 0; x < w; x += 72) g.fillRect(x, 0, 36, h); });
-  drape(-6.6, -9, 8.4, 1.1, bump, 0.22);
+  along([-281, 519.4], [-270, 516.1], 1.3, plain('#d8cdb4'));
   return group;
 }
