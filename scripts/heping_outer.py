@@ -1,4 +1,4 @@
-"""Outer Heping buildings (user 2026-12-25: exteriors first, dormitories not yet). Imported by apply-heping-plans.py.
+"""Outer Heping buildings (user 2026-12-25: exteriors first; dormitories: heping_dorms.py). Imported by apply-heping-plans.py.
 
 Shapes and window positions: the school's floor plans (walls.json, scripts/extract-heping-outer.py). Position: NLSC 2024 orthophoto in the
 building grid of heping_roundabout.py (U along the buildings, V across). Heights: measured on photos where there is one (gym, activity
@@ -341,7 +341,7 @@ def research():
                    (54.3, -181), (56, -181), (58, -183), (65, -183), (69, -178.7), (73.9, -178.7), (73.9, -172.5), (69, -167.8), (62.6, -167.8), (57.5, -173), (56.3, -174.6), (48.2, -174.6), (43.2, -179.2)])
     p.roofed(old, 0, 14.4, "#c3bfb6", [3.6, 7.2, 10.8]); p.stand(old)
     for i in range(4): p.ribbon(old, 3.6 * i + .9, 3.6 * i + 2.5, lambda *a: True, .5)
-    prev = p.spec("研究生宿舍", 4, old, "OSM 舊「研究大樓」輪廓的西半，正射影像上仍在；名稱依使用者 2026-12-30：研究生宿舍，即舊研究大樓；樓層、層高、窗為估計", "#c3bfb6")
+    prev = p.spec("研究生宿舍", 4, old, "OSM 舊「研究大樓」輪廓的西半，正射影像上仍在；名稱依使用者 2026-12-30：研究生宿舍，即舊研究大樓；四樓依校方宿舍疏散避難地圖，層高、窗為估計", "#c3bfb6")
     return {"179222424": new, "research-old": prev}
 
 

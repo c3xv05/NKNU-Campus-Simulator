@@ -9,6 +9,7 @@ import json
 import math
 from pathlib import Path
 
+from heping_dorms import dorm_specs
 from heping_outer import outer_specs
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -114,6 +115,7 @@ def build_specs():
     specs.update(ring_specs())
 
     specs.update(outer_specs())                                 # outer buildings (user 2026-12-25), scripts/heping_outer.py
+    specs.update(dorm_specs())                                  # dormitories and staff houses (user 2026-12-31), scripts/heping_dorms.py
 
     # 11. 給水池 (179222427): rename from OSM mislabel "研究生宿舍" per 和平配置圖.pdf (S)
     specs["179222427"] = {
