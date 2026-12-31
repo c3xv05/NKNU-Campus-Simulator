@@ -4,6 +4,7 @@
 // approximations. All of it is scenery: the campus page takes over at the gate line.
 
 import { buildGate } from './gate-model.js';
+import { gatePlanting } from './gate-bed.js';
 
 export const LINK_NAMES = new Set(['校區聯絡道', '燕巢校區入口']);
 const FOREST = { x0: -95, x1: 175, z0: -95, z1: 440, cell: 5.6 };
@@ -73,8 +74,10 @@ export function addYanchaoGate(THREE, group, gate, { ox, oz, groundAt, clear, si
 
   // forecourt and roads inside the gate; teardrop bed with its kerb
   for (const p of gate.paved) flat(p.ring, p.holes, 0.02, M.asphalt);
-  const bed = gate.flowerbed, n = bed.length, bc = bed.reduce((a, p) => [a[0] + p[0] / n, a[1] + p[1] / n], [0, 0]);
-  flat(bed, [], 0.2, M.kerb); flat(bed.map(([x, z]) => [bc[0] + (x - bc[0]) * 0.8, bc[1] + (z - bc[1]) * 0.88]), [], 0.32, M.bed);
+  const bed = gate.flowerbed;
+  flat(bed, [], 0.2, M.kerb);
+  const [dx, dz] = [gate.gatehouse.center[0] + 267.5, gate.gatehouse.center[1] - 525.5];   // campus → drive frame
+  for (const ring of gatePlanting) flat(ring.map(([x, z]) => [x + dx, z + dz]), [], 0.32, M.bed);
 
   // the same 警衛室, name walls and barriers as on the campus page, barriers raised (the gate is open to the drive)
   const h = gate.gatehouse;

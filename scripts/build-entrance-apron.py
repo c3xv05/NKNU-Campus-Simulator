@@ -8,7 +8,10 @@ root=Path(__file__).resolve().parents[1];c=json.loads((root/'data/campus.json').
 roads=[LineString(r['line']).buffer(r['width']/2,cap_style=2,join_style=1) for r in c['roads'] if r.get('entrance')]
 # 2026-12-31: the gate is paved right across round the 警衛室 (street view 2026-04), not two separate lanes.
 forecourt=box(-278,515,-257.5,545)
-outer=unary_union(roads+[bed.buffer(1.5),forecourt]).buffer(0)
+# The asphalt round the teardrop, traced on the NLSC 2023 orthophoto (2026-12-31).
+circle=Polygon([(-289,473),(-285,468),(-279,466),(-272,466.5),(-262,468.5),(-253,469.5),(-245,470.5),(-245,479),(-250,483.5),(-253,490),
+    (-254.5,497),(-256,505),(-257.5,512),(-258,520),(-257.5,527),(-270,527),(-278,526),(-279,519),(-280,510),(-282,500),(-285,490),(-288,481)])
+outer=unary_union(roads+[bed.buffer(1.5),forecourt,circle]).buffer(0).buffer(1.2).buffer(-1.2)
 assert outer.geom_type=='Polygon'
 ring=[[round(x,4),round(z,4)] for x,z in list(outer.exterior.coords)[:-1]];hole=c['flowerbed']['ring'];paved=Polygon(ring,[hole]);assert paved.is_valid
 coarse=[list(t.exterior.coords)[:3] for t in constrained_delaunay_triangles(paved).geoms];fine=[];step=1.5

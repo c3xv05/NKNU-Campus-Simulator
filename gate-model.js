@@ -138,6 +138,9 @@ export function buildGate(THREE, { center, gates, groundAt, ox = 0, oz = 0, open
   };
   for (let i = 0; i < 9; i++) { const a = -1.25 + i * 2.5 / 8, x = Math.sin(a) * 2.9, z = BZ + 0.2 + Math.cos(a) * 3.5; pot(x, z, base + 0.07, i); }
 
+  // ── plants on the neck of the teardrop, north of the 警衛室 ──
+  [[-0.9, -9.4], [0.3, -9.2], [-1.5, -11.2], [0.1, -11.6], [-0.8, -13.4], [0, -15.2]].forEach(([x, z], i) => pot(x, z, at(x, z) - base + 0.2, i + 1));
+
   // ── name walls: stone face, white frame with a slot and an overhanging cap ──
   for (const [[a, b], label, side] of [[WEST_WALL, 'YEN CHAO CAMPUS', -1], [EAST_WALL, '燕巢校區', 1]]) {
     const y = Math.min(at(a, WALL_Z), at((a + b) / 2, WALL_Z), at(b, WALL_Z)) - base, z0 = WALL_Z - 0.3, z1 = WALL_Z + 0.3;
@@ -209,12 +212,22 @@ export function buildGateMarkings(THREE, { center, groundAt }) {
   drape(4.6, 8, 1.3, 8.5, words('汽車靠左'));
   drape(6.9, 8, 1.3, 8.5, words('機車靠右'));
   drape(4.6, 15, 1.1, 3.6, arrow(0)); drape(6.9, 15, 1.1, 3.6, arrow(0));
-  // inside: turn arrows and the lane word of the forecourt (positions from the NLSC orthophoto)
-  drape(14.5, -46, 1.4, 4.5, arrow(1));
-  drape(14.6, -33, 1.4, 13, words('機車請靠右'), 0);
-  drape(-4.5, -55, 1.4, 4.2, arrow(-1), Math.PI / 2);
+  // inside: turn arrows, the lane word and the lines round the teardrop (positions from the NLSC orthophoto)
+  drape(15.8, -43.5, 1.4, 4.5, arrow(1));
+  drape(13.8, -30.5, 1.4, 14, words('機車請靠右'), 0.1);
+  drape(-1.6, -55, 1.4, 4.2, arrow(-1), Math.PI / 2);
+  const white = paint(8, 8, g => { g.fillStyle = '#eceae2'; g.fillRect(0, 0, 8, 8); });
+  const line = (points, width = 0.15) => {
+    for (let i = 1; i < points.length; i++) {
+      const [ax, az] = points[i - 1], [bx, bz] = points[i];
+      drape((ax + bx) / 2 - cx, (az + bz) / 2 - cz, width, Math.hypot(bx - ax, bz - az) + 0.04, white, Math.atan2(ax - bx, az - bz));
+    }
+  };
+  line([[-278.9, 482], [-279.7, 485], [-279.9, 488], [-279.5, 490.5], [-278.6, 492.8], [-276.8, 496.3], [-275, 499.6], [-273.4, 502.8], [-272, 506], [-271.3, 508.5], [-271, 511], [-270.8, 515]]);
+  line([[-279.6, 507], [-277.9, 513], [-277.3, 515]]);
+  line([[-276.7, 518], [-275.6, 522]]);
   // speed table across the west lane
   const bump = paint(512, 64, (g, w, h) => { g.fillStyle = '#d8d3c6'; g.fillRect(0, 0, w, h); g.fillStyle = '#c7a85e'; for (let x = 0; x < w; x += 72) g.fillRect(x, 0, 36, h); });
-  drape(-7.4, -8, 7, 1.1, bump);
+  drape(-6.6, -9, 8.4, 1.1, bump, 0.22);
   return group;
 }
