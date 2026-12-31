@@ -3,6 +3,7 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>NKNU 和平校園探索</title><link rel="preload" as="image" href="./assets/loading-heping.jpg"><link rel="stylesheet" href="./campus-switcher.css"><link rel="stylesheet" href="./developer.css"><link rel="stylesheet" href="./heping.css"></head>
 <body>
 <div id="scene"></div>
+<div id="photoUI" hidden></div>
 <header id="top"><h1>🏫 NKNU 和平校園探索</h1><small>城市校園・行政／圖書館／教育可入內</small><div id="progress" role="status"></div></header>
 <aside id="tools">
  <details id="travelMenu"><summary>快速傳送</summary><div id="destinations"></div><div id="developerTravel" hidden><p class="dev-travel-head">開發者 · 其他建築</p><div id="developerTravelList"></div></div></details>
@@ -17,6 +18,7 @@
   <p class="env-note">音效由瀏覽器即時合成。</p>
  </details>
  <button id="shareLink" class="tool-button" type="button">🔗 分享目前位置</button>
+ <button id="photoOpen" class="tool-button" type="button">📷 拍照模式</button>
  <button id="shortcutsOpen" class="tool-button" type="button" aria-haspopup="dialog">⌨ 快捷鍵</button>
  <div id="aerialControls">
   <button id="aerial" type="button" aria-pressed="false">空中觀察</button>
@@ -31,7 +33,7 @@
 </aside>
 <div id="mapbox"><button id="mapOpen" aria-label="開啟和平校園地圖" aria-haspopup="dialog"><canvas id="map" width="220" height="270"></canvas><span>校園地圖 · M</span></button></div>
 <div id="travelToast" role="status"></div>
-<div id="departBox" hidden><button id="departN10Button" type="button">🚦 經平面道路（國10下）前往燕巢校區</button><button id="departButton" type="button">🛣 經國道前往燕巢校區</button><button id="departSurfaceButton" type="button">🚦 經平面道路（德民新橋）前往燕巢校區</button><small id="departNote"></small></div>
+<div id="departBox" hidden><button id="departN10Button" type="button"><span class="route-main"><strong>🚦 平面道路（國10下）</strong><span>往燕巢校區 · 約 24.2 km · 28 分</span></span><span class="route-tag">機／汽車</span></button><button id="departButton" type="button"><span class="route-main"><strong>🛣 國道（國1 → 國10）</strong><span>往燕巢校區 · 約 23.8 km · 20 分</span></span><span class="route-tag car-only">限汽車／校車</span></button><button id="departSurfaceButton" type="button"><span class="route-main"><strong>🚦 平面道路（德民新橋）</strong><span>往燕巢校區 · 約 25.1 km · 32 分</span></span><span class="route-tag">機／汽車</span></button><small id="departNote"></small></div>
 <div id="guide" hidden role="status"><span id="guideArrow" aria-hidden="true">⬆</span><span id="guideText"></span><button id="guideClear" type="button" aria-label="結束導引">✕</button></div>
 <div id="info" role="status">靠近建築查看名稱</div>
 <div id="touch"><div id="joystick" aria-label="移動搖桿"><span id="knob"></span></div><div id="touchright"></div></div>

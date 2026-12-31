@@ -28,7 +28,8 @@ import {buildVehicleMesh,SCHOOL_BUS} from './vehicles/garage-cars.js';
 import {createCockpit} from './drive-cockpit.js';
 import {createZxCabin,tickZx,toggleZxRoof} from './vehicles/zx/zx-cabin.js';
 import {mountDriveSettings,mountSteeringWheel} from './drive-controls.js';
-import {mountDesktopCollapse,mountShortcutsModal,mountCinematicStart} from './ui-polish.js';
+import {mountDesktopCollapse,mountShortcutsModal,mountCinematicStart,mountFloorBadge,mountRoomChips} from './ui-polish.js';
+import {createPhotoMode} from './photo-mode.js';
 import {CAMPUS_ARRIVAL,ROUTES,HEPING_SHUTTLE_STOP,SHUTTLE_READER_RADIUS,routeAllows,gateSide,withinGate,departCampus,readFresh,saveTimePref,readTimePref,saveAudioPref,readAudioPref,formatTripSummary} from './campus-link.js';
 import {mountShuttleUI} from './shuttle-ui.js';
 import {addHepingShuttleStop} from './heping-shuttle-stop.js';
@@ -218,7 +219,30 @@ async function start(){
  $('mapbox').append(viewControls.element);viewControls.setFollow(view.follow,{remember:false});
  function setFollowView(on){view.follow=on;viewControls.setFollow(on);if(active)showToast(on?'視角跟隨前方 · 拖曳可暫時環看':'自訂視角 · 拖曳後保持');}
  let lastLookAt=0;
- function updateIndoorView(){if(!view.auto)return;const inside=!aerial&&!riding&&world.containsIndoor(player.position.x,player.position.z);if(inside===view.indoor)return;view.indoor=inside;if(inside){view.beforeIndoor=view.first;if(!view.first){setFirstPerson(true);showToast('進入室內 · 自動切換第一人稱（V 切換）');}}else if(view.first!==view.beforeIndoor)setFirstPerson(view.beforeIndoor);}
+ const floorBadge=mountFloorBadge();
+ function detectIndoorFloor(x,z,y){
+  const surf=planSurfaces.find(s=>s.contains(x,z));
+  if(!surf)return null;
+  const b=data.buildings.find(a=>a.osm===surf.osm);
+  const plan=hepingAdapter.planInteriors?.[surf.osm];
+  let floor='';
+  if(plan?.floors?.length){
+   let best=plan.floors[0],bestD=Infinity;
+   for(const f of plan.floors){const d=Math.abs(f.level-y);if(d<bestD){bestD=d;best=f;}}
+   floor=best.label||'';
+  }
+  return{building:b?.name||'室內',floor};
+ }
+ function updateIndoorView(){
+  const inWalk=!aerial&&!riding&&!driving;
+  const info=inWalk?detectIndoorFloor(player.position.x,player.position.z,player.position.y):null;
+  floorBadge.set(info?.building||null,info?.floor||'');
+  if(!view.auto)return;
+  const inside=inWalk&&!!info;
+  if(inside===view.indoor)return;view.indoor=inside;
+  if(inside){view.beforeIndoor=view.first;if(!view.first){setFirstPerson(true);showToast('進入室內 · 自動切換第一人稱（V 切換）');}}
+  else if(view.first!==view.beforeIndoor)setFirstPerson(view.beforeIndoor);
+ }
 
  // Aerial / Flight mode + Developer Floor Cut
  function setAerialHeight(v){aerialHeight=THREE.MathUtils.clamp(Number(v)||60,10,200);$('aerialHeight').value=aerialHeight;$('aerialHeightValue').value=Math.round(aerialHeight);}
@@ -346,9 +370,11 @@ async function start(){
    return;
   }
   const show=active&&!aerial&&near&&!!veh;$('departBox').hidden=!show;if(!show)return;
-  for(const [id,route] of [['departN10Button','surface-n10'],['departButton','highway'],['departSurfaceButton','surface']]){const b=$(id),ok=routeAllows(route,veh);
+  const routeMeta={'surface-n10':['🚦 平面道路（國10下）','約 19 km · 30 分','機／汽車',false],'highway':['🛣 國道（國1→國10）','約 24 km · 25 分','限汽車／校車',true],'surface':['🚦 平面道路（德民新橋）','約 20 km · 33 分','機／汽車',false]};
+  for(const [id,route] of [['departN10Button','surface-n10'],['departButton','highway'],['departSurfaceButton','surface']]){const b=$(id),ok=routeAllows(route,veh),[title,sub,tag,carOnly]=routeMeta[route];
    b.hidden=gate.open&&gate.route!==route;b.disabled=!ok||gate.open;
-   b.textContent=gate.open?'🚧 大門已開啟（'+ROUTES[route].short+'）':!ok?'🛣 國道不能騎機車':(route==='highway'?'🛣 經國道前往燕巢校區':'🚦 經'+ROUTES[route].label+'前往燕巢校區');}
+   const heading=gate.open?'🚧 大門已開啟（'+ROUTES[route].short+'）':!ok?'🛣 國道不能騎機車':title;
+   b.innerHTML=`<span class="route-main"><strong>${heading}</strong><span>${sub}</span></span><span class="route-tag${carOnly?' car-only':''}">${tag}</span>`;}
   $('departNote').textContent=gate.open?'直接'+(driving?'開':'騎')+'出大門即上路前往燕巢校區 · 掉頭即留在校內':(driving?vcar.spec.label:'機車')+' · 要前往燕巢校區嗎？選擇路線後大門開啟';
  }
  function openGate(route){const veh=gateVehicle();if(!veh||!routeAllows(route,veh))return;gate.open=true;gate.route=route;showToast('大門已開啟：'+(driving?'開':'騎')+'出大門即經'+ROUTES[route].short+'前往燕巢校區',2600);updateGate();}
@@ -384,17 +410,19 @@ async function start(){
   catch{window.prompt('複製這個連結：',url);}
  }
  function renderRooms(){
-  const hits=searchRooms(roomIndex,roomQuery.value,player.position);
-  roomCount.textContent=`共 ${hits.length} 筆空間（行政／圖書館／教育）`;roomList.innerHTML='';
+  const hits=searchRooms(roomIndex,roomQuery.value,{near:player.position});
+  roomCount.textContent=`共 ${hits.length} 筆空間（行政／圖書館／教育）· 同分依距離排序`;roomList.innerHTML='';
   for(const e of hits.slice(0,40)){
+   const d=Math.round(Math.hypot(e.x-player.position.x,e.z-player.position.z));
    const row=document.createElement('div');row.className='room-row';
-   row.innerHTML=`<div class="room-meta"><strong>${e.title}</strong><small>${e.building} · ${e.floor}</small></div><div class="room-actions"><button type="button" data-a="go">傳送</button><button type="button" data-a="guide">導引</button><button type="button" data-a="link">連結</button></div>`;
+   row.innerHTML=`<div class="room-meta"><strong>${e.title}<span class="room-dist">約 ${d} m</span></strong><small>${e.building} · ${e.floor}</small></div><div class="room-actions"><button type="button" data-a="go">傳送</button><button type="button" data-a="guide">導引</button><button type="button" data-a="link">連結</button></div>`;
    row.querySelector('[data-a=go]').onclick=()=>{roomDialog.close();goToRoom(e);};
    row.querySelector('[data-a=guide]').onclick=()=>{roomDialog.close();setGuide(e);};
    row.querySelector('[data-a=link]').onclick=()=>copyLink(shareURL('room='+encodeURIComponent(e.id)),`${e.title} 的`);
    roomList.append(row);
   }
  }
+ mountRoomChips({input:roomQuery,chips:['行政','圖書館','教育','會議室',{label:'🚻 廁所',query:'廁所'}],onChange:renderRooms});
  function openRoomSearch(){if(!active)return;stop();renderRooms();roomDialog.showModal();roomQuery.focus();}
  $('roomSearchOpen').onclick=openRoomSearch;$('roomClose').onclick=()=>roomDialog.close();roomQuery.oninput=renderRooms;
  $('shareLink').onclick=()=>{if(!active)return;const p=player.position;copyLink(shareURL(`at=${p.x.toFixed(1)},${p.y.toFixed(2)},${p.z.toFixed(1)},${yaw.toFixed(2)}`),'目前位置的');};
@@ -450,11 +478,21 @@ async function start(){
   const px=(event.clientX-left)/s,py=(event.clientY-top)/s;const candidates=data.buildings.map(b=>{const points=b.ring.map(canvas.mapPoint),x=points.reduce((a,p)=>a+p[0],0)/points.length,y=points.reduce((a,p)=>a+p[1],0)/points.length;return{id:b.id,d:Math.hypot(x-px,y-py)};}).sort((a,b)=>a.d-b.d);if(candidates[0]?.d<55)select(candidates[0].id);
  };
 
+ // Photo mode (shared with Yanchao)
+ const photoPlace=(x,z)=>{let best=null;for(const b of data.buildings){const d=ringDistance(x,z,b.ring);if(d<45&&(!best||d<best.d))best={d,name:b.name};}return best?best.name:'和平校區';};
+ const photoMode=createPhotoMode({THREE,campusLabel:'NKNU 和平校園模擬器',filePrefix:'nknu-heping',root:$('photoUI'),canvas:renderer.domElement,camera,heightAt:(x,z)=>world.supportAt(x,z,player.position.y)??0,getPlayer:()=>player.position,getView:()=>({yaw,pitch}),setView:v=>{yaw=v.yaw;pitch=v.pitch;},dayNight,placeName:photoPlace,touch:()=>matchMedia('(pointer:coarse)').matches,
+  onEnter:()=>{stop();document.body.classList.remove('hud-open');document.body.classList.add('photo-mode');},
+  onExit:()=>{document.body.classList.remove('photo-mode');avatar.group.visible=!firstPerson()&&!driving;stop();refreshTimeUI();showToast('已返回遊戲',1600);}});
+ function startPhoto(){if(!active||photoMode.active)return false;if(aerial)setAerial(false);return photoMode.enter();}
+ if($('photoOpen'))$('photoOpen').onclick=()=>startPhoto();
+
  // Keyboard & pointer controls
  addEventListener('keydown',event=>{
+  if(photoMode.active){if(photoMode.keydown(event))event.stopImmediatePropagation();return;}
   if(['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName))return;
   if(event.code==='Escape'||roomDialog.open)return;
   if(!active)return;
+  if(event.code==='KeyP'&&!event.repeat&&!mapDialog.open&&!window.campusDeveloper?.isOpen()){event.preventDefault();startPhoto();return;}
   if(event.code==='KeyF'&&!event.repeat&&!mapDialog.open&&!window.campusDeveloper?.isOpen()){event.preventDefault();openRoomSearch();return;}
   if(event.code==='KeyM'&&!event.repeat){event.preventDefault();mapDialog.open?mapDialog.close():openMap();return;}
   if(mapDialog.open)return;
@@ -471,8 +509,8 @@ async function start(){
  function nearCar(){return vcar&&!driving&&!riding&&Math.hypot(player.position.x-vcar.x,player.position.z-vcar.z)<4;}
  function interact(){if(!active||aerial||mapDialog.open)return;if(!gateVehicle()&&nearShuttleReader()){stop();shuttleUI.open();return;}if(driving)exitCar();else if(nearCar())enterCar();}
  function jump(){if(!active||aerial||air||driving||mapDialog.open||roomDialog.open)return;air=true;vy=riding?5.5:6.2;}
- addEventListener('keyup',event=>keys.delete(event.code));addEventListener('blur',stop);document.addEventListener('visibilitychange',stop);
- let drag=null;renderer.domElement.addEventListener('pointerdown',event=>{if(!active||mapDialog.open||roomDialog.open)return;drag={id:event.pointerId,x:event.clientX,y:event.clientY};renderer.domElement.setPointerCapture(event.pointerId);});
+ addEventListener('keyup',event=>{photoMode.keyup(event);keys.delete(event.code);});addEventListener('blur',stop);document.addEventListener('visibilitychange',stop);
+ let drag=null;renderer.domElement.addEventListener('pointerdown',event=>{if(!active||photoMode.active||mapDialog.open||roomDialog.open)return;drag={id:event.pointerId,x:event.clientX,y:event.clientY};renderer.domElement.setPointerCapture(event.pointerId);});
  renderer.domElement.addEventListener('pointermove',event=>{if(!drag||drag.id!==event.pointerId)return;yaw-=(event.clientX-drag.x)*.005;lastLookAt=performance.now();pitch=THREE.MathUtils.clamp(pitch+(event.clientY-drag.y)*.004,firstPerson()?-.85:-.15,1.1);drag.x=event.clientX;drag.y=event.clientY;});
  for(const name of ['pointerup','pointercancel','lostpointercapture'])renderer.domElement.addEventListener(name,()=>drag=null);
  let joystickPointer=null;const joystick=$('joystick');
@@ -483,6 +521,17 @@ async function start(){
  const ray=new THREE.Raycaster(),target=new THREE.Vector3(),cameraTarget=new THREE.Vector3();
  function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-previous)/1000,.05);previous=now;if(contextGuard.lost())return;
   let walkSpeed=0;
+  if(photoMode.active){
+   photoMode.update(dt,{x:stick.x,z:-stick.y});
+   avatar.group.visible=photoMode.state.showAvatar&&!driving;
+   scooter.visible=riding&&photoMode.state.showAvatar;
+   if(carCockpit)carCockpit.group.visible=false;
+   if(vcar)vcar.mesh.visible=true;
+   photoMode.apply(camera);
+   dayNight.update(camera.position,0);
+   quality.tick(now);renderer.render(scene,camera);photoMode.capture(renderer.domElement);perfStats();
+   return;
+  }
   if(active&&!mapDialog.open&&!roomDialog.open&&!window.campusDeveloper?.isOpen()&&!document.hidden){
    let forward=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0)+stick.y,side=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0)+stick.x;
    const turnKeys=(keys.has('ArrowLeft')?1:0)-(keys.has('ArrowRight')?1:0),tank=view.follow&&!firstPerson()&&!aerial&&!riding&&!driving;

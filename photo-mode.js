@@ -43,7 +43,7 @@ export function applyFilterPixels(data,ops){
 const vignetteCss=v=>v?`radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(30,28,26,${v}) 100%)`:'none';
 const pad=n=>String(n).padStart(2,'0');
 
-export function createPhotoMode({THREE,root,canvas,camera,heightAt,getPlayer,getView,setView,dayNight,placeName,touch=()=>false,onEnter=()=>{},onExit=()=>{}}){
+export function createPhotoMode({THREE,root,canvas,camera,heightAt,getPlayer,getView,setView,dayNight,placeName,campusLabel='NKNU 燕巢校園模擬器',filePrefix='nknu-yanchao',touch=()=>false,onEnter=()=>{},onExit=()=>{}}){
  const state={active:false,filter:'none',hour:12,fov:65,showAvatar:true,grid:false,watermark:true,panel:true,shot:false,busy:false,lastShot:null,shots:0};
  const pos=new THREE.Vector3(),focus=new THREE.Vector3(),held=new Set(),saved={};
  let lift=0;
@@ -53,13 +53,14 @@ export function createPhotoMode({THREE,root,canvas,camera,heightAt,getPlayer,get
  <div class="ph-head"><strong>📷 拍照模式</strong><button class="ph-collapse" type="button" aria-label="收合設定">－</button></div>
  <div class="ph-body">
   <label class="ph-row">時間 <output class="ph-hour"></output><input class="ph-time" type="range" min="0" max="24" step="0.25"></label>
+  <div class="ph-presets"><button type="button" data-ph-hour="6.2">🌅 清晨</button><button type="button" data-ph-hour="12">☀ 中午</button><button type="button" data-ph-hour="17.7">🌇 黃昏</button><button type="button" data-ph-hour="21">🌙 夜晚</button></div>
   <div class="ph-row">濾鏡<div class="ph-filters">${PHOTO_FILTERS.map(f=>`<button type="button" data-filter="${f.id}">${f.label}</button>`).join('')}</div></div>
   <label class="ph-row">縮放 <output class="ph-fovv"></output><input class="ph-fov" type="range" min="20" max="90" step="1"></label>
   <div class="ph-row ph-checks"><label><input type="checkbox" class="ph-avatar">顯示角色</label><label><input type="checkbox" class="ph-gridc">構圖格線</label><label><input type="checkbox" class="ph-mark">浮水印</label></div>
   <div class="ph-row ph-lift"><button type="button" class="ph-up">⬆ 升高</button><button type="button" class="ph-down">⬇ 降低</button></div>
   <p class="ph-hint"></p>
  </div>
- <div class="ph-actions"><button type="button" class="ph-shoot">📸 拍照</button><button type="button" class="ph-exit">返回遊戲</button></div>
+ <div class="ph-actions"><button type="button" class="ph-shoot">📸 拍照</button><button type="button" class="ph-reset" title="重設鏡頭與縮放">↺ 重設</button><button type="button" class="ph-exit">返回</button></div>
 </div>
 <div class="ph-preview" hidden role="dialog" aria-label="照片預覽"><img alt="剛拍的照片"><div class="ph-preview-actions"><a class="ph-download" download>⬇ 下載照片</a><button type="button" class="ph-share" hidden>分享</button><button type="button" class="ph-again">繼續拍</button></div></div>`;
  const el=s=>root.querySelector(s);
@@ -82,11 +83,15 @@ export function createPhotoMode({THREE,root,canvas,camera,heightAt,getPlayer,get
  const formatH=h=>pad(Math.floor(h)%24)+':'+pad(Math.round((h%1)*60)%60);
  function enter(){
   if(state.active)return false;
-  Object.assign(saved,{mode:dayNight.state.mode,hour:dayNight.state.hour,fov:camera.fov,...getView()});
+  Object.assign(saved,{mode:dayNight.state.mode,hour:dayNight.state.hour,fov:camera.fov,camPos:camera.position.clone(),...getView()});
   state.hour=dayNight.state.mode==='real'?dayNight.hour():dayNight.state.hour;state.fov=camera.fov;
   pos.copy(camera.position);state.active=true;state.panel=!touch();   // phones start with the settings folded so the view stays clear
- held.clear();lift=0;
+  held.clear();lift=0;
   root.hidden=false;el('.ph-preview').hidden=true;syncUI();onEnter();return true;
+ }
+ function resetCamera(){
+  if(!state.active||!saved.camPos)return;
+  pos.copy(saved.camPos);setView(saved);setFov(saved.fov);
  }
  function exit(){
   if(!state.active)return;
@@ -125,11 +130,11 @@ export function createPhotoMode({THREE,root,canvas,camera,heightAt,getPlayer,get
   if(f.vignette){ctx.save();ctx.translate(w/2,h/2);ctx.scale(1,h/w);const g=ctx.createRadialGradient(0,0,0,0,0,w/Math.SQRT2);g.addColorStop(.55,'rgba(0,0,0,0)');g.addColorStop(1,`rgba(30,28,26,${f.vignette})`);ctx.fillStyle=g;ctx.fillRect(-w/2,-w/2,w,w);ctx.restore();}
   const now=new Date(),date=`${now.getFullYear()}/${pad(now.getMonth()+1)}/${pad(now.getDate())}`;
   if(state.watermark){
-   const size=Math.max(12,Math.round(h*.024)),text=`NKNU 燕巢校園模擬器 · ${placeName(pos.x,pos.z)} · ${date}`;
+   const size=Math.max(12,Math.round(h*.024)),text=`${campusLabel} · ${placeName(pos.x,pos.z)} · ${date}`;
    ctx.font=`600 ${size}px system-ui,"PingFang TC","Noto Sans TC",sans-serif`;ctx.textAlign='right';ctx.textBaseline='bottom';
    ctx.shadowColor='rgba(0,0,0,.55)';ctx.shadowBlur=size*.4;ctx.fillStyle='rgba(244,241,234,.92)';ctx.fillText(text,w-size,h-size*.8);
   }
-  const name=`nknu-yanchao-${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.jpg`;
+  const name=`${filePrefix}-${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.jpg`;
   const flash=el('.ph-flash');flash.classList.remove('on');void flash.offsetWidth;flash.classList.add('on');
   out.toBlob(blob=>{state.busy=false;if(!blob)return;state.shots++;
    if(state.lastShot)URL.revokeObjectURL(state.lastShot.url);
@@ -137,7 +142,7 @@ export function createPhotoMode({THREE,root,canvas,camera,heightAt,getPlayer,get
    el('.ph-preview img').src=url;const a=el('.ph-download');a.href=url;a.download=name;
    const file=typeof File==='function'?new File([blob],name,{type:'image/jpeg'}):null;
    el('.ph-share').hidden=!(file&&navigator.canShare?.({files:[file]}));
-   el('.ph-share').onclick=()=>navigator.share({files:[file],title:'NKNU 燕巢校園模擬器'}).catch(()=>{});
+   el('.ph-share').onclick=()=>navigator.share({files:[file],title:campusLabel}).catch(()=>{});
    el('.ph-preview').hidden=false;
   },'image/jpeg',.92);
   return out;
@@ -159,6 +164,7 @@ export function createPhotoMode({THREE,root,canvas,camera,heightAt,getPlayer,get
  }
  function keyup(event){held.delete(event.code);}
  el('.ph-time').oninput=e=>setHour(e.target.value);
+ el('.ph-presets').onclick=e=>{const b=e.target.closest('[data-ph-hour]');if(b)setHour(b.dataset.phHour);};
  el('.ph-fov').oninput=e=>setFov(e.target.value);
  el('.ph-filters').onclick=e=>{const b=e.target.closest('[data-filter]');if(b){state.filter=b.dataset.filter;applyLook();}};
  el('.ph-avatar').onchange=e=>{state.showAvatar=e.target.checked;};
@@ -166,12 +172,13 @@ export function createPhotoMode({THREE,root,canvas,camera,heightAt,getPlayer,get
  el('.ph-mark').onchange=e=>{state.watermark=e.target.checked;};
  el('.ph-collapse').onclick=()=>{state.panel=!state.panel;syncUI();};
  el('.ph-shoot').onclick=()=>shoot();
+ el('.ph-reset').onclick=()=>resetCamera();
  el('.ph-exit').onclick=()=>exit();
  el('.ph-again').onclick=()=>closePreview();
  for(const [cls,v] of [['.ph-up',1],['.ph-down',-1]]){const b=el(cls);
   b.addEventListener('pointerdown',e=>{e.preventDefault();lift=v;b.setPointerCapture(e.pointerId);});
   for(const t of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(t,()=>{lift=0;});}
  canvas.addEventListener('wheel',e=>{if(!state.active)return;e.preventDefault();setFov(state.fov+Math.sign(e.deltaY)*3);},{passive:false});
- return {state,enter,exit,update,apply,shoot,capture,keydown,keyup,setHour,setFov,closePreview,previewOpen,
+ return {state,enter,exit,resetCamera,update,apply,shoot,capture,keydown,keyup,setHour,setFov,closePreview,previewOpen,
   setFilter:id=>{state.filter=id;applyLook();},get active(){return state.active;},focus,position:pos};
 }
