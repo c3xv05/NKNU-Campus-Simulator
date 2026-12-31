@@ -522,7 +522,7 @@ async function start(){
  const fitView=()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);};addEventListener('resize',fitView);fitView();   // also when turned or resized while loading
 
  const ray=new THREE.Raycaster(),target=new THREE.Vector3(),cameraTarget=new THREE.Vector3();
- function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-previous)/1000,.05);previous=now;if(contextGuard.lost())return;
+ function animate(now){requestAnimationFrame(animate);const dt=Math.max(0,Math.min((now-previous)/1000,.05));previous=now;if(contextGuard.lost())return;
   let walkSpeed=0;
   if(photoMode.active){
    photoMode.update(dt,{x:stick.x,z:-stick.y});
