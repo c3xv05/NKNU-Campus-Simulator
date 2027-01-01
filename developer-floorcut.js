@@ -10,6 +10,14 @@ export function buildingFloors(THREE,scene,campus,terrain,osm){
   const b=[...campus.places,...campus.buildings].find(a=>a.osm===osm),base=terrain.platformHeight(b),H=plan.floorHeight,slab=plan.slab||.2;
   return{key:plan.key||'zhili',name:b?.name||'',floors:plan.floors.map(f=>({label:f.label,cut:base+f.level+(plan.finish?.ceilingHeight?plan.finish.ceilingHeight-.05:H-slab-.01)})),groups:[(plan.key||'zhili')+'-interior'],plaza:true};
  }
+ // Heping 特教大樓＋愛閱館 and 活動中心 (heping-rooms.js): one set of sheets may hold two buildings with storeys at split levels, so a
+ // storey is cut just below the lowest floor above it. The measured columns, lettering and hoods are separate meshes, cut with it.
+ const rooms=campus.rooms?.find(s=>s.osms?.includes(osm));
+ if(rooms){
+  const low=f=>Math.min(...f.zones.map(z=>z.l)),names=rooms.osms.map(id=>campus.buildings.find(a=>a.osm===id)).filter(Boolean);
+  return{key:'rooms-'+rooms.osm,name:names.map(b=>b.name).join('＋'),floors:rooms.floors.map((f,i,all)=>({label:f.label,cut:all[i+1]?low(all[i+1])-.31:rooms.roofY-.11})),
+   groups:['heping-rooms-'+rooms.osm,...names.flatMap(b=>['building','glass','mullions','sign'].map(k=>`heping-${k}-${b.id}`))],plaza:false};
+ }
  const j=campus.jiyuanInterior;
  if(j&&osm===j.building){
   const g=scene.getObjectByName('jiyuan-interior');if(!g)return null;g.updateMatrixWorld(true);
@@ -22,11 +30,12 @@ export function buildingFloors(THREE,scene,campus,terrain,osm){
 export function createFloorCut(THREE,scene,renderer){
  renderer.localClippingEnabled=true;
  // Plaza decks are 0.25 m thick slabs: cut them a little lower so no deck underside is left over the floor.
- const plane=new THREE.Plane(new THREE.Vector3(0,-1,0),0),plazaPlane=new THREE.Plane(new THREE.Vector3(0,-1,0),0);let touched=[];
- function clear(){for(const m of touched){if(m.userData.floorCutOriginal){m.material=m.userData.floorCutOriginal;delete m.userData.floorCutOriginal;}}touched=[];}
+ const plane=new THREE.Plane(new THREE.Vector3(0,-1,0),0),plazaPlane=new THREE.Plane(new THREE.Vector3(0,-1,0),0);let touched=[],hidden=[];
+ function clear(){for(const m of touched){if(m.userData.floorCutOriginal){m.material=m.userData.floorCutOriginal;delete m.userData.floorCutOriginal;}}touched=[];for(const o of hidden)o.visible=true;hidden=[];}
  function apply(info,y){
   clear();if(!info||y==null)return;plane.constant=y;plazaPlane.constant=y-.3;
-  const targets=new Map();for(const name of info.groups){const g=scene.getObjectByName(name);if(g)g.traverse(o=>{if(o.isMesh)targets.set(o,plane);});}
+  const targets=new Map();const names=new Set(info.groups),labels=new Set(info.labels||[]);
+  scene.traverse(g=>{if(names.has(g.name))g.traverse(o=>{if(o.isMesh)targets.set(o,plane);});else if(labels.has(g.name)&&g.visible){g.visible=false;hidden.push(g);}});
   if(info.plaza)scene.traverse(o=>{if(o.isMesh&&PLAZA_PREFIXES.some(p=>o.name.startsWith(p))&&!targets.has(o))targets.set(o,plazaPlane);});
   for(const [m,pl] of targets){
    m.userData.floorCutOriginal=m.material;

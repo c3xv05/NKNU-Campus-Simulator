@@ -30,7 +30,9 @@ export function createRoomsSurface(data){
  function floorAt(x,z,y){let best=null,err=1.9;
   for(const f of floors)f.zones.forEach((zone,i)=>{const b=f.boxes[i],e=y-zone.l;if(x<b[0]||x>b[2]||z<b[1]||z>b[3]||e<-.6||Math.abs(e)>=err)return;if(inZone(x,z,zone.p)){best={label:f.label,osm:zone.o??f.osm};err=Math.abs(e);}});
   return best;}
- return{osm:data.osm,osms:data.osms,omit:data.omit||[],floors,liftSurfaces:banks,supportAt,blocked,floorAt,contains:inside,rooms:data.rooms,groundKind:(x,z,y)=>{const h=supportAt(x,z,y);return h!==null&&h>.1&&Math.abs(h-y)<1?'tile':null;},
+ // Underside of the lowest roof over the top storey (developer floor cut).
+ const top=Math.max(...floors.map(f=>f.level)),roofY=Math.min(...data.groups.flatMap(g=>g.prisms).filter(p=>p.m==='roof'&&p.y0>top+1.5).map(p=>p.y0));
+ return{osm:data.osm,osms:data.osms,roofY,omit:data.omit||[],floors,liftSurfaces:banks,supportAt,blocked,floorAt,contains:inside,rooms:data.rooms,groundKind:(x,z,y)=>{const h=supportAt(x,z,y);return h!==null&&h>.1&&Math.abs(h-y)<1?'tile':null;},
   wallAt:(x,z,h)=>blocked(x,z,.05,h+.9,false),inLift:(x,z)=>banks.some(b=>b.elevators.carAt(b.frame.toDrawing(x,z)))};
 }
 const COLORS={inner:0xece7da,ceiling:0xe9e6de,column:0xd8d2c5,tread:0xc6c0b4,rail:0x8c958f,steel:0x9aa29d,wood:0xa98c73,stone:0xc9c4b8,frame:0x7a827e,glass:0x56656c,white:0xf0eee8,khaki:0xc8bfae,pale:0xcbc3b4,light:0xcfc6c4,deep:0x98a0a8,drum:0xaab0b5,seat:0x8a6f66,stage:0xb08d6a,roof:0xb5b5ad,dark:0x5c6462,soil:0x7d9a6b,soffit:0xd9d4ca,lawn:0x97b887};

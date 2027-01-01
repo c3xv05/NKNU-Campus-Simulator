@@ -153,7 +153,7 @@ async function start(){
    box.expandByPoint(new THREE.Vector3(box.min.x,b.height,box.min.z));
   }
   const p=new THREE.Vector3();box.getCenter(p);
-  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=80;const ctx=canvas.getContext('2d');ctx.fillStyle='#5f6b66dd';ctx.fillRect(0,0,512,80);ctx.font='32px sans-serif';ctx.textAlign='center';ctx.fillStyle='white';ctx.fillText(b.name,256,52);const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;const label=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:true}));label.position.set(p.x,b.height+4,p.z);label.scale.set(26,4,1);scene.add(label);
+  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=80;const ctx=canvas.getContext('2d');ctx.fillStyle='#5f6b66dd';ctx.fillRect(0,0,512,80);ctx.font='32px sans-serif';ctx.textAlign='center';ctx.fillStyle='white';ctx.fillText(b.name,256,52);const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;const label=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:true}));label.position.set(p.x,b.height+4,p.z);label.scale.set(26,4,1);label.name='heping-label-'+b.osm;scene.add(label);
  }
 
  await loadingStage('準備植栽與介面…',90);
@@ -262,16 +262,27 @@ async function start(){
 
  // Aerial / Flight mode + Developer Floor Cut
  function setAerialHeight(v){aerialHeight=THREE.MathUtils.clamp(Number(v)||60,10,200);$('aerialHeight').value=aerialHeight;$('aerialHeightValue').value=Math.round(aerialHeight);}
+ // The walkable building under the view centre can be cut by storey; while a cut is shown its building stays chosen.
+ // Earth below the basements, shown only with a cut: the ground is open over them and the sky would show through.
+ const cutBase=new THREE.Mesh(new THREE.PlaneGeometry(700,700),new THREE.MeshBasicMaterial({color:'#a39784'}));cutBase.rotation.x=-Math.PI/2;cutBase.position.y=-3.8;cutBase.visible=false;cutBase.name='heping-cut-base';scene.add(cutBase);
+ function offerFloorCut(osm){
+  floorCut.clear();cutBase.visible=false;aerialFloorInfo=osm?buildingFloors(THREE,scene,hepingAdapter,hepingTerrain,osm):null;
+  if(aerialFloorInfo){aerialFloorInfo.osm=osm;aerialFloorInfo.labels=(planSurfaces.find(s=>s.osm===osm)?.osms||[osm]).map(id=>'heping-label-'+id);}
+  const sel=$('floorCut');sel.innerHTML='<option value="">全部顯示</option>'+(aerialFloorInfo?.floors||[]).map((f,i)=>`<option value="${i}">${f.label} 以上隱藏</option>`).join('');
+  sel.value='';$('floorCutBuilding').textContent=aerialFloorInfo?.name||'';$('floorCutBox').hidden=!aerialFloorInfo;$('floorCutHint').hidden=!isDeveloper()||!!aerialFloorInfo;
+ }
+ function updateFloorCutOffer(){
+  if(!isDeveloper()||floorCut.active)return;
+  const osm=planSurfaces.find(s=>s.contains(orbit.x,orbit.z))?.osm;
+  if(osm&&osm!==aerialFloorInfo?.osm&&document.activeElement!==$('floorCut'))offerFloorCut(osm);
+ }
  function setAerial(enabled){
   stop();
   if(enabled){
-   orbit.copy(player.position);savedPitch=pitch;pitch=.75;
-   const surf=planSurfaces.find(s=>s.contains(player.position.x,player.position.z));
-   aerialFloorInfo=surf&&isDeveloper()?buildingFloors(THREE,scene,hepingAdapter,hepingTerrain,surf.osm):null;
-   const sel=$('floorCut');sel.innerHTML='<option value="">全部顯示</option>'+(aerialFloorInfo?.floors||[]).map((f,i)=>`<option value="${i}">${f.label} 以上隱藏</option>`).join('');
-   sel.value='';$('floorCutBuilding').textContent=aerialFloorInfo?.name||'';$('floorCutBox').hidden=!aerialFloorInfo;
+   if(!aerial){savedPitch=pitch;pitch=.95;}
+   orbit.copy(player.position);offerFloorCut(null);updateFloorCutOffer();
   }else if(aerial){
-   pitch=savedPitch;floorCut.clear();aerialFloorInfo=null;$('floorCutBox').hidden=true;
+   pitch=savedPitch;offerFloorCut(null);
   }
   aerial=enabled;
   $('aerial').setAttribute('aria-pressed',String(enabled));
@@ -282,8 +293,11 @@ async function start(){
  }
  $('aerial').onclick=()=>setAerial(!aerial);
  $('aerialHeight').oninput=e=>setAerialHeight(e.target.value);
- $('floorCut').onchange=e=>{const i=e.target.value;floorCut.apply(aerialFloorInfo,i===''||!aerialFloorInfo?null:aerialFloorInfo.floors[+i].cut);};
- function refreshDevUI(){$('developerTravel').hidden=!isDeveloper();if(!isDeveloper()&&aerialFloorInfo){floorCut.clear();aerialFloorInfo=null;$('floorCutBox').hidden=true;}}
+ $('floorCut').onchange=e=>{const i=e.target.value;floorCut.apply(aerialFloorInfo,i===''||!aerialFloorInfo?null:aerialFloorInfo.floors[+i].cut);cutBase.visible=floorCut.active;};
+ function refreshDevUI(){$('developerTravel').hidden=!isDeveloper();
+  // Developers find the aerial view in the orb menu, as on the Yanchao page; visitors keep it in the tool column.
+  if(isDeveloper())dockDeveloperTool($('aerialControls'));else if($('aerialControls').parentElement!==$('tools'))$('tools').insertBefore($('aerialControls'),$('speed').parentElement===$('tools')?$('speed'):null);
+  if(!isDeveloper()||!aerialFloorInfo)offerFloorCut(null);}
  window.addEventListener('campus-developer-auth',refreshDevUI);refreshDevUI();
 
  // Teleport & destinations
@@ -530,7 +544,7 @@ async function start(){
  function jump(){if(!active||aerial||air||driving||mapDialog.open||roomDialog.open||lifts.near()?.inside)return;air=true;vy=riding?5.5:6.2;}
  addEventListener('keyup',event=>{photoMode.keyup(event);keys.delete(event.code);});addEventListener('blur',stop);document.addEventListener('visibilitychange',stop);
  let drag=null;renderer.domElement.addEventListener('pointerdown',event=>{if(!active||photoMode.active||mapDialog.open||roomDialog.open)return;drag={id:event.pointerId,x:event.clientX,y:event.clientY};renderer.domElement.setPointerCapture(event.pointerId);});
- renderer.domElement.addEventListener('pointermove',event=>{if(!drag||drag.id!==event.pointerId)return;yaw-=(event.clientX-drag.x)*.005;lastLookAt=performance.now();pitch=THREE.MathUtils.clamp(pitch+(event.clientY-drag.y)*.004,firstPerson()?-.85:-.15,1.1);drag.x=event.clientX;drag.y=event.clientY;});
+ renderer.domElement.addEventListener('pointermove',event=>{if(!drag||drag.id!==event.pointerId)return;yaw-=(event.clientX-drag.x)*.005;lastLookAt=performance.now();pitch=THREE.MathUtils.clamp(pitch+(event.clientY-drag.y)*.004,aerial?.15:firstPerson()?-.85:-.15,aerial?1.45:1.1);drag.x=event.clientX;drag.y=event.clientY;});
  for(const name of ['pointerup','pointercancel','lostpointercapture'])renderer.domElement.addEventListener(name,()=>drag=null);
  let joystickPointer=null;const joystick=$('joystick');
  function updateStick(event){const r=joystick.getBoundingClientRect(),dx=(event.clientX-r.left-r.width/2)/(r.width*.35),dy=(event.clientY-r.top-r.height/2)/(r.height*.35),length=Math.max(1,Math.hypot(dx,dy));stick.x=dx/length;stick.y=-dy/length;$('knob').style.transform=`translate(${stick.x*r.width*.28}px,${-stick.y*r.height*.28}px)`;}
@@ -561,7 +575,7 @@ async function start(){
     const dx=(-Math.sin(yaw)*forward+Math.cos(yaw)*side)*v*dt,dz=(-Math.cos(yaw)*forward-Math.sin(yaw)*side)*v*dt;
     orbit.x=THREE.MathUtils.clamp(orbit.x+dx,west,east);orbit.z=THREE.MathUtils.clamp(orbit.z+dz,north,south);
     if(keys.has('KeyQ')||keys.has('KeyE'))setAerialHeight(aerialHeight+((keys.has('KeyE')?1:0)-(keys.has('KeyQ')?1:0))*35*dt);
-    speed=0;
+    updateFloorCutOffer();speed=0;
    }else if(driving){
     const wheelMode=useCampusWheel();
     const keySteer=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0);
@@ -643,8 +657,8 @@ async function start(){
   if(aerial){
    if(carCockpit)carCockpit.group.visible=false;
    target.set(orbit.x,0,orbit.z);
-   const distance=aerialHeight*1.15;
-   cameraTarget.set(orbit.x+Math.sin(yaw)*distance*.55,aerialHeight,orbit.z+Math.cos(yaw)*distance*.55);
+   const distance=aerialHeight/Math.tan(pitch);   // dragging up and down tilts the view, as on the Yanchao page
+   cameraTarget.set(orbit.x+Math.sin(yaw)*distance,aerialHeight,orbit.z+Math.cos(yaw)*distance);
    camera.position.copy(cameraTarget);camera.lookAt(target);
   }else if(inCarCockpit){
    const sp=vcar.spec,eyeH=sp.bus?2.15:sp.id==='super-truck'?1.48:(sp.limited||sp.style==='sports'||sp.style==='supercar')?1.16:1.32;
@@ -677,7 +691,7 @@ async function start(){
 
   const viewCenter=aerial?orbit:player.position;
   dayNight.update(viewCenter,0);
-  for(const v of roomViews)v.update(camera.position.x,camera.position.y,camera.position.z);
+  for(const v of roomViews){const at=aerial?orbit:camera.position;v.update(at.x,at.y,at.z);}
   weather.update(dt,viewCenter,{indoor:view.indoor,daylight:dayNight.state.daylight});
   if(active)audio.update({dt,daylight:dayNight.state.daylight,indoor:view.indoor,height:aerial?aerialHeight:0,nearWater:null,walkSpeed,ground:view.indoor?'tile':world.groundKind(player.position.x,player.position.z,player.position.y),vehicle:driving?(vcar.spec.ownCockpit?null:'car'):riding?'scooter':null,speed});
   if(vcar?.spec.ownCockpit)tickZx(vcar.mesh,{kmh:driving?carMotion.speed*3.6:0,throttle:driving&&carMotion.throttle||undefined,daylight:dayNight.state.daylight,hour:dayNight.hour(),x:vcar.x,z:vcar.z,heading:vcar.yaw,lines:zxLines,roadName:'和平校區',firstPerson:inCarCockpit,silent:!driving||aerial},dt,audio);
