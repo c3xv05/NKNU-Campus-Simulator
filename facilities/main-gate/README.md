@@ -12,11 +12,20 @@
 - 校名：深色字立在崗亭加高的淺色水泥帶上，英文在下緣（帶子比實際高，為了看得清楚）。
 - 圓環東南側到清心路東側、第二棟長形建築的樹林與草地（`gate-grove.js`）：依 `PHOTO2`，地表與樹只影響目前配置，不動種子序列。
 
+- 長形建築（397467188）前的柏油空地（2027-01-01，使用者同意）：`layout.json` 的 `eastYard`，依 `PHOTO2` 描繪，東側樹蔭下與高度為推估。`scripts/build-gate-yard.py` 寫成一塊 `junctionFillets`（`gate-east-yard`），`slopeTo` 讓 `roads.js` 從路緣降到建築地坪；草地跟著同一高度。只改空地時：
+
+```sh
+python3 scripts/build-gate-yard.py
+REBUILD_WINDOW=-212,474,-176,516 python3 scripts/build-motor-pavement-plan.py
+node tests/gate-yard.mjs
+```
+
 重建順序：
 
 ```sh
 node scripts/apply-main-gate-roads.mjs
 python3 scripts/build-entrance-apron.py
+python3 scripts/build-gate-yard.py
 export REBUILD_WINDOW=-330,425,-100,550
 python3 scripts/build-pedestrian-patches.py
 python3 scripts/build-sidewalk-plan.py

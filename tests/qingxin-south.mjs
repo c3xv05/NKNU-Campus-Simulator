@@ -16,6 +16,9 @@ const X=along(218881794).filter(p=>p[1]>126);let xs=0;for(let i=3;i<X.length;i++
 // Every pad stays, and the two raised buildings neither sink into nor stand above the ground round them.
 for(const a of all)assert.equal(now.t.platformHeight(a),old.t.platformHeight(a));
 for(const [id,x,z] of [[397467188,-190,472.2],[397467189,-86,388]]){const b=all.find(a=>a.osm===id),d=now.t.platformHeight(b)-at(now,x,z);assert(Math.abs(d)<1.5,`${id} is ${d} m from the road level`);}
+// 397467188 stands where the NLSC map and orthophoto show it (user 2026-12-31), its floor level with the ground round it.
+{const b=all.find(a=>a.osm===397467188),P=now.t.platformHeight(b),R=b.ring;let area=0;R.forEach((p,i)=>{const q=R[(i+1)%R.length];area+=p[0]*q[1]-q[0]*p[1];});area=Math.abs(area)/2;assert(area>460&&area<505,'area '+area);assert(ringDistance(-189,506,R)===0&&ringDistance(-165,500,R)>8,'moved back east');
+ R.forEach((p,i)=>{const q=R[(i+1)%R.length];for(const u of [0,.25,.5,.75]){const x=p[0]+(q[0]-p[0])*u,z=p[1]+(q[1]-p[1])*u,d=now.t.height(x,z)-P;assert(Math.abs(d)<.6,`ground ${d} m from the floor at ${x},${z}`);}});}
 let jump=0;for(let z=100;z<590;z+=2)for(let x=-304;x<140;x+=2){const o=offset(x,z);jump=Math.max(jump,Math.abs(offset(x+.1,z)-o),Math.abs(offset(x,z+.1)-o));}assert(jump<.11,'field jump '+jump);
 const pads=all.filter(a=>a.height),pts=Object.entries(src.contours).flatMap(([h,p])=>p.map(([x,z])=>[x,z,+h])).filter(([x,z])=>x>-225&&x<20&&z>180&&z<530&&(z<415||x<-95)&&!pads.some(a=>ringDistance(x,z,a.ring)<12));
 const rms=o=>Math.sqrt(pts.reduce((s,[x,z,h])=>s+(o.t.height(x,z)+shift-h)**2,0)/pts.length),a=rms(now),b=rms(old);assert(pts.length>25&&a<2.2&&a<b*.5,`rms ${a}, before ${b}`);

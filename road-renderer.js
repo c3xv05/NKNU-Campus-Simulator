@@ -55,18 +55,19 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
     const nx=-dz/l*(width/2),nz=dx/l*(width/2);
     paintPolygon([[p0[0]-nx,p0[1]-nz],[p0[0]+nx,p0[1]+nz],[p1[0]+nx,p1[1]+nz],[p1[0]-nx,p1[1]-nz]],type,excludeOsm);
   }
-  function skirt(a,b,flush=currentRoute?.plainEdges){
+  const slopedYards=(network.junctionFillets||[]).filter(a=>a.slopeTo);   // e.g. the yard beside 清心路 (2027-01-01)
+  function skirt(a,b,flush=currentRoute?.plainEdges,outward=null){
     // A broad sloped shoulder stitches the analytic pavement to the existing
     // triangulated ground, without changing clipped terrain edge interpolation.
     const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz)||1,mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2;
     if(campus?.flowerbed&&ringDistance(mx,mz,campus.flowerbed.ring)<1.35)return;
     if((campus?.skirtCuts||[]).some(r=>ringContains(mx,mz,r)))return;
     if(campusSiteLayout.levelAreas.some(a=>ringContains(mx,mz,a.ring))||elevatedCuts.some(a=>mx>=a.w&&mx<=a.e&&mz>=a.n&&mz<=a.s&&ringDistance(mx,mz,a.points)===0))return;
-    const nx=-dz/l,nz=dx/l,plus=network.nearest(mx+nx,mz+nz),minus=network.nearest(mx-nx,mz-nz),sign=(plus?.d||0)>(minus?.d||0)?1:-1;
+    const nx=-dz/l,nz=dx/l,plus=network.nearest(mx+nx,mz+nz),minus=network.nearest(mx-nx,mz-nz),sign=outward?Math.sign(nx*outward[0][0]+nz*outward[0][1])||1:(plus?.d||0)>(minus?.d||0)?1:-1;
     // Roads without sidewalk or edge line: the shoulder meets the asphalt sheet (+3.5 cm), so no slit of sky shows under its edge.
     // The same beside the 操場 site and round the court halls (向陽路, 清心路, 環手星月大道 and the walk beside the volleyball court).
-    const lip=flush||campus?.stadium&&ringDistance(mx,mz,campus.stadium.site.ring)<3||campus?.sportsZones?.some(a=>ringDistance(mx,mz,a.ring)<45)?.033:.005;
-    const outer=p=>[p[0]+nx*sign*.85,p[1]+nz*sign*.85],oa=outer(a),ob=outer(b);
+    const lip=flush||campus?.stadium&&ringDistance(mx,mz,campus.stadium.site.ring)<3||campus?.sportsZones?.some(a=>ringDistance(mx,mz,a.ring)<45)||slopedYards.some(a=>ringDistance(mx,mz,a.ring)<45)?.033:.005;
+    const outer=p=>[p[0]+nx*sign*.85,p[1]+nz*sign*.85],[oa,ob]=outward?[a,b].map((p,i)=>[p[0]+outward[i][0]*.85,p[1]+outward[i][1]*.85]):[outer(a),outer(b)];
     const polygon=[a,b,ob,oa];
     let shoulderPieces=pavement.clip(polygon,undefined,true);for(const cut of campus?.shoulderCuts||[])if(shoulderPieces.length&&ringDistance(mx,mz,cut)<l/2+1)shoulderPieces=shoulderPieces.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),cut).map(q=>q.map(([x,,z])=>[x,z])));for(const a of campus?.campusTransitions||[])if(a.surface==='asphalt')for(const cut of [...a.footprints,...(mouthCut?[mouthCut]:[])])shoulderPieces=shoulderPieces.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),cut).map(q=>q.map(([x,,z])=>[x,z])));if(campus?.courtParking?.entrance&&ringDistance(mx,mz,campus.courtParking.entrance.ring)<2)for(const cut of campus.courtParking.entrance.groundCuts)shoulderPieces=shoulderPieces.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),cut).map(q=>q.map(([x,,z])=>[x,z])));for(const piece of shoulderPieces)for(let i=1;i<piece.length-1;i++)for(const [x,z] of [piece[0],piece[i],piece[i+1]]){
       const t=Math.max(0,Math.min(1,((x-a[0])*nx*sign+(z-a[1])*nz*sign)/.85));
@@ -329,7 +330,12 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
     }
   }
   for(const area of [...(network.pavedAreas||[]),...(network.junctionFillets||[])]){
-    for(let i=0;i<area.ring.length;i++)skirt(area.ring[i],area.ring[(i+1)%area.ring.length],area.id?.startsWith('s32-approach-'));
+    // A yard's edge runs away from the road, so its shoulder follows the outline, not the distance from a centre line.
+    // Shared corner directions, so no wedge of lawn opens between two pieces on a bend.
+    const R=area.ring,N=R.length,turn=R.reduce((v,p,i)=>{const q=R[(i+1)%N];return v+p[0]*q[1]-q[0]*p[1];},0)>0?-1:1;
+    const normal=i=>{const a=R[(i+N)%N],b=R[(i+1)%N],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return[-(b[1]-a[1])/l*turn,(b[0]-a[0])/l*turn];};
+    const corner=i=>{const a=normal(i-1),b=normal(i),x=a[0]+b[0],z=a[1]+b[1],l=Math.hypot(x,z)||1;return[x/l,z/l];};
+    for(let i=0;i<N;i++)skirt(R[i],R[(i+1)%N],!!area.slopeTo||area.id?.startsWith('s32-approach-'),area.slopeTo?[corner(i),corner((i+1)%N)]:null);
   }
   // Seal the newly graded Yongxu road/forecourt against the coarser terrain cut.
   // Work on the actual union boundary, including the road-to-door apron.
