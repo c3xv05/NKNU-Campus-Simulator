@@ -179,11 +179,12 @@ def complex_rooms():
     for i in (1, 2): r = apron.buffer(.32 * i, join_style=2).difference(apron.buffer(.32 * (i - 1), join_style=2)); h = W1 * (3 - i) / 3; M.solid(r, 0, h, "stone", False); M.walk(r, h)
     M2 = [(20.3, 8.0, 20.9, 9.4), (20.3, 9.5, 20.9, 12.05), (20.3, 12.15, 20.9, 13.5)]           # the main stair opens to the landings
     # --- storeys (cut: lettering and stair lines that the reader took for walls)
-    TXT = {"1F": [(23, 9.3, 33.3, 12.6), (19.8, 8.02, 20.4, 13.4), (16.5, 15.1, 17, 16.2), (18.9, 15.1, 19.2, 16.2), (16.3, 1.9, 16.68, 5.5)]}
+    TXT = {"1F": [(23, 9.3, 33.3, 12.6), (19.7, 8.02, 20.4, 13.4), (16.5, 15.1, 17, 16.2), (18.8, 15.1, 19.1, 16.2), (16.3, 1.9, 16.68, 5.5), (7.19, 13.75, 7.6, 19.6), (8.0, 8.0, 12.7, 8.5), (4.36, 9.5, 4.9, 12.4)]}
     B.foot = apron.buffer(.7, join_style=2).union(east).union(up3); entry = lambda v0, v1: ((20.7, v0), (20.7, v1))
     lanes = [((20.7, 8), (20.7, 13.5)), ((22.72, 8), (22.72, 13.5))]; nes = [((36.6, 8), (36.6, 8.95)), ((36.1, 8), (36.1, 8.95)), ((36.6, 12.1), (37.62, 12.1))]
-    B.storey("B1", "B1", [(box(20.45, 1.55, 37.9, 19.8), E0, E1 - E0)], osm=E, inner=(20.13, -.1), cut=[(27.6, 9.4, 30.6, 12.6), (31, 9.4, 33.4, 12.6), (22, 9.3, 25, 12.2), (35.9, 7.95, 37.65, 10.6)], mouths=M2, colour=[(99, "khaki")],
+    B.storey("B1", "B1", [(box(20.45, 1.55, 37.9, 19.8), E0, E1 - E0)], osm=E, cut=[(21.9, 9.3, 24.8, 12.2), (36.0, 8.02, 37.6, 10.8), (24.9, 15.1, 25.53, 19.6)], shut=[(23.4, 13.6, "steel")], mouths=M2, colour=[(99, "khaki")],
              panes=[((21, 1.6), (37.4, 1.6), .85, 1.4), ((21, 19.75), (37.4, 19.75), .85, 1.4), ((37.85, 2.2), (37.85, 7.4), .85, 1.4), ((37.85, 14.2), (37.85, 19.3), .85, 1.4)])
+    for v in (1.84, 19.51): M.solid(box(20.75, v - .02, 25.45, v + .02), .8, 1.45, "white", False)   # the plant room (shutter down) and the workshop 7003-1 (no door drawn) are closed: nobody looks in
     lower = [box(20.7, 9.47, 24.66, 12.05), box(20.7, 8, 22.72, 13.5)]
     B.storey("1F", "1F", [(low, W1, W2 - W1), (east1, E1, E2 - E1)], osm=O, stairs=[*lower, neh, union(w12)], mouths=M2, cut=[(36.4, 9, 37.6, 13.4), (16.7, 1.9, 19.25, 5.5), *TXT["1F"]], colour=kh,
              contact=[*lanes, ((24.66, 9.47), (24.66, 12.05)), *nes, ((17.95, 4.35), (17.95, 5.5)), ((16.45, 1.95), (16.45, 5.45))], exits=[((16.45, 1.95), (16.45, 5.45), 3.3)])
@@ -193,12 +194,13 @@ def complex_rooms():
     B.storey("2F", "2F", [(up2, W2, W3 - W2), (core, L1, L2 - L1), (east, E2, E3 - E2)], osm=O, stairs=[*lane2, union(w12[6:])], cut=[*wcut, (16.3, 1.87, 20.4, 3.95), words(9.5, 14.5), words(23, 29.3)], contact=con2, mouths=M2, colour=kh, rail_skip=skip2, stalls=st2, posts=post, below=foot1, fascia=.38)
     B.storey("3F", "3F", [(up3, W3, W4 - W3), (core, L2, L3 - L2), (east, E3, E4 - E3)], osm=O, stairs=[*lane2, wh], cut=[*wcut, words(5.5, 10.5), words(24, 31.2)], add=[], contact=con2, mouths=M2, colour=kh, rail_skip=skip2, stalls=st2, posts=post, below=up2.union(east).union(core), fascia=.3)
     B.storey("4F", "4F", [(up3, W4, WT - W4), (core, L3, WT - L3), (east, E4, ET - E4)], osm=O, stairs=[*lane2, wh], cut=[*wcut, words(5, 10.5), (12, 8.6, 16.3, 10.1), words(24, 31.2)], contact=con2, mouths=M2, colour=kh, rail_skip=skip2, stalls=st2, posts=post, roof=up3.union(core).union(east))
-    # --- names on the sheets: only 特教系 and 電算中心 are written; washrooms are drawn
-    for lb, l, e, land in (("1F", W1, E1, None), ("2F", W2, E2, L1), ("3F", W3, E3, L2), ("4F", W4, E4, L3)):
+    # --- names: B1 and 1F from the sheets of 2021 / 2024 (user 2027-01-01; people's names stay out), 2F-4F from the older ones, where only 特教系 and 電算中心 are written
+    for n, u, v in (("7110 聽力檢查室", 14.4, 16.8), ("7111 綜合教室", 9.7, 16.8), ("7112 影印器材室", 5.7, 16.8), ("7113 特教系主任室", 2.2, 16.8), ("7114 特教系辦公室", 2.2, 10.5), ("7115 特教中心辦公室", 4.4, 5.0), ("7116 銅網隔離聽力檢查室", 10.5, 4.5), ("特教系", 10, 10.7), ("廁所", 18.4, 7.2)): B.room(n, "1F", O, u, v, W1)
+    B.room("愛閱創意廳", "1F", E, 28, 10.8, E1)
+    for n, u, v in (("7002／7003 愛閱共享廳", 29.5, 10.8), ("7001-1 計畫辦公室一", 27.7, 17.2), ("7001-2 計畫辦公室二", 31.7, 17.2), ("7001-3 資教中心辦公室", 35.7, 17.2)): B.room(n, "B1", E, u, v, E0)
+    for lb, l, e, land in (("2F", W2, E2, L1), ("3F", W3, E3, L2), ("4F", W4, E4, L3)):
         B.room("特教系", lb, O, 10, 10.2, l); B.room("電算中心", lb, E, 27, 10.6, e)
-        if land: B.room("廁所（南側）", lb, O, 18.2, 6.2, land); B.room("廁所（北側）", lb, O, 19.2, 16.6, land); B.room("廁所（特教系側）", lb, O, 17.1, 8.4, l)
-    B.room("電算中心", "B1", E, 27, 11.2, E0); B.room("廁所", "1F", O, 18.4, 7.2, W1)
-    for lb, e, l in (("B1", E0, 0), ("1F", E1, 0), ("2F", E2, 0), ("3F", E3, 0), ("4F", E4, 0)):
+        B.room("廁所（南側）", lb, O, 18.2, 6.2, land); B.room("廁所（北側）", lb, O, 19.2, 16.6, land); B.room("廁所（特教系側）", lb, O, 17.1, 8.4, l)
         for n, u, v in (("南側空間", 28, 4.8), ("北側空間", 28, 17), ("西側空間", 35, 10.6)): B.room("電算中心" + n, lb, E, u, v, e)
     B.write([O, E], apron.buffer(.64, join_style=2)); return B
 
