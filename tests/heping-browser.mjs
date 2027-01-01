@@ -21,6 +21,12 @@ for(const mobile of [false,true]){
  await page.keyboard.press('KeyR');assert(await page.evaluate(()=>__heping.state.riding),'riding');await page.keyboard.press('KeyR');
  await menu();await page.locator('#aerial').click();assert(await page.evaluate(()=>__heping.state.aerial),'aerial');await menu();await page.locator('#aerial').click();
  assert.deepEqual(await page.evaluate(()=>__heping.data.places.filter(p=>{__heping.travel(p.id);return __heping.world.blocked(__heping.player.position.x,__heping.player.position.z,.8);}).map(p=>p.name)),[],'every arrival is clear');
+ // 活動中心 (user 2026-12-31: 進不去): map travel puts the player before the main doors, and going straight on leads in; a scooter is told why it stops.
+ const uv=()=>page.evaluate(()=>{const p=__heping.player.position,a=-Math.PI/9;return -p.x*Math.sin(a)+p.z*Math.cos(a)-50;});
+ await page.evaluate(()=>__heping.travel('179221838'));await page.keyboard.press('KeyR');assert(await page.evaluate(()=>__heping.state.riding));await page.keyboard.down('KeyW');
+ await page.waitForFunction(()=>document.getElementById('info').textContent.includes('機車不能騎進大樓'),null,{timeout:40000});await page.keyboard.up('KeyW');await page.keyboard.press('KeyR');assert(await uv()<9,'the scooter stays outside');
+ await page.evaluate(()=>__heping.travel('179221838'));await page.keyboard.down('KeyW');
+ await page.waitForFunction(()=>{const p=__heping.player.position,a=-Math.PI/9;return -p.x*Math.sin(a)+p.z*Math.cos(a)-50>14;},null,{timeout:60000});await page.keyboard.up('KeyW');
  // Lifts: from 1F to the top floor, with the floor buttons.
  for(const [osm,top] of [[179221556,'10F'],[179221553,'5F']]){
   const y=await page.evaluate(([osm,top])=>{const s=__heping.planSurfaces.find(q=>q.osm===osm),q=s.elevators.cars[0].shaft,fl=l=>s.floors.find(f=>f.label===l).y,w=s.frame.toWorld((q[0]+q[2])/2,(q[1]+q[3])/2);__heping.player.position.set(w[0],fl('1F')+.08,w[1]);return[fl('1F'),fl(top)];},[osm,top]);

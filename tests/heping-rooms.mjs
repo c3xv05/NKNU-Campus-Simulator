@@ -9,7 +9,7 @@ import {buildRoomIndex,searchRooms,roomSpot} from '../room-search.js';
 const read=p=>JSON.parse(readFileSync(new URL('../campuses/heping/'+p,import.meta.url)));
 const data=read('campus.json'),only=process.argv[2],STEP=.2,C=Math.cos(-Math.PI/9),S=Math.sin(-Math.PI/9);
 const W=(u,v)=>[u*C-v*S,u*S+v*C],G=(x,z)=>[x*C+z*S,-x*S+z*C];
-const CASES=[['179221837',[-90,20],['B1','1F','2F','3F','4F']],['179221838',[-96,43],['B1','1F','2F','3F','4F','5F','6F','7F','8F','9F']]].filter(c=>!only||c[0]===only);
+const CASES=[['179221837',[-86,20],['B1','1F','2F','3F','4F']],['179221838',[-96,43],['B1','1F','2F','3F','4F','5F','6F','7F','8F','9F']]].filter(c=>!only||c[0]===only);
 const surfaces=CASES.map(([osm])=>createRoomsSurface(read(`buildings/${osm}/interior.json`))),world=createHepingWorld(data,surfaces);
 
 const edge=(x,z,r)=>Math.min(...r.map((a,i)=>{const b=r[(i+1)%r.length],dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz);}));
@@ -42,12 +42,21 @@ CASES.forEach(([osm,start,labels],n)=>{
  assert(world.blocked(...d.rooms.find(r=>r.f==='1F').at,.5,.9,true),'no riding indoors');
  // 4b. Furniture and theatre seats (2026-12-31): every piece stands on the floor or row it belongs to and ends below the ceiling over it.
  const{transform:t,sets}=d.furniture,HUNG=new Set(['board','whiteboard','bulletin','screen','roller','projector','clock']),lids=d.groups[0].prisms.filter(p=>['ceiling','tread'].includes(p.m)).map(p=>({p,xs:p.p[0].map(q=>q[0]),zs:p.p[0].map(q=>q[1])})).map(q=>({...q,b:[Math.min(...q.xs),Math.min(...q.zs),Math.max(...q.xs),Math.max(...q.zs)]}));let pieces=0;
- assert(Math.abs(Math.hypot(t.a,t.b)-1)<1e-4,'furniture frame is not stretched');
+ assert(Math.abs(Math.hypot(t.a,t.b)-(osm==='179221837'?37/37.56:1))<1e-4,'furniture frame is not stretched');   // 綜合館: heping_outer.COMPLEX
  for(const s of sets)for(const[k,u,v,,,,h,z]of s.items){const x=t.a*u-t.b*v+t.tx,w=t.b*u+t.a*v+t.tz,y=s.y+z;pieces++;
   if(!HUNG.has(k)){const g=surf.supportAt(x,w,y);assert(g!==null&&Math.abs(g-y)<.06,`${s.f} ${k} at ${u}, ${v} hangs in the air or stands in the floor (${g} / ${y})`);}
   for(const{p,b}of lids)if(p.y0>y+.05&&p.y0<y+h&&x>b[0]&&x<b[2]&&w>b[1]&&w<b[3]&&ringDistance(x,w,p.p[0])===0&&!p.p.slice(1).some(o=>ringDistance(x,w,o)===0))assert.fail(`${s.f} ${k} at ${u}, ${v} reaches through the ceiling`);}
  assert(pieces>800);if(osm==='179221838')for(const[f,n]of[['2F',500],['3F',400]])assert(sets.find(s=>s.f===f).items.filter(i=>/^theatre/.test(i[0])).length>n-100,f+' seats of the hall');
 });
+// Map travel puts the player before an entrance; going straight on leads inside (user 2026-12-31).
+for(const id of ['179221837','179221841','179221838']){
+ if(only&&only!=='179221838'&&id==='179221838'||only==='179221838'&&id!==only)continue;
+ const pl=data.places.find(p=>p.id===id),at={x:pl.position[0],y:0,z:pl.position[1]},s=surfaces.find(q=>(q.osms||[q.osm]).map(String).includes(id)||String(q.osm)===id);
+ for(let i=0;i<160;i++)world.move(at,-Math.sin(pl.heading)*.1,-Math.cos(pl.heading)*.1,.3,false);
+ assert(at.y>.5&&world.containsIndoor(at.x,at.z,at.y),`${pl.name}: straight in from the arrival, got ${JSON.stringify(at)}`);
+}
+// 綜合館 stands with 愛閱館 (電算中心 on the sheet) at the west end, 特教大樓 at the east end (user 2026-12-31).
+{const cx=n=>{const r=data.buildings.find(b=>b.name===n).ring;return r.reduce((a,p)=>a+p[0],0)/r.length;};assert(cx('愛閱館')<cx('特教大樓')-15);}
 // 5. Room search.
 const adapter={places:data.buildings,buildings:data.buildings,planInteriors:{},rooms:surfaces},index=buildRoomIndex(adapter,{platformHeight:()=>0,height:()=>0});
 for(const[osm,q]of[['179221837','特教'],['179221837','愛閱館 B1'],['179221838','禮堂'],['179221838','活動中心 9F'],['179221838','空中花園']]){if(only&&only!==osm)continue;const hit=searchRooms(index,q)[0];assert(hit,q);assert(roomSpot(hit),`${q}: ${hit.title} has a place to stand`);}

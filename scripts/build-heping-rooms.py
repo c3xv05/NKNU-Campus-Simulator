@@ -10,7 +10,7 @@ import json, math, sys
 from pathlib import Path
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.affinity import translate
-from heping_outer import Outer, complex_, activity, polys
+from heping_outer import COMPLEX, Outer, complex_, activity, polys
 import heping_furniture as HF
 from heping_prisms import Model, RAIL, SLAB, lines, parts, run, sector, seg, strip, union
 
@@ -19,8 +19,8 @@ EXT = .2                                                    # outside walls
 
 
 class Building:
-    def __init__(self, bid, u0, v0, facades, colour):
-        self.o = o = Outer(bid, u0, v0); self.M = Model(o.w); self.sheets = o.walls; self.colour = colour; self.floors = []; self.spaces = []; self.names = []; self.stairfoot = {}; self.walls = {}; self.seats = []; self.debug = {}
+    def __init__(self, bid, place, facades, colour):
+        self.o = o = Outer(bid, *place); self.M = Model(o.w); self.sheets = o.walls; self.colour = colour; self.floors = []; self.spaces = []; self.names = []; self.stairfoot = {}; self.walls = {}; self.seats = []; self.debug = {}
         O, U, V = o.w(0, 0), o.w(1, 0), o.w(0, 1); a, b = U[0] - O[0], U[1] - O[1]; c, d = V[0] - O[0], V[1] - O[1]; D = a * d - b * c
         inv = lambda x, z: ((d * (x - O[0]) - c * (z - O[1])) / D, (a * (z - O[1]) - b * (x - O[0])) / D)
         self.site = union([Polygon([inv(*p) for p in g]).buffer(0) for f in facades for g in f.get("groundRings") or [f["ring"]]])            # hole in the campus lawn
@@ -145,10 +145,10 @@ class Building:
 def rect(*b): return box(*b)
 
 
-# ============================================================ 綜合館：特教大樓（西）＋愛閱館（東）
+# ============================================================ 綜合館：特教大樓（東）＋愛閱館（西）. Sheet coordinates; the sheet stands turned by 180 degrees (heping_outer.COMPLEX), so v = 0 is the south side
 def complex_rooms():
     f = complex_(); O = 179221837; E = 179221841
-    kh = [(6.95, "khaki"), (99, "pale")]; B = Building("179221837", -84.6, 11.4, [f["179221837"], f["179221841"]], kh); M = B.M
+    kh = [(6.95, "khaki"), (99, "pale")]; B = Building("179221837", COMPLEX, [f["179221837"], f["179221841"]], kh); M = B.M
     W1, W2, W3, W4 = .6, 3.9, 7.1, 10.2; E0, E1, E2, E3, E4 = -1.8, 1.88, 5.56, 8.6, 11.7; WT, ET = 14.15, 15.05
     mid = lambda a, b: round(a + (b - a) * 15 / 23, 3); L1, L2, L3 = mid(E1, E2), mid(E2, E3), mid(E3, E4)
     core = union([box(18.0, 7.7, 20.68, 13.8), box(16.75, 4.1, 20.5, 7.72), box(16.75, 13.75, 20.5, 17.4)])       # landing and washrooms at half level
@@ -196,10 +196,10 @@ def complex_rooms():
     # --- names on the sheets: only 特教系 and 電算中心 are written; washrooms are drawn
     for lb, l, e, land in (("1F", W1, E1, None), ("2F", W2, E2, L1), ("3F", W3, E3, L2), ("4F", W4, E4, L3)):
         B.room("特教系", lb, O, 10, 10.2, l); B.room("電算中心", lb, E, 27, 10.6, e)
-        if land: B.room("廁所（北側）", lb, O, 18.2, 6.2, land); B.room("廁所（南側）", lb, O, 19.2, 16.6, land); B.room("廁所（特教系側）", lb, O, 17.1, 8.4, l)
+        if land: B.room("廁所（南側）", lb, O, 18.2, 6.2, land); B.room("廁所（北側）", lb, O, 19.2, 16.6, land); B.room("廁所（特教系側）", lb, O, 17.1, 8.4, l)
     B.room("電算中心", "B1", E, 27, 11.2, E0); B.room("廁所", "1F", O, 18.4, 7.2, W1)
     for lb, e, l in (("B1", E0, 0), ("1F", E1, 0), ("2F", E2, 0), ("3F", E3, 0), ("4F", E4, 0)):
-        for n, u, v in (("北側空間", 28, 4.8), ("南側空間", 28, 17), ("東側空間", 35, 10.6)): B.room("電算中心" + n, lb, E, u, v, e)
+        for n, u, v in (("南側空間", 28, 4.8), ("北側空間", 28, 17), ("西側空間", 35, 10.6)): B.room("電算中心" + n, lb, E, u, v, e)
     B.write([O, E], apron.buffer(.64, join_style=2)); return B
 
 
@@ -212,7 +212,7 @@ def activity_rooms():
     f = activity(); O = 179221838; BAND = 1.9; zb = lambda k: 4.6 + (13 - k) * BAND + BAND
     paint = [(4.6, "light")] + [(zb(k), "deep" if k % 2 else "light") for k in range(13, 0, -1)] + [(zb(1) + BAND, "light"), (zb(1) + 2 * BAND, "deep"), (99, "light")]
     longp = [(27.4, "deep"), (29.3, "light"), (99, "deep")]; drum = [(29.3, "light"), (99, "drum")]
-    B = Building("179221838", -126.5, 50., [f], paint); M = B.M; o = B.o; fl = {k: max(polys(o.floor(f"{k}F", .3).intersection(box(-3, -1, 58.9, 80))), key=lambda p: p.area) if k == 2 else o.floor(f"{k}F", .3) for k in range(2, 10)}      # 2F: without the dimension lines beside it
+    B = Building("179221838", (-126.5, 50.), [f], paint); M = B.M; o = B.o; fl = {k: max(polys(o.floor(f"{k}F", .3).intersection(box(-3, -1, 58.9, 80))), key=lambda p: p.area) if k == 2 else o.floor(f"{k}F", .3) for k in range(2, 10)}      # 2F: without the dimension lines beside it
     B4 = lambda *b: box(*b); NONE = Point(-99, -99).buffer(.01)
     apron = max(polys(Polygon(o.walls["1F"]["outline"][0]).buffer(0).buffer(-.3).buffer(.3)), key=lambda p: p.area)
     # --- stairs: footprints, flights

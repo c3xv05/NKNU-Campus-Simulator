@@ -293,11 +293,12 @@ async function start(){
   if(Number.isFinite(newYaw)){yaw=newYaw;player.rotation.y=newYaw;}
   stop();updateIndoorView();if(msg)showInfo(msg);drawMaps();
  }
+ const enterableNear=()=>data.buildings.find(b=>hasInterior.has(String(b.osm??b.id))&&ringDistance(player.position.x,player.position.z,b.ring)<12);
  function travel(id){
   const place=id==='gate'?{name:'和平一路側入口',position:data.spawn}:data.places.find(p=>p.id===id);
   if(!place)return;const [x,z]=place.position;
   if(world.blocked(x,z,riding?.8:.35,0,riding)){showInfo('此處暫無安全落點');return;}
-  placePlayer(x,0,z,'已抵達 '+place.name);
+  placePlayer(x,0,z,'已抵達 '+place.name,place.heading);
  }
  for(const place of [{id:'gate',name:'和平一路側入口'},...data.places]){
   const button=document.createElement('button');button.type='button';button.textContent=place.name;button.onclick=()=>travel(place.id);
@@ -576,7 +577,11 @@ async function start(){
    }else if(riding){
     speed=THREE.MathUtils.clamp(speed+forward*dt*5,-3,10);if(Math.abs(forward)<.05)speed*=Math.exp(-dt*2);player.rotation.y-=side*dt*1.4*Math.min(1,Math.abs(speed)/2);
     const h=player.rotation.y,dx=-Math.sin(h)*speed*dt,dz=-Math.cos(h)*speed*dt;
-    if(!world.move(player.position,dx,dz,.8,true))speed=0;
+    if(!world.move(player.position,dx,dz,.8,true)){
+     // A scooter stops at the steps or doors of a walkable building; say why instead of just standing still (user 2026-12-31).
+     if(forward>.05&&time<=0&&enterableNear())showInfo('機車不能騎進大樓 · '+(matchMedia('(pointer:coarse)').matches?'點「下車步行」':'按 R 下車')+'後走進去');
+     speed=0;
+    }
     if(air){vy-=18*dt;player.position.y+=vy*dt;const floor=world.supportAt(player.position.x,player.position.z,player.position.y)??0;if(player.position.y<=floor){player.position.y=floor;vy=0;air=false;}}
    }else{
     const length=Math.max(1,Math.hypot(forward,side)),v=keys.has('ShiftLeft')||keys.has('ShiftRight')||runToggle?8:4.2;
@@ -605,7 +610,7 @@ async function start(){
     if(time<=0&&lift)$('info').textContent=lifts.moving()?`${lift.car.bank} · 前往 ${lifts.lifts.labels[lift.car.queue[0]]}`:lift.inside?`${lift.car.bank} · 選樓層`:`${lift.car.bank} · ${matchMedia('(pointer:coarse)').matches?'點右下角亮起的按鈕':'按 E'} 叫電梯`;
     else if(time<=0&&driving)$('info').textContent=`駕駛中：${vcar.spec.label} · V 切換車內視角 · E 或 R 下車`;
     else if(time<=0&&carNear)$('info').textContent=`${vcar.spec.label} · 按 E 上車`;
-    else if(time<=0)$('info').textContent=near?`${near.name} · ${hasInterior.has(String(near.osm??near.id))?'可步行進入室內':'外部量體'}`:'靠近建築查看名稱';
+    else if(time<=0)$('info').textContent=near?`${near.name} · ${hasInterior.has(String(near.osm??near.id))?(riding?'下車後可步行進入室內':'可步行進入室內'):'外部量體'}`:'靠近建築查看名稱';
     if(time<=0&&lift&&lift.inside)interactPrompt.set(null);
     else if(time<=0&&lift)interactPrompt.set({title:`🛗 搭乘 ${lift.car.bank}`,sub:'呼叫電梯'});
     else if(time<=0&&shuttleNear)interactPrompt.set({title:'🚌 刷卡搭乘校車',sub:'前往燕巢校區 · 開啟班次時刻表'});
