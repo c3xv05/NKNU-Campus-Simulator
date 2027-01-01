@@ -25,13 +25,14 @@ def clean(g, r=.35, simplify=.12):
 
 
 class Outer:
-    def __init__(self, bid, u0, v0):
-        self.u0, self.v0, self.tiers, self.ground = u0, v0, [], []
+    def __init__(self, bid, u0, v0, k=1):
+        """k = factor from walls.json metres to true metres; negative turns the sheet by 180 degrees."""
+        self.k = k; self.u0, self.v0, self.tiers, self.ground = u0, v0, [], []
         self.glass, self.parts, self.columns, self.signs, self.missed = [], [], [], [], 0
         path = DIR / bid / "walls.json"
         self.walls = json.loads(path.read_text()) if path.exists() else {}
 
-    def w(self, u, v): return grid(self.u0 + u, self.v0 + v)
+    def w(self, u, v): return grid(self.u0 + u * self.k, self.v0 + v * self.k)
     def ring(self, r): return [self.w(u, v) for u, v in list(r.coords)[:-1]]
 
     def floor(self, key, r=.35):
@@ -230,11 +231,16 @@ def art():
     return o.spec("藝術大樓", 4, f3, "OSM 缺失建物；平面、窗位依校方 1F–4F 平面圖（1–3F 回字中庭、4F 只有西翼），位置依 NLSC 2024 正射影像；沒有照片，層高 3.6m、窗高與顏色為估計")
 
 
+# 綜合館 stands turned by 180 degrees: sheet u = 0 (特教系) is its EAST end, sheet v = 0 its SOUTH side (3F sheet on the NLSC 2024 orthophoto,
+# 配置圖 building E; user 2026-12-31). The factor corrects walls.json, read 1.5 % too large: drawn columns 37.00 x 18.00 m apart, read 37.56 x 18.27.
+COMPLEX = (-44.99, 32.3, -37 / 37.56)
+
+
 def complex_():
-    """綜合館 = 特教大樓 (west part) + the former library / 電算中心 (east part, 愛閱館). Heights from 總務處電子報 34 期圖2 (the old library)."""
+    """綜合館 = 特教大樓 (east part, sheet u < 20.5) + 愛閱館 (west part, the former library / 電算中心). All u, v are sheet coordinates, see COMPLEX. Heights from 總務處電子報 34 期圖2 (the old library)."""
     out = {}
-    o = Outer("179221837", -84.6, 11.4)
-    # West: 1F-2F stand back behind tall columns; 3F-4F overhang and are blank at the west end.
+    o = Outer("179221837", *COMPLEX)
+    # 特教大樓: 1F-2F stand back behind tall columns; 3F-4F overhang and are blank at the outer (east) end.
     low = o.floor("1F").intersection(box(-1, 1, 17.8, 20.4)); up = o.floor("3F").intersection(box(-2, 0, 20.25, 22))
     BOT, TOP = 6.95, 14.15
     o.terrace(box(-1.6, .4, 20.3, 21.2), .6, 3); o.tier(low, .6, BOT, "#c8bfae"); o.roofed(up, BOT, TOP, "#cbc3b4")
@@ -244,9 +250,9 @@ def complex_():
     for v in (1.3, 7.7, 13.8, 20.): o.column(-.7, v, .32, .6, BOT, "#d8d2c4", False)
     for u in (4.1, 8.2, 12.3, 16.3):
         for v in (1.0, 20.4): o.column(u, v, .3, .6, BOT, "#d8d2c4", False)
-    for i in range(12): o.part(box(-1.2, 8.3 + i * .42, .0, 8.42 + i * .42), BOT, TOP + .2, "#e3dfd4")          # upright fins in the west recess
-    out["179221837"] = o.spec("特教大樓", 4, up, "綜合館西側；平面、窗位依校方平面圖，位置依正射影像，高度依舊圖書館照片（總務處電子報 34 期）反算，約 ±0.5m；西側＝特教大樓（使用者 2026-12-30 確認）", "#cbc3b4")
-    e = Outer("179221837", -84.6, 11.4)
+    for i in range(12): o.part(box(-1.2, 8.3 + i * .42, .0, 8.42 + i * .42), BOT, TOP + .2, "#e3dfd4")          # upright fins in the end recess
+    out["179221837"] = o.spec("特教大樓", 4, up, "綜合館東側（圖面「特教系」）；平面、窗位依校方平面圖，位置依正射影像，高度依舊圖書館照片（總務處電子報 34 期）反算，約 ±0.5m；東側＝特教大樓（使用者 2026-12-31 確認）", "#cbc3b4")
+    e = Outer("179221837", *COMPLEX)
     low = box(20.3, 1.3, 38, 20.1); up = e.floor("3F").intersection(box(20.3, -1, 40, 22)); BOT, TOP = 5.17, 15.05
     e.terrace(box(20.35, .4, 39.4, 21.1), .6, 3); e.tier(low, .6, BOT, "#c8bfae"); e.roofed(up, BOT, TOP, "#cbc3b4")
     e.project("1F", low, 2.74, 5.0, only=lambda u, v: u > 20.3)
@@ -254,7 +260,7 @@ def complex_():
         for a, b in e.project(key, up, s, h, only=lambda u, v: u > 20.3): hood(e, a, b, s, h)
     for u in (23.5, 28.3, 33.1, 37.8):
         for v in (.9, 20.6): e.column(u, v, .28, .6, BOT, "#d8d2c4", False)
-    out["179221841"] = e.spec("愛閱館", 4, up, "綜合館東側（舊圖書館、電算中心）；平面、窗位依校方平面圖，位置依正射影像，高度依舊圖書館照片（總務處電子報 34 期）反算，約 ±0.5m；東側＝愛閱館（使用者 2026-12-30 確認）", "#cbc3b4")
+    out["179221841"] = e.spec("愛閱館", 4, up, "綜合館西側（圖面「電算中心」、舊圖書館）；平面、窗位依校方平面圖，位置依正射影像，高度依舊圖書館照片（總務處電子報 34 期）反算，約 ±0.5m；西側＝愛閱館（使用者 2026-12-31 確認）", "#cbc3b4")
     return out
 
 
