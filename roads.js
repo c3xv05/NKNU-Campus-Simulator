@@ -235,20 +235,25 @@ export function createRoadNetwork(roads,height,tags={},options={}) {
   // The gate circle (entranceApron, 2026-12-31) reaches up to 13 m from any lane and is graded the same way.
   const gateApron=options.apron?.ring&&options.apron.gradeTerrain?[options.apron]:[];
   const gradedFillets=[...gateApron,...(options.junctionFillets||[]).filter(a=>a.gradeTerrain)].map(a=>{const xs=a.ring.map(p=>p[0]),zs=a.ring.map(p=>p[1]);
-    return {ring:a.ring,contains:prepareRingContains(a.ring),west:Math.min(...xs),east:Math.max(...xs),north:Math.min(...zs),south:Math.max(...zs),segments:segments.filter(s=>(a.routes||[]).includes(s.route.osm))};});
+    return {ring:a.ring,contains:prepareRingContains(a.ring),west:Math.min(...xs),east:Math.max(...xs),north:Math.min(...zs),south:Math.max(...zs),segments:segments.filter(s=>(a.routes||[]).includes(s.route.osm)),
+      // slopeTo (yard beside 清心路, 2027-01-01): falls evenly from the kerb and levels out at a building's floor level, on its own side of the road only.
+      slope:a.slopeTo&&{level:height(...a.slopeTo.anchor)+a.slopeTo.offset,length:a.slopeTo.length,x:(Math.min(...xs)+Math.max(...xs))/2,z:(Math.min(...zs)+Math.max(...zs))/2}};});
   // Blended on the surface before the local junction correction, which is then added on top unchanged (the junction
   // lowers its whole neighbourhood by one even offset, tests/junction-half-floor.mjs).
-  function filletSurface(x,z){
-    const h=previousSurface(x,z);
-    for(const a of gradedFillets){if(!a.segments.length||x<a.west-14||x>a.east+14||z<a.north-14||z>a.south+14)continue;
+  // Sloping yards come last, on top of whatever the other aprons gave.
+  const plainFillets=gradedFillets.filter(a=>!a.slope),slopedFillets=gradedFillets.filter(a=>a.slope);
+  const filletSurface=(x,z)=>blendFillets(slopedFillets,x,z,blendFillets(plainFillets,x,z,previousSurface(x,z)));
+  function blendFillets(list,x,z,h){
+    for(const a of list){if(!a.segments.length||x<a.west-14||x>a.east+14||z<a.north-14||z>a.south+14)continue;
       // Same reach as the lawn grading below (1.5 cells + 8 m), so the graded lawn meets the kerb at the asphalt height.
       const inside=a.contains(x,z)?1:1-ease(6,14,ringDistance(x,z,a.ring));if(!inside)continue;
       const near=new Map();
       for(const s of a.segments){const t=clamp(((x-s.a.x)*s.dx+(z-s.a.z)*s.dz)/(s.length*s.length),0,1),px=s.a.x+s.dx*t,pz=s.a.z+s.dz*t,d=Math.hypot(x-px,z-pz),o=s.route.osm;
-        if(!near.has(o)||d<near.get(o).d)near.set(o,{d,px,pz,half:s.width/2});}
+        if(!near.has(o)||d<near.get(o).d)near.set(o,{d,px,pz,half:s.width/2,s});}
+      if(a.slope&&[...near.values()].some(({s})=>((x-s.a.x)*s.dz-(z-s.a.z)*s.dx)*((a.slope.x-s.a.x)*s.dz-(a.slope.z-s.a.z)*s.dx)<0))continue;
       let sum=0,wsum=0,gap=Infinity;
       for(const n of near.values()){const g=Math.max(0,n.d-n.half),w=1/((g+.5)*(g+.5));sum+=previousSurface(n.px,n.pz)*w;wsum+=w;gap=Math.min(gap,g);}
-      if(!wsum)continue;return h+(sum/wsum-h)*inside*ease(2,6,gap);}   // zero within 2 m of a kerb: the 1.25 m grade grid never carries it onto a carriageway
+      if(!wsum)continue;const kerb=sum/wsum,u=a.slope?clamp(gap/a.slope.length,0,1):0,fall=u<.4?u/.7:1-(1-u)**2/.84,target=a.slope?kerb+(a.slope.level-kerb)*fall:kerb;return h+(target-h)*inside*(a.slope?ease(0,3,gap):ease(2,6,gap));}   // zero within 2 m of a kerb: the 1.25 m grade grid never carries it onto a carriageway
     return h;
   }
   // On the shared grade grid like the other corrections, so asphalt, tiles and walking stay on the same triangles.
