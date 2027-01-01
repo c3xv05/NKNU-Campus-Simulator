@@ -3,7 +3,7 @@
 ## 2027-01-01（和平校區：開發者空中視角與樓層剖切）
 
 - 使用者希望和平校區的開發者模式能用空中視角與樓層剖面。功能原本就在，但按鈕在左側工具列最底、樓層選單被擠出畫面、不能調俯角，也不含新室內。現已移入「開發」選單，五組可入內建築都能剖切，從空中飛到建築上方即可選。細節見 `campuses/heping/README.md`。
-- `developer-floorcut.js` 為兩校區共用；圓環三棟以外的和平室內走 `campus.rooms` 分支（`heping-rooms.js` 的 `roofY`）。測試 `tests/heping-floorcut-browser.mjs`。
+- `developer-floorcut.js` 為兩校區共用；圓環三棟以外的和平室內走 `campus.rooms` 分支（`heping-rooms.js` 各樓層的 `cut`）。測試 `tests/heping-floorcut-browser.mjs`。
 
 ## 2026-12-31（和平校區：活動中心進不去、綜合館方向）
 

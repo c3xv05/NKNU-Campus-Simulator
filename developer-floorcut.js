@@ -11,11 +11,11 @@ export function buildingFloors(THREE,scene,campus,terrain,osm){
   return{key:plan.key||'zhili',name:b?.name||'',floors:plan.floors.map(f=>({label:f.label,cut:base+f.level+(plan.finish?.ceilingHeight?plan.finish.ceilingHeight-.05:H-slab-.01)})),groups:[(plan.key||'zhili')+'-interior'],plaza:true};
  }
  // Heping 特教大樓＋愛閱館 and 活動中心 (heping-rooms.js): one set of sheets may hold two buildings with storeys at split levels, so a
- // storey is cut just below the lowest floor above it. The measured columns, lettering and hoods are separate meshes, cut with it.
+ // storey is cut just below the lowest ceiling over it. The measured columns, lettering and hoods are separate meshes, cut with it.
  const rooms=campus.rooms?.find(s=>s.osms?.includes(osm));
  if(rooms){
-  const low=f=>Math.min(...f.zones.map(z=>z.l)),names=rooms.osms.map(id=>campus.buildings.find(a=>a.osm===id)).filter(Boolean);
-  return{key:'rooms-'+rooms.osm,name:names.map(b=>b.name).join('＋'),floors:rooms.floors.map((f,i,all)=>({label:f.label,cut:all[i+1]?low(all[i+1])-.31:rooms.roofY-.11})),
+  const names=rooms.osms.map(id=>campus.buildings.find(a=>a.osm===id)).filter(Boolean);
+  return{key:'rooms-'+rooms.osm,name:names.map(b=>b.name).join('＋'),floors:rooms.floors.map(f=>({label:f.label,cut:f.cut})),
    groups:['heping-rooms-'+rooms.osm,...names.flatMap(b=>['building','glass','mullions','sign'].map(k=>`heping-${k}-${b.id}`))],plaza:false};
  }
  const j=campus.jiyuanInterior;

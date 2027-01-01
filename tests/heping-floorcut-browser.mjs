@@ -34,6 +34,8 @@ async function run(mobile){
    await page.locator('#floorCut').selectOption({label:label+' 以上隱藏'});
    const cut=await page.evaluate(()=>{let cut=null;__h.scene.traverse(o=>{if(o.userData.floorCutOriginal)cut=[o.material].flat()[0].clippingPlanes[0].constant;});return cut;});
    const i=floors.findIndex(f=>f[0]===label);assert(cut>floors[i][1]+1.5,`${name} ${label}: the storey stays`);if(floors[i+1])assert(cut<floors[i+1][1],`${name} ${label}: the next floor goes`);
+   const lids=JSON.parse(readFileSync(new URL(`../campuses/heping/buildings/${osm}/interior.json`,import.meta.url),'utf8')).groups?.flatMap(g=>g.prisms).filter(p=>p.m==='ceiling'&&p.y0>floors[i][1]+2.15)||[];
+   assert(lids.every(p=>p.y0>cut),`${name} ${label}: no ceiling is left over the storey`);
    if(shots){await page.evaluate(()=>{document.activeElement.blur();__h.setHeight(60);});await page.waitForTimeout(1200);await page.screenshot({path:`${shots}/${mobile?'m':'d'}-${osm}-${label}.png`});}
   }
   const [n,hidden]=await count();assert(n>0&&hidden>0);
