@@ -18,7 +18,8 @@ export function createHepingWorld(data,planSurfaces=[],opts={}){
    const h=s.supportAt(x,z,y);
    if(h!==null){const e=Math.abs(h-y);if(e<err){best=h;err=e;}}
   }
-  if(best!==null)return best;
+  // A basement may reach further out than the building above it: outdoors its floor lies under the campus ground, never a pit (user 2027-01-01).
+  if(best!==null&&!(Math.abs(y)<1.5&&best<y-.75&&!containsIndoor(x,z)))return best;
   // Above ground or below ground outside any interior floor/bridge: no floating off upper floors
   return Math.abs(y)<1.5?0:null;
  }

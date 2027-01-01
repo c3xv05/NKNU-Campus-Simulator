@@ -55,6 +55,12 @@ for(const id of ['179221837','179221841','179221838']){
  for(let i=0;i<160;i++)world.move(at,-Math.sin(pl.heading)*.1,-Math.cos(pl.heading)*.1,.3,false);
  assert(at.y>.5&&world.containsIndoor(at.x,at.z,at.y),`${pl.name}: straight in from the arrival, got ${JSON.stringify(at)}`);
 }
+// Outdoors nobody is refused over a basement that reaches further out than the building (user 2027-01-01: stuck at the road beside 活動中心).
+for(const s of surfaces){const o=read(`buildings/${s.osm}/interior.json`).outline.flat().map(p=>G(...p)),us=o.map(p=>p[0]),vs=o.map(p=>p[1]);
+ for(let u=Math.min(...us)-4;u<Math.max(...us)+4;u+=.15)for(let v=Math.min(...vs)-4;v<Math.max(...vs)+4;v+=.15){const[x,z]=W(u,v),h=s.supportAt(x,z,0);if(h!==null&&h<-.1&&!s.contains(x,z)&&world.inCampus(x,z)&&!world.containsIndoor(x,z))assert(world.supportAt(x,z,0)>-.1,`open ground at ${u.toFixed(1)}, ${v.toFixed(1)} beside ${s.osm}`);}}
+if(!only||only==='179221838')for(const riding of [false,true])for(const[a,c]of[[[-95.3,34],[-95.3,46]],[[-110,34],[-110,46]],[[-80,34],[-80,46]],[[-62,45],[-72,45]],[[-62,70],[-72,70]]]){
+ const p0=W(...a),p1=W(...c),p={x:p0[0],y:0,z:p0[1]},n=Math.ceil(Math.hypot(p1[0]-p0[0],p1[1]-p0[1])/.07);for(let i=0;i<n;i++)world.move(p,(p1[0]-p0[0])/n,(p1[1]-p0[1])/n,riding?.8:.3,riding);
+ assert(Math.hypot(p.x-p1[0],p.z-p1[1])<.3,`${riding?'ride':'walk'} from the road at ${a} to 活動中心`);}
 // 綜合館 stands with 愛閱館 (電算中心 on the sheet) at the west end, 特教大樓 at the east end (user 2026-12-31).
 {const cx=n=>{const r=data.buildings.find(b=>b.name===n).ring;return r.reduce((a,p)=>a+p[0],0)/r.length;};assert(cx('愛閱館')<cx('特教大樓')-15);}
 // B1 and 1F of 綜合館 follow the newer sheets (user 2027-01-01); the plant room and the workshop without a drawn door stay closed.
