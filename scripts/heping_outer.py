@@ -241,7 +241,7 @@ def complex_():
     out = {}
     o = Outer("179221837", *COMPLEX)
     # 特教大樓: 1F-2F stand back behind tall columns; 3F-4F overhang and are blank at the outer (east) end.
-    low = o.floor("1F").intersection(box(-1, 1, 17.8, 20.4)); up = o.floor("3F").intersection(box(-2, 0, 20.25, 22))
+    low = o.floor("1F").intersection(box(-1, 1, 17.8, 20.02)); up = o.floor("3F").intersection(box(-2, 0, 20.25, 22))
     BOT, TOP = 6.95, 14.15
     o.terrace(box(-1.6, .4, 20.3, 21.2), .6, 3); o.tier(low, .6, BOT, "#c8bfae"); o.roofed(up, BOT, TOP, "#cbc3b4")
     o.project("2F", low, 4.98, 6.3, only=lambda u, v: u < 17.8); o.project("1F", low, 1.6, 3.6, only=lambda u, v: u < 17.8)
@@ -251,16 +251,16 @@ def complex_():
     for u in (4.1, 8.2, 12.3, 16.3):
         for v in (1.0, 20.4): o.column(u, v, .3, .6, BOT, "#d8d2c4", False)
     for i in range(12): o.part(box(-1.2, 8.3 + i * .42, .0, 8.42 + i * .42), BOT, TOP + .2, "#e3dfd4")          # upright fins in the end recess
-    out["179221837"] = o.spec("特教大樓", 4, up, "綜合館東側（圖面「特教系」）；平面、窗位依校方平面圖，位置依正射影像，高度依舊圖書館照片（總務處電子報 34 期）反算，約 ±0.5m；東側＝特教大樓（使用者 2026-12-31 確認）", "#cbc3b4")
+    out["179221837"] = o.spec("特教大樓", 4, up, "綜合館東側（圖面「特教系」）；平面、窗位依校方平面圖（1F 為 2024 年版），位置依正射影像，高度依舊圖書館照片（總務處電子報 34 期）反算，約 ±0.5m；東側＝特教大樓（使用者 2026-12-31 確認）", "#cbc3b4")
     e = Outer("179221837", *COMPLEX)
-    low = box(20.3, 1.3, 38, 20.1); up = e.floor("3F").intersection(box(20.3, -1, 40, 22)); BOT, TOP = 5.17, 15.05
+    low = box(20.3, 1.5, 38, 20.02); up = e.floor("3F").intersection(box(20.3, -1, 40, 22)); BOT, TOP = 5.17, 15.05
     e.terrace(box(20.35, .4, 39.4, 21.1), .6, 3); e.tier(low, .6, BOT, "#c8bfae"); e.roofed(up, BOT, TOP, "#cbc3b4")
     e.project("1F", low, 2.74, 5.0, only=lambda u, v: u > 20.3)
     for key, s, h in (("2F", 6.58, 7.54), ("3F", 9.46, 10.36), ("4F", 12.58, 13.5)):
         for a, b in e.project(key, up, s, h, only=lambda u, v: u > 20.3): hood(e, a, b, s, h)
     for u in (23.5, 28.3, 33.1, 37.8):
         for v in (.9, 20.6): e.column(u, v, .28, .6, BOT, "#d8d2c4", False)
-    out["179221841"] = e.spec("愛閱館", 4, up, "綜合館西側（圖面「電算中心」、舊圖書館）；平面、窗位依校方平面圖，位置依正射影像，高度依舊圖書館照片（總務處電子報 34 期）反算，約 ±0.5m；西側＝愛閱館（使用者 2026-12-31 確認）", "#cbc3b4")
+    out["179221841"] = e.spec("愛閱館", 4, up, "綜合館西側（圖面「電算中心」、舊圖書館）；平面、窗位依校方平面圖（1F 為 2024 年版），位置依正射影像，高度依舊圖書館照片（總務處電子報 34 期）反算，約 ±0.5m；西側＝愛閱館（使用者 2026-12-31 確認）", "#cbc3b4")
     return out
 
 

@@ -57,6 +57,10 @@ for(const id of ['179221837','179221841','179221838']){
 }
 // 綜合館 stands with 愛閱館 (電算中心 on the sheet) at the west end, 特教大樓 at the east end (user 2026-12-31).
 {const cx=n=>{const r=data.buildings.find(b=>b.name===n).ring;return r.reduce((a,p)=>a+p[0],0)/r.length;};assert(cx('愛閱館')<cx('特教大樓')-15);}
+// B1 and 1F of 綜合館 follow the newer sheets (user 2027-01-01); the plant room and the workshop without a drawn door stay closed.
+if(!only||only==='179221837'){const d=read('buildings/179221837/interior.json'),names=f=>d.rooms.filter(r=>r.f===f).map(r=>r.n);
+ for(const n of ['7110','7111','7112','7113','7114','7115','7116'])assert(names('1F').some(q=>q.startsWith(n)),n);
+ assert(names('1F').includes('愛閱創意廳')&&names('B1').some(q=>q.includes('愛閱共享廳')));assert(!names('B1').some(q=>/7003-1|機械|維修/.test(q)));}
 // 5. Room search.
 const adapter={places:data.buildings,buildings:data.buildings,planInteriors:{},rooms:surfaces},index=buildRoomIndex(adapter,{platformHeight:()=>0,height:()=>0});
 for(const[osm,q]of[['179221837','特教'],['179221837','愛閱館 B1'],['179221838','禮堂'],['179221838','活動中心 9F'],['179221838','空中花園']]){if(only&&only!==osm)continue;const hit=searchRooms(index,q)[0];assert(hit,q);assert(roomSpot(hit),`${q}: ${hit.title} has a place to stand`);}

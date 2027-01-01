@@ -27,6 +27,12 @@ BUILDINGS = {
     '179163373': (A3, NS, '3F', ['B1', '1F', '2F', '3F']),                                         # 體育館: 47.6 m
 }
 OWN_SCALE = {('179163373', '2F'): A4, ('179221838', '1F'): .12445, ('179221838', 'B1'): .12445}
+# Newer sheets drawn the other way up and at their own scale (user 2027-01-01: 綜合館 B1 and 1F): metres per point and the page position of one column
+# with its place in the frame of the other storeys. Both grids agree with the older sheets to 1 cm.
+COLUMN = {('179221837', '1F'): (.063032, (685.29, 471.58), (.2175, 1.6)), ('179221837', 'B1'): (.047713, (558.78, 491.69), (20.52, 1.6))}
+# Drawn, but not recognised: double doors whose leaves are filled shapes, a door with a dimension line along it, windows behind a stair; the roller shutter of the plant room.
+ALSO = {('179221837', '1F'): {'doors': [((13.424, 5.728), (15.44, 5.728)), ((16.884, 16.249), (18.876, 16.249)), ((7.19, 13.607), (8.15, 13.607))], 'windows': [((37.633, 8.033), (37.633, 10.673)), ((37.633, 10.794), (37.633, 13.441))]},
+        ('179221837', 'B1'): {'doors': [((25.64, 9.93), (25.64, 11.65)), ((22.72, 13.6), (24.15, 13.6))]}}
 WALKABLE = ('179221837', '179221838')
 DEBUG = None
 Q = .05                     # outline raster, m
@@ -50,6 +56,8 @@ def raw(path):
 
 
 def local(bid, fl):
+    if (bid, fl) in COLUMN:
+        k, (x, y), (u, v) = COLUMN[bid, fl]; s = raw(B / bid / f'source/floor-{fl}.pdf'); return np.stack([u + (x - s[:, 0]) * k, v + (y - s[:, 1]) * k, u + (x - s[:, 2]) * k, v + (y - s[:, 3]) * k], 1)
     k, turn, *_ = BUILDINGS[bid]; k = OWN_SCALE.get((bid, fl), k); s = raw(B / bid / f'source/floor-{fl}.pdf') * k
     return np.stack([*turn(s[:, 0], s[:, 1]), *turn(s[:, 2], s[:, 3])], 1)
 
@@ -91,7 +99,7 @@ def offset(ref, m):
 # Washrooms on the sheets [u0, v0, u1, v1]: sanitary ware is read there and the partitions are low (scripts/build-heping-rooms.py).
 _C4, _C6 = [[15, 13.5, 21.7, 18.6], [45.5, 10.5, 51, 14.4]], [[17, 9.5, 24.5, 14.4]]
 _M = [[16.5, 7.6, 18.1, 13.8], [16.8, 4.1, 20.4, 7.7], [16.8, 13.7, 20.4, 17.4]]
-WASHROOMS = {'179221837': {'1F': [[17.7, 5.7, 20.4, 7.9]], '2F': _M, '3F': _M, '4F': _M},
+WASHROOMS = {'179221837': {'1F': [[17.6, 5.4, 20.4, 7.9]], '2F': _M, '3F': _M, '4F': _M},
              '179221838': {'1F': [[7.3, 6.4, 13.1, 14.3], [43.3, 62.2, 47.1, 64.2]], '2F': [[5, 19.9, 9.6, 23.9], [7.3, 62.3, 12.5, 69], [15, 66, 22.5, 69], [48.7, 65.7, 55, 71.4]],
                            '3F': [[9.8, 37.2, 14.6, 42.6], [9.8, 62.5, 14.6, 67.6]], '4F': _C4, '5F': [*_C4, [7.3, 62.2, 12.8, 69]], '6F': _C6,
                            '7F': [*_C6, [7.3, 62.2, 14, 69]], '8F': [[7.3, 62.2, 14, 69]]}}
@@ -164,17 +172,18 @@ def draw(out, s, d, lo, hi, k=36):
 
 def read(bid):
     _, _, ref, sheets = BUILDINGS[bid]; segs = {f: local(bid, f) for f in sheets}; dr = {f: drawing(s) for f, s in segs.items()}
-    lo0, m0 = dr[ref]; zero = None; out = {}
+    lo0, m0 = dr[ref]; zero = np.round(outline(lo0, m0)[0].min(0), 2); out = {}
     for f in sheets:
-        lo, m = dr[f]; d = lo0 - lo + offset(m0, m) * Q
+        lo, m = dr[f]; d = zero if (bid, f) in COLUMN else lo0 - lo + offset(m0, m) * Q
         s = segs[f] + np.tile(d, 2); o = [r + d for r in outline(lo, m)]
         out[f] = (s, o, lo + d, m)
-    zero = np.round(out[ref][1][0].min(0), 2); res = {}
+    res = {}
     for f, (s, o, lo, m) in out.items():
         s = s - np.tile(zero, 2); lo = lo - zero; hi = lo + np.array(m.shape[::-1]) * Q
         k = (np.minimum(s[:, 0], s[:, 2]) > lo[0]) & (np.maximum(s[:, 0], s[:, 2]) < hi[0]) & (np.minimum(s[:, 1], s[:, 3]) > lo[1]) & (np.maximum(s[:, 1], s[:, 3]) < hi[1])
         res[f] = {'outline': [np.round(r - zero, 2).tolist() for r in o], 'windows': [{'a': w['a'], 'b': w['b']} for w in hy.windows(f, s[k])]}
         if bid in WALKABLE: res[f].update(inside(s[k], lo, hi)); res[f].update(symbols(s[k], WASHROOMS[bid].get(f, [])))
+        for key, more in ALSO.get((bid, f), {}).items(): res[f][key] += [{'a': list(a), 'b': list(b)} for a, b in more]
         if DEBUG and bid in WALKABLE: draw(f'{DEBUG}/{bid}-{f}.png', s[k], res[f], lo, hi)
     return bid, res
 

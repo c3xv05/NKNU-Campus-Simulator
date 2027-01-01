@@ -72,8 +72,8 @@ KINDS = {"classroom": FP.classroom, "office": FP.office, "computers": FP.compute
          "club": FP.club, "admin": FP.admin, "tables": tables, "assembly": assembly, "openhall": openhall, "dressing": dressing, "servers": servers, "sofas": sofas}
 USES = {
  "179221837": {
-  "B1": [("computers", 29.1, 4.5), ("lobby", 25.5, 10.8), ("servers", 34.3, 11.2), ("computers", 31.7, 16.8), ("office", 23.1, 16.8)],
-  "1F": [("classroom", 4.4, 5.3), ("storage", 10.4, 3.8), ("storage", 10.5, 6.5), ("storage", 1.7, 10.3), ("office", 2.3, 16.8), ("office", 6.3, 16.8), ("office", 14.4, 18.0), ("lobby", 9.8, 12.8), ("computers", 29.1, 4.6), ("lobby", 29.1, 10.8), ("office", 35.1, 10.8), ("office", 35.0, 16.8), ("tables", 29.0, 16.9, {"pitch": (3.0, 2.7)}), ("office", 23.1, 16.9)],
+  "B1": [("tables", 29.5, 10.8, {"pitch": (3.4, 3.2), "shift": (-.6, 0)}), ("office", 27.7, 17.2), ("office", 31.7, 17.2), ("office", 35.7, 17.2)],
+  "1F": [("office", 14.4, 16.8), ("classroom", 9.7, 16.8), ("storage", 5.7, 16.8), ("office", 2.2, 16.8), ("office", 2.2, 10.5), ("office", 4.4, 5.0), ("office", 10.5, 4.5), ("lobby", 10, 10.7), ("reading", 28, 10.8)],
   "2F": [("office", 2.3, 4.1), ("office", 2.3, 17.4), ("office", 14.6, 16.2), ("office", 6.3, 4.0), ("office", 6.3, 17.5), ("office", 10.4, 3.9), ("seminar", 3.7, 10.2), ("lobby", 11.8, 13.0), ("computers", 29.9, 4.7), ("lobby", 26.1, 11.6), ("lobby", 33.2, 10.8), ("classroom", 23.1, 16.8), ("tables", 29.7, 17.8, {"pitch": (3.6, 2.8)}), ("office", 35.5, 17.8), ("storage", 38.2, 17.6)],
   "3F": [("tables", 8.4, 10.7, {"shift": (-1.05, 0)}), ("storage", 18.7, 2.5), ("reading", 29.9, 4.7), ("lobby", 27.2, 10.3), ("lobby", 34.2, 10.8), ("tables", 25.1, 16.8, {"pitch": (3.4, 2.8)}), ("classroom", 34.4, 16.8)],
   "4F": [("classroom", 5.6, 4.5), ("lobby", 8.4, 10.8), ("tables", 3.5, 16.9, {"pitch": (3.4, 2.8)}), ("office", 10.4, 16.9), ("office", 14.5, 16.9), ("reading", 29.9, 4.7), ("computers", 29.9, 16.8), ("lobby", 27.2, 10.3), ("lobby", 34.2, 10.8), ("storage", 18.7, 2.5)],
