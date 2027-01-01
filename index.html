@@ -121,7 +121,7 @@ import {lakeAt,bridgeHeight,platformHeightAt,groundKindAt} from './site-physics.
 import {sidegateWalls} from './facilities/s24-sidegate/renderer.js';
 import {addWelcomeBoard} from './facilities/welcome-board/renderer.js';
 import {addGateOutside,outsideCut} from './gate-outside.js';
-import {createLandscapeLayout,addLandscape} from './landscape.js';
+import {landscapeLayoutSteps,addLandscape} from './landscape.js';
 import {coverAt} from './landcover.js';
 import {setupCampusMap} from './map.js';
 import {attachMapGestures} from './map-gestures.js';
@@ -155,10 +155,22 @@ function setLoadProgress(pct,label){
 async function loadingStage(text,pct){
  document.getElementById('play').textContent=text;
  if(pct!=null)setLoadProgress(pct,text);
- // Paint the current stage before the next synchronous geometry batch.
- // A hidden tab gets no animation frames; the timeout keeps loading there.
- await new Promise(resolve=>{requestAnimationFrame(()=>requestAnimationFrame(resolve));setTimeout(resolve,300);});
+ await repaint();
 }
+// Waits until the current stage is really painted before the next synchronous geometry batch. No time limit while the
+// tab is visible: with one, a slow laptop skipped the paint and kept showing 60 % while 68 % was being computed.
+// A hidden tab gets no animation frames, so there it goes on at once.
+let paintedAt=0;
+function repaint(){
+ return new Promise(resolve=>{
+  const done=()=>{document.removeEventListener('visibilitychange',hidden);paintedAt=performance.now();resolve();},hidden=()=>{if(document.hidden)done();};
+  if(document.hidden){done();return;}
+  document.addEventListener('visibilitychange',hidden);requestAnimationFrame(()=>requestAnimationFrame(done));
+ });
+}
+// Small step inside a stage: moves the bar and repaints, at most about five times a second.
+async function loadingSteps(steps,from,to){for(;;){const step=steps.next();if(step.done)return step.value;await loadingStep(from+(to-from)*step.value);}}
+async function loadingStep(pct){setLoadProgress(pct);if(performance.now()-paintedAt>200)await repaint();}
 await loadingStage('讀取校園資料…',5);
 let fetchDone=0,fetchTotal=6;
 const bumpFetch=(extraTotal=0)=>{if(extraTotal)fetchTotal+=extraTotal;else fetchDone++;setLoadProgress(5+27*Math.min(1,fetchDone/Math.max(1,fetchTotal)));};
@@ -202,11 +214,13 @@ const terrainHeight = terrain.height;
 const CAMERA_NEAR_CLEARANCE=35; // metres above terrain before the near plane may move out (tallest roof ~29 m)
 await loadingStage('準備道路…',50);
 const roadNetwork=createRoadNetwork(campus.roads,terrain.rawHeight,roadTags,{apron:campus.entranceApron,pavedAreas:campus.pavedAreas,junctionFillets:campus.junctionFillets,sharedGradeGrid:true,edgePavement:motorPavementPlan.infillTriangles,gradeObstacles:[...campus.places,...campus.buildings].filter(a=>a.height)});
+await loadingStep(53);
 const protectedPlatforms=[...campus.places.filter(a=>!a.height),...campus.water,...campus.courts].map(area=>{
   const xs=area.ring.map(p=>p[0]),zs=area.ring.map(p=>p[1]);
   return {west:Math.min(...xs),east:Math.max(...xs),north:Math.min(...zs),south:Math.max(...zs),contains:(x,z)=>distanceToRing(x,z,area.ring)===0};
 });
-roadNetwork.gradeTerrain(terrain.mesh,protectedPlatforms);
+await loadingSteps(roadNetwork.gradeTerrainSteps(terrain.mesh,protectedPlatforms),53,57);
+await loadingStep(57);
 gradeCampusCorridors(terrain,campus,roadNetwork);
 // The restored S05 stair apron keeps priority over the nearby plaza soil blend.
 gradeTeachingAccess(terrain,campus,roadNetwork);
@@ -310,17 +324,19 @@ campus.dormInterior=buildingProfiles[DORM_OSM]?.interiorData;if(campus.technolog
 stadiumGround=createStadiumSurface(campus,terrain).heightAt;
 campus.gaussWestBank=buildingProfiles[campus.levelLink.to]?.interiorData?.westBank;
 campus.zhiliInterior=buildingProfiles[ZHILI_OSM]?.interiorData;   // the stepped planters beside the main steps need its drawing frame
+await loadingStep(62);
 siteDetails=addSiteDetails(THREE,scene,campus,terrain,roadNetwork);cameraObstacles.push(...siteDetails.blockers);
 await loadingStage('準備路面…',68);
 // Footpaths are not drawn inside buildings with walkable interiors or on the central plaza floors (user 2026-11-19).
 campus.pathCuts=[...['lower','upper','gaussCourt','gaussGarden'].flatMap(k=>(campus.courtyard?.floorRegions?.[k]||[]).map(r=>r[0])),...PLAN_OSMS.map(o=>buildingProfiles[o]?.interiorData?.site?.groundOutline).filter(Boolean),...(buildingProfiles[LIBRARY_OSM]?.interiorData?.site?.cuts||[]),...(buildingProfiles[TECHNOLOGY_OSM]?.interiorData?.site?.cuts||[]),...(buildingProfiles[DORM_OSM]?.interiorData?.site?.cuts||[]),...(campus.zhiliCurbCuts?[campus.zhiliCurbCuts.driveway.ramp,campus.zhiliCurbCuts.driveway.open,campus.zhiliCurbCuts.ada.ring]:[]),...(sidewalkPlan.curbCuts||[]).map(c=>c.ring),...(sidewalkPlan.curbRamps||[]).map(c=>c.ring)];
 const libraryPaving=(campus.libraryInterior?.walks||[]).filter(w=>w.k==='parking-driveway'||w.k==='parking').flatMap(w=>Array.from({length:w.t.length/6},(_,i)=>({k:w.k,ring:[0,2,4].map(j=>[w.t[6*i+j],w.t[6*i+j+1]])})));   // 圖資 lot and drive: no road shoulder and no plants on them
 campus.skirtCuts=siteDetails.bioSiteFootprints||[];campus.shoulderCuts=[...(siteDetails.shoulderCuts||[]),...(campus.technologyInterior?.site?.cuts||[]).filter(r=>r.some(p=>(roadNetwork.nearest(p[0],p[1],true)?.d??99)<7.5)),...libraryPaving.filter(r=>r.k==='parking-driveway').map(r=>r.ring)];   // the S01 shoulder beside the Bio retaining wall is an exact surface, no earth skirt
-const roadRendering=addRoads(THREE,scene,roadNetwork,terrainHeight,campus);
+const roadRendering=await addRoads(THREE,scene,roadNetwork,terrainHeight,campus,part=>loadingStep(68+8*part));
 await loadingStage('整理地表…',76);
 // Hide existing ground only inside the enlarged interior; the height field and exterior terrain stay unchanged.
 const jiyuanGroundCuts=[...(buildingProfiles[JIYUAN_OSM]?.interiorData?.floors[0].floorTriangles||[]),...PLAN_OSMS.flatMap(o=>buildingProfiles[o]?.interiorData?planGroundCuts(buildingProfiles[o].interiorData):[]),...PLAN_OSMS.map(o=>buildingProfiles[o]?.interiorData?.site?.groundOutline).filter(Boolean),...(buildingProfiles[LIBRARY_OSM]?.interiorData?.site?.cuts||[]),...(buildingProfiles[TECHNOLOGY_OSM]?.interiorData?.site?.cuts||[]),...(buildingProfiles[DORM_OSM]?.interiorData?.site?.cuts||[]),...PLAN_OSMS.flatMap(o=>buildingProfiles[o]?.interiorData?.site?.cuts||[])];
 const cutGround=cutRoadsFromGround(terrain.mesh,[outsideCut,...campus.stadium.site.cuts,...jiyuanGroundCuts,wencuiStair.footprint,...(siteDetails.bioSiteFootprints||[]),...(siteDetails.planterFootprints||[]),...(campus.zhiliCurbCuts?[campus.zhiliCurbCuts.driveway.cut,campus.zhiliCurbCuts.ada.ring,...campus.zhiliCurbCuts.driveway.walls]:[]),...(sidewalkPlan.curbCuts||[]).flatMap(c=>c.triangles),...(sidewalkPlan.curbRamps||[]).flatMap(c=>c.triangles),...(campus.courtParking?.entrance?.groundCuts||[]),...campus.courts.filter(a=>a.playingCourts).map(a=>a.ring),...(campus.sportsAccess?.footprints||[]),...(campus.campusTransitions||[]).flatMap(a=>[...a.footprints,...(a.groundBlendPlan?.footprints||[])]),...(campus.bioConnection.corridor?.triangles||[]),...roadRendering.footprints,...siteDetails.sidewalks.map(s=>s.points),...(campus.courtyard.footprints||[]),...(campus.huanyuAccess?.footprints||[]),campus.bioConnection.stairs.ring,...(campus.bioConnection.sewageRoom?.undercroftTriangles||[]),...(campus.bioConnection.sideStairs||[]).flatMap(s=>[...s.pieces.map(p=>p.ring),s.outerWall]),...[...(campus.levelLink.stairs||[]),...(campus.courtyard.stairs||[])].map(s=>s.ring),LAKE_GARAGE_CUT],terrainGeometry.getAttribute('normal').array);
+await loadingStep(82);
 const cutGeometry=new THREE.BufferGeometry();
 // Clipping preserves the original triangle interpolation. Resampling new cut points
 // independently produces non-conforming T-junctions and visible cracks.
@@ -337,7 +353,8 @@ ground.geometry.dispose();ground.geometry=cutGeometry;
 addGateOutside(THREE,scene,{groundAt:terrainHeight,roadHeight:roadNetwork.surfaceHeight,asphalt:roadRendering.group.getObjectByName('road-asphalt')?.material});   // 校區聯絡道 beyond the gate (2026-12-31)
 campus.courts.forEach(area => {const mesh=surface(area,.07,courtMaterial);mesh.name='flat-court-slab-'+area.osm;});
 await loadingStage('準備建築…',86);
-const buildingRendering=addBuildings(THREE,scene,campus,terrain,buildingProfiles,roadNetwork);const floorCut=createFloorCut(THREE,scene,renderer);cameraObstacles.push(...buildingRendering.blockers);
+const buildingRendering=await addBuildings(THREE,scene,campus,terrain,buildingProfiles,roadNetwork,part=>loadingStep(86+5*part));const floorCut=createFloorCut(THREE,scene,renderer);cameraObstacles.push(...buildingRendering.blockers);
+await loadingStep(91);
 const stadium=addStadium(THREE,scene,campus,terrain);cameraObstacles.push(...stadium.blockers);
 places.forEach((place, index) => {
   if (place.height) {
@@ -363,8 +380,10 @@ scene.add(gateLabel);
 const welcomeBoard=addWelcomeBoard(THREE,scene,walkHeight,campus,boardData);cameraObstacles.push(...welcomeBoard.blockers);campus.welcomeBoard={ring:welcomeBoard.ring,name:'校門迎賓看板'};
 await loadingStage('準備植栽…',94);
 campus.plantCuts=[...campus.stadium.site.plantCuts,...libraryPaving.map(r=>r.ring),...(campus.technologyInterior?.site?.plantCuts||[]),...PLAN_OSMS.flatMap(o=>buildingProfiles[o]?.interiorData?.site?.cuts||[]),...(siteDetails.bioSiteFootprints||[]),...(buildingProfiles[DORM_OSM]?.interiorData?.site?.plantCuts||[]),LAKE_GARAGE_CUT];   // no plants or lamps in the Swallow loading yard / ramp, nor on the Bio S01 retaining-wall strips
-const landscapeLayout=createLandscapeLayout(campus,roadNetwork,walkHeight);
+const landscapeLayout=await loadingSteps(landscapeLayoutSteps(campus,roadNetwork,walkHeight),94,96);
+await loadingStep(96);
 const landscapeGroup=addLandscape(THREE,scene,landscapeLayout,walkHeight);
+await loadingStep(97);
 const retainingWall=landscapeGroup.getObjectByName('A1-retaining-wall');if(retainingWall)cameraObstacles.push(retainingWall);
 const player=new THREE.Group();scene.add(player);const avatar=createAvatar(THREE);player.add(avatar.group);
 const {body,head,backpack}=avatar;const initialGate=roadNetwork.nearest(-279,512,true),initialX=initialGate.segment.a.x+initialGate.segment.dx*initialGate.t,initialZ=initialGate.segment.a.z+initialGate.segment.dz*initialGate.t;player.position.set(initialX,walkHeight(initialX,initialZ),initialZ);
@@ -380,6 +399,7 @@ const RUN_LIMIT=30,RUN_REST=5;
 function toggleRun(){if(!active||aerial.enabled)return;stamina.toggle=!stamina.toggle;actionPad.setRun(stamina.toggle);}
 function setRunToggle(on){stamina.toggle=on;actionPad.setRun(on);}
 function jump(){if(!active||aerial.enabled||motion.air||drivingCar||document.getElementById('mapDialog').open||window.campusDeveloper?.isOpen?.())return;motion.air=true;motion.vy=motion.riding?5.5:6.5;}
+await loadingStep(98);
 const destinations=findDestinations(campus,roadNetwork);
 const buildingDestinations=findBuildingDestinations(campus,roadNetwork,buildingProfiles,destinations,(x,z)=>siteDetails.blocked(x,z,.8,walkHeight(x,z))||garageCars.blocked(x,z,.8,walkHeight(x,z)));
 function refreshDeveloperTravel(){const section=document.getElementById('developerTravel'),list=document.getElementById('developerTravelList');list.replaceChildren();section.hidden=!isDeveloper();if(!isDeveloper())return;for(const place of buildingDestinations){if(destinations.some(p=>p.id===place.id))continue;const button=document.createElement('button');button.type='button';button.dataset.travel=place.id;button.textContent=place.label;list.append(button);}}

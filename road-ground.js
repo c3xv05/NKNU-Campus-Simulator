@@ -26,7 +26,7 @@ export function subtract(subject,clip) {
   return outside;
 }
 // True when every point of the piece lies outside one edge of the convex clip, i.e. the two do not overlap.
-function separated(piece,clip,orientation){
+export function separated(piece,clip,orientation=Math.sign(area(clip))||1){
   for(let i=0,n=clip.length;i<n;i++){
     const a=clip[i],b=clip[i+1===n?0:i+1],ex=b[0]-a[0],ez=b[1]-a[1];let outside=true;
     for(let j=0;j<piece.length;j++)if(orientation*(ex*(piece[j][2]-a[1])-ez*(piece[j][0]-a[0]))>1e-8){outside=false;break;}

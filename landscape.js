@@ -43,7 +43,9 @@ function realignedSeedRoads(campus){
  const near=campus.roads.filter(r=>r.line.some((p,i)=>{const q=r.line[i+1]||p;return Math.max(p[0],q[0])>west-pad&&Math.min(p[0],q[0])<east+pad&&Math.max(p[1],q[1])>north-pad&&Math.min(p[1],q[1])<south+pad;})).map(r=>r.beforeApproachRealign?{...r,...r.beforeApproachRealign}:r);
  return{covers:(x,z)=>x>west&&x<east&&z>north&&z<south,network:createRoadNetwork(near,()=>0,{},{observedGrade:false})};
 }
-export function createLandscapeLayout(campus,network,height){
+export function createLandscapeLayout(campus,network,height){const steps=landscapeLayoutSteps(campus,network,height);for(;;){const step=steps.next();if(step.done)return step.value;}}
+// The same work in small steps: yields how far it is (0..1), so the loading page can repaint in between.
+export function* landscapeLayoutSteps(campus,network,height){
  let seed=170491;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
  const bed=entranceBed(),areas=landscapeSeedAreas,currentAreas=landscapeAreas(campus),removedPaths=(campus.removeFootpaths||[]).map(r=>r.line);
  // Realigned roads (S26 / S27 / S28 / S32, 2026-12-23) keep their former lines in the SEEDED sequence only, like removed footpaths.
@@ -88,17 +90,18 @@ export function createLandscapeLayout(campus,network,height){
   return !list.some(a=>x>=a.west-margin&&x<=a.east+margin&&z>=a.north-margin&&z<=a.south+margin&&ringDistance(x,z,a.ring)<margin+.01);
  }
  const trees=[],flowers=[],weeds=[];
- for(let z=-545;z<535;z+=9)for(let x=-410;x<425;x+=9){
+ for(let z=-545;z<535;z+=9){yield .2*(z+545)/1080;for(let x=-410;x<425;x+=9){
   const px=x+(random()-.5)*7,pz=z+(random()-.5)*7;
   if(coverAt(px,pz,true)==='forest'&&r04RegionAt(px,pz,true)?.category!=='forest'&&observedRegionAt(px,pz)!=='R09'&&eligible(px,pz,3))trees.push({x:px,z:pz,y:height(px,pz),size:.85+random()*.65,tint:random()});
- }
- for(let z=-305;z<530;z+=r04Vegetation.forestSpacing)for(let x=-420;x< -25;x+=r04Vegetation.forestSpacing){const px=x+(random()-.5)*4,pz=z+(random()-.5)*4;if(r04RegionAt(px,pz,true)?.category==='forest'&&eligible(px,pz,3))trees.push({x:px,z:pz,y:height(px,pz),size:1+random()*.6,tint:random()});}
- for(let z=-520;z< -9;z+=observedLandscape.r09.spacing)for(let x=-350;x<20;x+=observedLandscape.r09.spacing){const px=x+(random()-.5)*4,pz=z+(random()-.5)*4;if(observedRegionAt(px,pz)==='R09'&&eligible(px,pz,3))trees.push({x:px,z:pz,y:height(px,pz),size:1+random()*.6,tint:random()});}
+ }}
+ for(let z=-305;z<530;z+=r04Vegetation.forestSpacing){yield .2+.2*(z+305)/835;for(let x=-420;x< -25;x+=r04Vegetation.forestSpacing){const px=x+(random()-.5)*4,pz=z+(random()-.5)*4;if(r04RegionAt(px,pz,true)?.category==='forest'&&eligible(px,pz,3))trees.push({x:px,z:pz,y:height(px,pz),size:1+random()*.6,tint:random()});}}
+ for(let z=-520;z< -9;z+=observedLandscape.r09.spacing){yield .4+.1*(z+520)/511;for(let x=-350;x<20;x+=observedLandscape.r09.spacing){const px=x+(random()-.5)*4,pz=z+(random()-.5)*4;if(observedRegionAt(px,pz)==='R09'&&eligible(px,pz,3))trees.push({x:px,z:pz,y:height(px,pz),size:1+random()*.6,tint:random()});}}
+ yield .5;
  let flowerSeed=observedLandscape.r02.seed;const flowerRandom=()=>{flowerSeed=(Math.imul(flowerSeed,1664525)+1013904223)>>>0;return flowerSeed/4294967296;};const flowerCells=new Map(),flowerCell=observedLandscape.r02.minimumSpacing;for(let attempt=0,planted=0;attempt<90000&&planted<observedLandscape.r02.count;attempt++){const px=-306+flowerRandom()*293,pz=87+flowerRandom()*391;if(observedRegionAt(px,pz)!=='R02'||!eligible(px,pz,.65))continue;const ix=Math.floor(px/flowerCell),iz=Math.floor(pz/flowerCell);let near=false;for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(const f of flowerCells.get((ix+a)+','+(iz+b))||[])if(Math.hypot(px-f.x,pz-f.z)<flowerCell)near=true;if(near)continue;const f={x:px,z:pz,y:height(px,pz),size:.55+flowerRandom()*.85,tint:Math.floor(flowerRandom()*flowerPalette.length),angle:flowerRandom()*Math.PI*2};flowers.push(f);const key=ix+','+iz;if(!flowerCells.has(key))flowerCells.set(key,[]);flowerCells.get(key).push(f);planted++;}
- for(let z=-480;z<500;z+=5)for(let x=-400;x<425;x+=5){
+ for(let z=-480;z<500;z+=5){yield .6+.2*(z+480)/980;for(let x=-400;x<425;x+=5){
   const px=x+(random()-.5)*4,pz=z+(random()-.5)*4;
   if(coverAt(px,pz,true)==='weeds'&&eligible(px,pz,.5))weeds.push({x:px,z:pz,y:height(px,pz),size:.6+random()*.9,tint:random()});
- }
+ }}
  for(let row=481,i=0;row<506;row+=1.45)for(let col=-276;col< -263;col+=1.45,i++){const x=col+Math.sin(i*12.9898)*.55,z=row+Math.sin(i*78.233)*.55;if(gatePlanting.some(r=>ringDistance(x,z,r)===0))flowers.push({shrub:true,x,z,y:height(x,z)+.2,size:.65+Math.abs(Math.sin(i*3.7))*.45,tint:i%3});}
  // 碧茵湖 lakeside forest (user 2026-12-05): its own random sequence, appended after the seeded plants so nothing else moves.
  {let s=biyinShoreForest.seed;const rnd=()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};const F=biyinShoreForest,step=F.spacing;
@@ -110,9 +113,12 @@ export function createLandscapeLayout(campus,network,height){
  // Outdoor pits of plan buildings (Swallow sunken loading yard and ramp, 2026-12: campus.plantCuts) are cleared the same way.
  const interiorRings=[...(campus.jiyuanInterior?.floors[0].regions||[]).map(r=>r[0]),...(campus.plantCuts||[])].map(ring=>({ring,west:Math.min(...ring.map(p=>p[0])),east:Math.max(...ring.map(p=>p[0])),north:Math.min(...ring.map(p=>p[1])),south:Math.max(...ring.map(p=>p[1]))}));
  if(interiorRings.length)for(const [items,margin]of [[trees,t=>3.6*t.size],[flowers,()=>.35],[weeds,()=>.35]])for(let i=items.length-1;i>=0;i--){const {x,z}=items[i],m=margin(items[i]);if(interiorRings.some(r=>x>r.west-m&&x<r.east+m&&z>r.north-m&&z<r.south+m&&ringDistance(x,z,r.ring)<m))items.splice(i,1);}
+ yield .85;
  // Remove seeded plants that conflict with the current (relocated) buildings, walkways, roadside planters and cover.
  for(let i=trees.length-1;i>=0;i--)if(coverAt(trees[i].x,trees[i].z)!=='forest'||!eligible(trees[i].x,trees[i].z,3,currentAreas))trees.splice(i,1);
+ yield .88;
  for(let i=weeds.length-1;i>=0;i--)if(coverAt(weeds[i].x,weeds[i].z)!=='weeds'||!eligible(weeds[i].x,weeds[i].z,.5,currentAreas))weeds.splice(i,1);
+ yield .9;
  for(let i=flowers.length-1;i>=0;i--)if(ringDistance(flowers[i].x,flowers[i].z,bed)>0&&!eligible(flowers[i].x,flowers[i].z,.65,currentAreas))flowers.splice(i,1);
  // Outside the campus boundary (user 2026-12-06): its own random sequence, added after every filter so nothing inside moves.
  // Trees round the 操場 (scripts/build-stadium.py, orthophoto 2023); outside the seeded sequence.
@@ -121,11 +127,11 @@ export function createLandscapeLayout(campus,network,height){
   for(let z=Math.min(...zs);z<Math.max(...zs);z+=F.spacing)for(let x=Math.min(...xs);x<Math.max(...xs);x+=F.spacing){const px=x+(rnd()-.5)*3,pz=z+(rnd()-.5)*3,size=.85+rnd()*.5,tint=rnd();
    if(ringDistance(px,pz,F.ring)===0&&eligible(px,pz,3,currentAreas)&&!trees.some(t=>Math.hypot(t.x-px,t.z-pz)<F.minimumSpacing))trees.push({x:px,z:pz,y:height(px,pz),size,tint});}}
  {const O=yanchaoOutsideForest;let s=O.seed;const rnd=()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};const e=O.extent;
-  for(let z=e.north;z<=e.south;z+=O.spacing)for(let x=e.west;x<=e.east;x+=O.spacing){const px=x+(rnd()-.5)*5,pz=z+(rnd()-.5)*5,size=.95+rnd()*.65,tint=rnd();
+  for(let z=e.north;z<=e.south;z+=O.spacing){yield .95;for(let x=e.west;x<=e.east;x+=O.spacing){const px=x+(rnd()-.5)*5,pz=z+(rnd()-.5)*5,size=.95+rnd()*.65,tint=rnd();
    if(!inYanchaoOutsideForest(px,pz)||ringDistance(px,pz,campus.boundary)<O.boundaryClearance)continue;
    const road=network.nearest(px,pz);if(road&&road.d<road.width/2+O.roadClearance)continue;
    if(currentAreas.some(a=>px>=a.west-O.areaClearance&&px<=a.east+O.areaClearance&&pz>=a.north-O.areaClearance&&pz<=a.south+O.areaClearance&&ringDistance(px,pz,a.ring)<O.areaClearance))continue;
-   trees.push({x:px,z:pz,y:height(px,pz),size,tint,outside:true});}}
+   trees.push({x:px,z:pz,y:height(px,pz),size,tint,outside:true});}}}
  // The grove southeast of the gate circle and the forest along 校區聯絡道 (2026-12-31): own sequences, nothing else moves.
  {const G=gateGrove;let s=G.seed;const rnd=()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296;};
   for(let z=G.north;z<G.south;z+=G.spacing)for(let x=G.west;x<G.east;x+=G.spacing){const px=x+(rnd()-.5)*4,pz=z+(rnd()-.5)*4,size=.85+rnd()*.6,tint=rnd();

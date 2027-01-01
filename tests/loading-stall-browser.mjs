@@ -15,7 +15,7 @@ try{for(const [name,[url,handler,expected]] of Object.entries(CASES)){
  if(only&&only!==name)continue;
  const context=await browser.newContext({viewport:{width:640,height:360}});await serveRepo(context,base);await context.route('https://api.github.com/**',r=>r.fulfill({json:[]}));await context.route(url,handler);
  const page=await context.newPage();await page.goto(base,{waitUntil:'commit'});
- if(expected){await page.locator('#loadRetry').waitFor({state:'attached',timeout:120000});assert(await page.locator('#loadRetry').evaluate(b=>{const r=b.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;}),name+': 按鈕不在畫面內');const text=await page.locator('#panel').innerText();assert(text.includes(expected),name+': '+text);}
+ if(expected){await page.locator('#loadRetry').waitFor({state:'attached',timeout:120000});assert(await page.locator('#loadRetry').evaluate(b=>{const r=b.getBoundingClientRect();return r.height>0&&r.top>=0&&r.bottom<=innerHeight;}),name+': 按鈕不在畫面內');const text=await page.locator('#panel').innerText();assert(text.includes(expected),name+': '+text);}
  else{await page.waitForFunction(()=>!document.getElementById('play').disabled,null,{timeout:120000});assert(await page.locator('#loadRetry').count()===0,name+': 不該出現錯誤');}
  if(process.env.SHOT_DIR)await page.screenshot({path:`${process.env.SHOT_DIR}/loading-${name}.png`});
  await context.close();console.log('PASS',name);
