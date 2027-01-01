@@ -141,6 +141,7 @@ body.cinematic-start #notice,body.cinematic-start #panel .note{margin:0!importan
  .cine-tip{font-size:12px;margin-top:4px}
  body.cinematic-start #play,body.cinematic-start #tourStart{min-height:40px;padding:8px 18px;font-size:13px}
  .cine-foot{display:none}
+ #loadBox.error~.cine-foot{display:flex}   /* holds the error text and the 重新載入 button */
 }
 
 /* 1. Indoor Floor Badge & Compact Desktop Status Pill */

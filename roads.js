@@ -255,8 +255,10 @@ export function createRoadNetwork(roads,height,tags={},options={}) {
   const filletOffset=gradedFillets.length?(options.sharedGradeGrid?gradeGrid((x,z)=>filletSurface(x,z)-previousSurface(x,z)):(x,z)=>filletSurface(x,z)-previousSurface(x,z)):null;
   const surfaceHeight=filletOffset?(x,z)=>carriagewayHeight(x,z)+filletOffset(x,z):carriagewayHeight;
   const filletWeight=(x,z,step)=>{let w=0;for(const a of gradedFillets){if(x<a.west-step*1.5-8||x>a.east+step*1.5+8||z<a.north-step*1.5-8||z>a.south+step*1.5+8)continue;w=Math.max(w,1-ease(step*1.5,step*1.5+8,ringDistance(x,z,a.ring)));}return w;};
-  function gradeTerrain(mesh,protectedAreas=[]) {
-    for(let r=0;r<mesh.rows;r++)for(let c=0;c<mesh.columns;c++){
+  function gradeTerrain(mesh,protectedAreas=[]){for(const step of gradeTerrainSteps(mesh,protectedAreas));}
+  // Row by row, yielding how far it is (0..1), so the loading page can repaint in between.
+  function* gradeTerrainSteps(mesh,protectedAreas=[]) {
+    for(let r=0;r<mesh.rows;r++){yield r/mesh.rows;for(let c=0;c<mesh.columns;c++){
       const x=mesh.west+c*mesh.step,z=mesh.north+r*mesh.step,road=nearest(x,z),fw=gradedFillets.length?filletWeight(x,z,mesh.step):0;if(!road&&!fw&&!paved.some(a=>pavedWeight(a,x,z)>0))continue;
       const side=road?Math.sign((x-road.segment.a.x)*(-road.segment.dz)+(z-road.segment.a.z)*road.segment.dx):0;
       const dist=road?road.segment.distance+road.t*road.segment.length:0;
@@ -271,7 +273,7 @@ export function createRoadNetwork(roads,height,tags={},options={}) {
       if(protectedAreas.some(a=>x>=a.west&&x<=a.east&&z>=a.north&&z<=a.south&&a.contains(x,z)))continue;
       let weight=Math.max(1-ease(inner,outer,road?.d??Infinity),fw,...paved.map(a=>pavedWeight(a,x,z)))*levelFade;if(gradedAt(x,z)||junctionOffset(x,z)!==0)for(const pad of gradePads)if(x>=pad.west&&x<=pad.east&&z>=pad.north&&z<=pad.south)weight*=ease(0,roadGrade?.config.buildingBlend??2,ringDistance(x,z,pad.ring));const index=r*mesh.columns+c;
       mesh.heights[index]+=(surfaceHeight(x,z)-.015-mesh.heights[index])*weight;
-    }
+    }}
   }
   function integratedHeight(x,z,ground){const road=nearest(x,z);const weight=Math.max(road?1-ease(road.width/2+2,road.width/2+16,road.d):0,...paved.map(a=>pavedWeight(a,x,z)));return ground+(surfaceHeight(x,z)-ground)*weight;}
   function walkHeight(x,z,ground) {
@@ -289,7 +291,7 @@ export function createRoadNetwork(roads,height,tags={},options={}) {
     if((s06Grade?.sample(x,z).weight||0)>0&&ground<level+.15)return ground+.035;
     const depth=siteLevels.insideDepth(x,z),w=ease(4,6,depth??0);return normal+(level+.185-normal)*w;
   }
-  return {roadGrade,localGrade,s06Grade,wencuiGrade,technologyGrade,technologyRing,libraryGrade,approachGrade,siteLevels:siteLevels.areas,siteLevelAt:siteLevels.levelAt,edgePavement:options.edgePavement||[],junctionFillets:options.junctionFillets||[],pavedAreas:options.pavedAreas||[],apron:options.apron,entranceLevel,integratedHeight,routes,segments,junctions,nearest,surfaceHeight,gradeTerrain,walkHeight,onMotorRoad,groundHeight:height};
+  return {roadGrade,localGrade,s06Grade,wencuiGrade,technologyGrade,technologyRing,libraryGrade,approachGrade,siteLevels:siteLevels.areas,siteLevelAt:siteLevels.levelAt,edgePavement:options.edgePavement||[],junctionFillets:options.junctionFillets||[],pavedAreas:options.pavedAreas||[],apron:options.apron,entranceLevel,integratedHeight,routes,segments,junctions,nearest,surfaceHeight,gradeTerrain,gradeTerrainSteps,walkHeight,onMotorRoad,groundHeight:height};
 }
 
 export function prepareRoadCurves(roads){const sources=roads.map(r=>({...r,line:r.sourceLine||r.line})),connections=new Map();for(const r of sources)for(const p of r.line){const k=pointKey(...p);connections.set(k,(connections.get(k)||0)+1);}return sources.map(r=>({...r,sourceLine:r.line,line:r.preservedLine||(r.entrance?r.line:roundedLine(r.line,r.width,connections)),curvesPrepared:true}));}

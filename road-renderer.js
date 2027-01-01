@@ -1,4 +1,4 @@
-import {subtract} from './road-ground.js';
+import {subtract,separated} from './road-ground.js';
 import {campusSiteLayout} from './data/site-layout.js';
 import {motorPavementPlan} from './data/motor-pavement-plan.js';
 import {roadMarkings} from './data/road-markings.js';
@@ -9,7 +9,8 @@ import {ringContains} from './planar.js';
 import {entranceMesh} from './data/entrance-mesh.js';
 import {routeSections,pavementIndex,SMOOTH_ENVELOPE,MARKING_CONTINUATIONS} from './pavement.js';
 // Original procedural pavement and orthophoto-verified markings; no external texture assets.
-export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surfaceHeight(x,z),campus=null) {
+// pause() is awaited between roads, so the loading page can repaint (a slow laptop looked frozen here for 40 s).
+export async function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surfaceHeight(x,z),campus=null,pause=null) {
   const group=new THREE.Group();group.name='campus-roads';scene.add(group);
   const textureCanvas=document.createElement('canvas');textureCanvas.width=128;textureCanvas.height=128;
   const context=textureCanvas.getContext('2d'),image=context.createImageData(128,128);
@@ -55,20 +56,34 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
     const nx=-dz/l*(width/2),nz=dx/l*(width/2);
     paintPolygon([[p0[0]-nx,p0[1]-nz],[p0[0]+nx,p0[1]+nz],[p1[0]+nx,p1[1]+nz],[p1[0]-nx,p1[1]-nz]],type,excludeOsm);
   }
+  // Load-time hot path (user 2027-01-01: loading stalls): every kerb piece asks about every site, so each ring keeps
+  // its box and far ones are dropped at once. Cutting only what overlaps also leaves the shoulders unsplintered.
+  const boxed=ring=>{let w=Infinity,e=-Infinity,n=Infinity,s=-Infinity;for(const [x,z] of ring){w=Math.min(w,x);e=Math.max(e,x);n=Math.min(n,z);s=Math.max(s,z);}return{ring,w,e,n,s};};
+  const within=(x,z,b,r)=>x>b.w-r&&x<b.e+r&&z>b.n-r&&z<b.s+r&&ringDistance(x,z,b.ring)<r;
+  const inside=(x,z,b)=>x>=b.w&&x<=b.e&&z>=b.n&&z<=b.s&&ringContains(x,z,b.ring);
+  const skirtCuts=(campus?.skirtCuts||[]).map(boxed),levelBoxes=campusSiteLayout.levelAreas.map(a=>boxed(a.ring)),shoulderCuts=(campus?.shoulderCuts||[]).map(boxed);
+  const transitionCuts=(campus?.campusTransitions||[]).filter(a=>a.surface==='asphalt').flatMap(a=>[...a.footprints,...(mouthCut?[mouthCut]:[])]).map(boxed);
+  const entranceBox=campus?.courtParking?.entrance&&boxed(campus.courtParking.entrance.ring),entranceCuts=(campus?.courtParking?.entrance?.groundCuts||[]).map(boxed);
+  const flowerbedBox=campus?.flowerbed&&boxed(campus.flowerbed.ring),stadiumBox=campus?.stadium&&boxed(campus.stadium.site.ring),sportsBoxes=(campus?.sportsZones||[]).map(a=>boxed(a.ring));
   function skirt(a,b,flush=currentRoute?.plainEdges){
     // A broad sloped shoulder stitches the analytic pavement to the existing
     // triangulated ground, without changing clipped terrain edge interpolation.
     const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz)||1,mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2;
-    if(campus?.flowerbed&&ringDistance(mx,mz,campus.flowerbed.ring)<1.35)return;
-    if((campus?.skirtCuts||[]).some(r=>ringContains(mx,mz,r)))return;
-    if(campusSiteLayout.levelAreas.some(a=>ringContains(mx,mz,a.ring))||elevatedCuts.some(a=>mx>=a.w&&mx<=a.e&&mz>=a.n&&mz<=a.s&&ringDistance(mx,mz,a.points)===0))return;
+    if(flowerbedBox&&within(mx,mz,flowerbedBox,1.35))return;
+    if(skirtCuts.some(r=>inside(mx,mz,r)))return;
+    if(levelBoxes.some(a=>inside(mx,mz,a))||elevatedCuts.some(a=>mx>=a.w&&mx<=a.e&&mz>=a.n&&mz<=a.s&&ringDistance(mx,mz,a.points)===0))return;
     const nx=-dz/l,nz=dx/l,plus=network.nearest(mx+nx,mz+nz),minus=network.nearest(mx-nx,mz-nz),sign=(plus?.d||0)>(minus?.d||0)?1:-1;
     // Roads without sidewalk or edge line: the shoulder meets the asphalt sheet (+3.5 cm), so no slit of sky shows under its edge.
     // The same beside the 操場 site and round the court halls (向陽路, 清心路, 環手星月大道 and the walk beside the volleyball court).
-    const lip=flush||campus?.stadium&&ringDistance(mx,mz,campus.stadium.site.ring)<3||campus?.sportsZones?.some(a=>ringDistance(mx,mz,a.ring)<45)?.033:.005;
+    const lip=flush||stadiumBox&&within(mx,mz,stadiumBox,3)||sportsBoxes.some(a=>within(mx,mz,a,45))?.033:.005;
     const outer=p=>[p[0]+nx*sign*.85,p[1]+nz*sign*.85],oa=outer(a),ob=outer(b);
-    const polygon=[a,b,ob,oa];
-    let shoulderPieces=pavement.clip(polygon,undefined,true);for(const cut of campus?.shoulderCuts||[])if(shoulderPieces.length&&ringDistance(mx,mz,cut)<l/2+1)shoulderPieces=shoulderPieces.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),cut).map(q=>q.map(([x,,z])=>[x,z])));for(const a of campus?.campusTransitions||[])if(a.surface==='asphalt')for(const cut of [...a.footprints,...(mouthCut?[mouthCut]:[])])shoulderPieces=shoulderPieces.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),cut).map(q=>q.map(([x,,z])=>[x,z])));if(campus?.courtParking?.entrance&&ringDistance(mx,mz,campus.courtParking.entrance.ring)<2)for(const cut of campus.courtParking.entrance.groundCuts)shoulderPieces=shoulderPieces.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),cut).map(q=>q.map(([x,,z])=>[x,z])));for(const piece of shoulderPieces)for(let i=1;i<piece.length-1;i++)for(const [x,z] of [piece[0],piece[i],piece[i+1]]){
+    // Long straight pieces are split every 2 m, so the shoulder follows the ground instead of bridging it.
+    const parts=Math.ceil(l/2),at=(p,q,k)=>k===0?p:k===parts?q:[p[0]+(q[0]-p[0])*k/parts,p[1]+(q[1]-p[1])*k/parts];
+    let shoulderPieces=Array.from({length:parts},(_,k)=>pavement.clip([at(a,b,k),at(a,b,k+1),at(oa,ob,k+1),at(oa,ob,k)],undefined,true)).flat();
+    const cutShoulder=c=>{if(shoulderPieces.length&&c.w<=east&&c.e>=west&&c.n<=south&&c.s>=north)shoulderPieces=shoulderPieces.flatMap(p=>{const q=p.map(([x,z])=>[x,0,z]);return separated(q,c.ring)?[p]:subtract(q,c.ring).map(r=>r.map(([x,,z])=>[x,z]));});};
+    const west=Math.min(a[0],b[0],oa[0],ob[0]),east=Math.max(a[0],b[0],oa[0],ob[0]),north=Math.min(a[1],b[1],oa[1],ob[1]),south=Math.max(a[1],b[1],oa[1],ob[1]);
+    shoulderCuts.forEach(cutShoulder);transitionCuts.forEach(cutShoulder);if(entranceBox&&within(mx,mz,entranceBox,2))entranceCuts.forEach(cutShoulder);
+    for(const piece of shoulderPieces)for(let i=1;i<piece.length-1;i++)for(const [x,z] of [piece[0],piece[i],piece[i+1]]){
       const t=Math.max(0,Math.min(1,((x-a[0])*nx*sign+(z-a[1])*nz*sign)/.85));
       const y=(network.surfaceHeight(x,z)+lip)*(1-t)+(groundHeight(x,z)+.015)*t;
       batches.earth.push(x,y,z);
@@ -231,7 +246,8 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
   function nearJunctionApproach(x,z){return network.junctions.some(j=>j.motor&&Math.hypot(j.x-x,j.z-z)<j.width*1.4+18);}
 
   const drawnEdges=[],inCornerZone=(x,z)=>junctionEdgeLines.junctions.some(([jx,jz,r])=>Math.hypot(x-jx,z-jz)<r-1.5);
-  for(const route of network.routes){if(route.entrance&&campus?.entranceApron?.ring)continue;currentRoute=route;
+  let routesDone=0;
+  for(const route of network.routes){if(pause)await pause(.6*routesDone++/network.routes.length);if(route.entrance&&campus?.entranceApron?.ring)continue;currentRoute=route;
     const type=route.style.path?'concrete':'asphalt',sections=routeSections(route).map(p=>({...p,half:p.width/2}));
     const routeCws=cwByOsm.get(route.osm)||[];
     const routeGrids=gridByOsm.get(route.osm)||[];
@@ -329,6 +345,7 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
     }
   }
   for(const area of [...(network.pavedAreas||[]),...(network.junctionFillets||[])]){
+    if(pause)await pause(.65);
     for(let i=0;i<area.ring.length;i++)skirt(area.ring[i],area.ring[(i+1)%area.ring.length],area.id?.startsWith('s32-approach-'));
   }
   // Seal the newly graded Yongxu road/forecourt against the coarser terrain cut.
@@ -339,6 +356,7 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
    const count=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.75));
    for(let j=0;j<count;j++){const at=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t],p=at(j/count),q=at((j+1)/count),high=p=>[p[0],Math.max(network.surfaceHeight(...p)+.015,groundHeight(...p)+.02),p[1]],v=high(p),w=high(q),low=p=>[p[0],Math.min(network.surfaceHeight(...p)-.3,groundHeight(...p)-.6),p[1]],r=low(p),s=low(q);batches.earth.push(...v,...r,...w,...w,...r,...s);}
   }
+  if(pause)await pause(.7);
   // Motor asphalt and raised kerbs share one boundary and the same grade triangles.
   eachPlanTriangle(motorPavementPlan,triangle=>{for(const p of triangle)batches.asphalt.push(...vertex(...p,'asphalt'));});
   // The gate forecourt (entranceApron) showed the same hairline (2026-12-31).
@@ -361,6 +379,7 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
     }
   }
   if(campus?.entranceApron?.ring)for(let i=0;i<entranceMesh.length;i+=6)for(let k=0;k<6;k+=2)batches.asphalt.push(...vertex(entranceMesh[i+k],entranceMesh[i+k+1],'asphalt'));
+  if(pause)await pause(.8);
   const entranceIds=new Set(network.routes.filter(r=>r.entrance).map(r=>r.osm));footprints.length=0;for(const a of pavement.all)if(!a.actual&&!entranceIds.has(a.osm))footprints.push(a.points);if(campus?.yongxuAccess?.groundFootprints){const kept=footprints.flatMap(p=>subtract(p.map(([x,z])=>[x,0,z]),campus.yongxuAccess.groundClipRing).map(q=>q.map(([x,,z])=>[x,z])));footprints.length=0;footprints.push(...kept,...campus.yongxuAccess.groundFootprints);}footprints.push(...pathFootprints);
   for(const [type,positions] of Object.entries(batches)){
     if(!positions.length)continue;
@@ -371,6 +390,7 @@ export function addRoads(THREE,scene,network,groundHeight=(x,z)=>network.surface
     else if(type==='asphalt'||type==='concrete'){
       const normals=[];
       for(let i=0;i<positions.length;i+=3){
+        if(pause&&i%30000===0)await pause(.8+.2*i/positions.length);
         const x=positions[i],z=positions[i+2],e=.25;
         const gx=(network.surfaceHeight(x+e,z)-network.surfaceHeight(x-e,z))/(2*e);
         const gz=(network.surfaceHeight(x,z+e)-network.surfaceHeight(x,z-e))/(2*e);
