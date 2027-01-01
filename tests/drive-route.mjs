@@ -744,6 +744,15 @@ for(const [id,s1] of [['ix:155021906-759519562',13070],['ix:155021908-275625586'
       const js=r.junctions.filter(j=>Math.hypot(r.x[j.i]+8735,r.z[j.i]-11432)<60);
       assert(js.length===1&&js[0].legSpec&&js[0].signal,'民族大中: expected 1 reviewed signal junction on '+r.id+', got '+js.length);
     }
+    // 大中一路東向三股分流外側機慢車道 (2027-01-01): optional bypass open to scooters & cars, meets bp-dazhong-east
+    const moto=ixr('bp-dazhong-moto'),bpe=ixr('bp-dazhong-east');
+    assert(moto&&moto.strip.optional&&moto.allows.includes('scooter')&&moto.allows.includes('car'),'bp-dazhong-moto missing or wrong allows');
+    assert(!sfn.bypasses.some(b=>b.road===moto),'bp-dazhong-moto should be optional, not mandatory bypass');
+    assert(Math.hypot(moto.x[moto.n-1]-bpe.x[0],moto.z[moto.n-1]-bpe.z[0])<0.5,'bp-dazhong-moto does not meet bp-dazhong-east');
+    // 國1南下匯入接縫與中央重複鋪面修正 (2027-01-01)
+    const n118=ixr('118106300-1328999858');
+    assert(n118&&n118.flags.skipSurface.every(v=>v===1),'118106300 should be fully suppressed under highway');
+    for(let s=18340;s<=18460;s+=20){const i=hw.indexAt(s);assert(!hw.flags.skipSurface[i]&&(!hw.noOppDraw||!hw.noOppDraw[i]),'highway two-way gap at s='+s);}
   }
   // Guardrail reconciliation (2026-12-30): zero open elevated edges without a parapet, zero guardrails blocking a carriageway
   {

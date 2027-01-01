@@ -379,6 +379,45 @@ function closeSeams(roads) {
     let k = hw.indexAt(hw.project(-6885, 16000, null).s) - 4; const end = k + 12; while (k < end && !hw.noOppDraw[k]) k++;
     if (k < end) for (let i = k; i <= k + 1; i++) { hw.noOppDraw[i] = 0; hw.drawLeft[i] = hw.cs.left[i]; if (hw.trimL) hw.trimL[i] = 0; }
   }
+  // 鼎金 → 國1南下 handoff (2027-01-01): align 432348268 (SB) and 625705856 (NB) to hand off to
+  // highway at the exact same cross-section where highway resumes two-way paving (~s=17908),
+  // eliminating the staggered notch and 12 m overlap between 432348268 and highway.
+  const s432 = strip('432348268-493930800'), s625 = strip('625705856-493930831');
+  if (hw && s432 && s625 && hw.drawLeft && s432.drawLeft && s625.drawLeft) {
+    let iHwStart = hw.indexAt(17880);
+    while (iHwStart < hw.n && hw.flags.skipSurface[iHwStart]) iHwStart++;
+    if (iHwStart < hw.n && hw.s[iHwStart] < 17960) {
+      const sHand = hw.s[iHwStart];
+      // Ensure highway draws full two-way width immediately from iHwStart (no half-width stutter)
+      for (let i = iHwStart; i <= Math.min(hw.n - 1, iHwStart + 4); i++) {
+        hw.flags.skipSurface[i] = 0;
+        if (hw.noOppDraw) hw.noOppDraw[i] = 0;
+        hw.drawLeft[i] = hw.cs.left[i];
+        hw.drawOuter[i] = hw.cs.outer[i];
+        if (hw.trimL) hw.trimL[i] = 0;
+        if (hw.trimR) hw.trimR[i] = 0;
+      }
+      // Stop 432348268 cleanly at sHand (keeping 1-sample overlap for a tight butt joint)
+      for (let i = 0; i < s432.n; i++) {
+        const hs = hw.project(s432.x[i], s432.z[i], null).s;
+        if (hs > sHand + 2) {
+          s432.flags.skipSurface[i] = 1;
+          s432.flags.noRailL[i] = s432.flags.noRailR[i] = 1;
+        }
+      }
+      // Extend 625705856 by 1 sample to meet sHand cleanly with zero gap
+      for (let i = 0; i < s625.n; i++) {
+        const hs = hw.project(s625.x[i], s625.z[i], null).s;
+        if (hs >= sHand - 6 && hs <= sHand + 4 && s625.flags.skipSurface[i]) {
+          s625.flags.skipSurface[i] = 0;
+          s625.drawLeft[i] = s625.cs.left[i];
+          s625.drawOuter[i] = s625.cs.outer[i];
+          s625.trimL[i] = s625.trimR[i] = 0;
+          s625.flags.noRailL[i] = s625.flags.noRailR[i] = 1;
+        }
+      }
+    }
+  }
   // the ramp 361134897 goes on as the 12 m strip 816123215: no missing first metres
   const A = strip('361134897-2204725294'), B = strip('816123215-7205175048');
   if (A && B && B.drawLeft) for (let i = 0; i < 3 && i < B.n; i++) { B.flags.skipSurface[i] = 0; B.drawLeft[i] = B.cs.left[i]; B.drawOuter[i] = B.cs.outer[i]; B.trimL[i] = B.trimR[i] = 0; }
@@ -1183,7 +1222,8 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
     addG('surface-n10', [
       { s: 17860, dir: 1, side: 1, kind: 'sf-advance', bothBlue: true, dist: '100 m', fwTitle: '民族一路 南下', fwSub: '往 和平校區 · 建國路', fwNote: '↙ 左轉  100 m', sfTitle: '大中二路 西向', sfSub: '往 高雄榮總 · 左營' },
       { s: 18200, dir: -1, side: 1, kind: 'sf-advance', dist: '250 m', shield: '10', fwTitle: '國道10號 東向', fwSub: '往 仁武 · 燕巢', sfTitle: '大中一路（國10下）', sfSub: '往 澄觀路 · 燕巢' },
-      { s: 18015, dir: -1, side: 1, kind: 'sf-enter', shield: '10', fwTitle: '國道10號 東向', fwSub: '右轉大中一路上匝道', sfTitle: '大中一路（國10下）', sfSub: '右轉平面往燕巢' },
+      { s: 18015, dir: -1, side: 1, kind: 'sf-enter', shield: '10', fwTitle: '國道10號 東向', fwSub: '右轉大中一路上匝道', sfTitle: '大中一路（國10下）', sfSub: '右轉快車道 · 外側機慢車道' },
+      { s: 17915, dir: -1, side: 1, kind: 'sf-enter', shield: '10', fwTitle: '國道10號（禁行機車）', fwSub: '靠左上匝道 · 往 國1南下 / 仁武', sfTitle: '大中一路 平面 · 機慢車道', sfSub: '直行快車道 · 靠右機慢車道' },
     ]);
     addG('ix:25303532-261763594', [
       { s: 160, dir: 1, side: 1, kind: 'ramp-enter', title: '國道10號 入口匝道', sub: '往 仁武 · 燕巢 · 旗山', note: '注意匯流 · 加速併入', shield: '10' },
@@ -1706,6 +1746,16 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
       }
     }
 
+    // Suppress redundant N1 northbound mainline strip ix:118106300-1328999858 (hw s=18337..18663):
+    // highway already paves both directions of the 10-lane N1 mainline continuously here, so leaving
+    // the last 120 m of 118106300 active cut a 3.9 m gap down the middle via noOppDraw (2027-01-01).
+    {
+      const n118 = roads.find(r => r.id === 'ix:118106300-1328999858');
+      if (n118) {
+        n118.flags.skipSurface.fill(1); n118.flags.noRailL.fill(1); n118.flags.noRailR.fill(1); n118.flags.noPier.fill(1);
+      }
+    }
+
     // 2. Highway & highway-north stretches alongside active unshadowed mainline strips
     for (const R of mainRoutes) {
       if (!isHighwayId(R.id)) continue;
@@ -1760,7 +1810,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
     //    (surface connectors keep full lane width at intersection mouths instead of needle-tapering)
     const stripOrder = r => (RANK[r.strip.kind] ?? 1) * 10 + (r.strip.interchange ? 0 : 5);
     for (const R of roads) {
-      if (R.full || R.switchRamp || R.strip.kind === 'connector' || R.strip.id === '1541008526-2152888116') continue;
+      if (R.full || R.switchRamp || R.strip.kind === 'connector' || R.strip.id === '1541008526-2152888116' || R.strip.id === 'bp-dazhong-moto') continue;
       ensureDraw(R);
       R.roadOffset = -0.003;
       const rRank = RANK[R.strip.kind] ?? 1, rOrd = stripOrder(R);
@@ -2117,7 +2167,7 @@ export function createNetwork({ routes, interchanges = null, terrain = null, sin
   // it. drive.js moves a car travelling that way onto it at sEnter (and back at its end).
   for (const r of roads) if (r.full) r.bypasses = [];
   for (const st of roads) {
-    if (st.full || st.strip.kind !== 'bypass') continue;
+    if (st.full || st.strip.kind !== 'bypass' || st.strip.optional) continue;
     const Q = roads.find(r => r.full && r.id === st.strip.route);
     if (!Q) continue;
     const p0 = Q.project(st.x[0], st.z[0], null), f0 = Q.frame(Math.max(0, Math.min(Q.length, p0.s)));
